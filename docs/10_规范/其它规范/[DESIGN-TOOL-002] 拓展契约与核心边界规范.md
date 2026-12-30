@@ -11,7 +11,7 @@
 >
 > **定位**：本文管**拓展契约**。`[DESIGN-LAY-005]` 管顶层目录的层级与依赖边，是本文的上位法；本文只把 L5 `extensions/` 这一层的内部规则写细，不复制也不覆盖它的层级表。运行时的常驻/按需边界真源是 `[DESIGN-ARCH-062]`，本文的惰性激活遵循它，不另立一套生命周期。
 >
-> **守卫**：`scripts/ci/check-repo-layout.js` 的 `extension-contract` 与 `extension-id-hardcode` 两条规则（`npm run check:layout`）——前者管拓展目录是否合契约，后者管**核**里有没有点名具体拓展。本文第三节的 manifest 字段清单在 `runtime/node/backend/src/services/domain/extensions/extensions/extensionRoots.js` 内以常量落地；改本文须同步改该模块与守卫。
+> **守卫**：`core/scripts/ci/check-repo-layout.js` 的 `extension-contract` 与 `extension-id-hardcode` 两条规则（`npm run check:layout`）——前者管拓展目录是否合契约，后者管**核**里有没有点名具体拓展。本文第三节的 manifest 字段清单在 `core/runtime/node/backend/src/services/domain/extensions/extensions/extensionRoots.js` 内以常量落地；改本文须同步改该模块与守卫。
 >
 > **谁该读**：任何要新增一个功能板块、或要判断「这东西该进核还是该做成拓展」的人或 AI。
 
@@ -25,9 +25,9 @@ khy 是复合项目，长期缺一条「核在哪儿结束」的线，后果是�
 
 | 机制 | manifest | 安装根 | 惰性 | 谁在用 |
 | --- | --- | --- | --- | --- |
-| `runtime/node/backend/src/plugin-loader/` | `package.json#khy` | `<dataHome>/plugins`、npm 全局、workspace | 否，启动即 `activate` | `replSession.js` 启动期 |
-| `runtime/node/backend/src/services/extensions/extensionManager.js` | `openclaw.plugin.json` | `<appHome>/extensions` | 否 | `khy extension` 系列命令 |
-| `runtime/node/backend/src/services/domain/extensions/plugins/pluginContribResolver.js` | `openclaw.plugin.json` | `<appHome>/extensions` | **是** | 工具漏斗兜底 |
+| `core/runtime/node/backend/src/plugin-loader/` | `package.json#khy` | `<dataHome>/plugins`、npm 全局、workspace | 否，启动即 `activate` | `replSession.js` 启动期 |
+| `core/runtime/node/backend/src/services/extensions/extensionManager.js` | `openclaw.plugin.json` | `<appHome>/extensions` | 否 | `khy extension` 系列命令 |
+| `core/runtime/node/backend/src/services/domain/extensions/plugins/pluginContribResolver.js` | `openclaw.plugin.json` | `<appHome>/extensions` | **是** | 工具漏斗兜底 |
 
 三者的路径常量是**复制**的，第三个的注释里明写「与 extensionManager 按构造保持同步」——即靠人记住，不靠机器。
 
@@ -49,9 +49,9 @@ khy 是复合项目，长期缺一条「核在哪儿结束」的线，后果是�
 
 | 部件 | 落地位置 | 一句话职责 | 为什么必须在核里 |
 | --- | --- | --- | --- |
-| **壳** | `platform/`（L1）+ `runtime/node/backend/src/cli/` | 启动、REPL、命令注册表、路由 | 没有它，没有进程可以承载任何拓展 |
-| **漏斗** | `runtime/node/backend/src/services/tool*`（工具调用单一出口） | 所有工具调用的唯一入口、权限与沙箱裁决 | 它是安全边界。拓展**穿过**漏斗，不得**绕过**漏斗 |
-| **网关** | `runtime/node/backend/src/services/gateway/`、`services/ai-backend/` | 模型路由、密钥池、协议转换 | 拓展要用 AI，只能经由 `ctx.ai`，不得自持 provider 密钥 |
+| **壳** | `platform/`（L1）+ `terminal/src/cli/` | 启动、REPL、命令注册表、路由 | 没有它，没有进程可以承载任何拓展 |
+| **漏斗** | `core/runtime/node/backend/src/services/tool*`（工具调用单一出口） | 所有工具调用的唯一入口、权限与沙箱裁决 | 它是安全边界。拓展**穿过**漏斗，不得**绕过**漏斗 |
+| **网关** | `core/runtime/node/backend/src/services/gateway/`、`services/ai-backend/` | 模型路由、密钥池、协议转换 | 拓展要用 AI，只能经由 `ctx.ai`，不得自持 provider 密钥 |
 
 **判据（与 `[DESIGN-LAY-005]` §1.1 的判据同构）**：问「删掉它，还能启动并跑通一次工具调用吗？」——不能 → 核；能 → 拓展。
 
@@ -62,9 +62,9 @@ khy 是复合项目，长期缺一条「核在哪儿结束」的线，后果是�
 
 | 类 | 现主要落点 | 做成拓展后的形态 |
 | --- | --- | --- |
-| tool | `runtime/node/backend/src/tools/*` | `capabilities: ["tools"]`，manifest 声明 + 入口导出 execute |
+| tool | `core/runtime/node/backend/src/tools/*` | `capabilities: ["tools"]`，manifest 声明 + 入口导出 execute |
 | plugin | `plugin-loader` 的五个发现源 | 已是拓展，只需换 canonical manifest |
-| scripts | `scripts/*` | `kind: asset` 或 `runtime`，见 §1.6 裁定 |
+| scripts | `core/scripts/*` | `kind: asset` 或 `runtime`，见 §1.6 裁定 |
 | mcp | mcp 预设 / 生态注册表 | manifest `mcp` 字段，核代为拉起 |
 | software | `software/*` | `kind: runtime`，通常一个域一个拓展 |
 | 协议 | `gateway/protocolConverter/*` | `kind: runtime` + `provides` 服务名 |
@@ -116,24 +116,24 @@ khy 是复合项目，长期缺一条「核在哪儿结束」的线，后果是�
 它只是永远匹配不上，不报错、不崩。这条性质是「名字入向可迁」成立的全部依据——一旦某张表改成
 「找不到就抛」，这条判据就失效了。
 
-### 1.6 `scripts/` 的裁定
+### 1.6 `core/scripts/` 的裁定
 
-`scripts/` 不整体归一边，按**自指**切：
+`core/scripts/` 不整体归一边，按**自指**切：
 
 | 留核 | 拆走 |
 | --- | --- |
-| `scripts/{ci,lib,tests}` | `khy-portable`（`portable/` + `khytogo/`） |
-| `scripts/{docs,release,maintenance}` | `khy-alpine-iso`（`alpine/`） |
+| `core/scripts/{ci,lib,tests}` | `khy-portable`（`portable/` + `khytogo/`） |
+| `core/scripts/{docs,release,maintenance}` | `khy-alpine-iso`（`alpine/`） |
 | | `khy-installer`（`install/` + `setup/`） |
 | | `khy-qoder-bridge`（`qoder-bridge/`） |
 | | `khy-diagnostics`（`diagnostics/` + `bench/`） |
 
-**`scripts/ci` 必须留核的理由是自指，不是重要性**：本契约的机器强制（`check-repo-layout.js`、
+**`core/scripts/ci` 必须留核的理由是自指，不是重要性**：本契约的机器强制（`check-repo-layout.js`、
 `check-pattern-coverage.js`）就住在那里。把契约的执法者做成受契约管辖的拓展，会得到一个
 「删掉这个拓展就没人检查拓展合不合规」的循环——删目录即消失的语义在这里会反噬。同理
-`scripts/lib` 是执法者的依赖，`scripts/tests` 是对执法者的验证。
+`core/scripts/lib` 是执法者的依赖，`core/scripts/tests` 是对执法者的验证。
 
-`scripts/release` 与 `scripts/docs` 留核的理由不同：它们是**构建期**的，不参与运行时，
+`core/scripts/release` 与 `core/scripts/docs` 留核的理由不同：它们是**构建期**的，不参与运行时，
 按 §6 的最后一条分支本来就不该是拓展。
 
 ### 1.7 现存功能的归类
@@ -147,11 +147,11 @@ khy 是复合项目，长期缺一条「核在哪儿结束」的线，后果是�
 | `khy-trae-bridge` | `extensions/bridges/khy-trae-bridge/` | 已在位，`kind: ide-bridge` |
 | `khy-quant` | `software/khyquant/` | **Phase 0 已断边**（见 §3.4 第三种形态）；Phase 1 搬目录待做 |
 | `khy-eyes` | `tools/deepseek-eyes/` | 待迁移 |
-| 5 个 scripts 拓展 | `scripts/{portable,alpine,install,qoder-bridge,diagnostics,…}` | 待迁移，清单见 §1.6 |
+| 5 个 scripts 拓展 | `core/scripts/{portable,alpine,install,qoder-bridge,diagnostics,…}` | 待迁移，清单见 §1.6 |
 | `khy-protocol-*` | `gateway/protocolConverter/*` | 待迁移 |
 | `khy-mcp-presets` | mcp 预设 + 生态注册表 | 待迁移 |
-| 约 15–25 个能力域拓展 | `runtime/node/backend/src/tools/*` | 待迁移，粒度见 §1.4 |
-| `khy-web-admin` | `runtime/node/backend/src/{routes,models,controllers}` | 待迁移（体量最大，最后做） |
+| 约 15–25 个能力域拓展 | `core/runtime/node/backend/src/tools/*` | 待迁移，粒度见 §1.4 |
+| `khy-web-admin` | `core/runtime/node/backend/src/{routes,models,controllers}` | 待迁移（体量最大，最后做） |
 | `khy-ai-frontend` | `apps/ai-frontend/` | 待迁移 |
 
 > `khy-quant` 的迁移**不改变** `[DESIGN-LAY-005]` 对 `software/` 的定义：khyquant 是**独立项目**，做成拓展只是把「它连接平台使用、不是平台的组成部分」这句话落到机器上，不是新的定位。
@@ -208,7 +208,7 @@ extensions/
 ├── tools/        工具能力域（tool）        khy-notebook / khy-markdown / khy-disk-ops …
 ├── protocols/    协议转换（协议）           khy-protocol-anthropic / khy-protocol-openai …
 ├── mcp/          MCP 预设与服务器（mcp）
-├── scripts/      交付 / 运维脚本域（scripts） khy-portable / khy-installer …
+├── core/scripts/      交付 / 运维脚本域（scripts） khy-portable / khy-installer …
 ├── software/     跑在平台之上的应用（software）khy-quant
 └── bridges/      宿主 / IDE 插件桥（plugin）  khy-trae-bridge
 ```
@@ -302,7 +302,7 @@ extensions/
 
 **服务名不是 id 的别名。** 它是一份能力契约：谁声明 `markdown-workbench`，就得提供 `main` 指向的那个入口所约定的形状。因此服务名要按**能力**取（`markdown-workbench`），不要按实现取（`muya-editor`）。
 
-**核这一侧的落地形态**：每个服务在 `runtime/node/backend/src/services/extensions/` 下有且只有**一个**解析器模块，所有调用点都从它取目录，不各自实现一遍。形态有两种：带历史包袱的服务写**专用**解析器（如 `markdownWorkbench.js`，它还背着环境变量覆盖与迁移期 id 兜底两级）；没有包袱的直接用**通用**解析点 `providerModule.js`：
+**核这一侧的落地形态**：每个服务在 `core/runtime/node/backend/src/services/extensions/` 下有且只有**一个**解析器模块，所有调用点都从它取目录，不各自实现一遍。形态有两种：带历史包袱的服务写**专用**解析器（如 `markdownWorkbench.js`，它还背着环境变量覆盖与迁移期 id 兜底两级）；没有包袱的直接用**通用**解析点 `providerModule.js`：
 
 ```js
 const { requireFromProvider } = require('./extensions/providerModule');
@@ -310,7 +310,7 @@ const verifier = requireFromProvider('install-verifier', 'verify-install.js');  
 ```
 
 它存在的理由是一次实测：scripts 迁移后守卫立刻在核里揪出三处
-`require('../../../../extensions/scripts/…')`。这种**加载期**相对 require 有两个问题，第二个是
+`require('../../../../extensions/core/scripts/…')`。这种**加载期**相对 require 有两个问题，第二个是
 致命的——写死了 id 与磁盘层数（下次移动就烂），以及删掉那个拓展目录会让整个核模块在加载期抛
 `MODULE_NOT_FOUND`。**那不叫「删目录即消失」，那叫删目录即整机不可用**，正是 §4.1 要禁的。
 
@@ -325,7 +325,7 @@ const verifier = requireFromProvider('install-verifier', 'verify-install.js');  
 缺的是一个能力的提供者，不是某个具体实现。这一条是有代价的教训——本轮开工时，Markdown 工作台在核里有**三处互不认识的定位逻辑**，其中一处在试点迁目录后已经失效（`khy docs browse` 静默坏掉而无人发现，因为它 fail-soft）。一个服务一个解析器，是让「迁移一次、全部跟上」成立的前提。
 
 **第三种形态：搬迁前先立 seam。** 上面两种都假定拓展已经在 `extensions/` 下了。`khy-quant`
-（§1.7 的待迁移项）不是这个情形——它是全仓最重的一处 §1.5 **硬入向**：`runtime/node/backend/src`
+（§1.7 的待迁移项）不是这个情形——它是全仓最重的一处 §1.5 **硬入向**：`core/runtime/node/backend/src`
 里有 57 个纯 re-export 壳各自写死 `require('../../../../software/khyquant/<模块>')`，其中 19 个
 路由壳被 `server.js` 在**启动期**直接 require。直接 `git mv` 会同时撞三面墙：57 处 require 路径
 里带上 `khy-quant`，把 `extension-id-hardcode` 的 0 基线一次性染红；核 → L5 的边违反 §2.2；而删
@@ -367,16 +367,16 @@ const verifier = requireFromProvider('install-verifier', 'verify-install.js');  
 **提交时**核对而不是留给运行时——派发器只有在用户真的敲了那条命令时才会发现脚本不存在，而那通常
 是发布当天。
 
-**派发器 `scripts/lib/ext-run.js`。** `npm run portable:build:dev` 这类目标改成
-`node scripts/lib/ext-run.js khy-portable build --kind portable-dev`。这层间接不是为了好看：没有它，删掉
-`extensions/scripts/khy-portable/` 会让 `npm run portable:build:dev` 直接死于 node 的
+**派发器 `core/scripts/lib/ext-run.js`。** `npm run portable:build:dev` 这类目标改成
+`node core/scripts/lib/ext-run.js khy-portable build --kind portable-dev`。这层间接不是为了好看：没有它，删掉
+`extensions/core/scripts/khy-portable/` 会让 `npm run portable:build:dev` 直接死于 node 的
 `Cannot find module`；有了它，退化成一句
 `[ext-run] 拓展 khy-portable 未安装 —— 命令 "build" 不可用。` 加非零退出。**这才是 §4.1 的
 「删目录即消失」在交付脚本这条路径上的样子**——能力没了，仓库还是可用的。
 
-派发器**自带一份两层目录扫描**，不复用 `extensionRoots`：`scripts/` 不许 import L2
+派发器**自带一份两层目录扫描**，不复用 `extensionRoots`：`core/scripts/` 不许 import L2
 （[DESIGN-LAY-005] 第二节禁止边）。两份实现意味着两份会漂移的语义，所以
-`scripts/tests/ext-run.test.js` 专门钉了「同深度、同分类规则、同缺失行为」，其中一例就是
+`core/scripts/tests/ext-run.test.js` 专门钉了「同深度、同分类规则、同缺失行为」，其中一例就是
 「不下探第三层 —— 与 `extensionRoots.MAX_DEPTH` 同深度」。
 
 ---
@@ -508,7 +508,7 @@ const verifier = requireFromProvider('install-verifier', 'verify-install.js');  
 一个反复会被问到的问题：拓展导出的工具要不要继承 `BaseTool`？
 
 **不要，也不能。** §2.2 的禁止边写着「拓展 → L2 不走深层相对路径」，而
-`runtime/node/backend/src/tools/_baseTool` 正在 L2 深处。拓展**导出纯对象**
+`core/runtime/node/backend/src/tools/_baseTool` 正在 L2 深处。拓展**导出纯对象**
 （`{ tools: [{ name, execute, prompt }] }`），由漏斗侧的 `activateContributedTool()` 调
 `defineTool()` 把它包装成正式工具再注册。拓展一行核代码都不 import。
 
@@ -548,8 +548,8 @@ npm run check:layout                                      # extension-contract /
 npm run check:layout -- --list=extension-contract          # 打印全量清单
 npm run check:layout -- --list=extension-id-hardcode       # 打印核里的 id 硬编码点
 npm run check:layout -- --update-baseline                  # 修完一批后下调基线（绝不上调）
-node --test scripts/tests/check-repo-layout.test.js
-node --test runtime/node/backend/tests/extensions/contribToolLifecycle.test.js   # 契约第四节的机器化
+node --test core/scripts/tests/check-repo-layout.test.js
+node --test core/runtime/node/backend/tests/extensions/contribToolLifecycle.test.js   # 契约第四节的机器化
 ```
 
 `extension-contract`（warning + 基线，与 `[DESIGN-LAY-005]` 第七节的四条 warning 规则同一套棘轮）检查 `extensions/` 下每个直接子目录：
@@ -571,7 +571,7 @@ node --test runtime/node/backend/tests/extensions/contribToolLifecycle.test.js  
 npm run check:layout -- --list=extension-id-hardcode
 ```
 
-规则扫 `runtime/node/backend/src` 下的全部 `.js`，找**分派用途**的拓展 id 字面量。基线 **0**——新增一处即超基线、即 error。
+规则扫 `core/runtime/node/backend/src` 下的全部 `.js`，找**分派用途**的拓展 id 字面量。基线 **0**——新增一处即超基线、即 error。
 
 三条排除，每一条都是为了让规则只报真问题：
 
@@ -589,22 +589,22 @@ npm run check:layout -- --list=extension-id-hardcode
 
 | 件 | 位置 | 作用 |
 | --- | --- | --- |
-| 根与 manifest 真源 | `runtime/node/backend/src/services/domain/extensions/extensions/extensionRoots.js` | 五个根、三种格式、state 只读、孤儿识别；本轮新增 `provides` 归一与 `findProvider()` |
+| 根与 manifest 真源 | `core/runtime/node/backend/src/services/domain/extensions/extensions/extensionRoots.js` | 五个根、三种格式、state 只读、孤儿识别；本轮新增 `provides` 归一与 `findProvider()` |
 | 服务解析器（首例） | `…/services/extensions/markdownWorkbench.js` | `markdown-workbench` 的**唯一**定位与加载入口；四级解析：环境变量 → 服务名 → id 兜底 → 相对路径兜底 |
 | 安装器 | `…/extensions/extensionManager.js` | 三个常量改从真源取；新增 `pruneOrphanState()` |
 | 漏斗兜底 | `…/plugins/pluginContribResolver.js` | 改走真源，首次得以看见仓库 `extensions/` 根 |
-| 启动期加载器 | `runtime/node/backend/src/plugin-loader/index.js` | 新增第 4 发现源（拓展根，惰性）与 `activateNamespace()` |
+| 启动期加载器 | `core/runtime/node/backend/src/plugin-loader/index.js` | 新增第 4 发现源（拓展根，惰性）与 `activateNamespace()` |
 | 四个调用点归一 | `cli/handlers/md.js`、`cli/handlers/docs.js`、`services/aiManagementKhyosWs.js`、`services/mdEditorRegister.js` | 三套各自为政的定位逻辑（其一已失效）全部改从服务解析器取 |
-| 守卫用例 | `scripts/tests/check-repo-layout.test.js` | 契约五项检查各一例 + 超基线升 error；本轮加 6 例覆盖 id 硬编码规则的三条排除与计数 |
+| 守卫用例 | `core/scripts/tests/check-repo-layout.test.js` | 契约五项检查各一例 + 超基线升 error；本轮加 6 例覆盖 id 硬编码规则的三条排除与计数 |
 | 贡献工具广告 | `…/plugins/pluginContribResolver.js` `listDeclaredTools()` + `gateway/adapters/claudeAdapter.js` | §5.2 的缺口补丁：让惰性拓展的工具进入模型清单，且不 require 入口 |
 | 通用服务解析点 | `…/services/extensions/providerModule.js` | 按服务名惰性取拓展模块；本轮解掉核里 4 处指向 `extensions/` 的加载期硬 require |
-| 交付脚本派发器 | `scripts/lib/ext-run.js` + `scripts/tests/ext-run.test.js` | 20 个 npm 目标改走它；31 例钉住「删目录即消失而不是即崩溃」|
+| 交付脚本派发器 | `core/scripts/lib/ext-run.js` + `core/scripts/tests/ext-run.test.js` | 20 个 npm 目标改走它；31 例钉住「删目录即消失而不是即崩溃」|
 | 路径漂移守卫 | `check-repo-layout.js` 的 `extension-path-drift` | 搬目录后断掉的相对 require 与算错的爬根算术，基线 0 |
-| 壳改写（57 个） | `runtime/node/backend/src/{routes,models,services,controllers,cli/handlers}/**` | 每个壳从 `require('../../../../software/khyquant/X')` 改成 `loadModule('X')`；核 → L4 的 57 处跨层引用归零，`cross-layer-require` 的 57 处豁免随之消失 |
-| fail-soft 挂载 | `runtime/node/backend/server.js` 的 `mountOptional()` / `reportSkippedMounts()` | 21 处量化路由挂载（含别名）改走它；应用缺席时跳过并汇报一行「已跳过 21/21 … quant-app 服务未安装」，而不是让 `app.use(path, null)` 抛 |
-| 断边回归用例 | `runtime/node/backend/tests/extensions/quantAppServerMount.test.js` | 6 例：应用在位全挂上 / 缺席仍启动 / 汇总文案守红线② / 静态防复发（量化路由不许绕过 `mountOptional`）|
+| 壳改写（57 个） | `core/runtime/node/backend/src/{routes,models,services,controllers,cli/handlers}/**` | 每个壳从 `require('../../../../software/khyquant/X')` 改成 `loadModule('X')`；核 → L4 的 57 处跨层引用归零，`cross-layer-require` 的 57 处豁免随之消失 |
+| fail-soft 挂载 | `core/runtime/node/backend/server.js` 的 `mountOptional()` / `reportSkippedMounts()` | 21 处量化路由挂载（含别名）改走它；应用缺席时跳过并汇报一行「已跳过 21/21 … quant-app 服务未安装」，而不是让 `app.use(path, null)` 抛 |
+| 断边回归用例 | `core/runtime/node/backend/tests/extensions/quantAppServerMount.test.js` | 6 例：应用在位全挂上 / 缺席仍启动 / 汇总文案守红线② / 静态防复发（量化路由不许绕过 `mountOptional`）|
 | 服务解析器（硬入向） | `…/services/extensions/quantApp.js` + `tests/extensions/quantAppSeam.test.js` | `quant-app` 的唯一定位与加载入口；两级解析：服务名 → 迁移期 L4 兜底。为 `khy-quant` 断边而立，13 例钉住「未安装」与「装了但坏了」不同档 |
-| 生命周期用例 | `runtime/node/backend/tests/extensions/contribToolLifecycle.test.js` | 13 例：拖入即发现 / 需要时才加载 / 删目录即消失 / 门控 fail-closed / 模型看得见 / `khy-notebook` 真实核验 |
+| 生命周期用例 | `core/runtime/node/backend/tests/extensions/contribToolLifecycle.test.js` | 13 例：拖入即发现 / 需要时才加载 / 删目录即消失 / 门控 fail-closed / 模型看得见 / `khy-notebook` 真实核验 |
 
 ### 7.2 `contribToolLifecycle`：把 §4 的三条承诺变成用例
 
@@ -632,8 +632,8 @@ push 仓库根、用户根、遗留用户根与两个遗留 plugins 根。所以
 
 ### 7.3 `extension-path-drift`：搬目录搬坏了，机器来发现
 
-拓展是**会被整体搬动**的目录。本轮把 `scripts/<子目录>/` 下的脚本迁到
-`extensions/scripts/<id>/` 时，深度从 2 变成 3（`bench/` 那批变成 4），于是两类路径同时失准：
+拓展是**会被整体搬动**的目录。本轮把 `core/scripts/<子目录>/` 下的脚本迁到
+`extensions/core/scripts/<id>/` 时，深度从 2 变成 3（`bench/` 那批变成 4），于是两类路径同时失准：
 
 | 类 | 症状 | 危险度 |
 | --- | --- | --- |
@@ -652,7 +652,7 @@ npm run check:layout -- --list=extension-path-drift
 
 基线 **0**。判据分两支，分开是因为它们的正确性问题根本不同：
 
-- **带具体路径段的**（`__dirname/../../runtime/node/backend/src`）→ 判**存不存在**（并试
+- **带具体路径段的**（`__dirname/../../core/runtime/node/backend/src`）→ 判**存不存在**（并试
   `.js/.cjs/.mjs/.json` 后缀，因为有些 join 是当 require 说明符用的）。这里**不能**复用
   `resolvesOnDisk`：那个函数答的是「node 能不能 require 它」，会因为一个真实存在的目录里没有
   `index.js` 就判它不存在。
@@ -679,4 +679,4 @@ npm run check:layout -- --list=extension-path-drift
 - 常驻/一次性/按需 生命周期边界：`[DESIGN-ARCH-062]` khyos 后台常驻与按需加载生命周期边界
 - 工具契约与漏斗：`[DESIGN-ARCH-015]` 编码规范、`npm run check:tool-contract`
 - 项目定位（拓展的上游意图）：`[INIT-PRD-002]` 项目-定位
-- 落地件：`runtime/node/backend/src/services/domain/extensions/extensions/extensionRoots.js`（根与 manifest 单一真源）；完整清单见第七节
+- 落地件：`core/runtime/node/backend/src/services/domain/extensions/extensions/extensionRoots.js`（根与 manifest 单一真源）；完整清单见第七节

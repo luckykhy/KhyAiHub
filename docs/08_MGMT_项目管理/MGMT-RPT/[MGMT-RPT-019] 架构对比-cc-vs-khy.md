@@ -9,9 +9,9 @@
 > 2. **queryEngine 的 V2 状态机已删除**（`queryEngine.js:14-21`）；当前是 legacy loop + 可选 agentic
 >    harness 双路，底层统一委托 `toolUseLoop.js`。`KHY_QUERY_ENGINE_V2` 已废弃无效。
 > 3. **全仓仅一个 `KHY_DEFER_TOOLS` defer 门**（`tools/index.js:38`），不存在复数 defer 门族。
-> 4. **后台任务已落地**：`khy tasks run`（每任务一个分离子进程 `scripts/task-runner.js`，关掉 REPL 也存活），
+> 4. **后台任务已落地**：`khy tasks run`（每任务一个分离子进程 `core/scripts/task-runner.js`，关掉 REPL 也存活），
 >    见 `backgroundTaskSpec.js`/`backgroundTaskLauncher.js`。
-> 5. **执行治理守卫是 7 个** `scripts/check-*.js`（leaf-contract / agent-rules / change-safety /
+> 5. **执行治理守卫是 7 个** `core/scripts/check-*.js`（leaf-contract / agent-rules / change-safety /
 >    flag-registry / lifecycle-policy / model-hardcoding / tool-contract），不止「三守卫」。
 > 6. **工具面按角色裁剪** `toolProfile` 的 profile 为 `minimal/coding/analysis/verification`；"Explore" 是
 >    **Agent 角色名**（映射到 minimal profile），非独立 profile。

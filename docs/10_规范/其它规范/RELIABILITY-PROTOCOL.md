@@ -118,7 +118,7 @@ try { store.heartbeatTask(...); } catch { /* best-effort */ }
 ### 2.5 实现参考
 
 - `services/backend/src/tasks/largeTaskRuntimeStore.js` — 状态机定义
-- `services/backend/scripts/task-runner.js` — detached runner + heartbeat
+- `services/backend/core/scripts/task-runner.js` — detached runner + heartbeat
 
 ---
 
@@ -478,7 +478,7 @@ running → retry_wait（等待 3s）
 
 - `services/backend/src/services/toolCalling.js:1256` — emitWrapper fail-soft
 - `services/backend/src/services/receiptService.js:291-294` — 写入失败 non-critical
-- `services/backend/scripts/task-runner.js:34-36` — heartbeat fail-soft
+- `services/backend/core/scripts/task-runner.js:34-36` — heartbeat fail-soft
 
 ---
 
@@ -560,7 +560,7 @@ TUI 和 Web 后端是**不同进程**，共享同一份磁盘存储（`large_tas
   title: '可靠性契约校验(状态机/Watchdog/Receipt/AbortSignal)',
   tier: 'must',
   kind: 'deterministic',
-  command: 'node scripts/ci/validate-reliability.js',
+  command: 'node core/scripts/ci/validate-reliability.js',
 }
 ```
 
@@ -576,8 +576,8 @@ TUI 和 Web 后端是**不同进程**，共享同一份磁盘存储（`large_tas
 
 ### 10.3 实现参考
 
-- `scripts/ci/validate-reliability.js` — 可靠性契约校验执行器
-- `scripts/release/lib/releaseGateStages.js` — 门禁阶段定义
+- `core/scripts/ci/validate-reliability.js` — 可靠性契约校验执行器
+- `core/scripts/release/lib/releaseGateStages.js` — 门禁阶段定义
 
 ---
 
@@ -600,5 +600,5 @@ TUI 和 Web 后端是**不同进程**，共享同一份磁盘存储（`large_tas
 |------|------|
 | `COMMUNICATION-PROTOCOL.md`（规划中，尚未创建） | 互补：消息传输协议 |
 | `FILE-FORMAT-PROTOCOL.md` | 互补：文件存储格式 |
-| `scripts/ci/validate-reliability.js` | 实现：可靠性校验执行器 |
-| `scripts/release/lib/releaseGateStages.js` | 集成：可靠性门禁阶段 |
+| `core/scripts/ci/validate-reliability.js` | 实现：可靠性校验执行器 |
+| `core/scripts/release/lib/releaseGateStages.js` | 集成：可靠性门禁阶段 |

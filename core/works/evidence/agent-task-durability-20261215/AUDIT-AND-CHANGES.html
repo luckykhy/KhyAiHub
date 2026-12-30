@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: AUDIT-AND-CHANGES.md -->
+<title>Agent 任务持久化 / 断点恢复 / 幂等执行 —— 审计与最小修改报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>agent-task-durability-20261215<span class="sep">›</span>Agent 任务持久化 / 断点恢复 / 幂等执行 —— 审计与最小修改报告</div>
+      <header class="hero reveal"><h1>Agent 任务持久化 / 断点恢复 / 幂等执行 —— 审计与最小修改报告</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#agent-任务持久化-断点恢复-幂等执行-审计与最小修改报告">Agent 任务持久化 / 断点恢复 / 幂等执行 —— 审计与最小修改报告</a></li><li class="lvl-2"><a href="#一-审计结论">一、审计结论</a></li><li class="lvl-2"><a href="#二-最小修改-未重写-runtime-未覆盖任何已有改动">二、最小修改（未重写 Runtime，未覆盖任何已有改动）</a></li><li class="lvl-2"><a href="#三-9-个目标覆盖">三、9 个目标覆盖</a></li><li class="lvl-2"><a href="#四-真实测试证据">四、真实测试证据</a></li><li class="lvl-2"><a href="#五-接线提示-调用方需做一处">五、接线提示（调用方需做一处）</a></li><li class="lvl-2"><a href="#后续修正-bundle-mjs-的-21-条-warning-同日">后续修正：bundle.mjs 的 21 条 warning（同日）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="agent-任务持久化-断点恢复-幂等执行-审计与最小修改报告">Agent 任务持久化 / 断点恢复 / 幂等执行 —— 审计与最小修改报告<a class="anchor" href="#agent-任务持久化-断点恢复-幂等执行-审计与最小修改报告" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-15　分支：<code>feat/terminal-structure-hybrid</code></p>
+<h2 id="一-审计结论">一、审计结论<a class="anchor" href="#一-审计结论" aria-label="锚点">#</a></h2>
+<p>现有能力<strong>分散但扎实</strong>，缺少把「一次 Agent 任务」串起来的统一运行账本：</p>
+<table><thead><tr><th>现有模块</th><th>已具备</th><th>缺口</th></tr></thead><tbody><tr><td><code>coordinator/taskBoard.js</code></td><td>SQLite CAS 认领、7 态看板、<code>claim_expires</code> 启动恢复 <code>expireStaleClaims</code></td><td>面向 coordinator 任务，非对话任务；无逐轮事件流</td></tr><tr><td><code>coordinator/workerAttemptStore.js</code></td><td>attempt 落盘、跨重启 running→interrupted</td><td>只记 spawn 起止，无工具调用/结果</td></tr><tr><td><code>services/sessionPersistence.js</code></td><td>会话 JSONL 双轨 + fsync + 单写者租约</td><td>以 session 为主键，无 task 状态/幂等收据</td></tr><tr><td><code>services/tool/toolLoopJournal.js</code></td><td>逐轮 start/iteration/end、<code>findIncompleteRuns</code></td><td>只有 name/ok/耗时，无 call id 与结果内容；非任务状态机</td></tr><tr><td><code>tasks/largeTaskRuntimeStore.js</code></td><td>11 态状态机 + <code>idempotency_key</code> + 事件/检查点</td><td>面向 large task 编排，未被对话 Agent 复用</td></tr></tbody></table>
+<p><strong>核心缺口</strong>：没有一个以 <code>(task_id, session_id)</code> 为主键、把「每轮模型请求 → 工具调用 → 工具结果 → 终态」串成<strong>可游标续传事件流</strong>、并提供<strong>工具调用级幂等收据</strong>的层。结果是：</p>
+<ul><li>SSE 断开/页面刷新只能整段重放或凭模型重新判断 —— 后者会重复执行已成功的副作用；</li><li>副作用工具无调用级去重，网络抖动可导致重复提交/删除/写入。</li></ul>
+<h2 id="二-最小修改-未重写-runtime-未覆盖任何已有改动">二、最小修改（未重写 Runtime，未覆盖任何已有改动）<a class="anchor" href="#二-最小修改-未重写-runtime-未覆盖任何已有改动" aria-label="锚点">#</a></h2>
+<p>新增一个自包含叶子模块 + 独立路由 + 单行挂载，核心文件 <code>toolCalling.js</code>/<code>server.js</code> 本身无未提交修改：</p>
+<ol><li><strong>新增</strong> <code>src/tasks/agentTaskLedger.js</code>（约 480 行）<ul><li>每任务独立目录 <code>&lt;jobs&gt;/agent-tasks/&lt;taskId&gt;/</code>：<code>task.json</code>（状态）+ <code>events.jsonl</code>（追加事件）+ <code>receipts.json</code>（幂等收据）+ <code>cancel.flag</code>（取消锁）；原子写复用 <code>utils/atomicWriteJson</code>，路径走 <code>dataHome</code>。</li><li>7 态状态机 <code>pending/running/waiting/success/failed/cancelled/interrupted</code>，终态不可逆、迁移带 CAS 语义。</li><li>事件单调递增 <code>seq</code>；<code>getEventsSince(taskId, cursor)</code> 供 SSE 续传。</li><li><code>beginTool</code> 幂等闸门：<code>success</code>→replay 缓存结果；<code>in_progress</code>→waiting 去重；<code>retry</code> 仅对 owner 进程已死者放行。键 = 显式 callId 或参数规范化哈希。</li><li><code>summarizeResume</code> 只依据落盘事件/收据，<strong>不凭模型重新判断</strong>是否执行过。</li><li><code>recoverInterrupted</code> 按 owner pid 存活性把遗留活动任务标 <code>interrupted</code>（不猜续跑，安全优先）。</li><li>门控 <code>KHY_AGENT_TASK_LEDGER=0</code> → 写全 no-op、读走内存视图，逐字节不影响既有行为。</li></ul></li></ol>
+<ol><li><strong>新增</strong> <code>src/routes/agentTasks.js</code>：<code>GET /api/agent-tasks/:id/events</code>（SSE，<code>Last-Event-ID</code> 游标续传）、快照/取消/收据只读端点。路由内自带认证。</li><li><strong>接线</strong>（opt-in，最小侵入）<ul><li><code>src/services/tool/toolCalling.js</code>：<code>executeTool</code> 入口加幂等闸门，仅当调用方传 <code>traceContext.ledgerTaskId</code> 且为写工具时介入；回放命中在权限网关<strong>之前</strong>返回（已成功副作用不二次审批）；未传时行为逐字节不变。<code>gatewayDecision</code> 检查整块原样保留，仅位置移到闸门之后。</li><li><code>server.js</code>：单行挂载路由 + 启动时 <code>recoverInterrupted()</code>。</li></ul></li></ol>
+<h2 id="三-9-个目标覆盖">三、9 个目标覆盖<a class="anchor" href="#三-9-个目标覆盖" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>目标</th><th>落点</th></tr></thead><tbody><tr><td>1 独立 task_id/session_id/状态/执行记录</td><td><code>createTask</code> + 每任务目录</td></tr><tr><td>2 每轮请求/工具/结果/终态持久化</td><td><code>recordModelRequest</code> / <code>beginTool</code> / <code>finishTool</code> / <code>transition</code> → events.jsonl</td></tr><tr><td>3 刷新/SSE 断开后恢复</td><td><code>getEventsSince(cursor)</code> + SSE 路由 <code>Last-Event-ID</code></td></tr><tr><td>4 重连不重复成功工具</td><td><code>beginTool</code> success→replay + <code>executeTool</code> 闸门前置回放</td></tr><tr><td>5 副作用工具幂等</td><td>写工具 opt-in + callId/规范化哈希键 + 收据</td></tr><tr><td>6 七态区分</td><td><code>STATUS</code> + <code>TRANSITIONS</code></td></tr><tr><td>7 异常退出识别/恢复/中断</td><td><code>recoverInterrupted</code>（pid 存活判定，幂等）</td></tr><tr><td>8 取消持久化 + 禁止后台</td><td><code>cancel.flag</code> + <code>cancelTask</code> + <code>shouldStop</code></td></tr><tr><td>9 恢复以历史为准</td><td><code>summarizeResume</code> / <code>hasSuccessfulTool</code> 只读落盘记录</td></tr></tbody></table>
+<h2 id="四-真实测试证据">四、真实测试证据<a class="anchor" href="#四-真实测试证据" aria-label="锚点">#</a></h2>
+<p>见同目录 <code>test-evidence.txt</code>。摘要：</p>
+<ul><li>账本单元 <strong>13/13</strong>、端到端 <strong>5/5</strong>、相关回归 <strong>14/14 + 7/7</strong> 全绿。</li><li>端到端包含：真实 HTTP SSE 断线→<code>Last-Event-ID</code> 续传不重放；真实子进程启动恢复标 interrupted；真实 <code>executeTool</code> 命中收据时工具 handler <strong>0 次执行</strong>（<code>replay:true, realExecDelta:0</code>）；多会话并发隔离。</li></ul>
+<blockquote><p>说明：测试进程会探测 Windows 注册表触发沙箱的 <code>reg.exe</code> 黑名单提示，属测试环境探测噪声，与本次改动无关；所有测试结果均已完整输出。CI 守卫 <code>check-agent-rules.js</code> 的 2 errors/21 warnings 全部来自工作区已存在的打包产物 <code>core/works/ship/npm/bundled/runtime/khy/bundle.mjs</code>，本次新增文件零命中。</p></blockquote>
+<h2 id="五-接线提示-调用方需做一处">五、接线提示（调用方需做一处）<a class="anchor" href="#五-接线提示-调用方需做一处" aria-label="锚点">#</a></h2>
+<p>Agent Runtime 若要把对话任务纳入账本，在 <code>executeTool</code> 的 traceContext 传入 <code>ledgerTaskId</code>（及可选 <code>callId</code> 作为幂等键），并在任务开始/结束处调用 <code>createTask</code>/<code>transition</code>。未接时现有路径完全不变 —— 这是刻意的可回退最小面。</p>
+<h2 id="后续修正-bundle-mjs-的-21-条-warning-同日">后续修正：bundle.mjs 的 21 条 warning（同日）<a class="anchor" href="#后续修正-bundle-mjs-的-21-条-warning-同日" aria-label="锚点">#</a></h2>
+<p>上表中的 21 条 <code>no-opaque-status</code> 经复现确认为<strong>误报</strong>：守卫按物理行提取引号字面量，<br>而 minified 产物单行可达 58 万字符，跨引号错配后把整段代码当成一个字面量；实际命中<br>词来自 mime 表的 <code>wordprocessingml</code>、HTTP 102 的 <code>&quot;Processing&quot;</code> 以及 <code>text:</code> / <code>onChunk:</code><br>接线标识，没有一条是给用户看的含糊状态文案。</p>
+<p>修正方式：在 <code>scripts/ci/check-agent-rules.js</code> 增加 <code>isGeneratedBundlePath()</code>，仅对<br><code>bundle.mjs</code>（esbuild 派生副本，源码在仓内且被直接扫描）豁免 <code>no-opaque-status</code>；<br>其它规则一律不变。新增 2 条回归测试（产物不报 / 同内容在普通源码照报）。</p>
+<p>复验：<code>node --test scripts/tests/check-agent-rules.test.js</code> → 41/41 通过；<br><code>node scripts/ci/check-agent-rules.js --changed</code> → <strong>0 warning</strong>，仅剩 2 条<br><code>no-hardcoded-abs-path</code>（bundle 内的测试固件 <code>claudeCode.test.js</code> 副本，本次按范围保留）。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../core/works/design/memory-scheme/README.html"><div class="dir">← 上一篇</div><div class="ttl">记忆方案导读（一页纸）</div></a><a class="next" href="../../../../core/works/evidence/agentbus-stale-endpoint-20261203.html"><div class="dir">下一篇 →</div><div class="ttl">AgentBus 旧无线调试地址 starvation 修复记录</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../";window.__KHY_CUR__="core/works/evidence/agent-task-durability-20261215/AUDIT-AND-CHANGES.html";</script>
+<script src="../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

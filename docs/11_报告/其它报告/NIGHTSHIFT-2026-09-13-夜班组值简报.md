@@ -52,7 +52,7 @@
 ## 四、验收（全绿）
 
 - 改动的 3 个后端文件 + 3 个前端文件：`eslint --max-warnings 0` **0 error / 0 warning**。
-- `node scripts/ci/check-agent-rules.js`（6 文件）：**no violations**。
+- `node core/scripts/ci/check-agent-rules.js`（6 文件）：**no violations**。
 - `npx jest tests/promptOnDemandSections.test.js tests/gatewayAdapters.stability.test.js`：**2 套件 / 36 用例全绿**。
 - khyquant `npx vitest markdown.test.js useChannelHealth.test.js`：**2 文件 / 22 用例全绿**。
 - `node bin/khy.js doctor`：32 通过 · 8 警告。8 条警告均为**预存环境项**（Git 未装、akshare 未装、AI 密钥未配、relay 404、首段语言偏航、后端服务未运行），**非本轮改动引入**。

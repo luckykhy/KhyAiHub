@@ -13,7 +13,7 @@
 | B2 | 三态标注 | ✓ | 16/19 目录索引状态列归一（在产 / 存档 / 派生） |
 | B3 | TUI 簇 20 → 5 | ✓ | `[DESIGN-ARCH-122] TUI 设计族总纲` + 21 篇隶属头 |
 | B4a | 还原簇加隶属头 | ✓ | `[OPS-MAN-207] 还原子系统总纲` + 5 篇手写文档加头 |
-| B4b | 路径常量收敛 | ✓ | `scripts/lib/docsPaths.js` 单一真源；`scripts/`+`extensions/scripts/` 20 处替换 |
+| B4b | 路径常量收敛 | ✓ | `core/scripts/lib/docsPaths.js` 单一真源；`core/scripts/`+`extensions/core/scripts/` 20 处替换 |
 | B5 | OCR 族 17 → 3 | ✓ | `[OPS-MAN-208] OCR 兜底族总纲` + 17 篇隶属头 |
 | B6 | 散落形态收敛 | ✓（含订正） | `[OPS-MAN-209] AI 供应商接入族总纲` + 4 篇姊妹篇边界块 |
 | B7 | 长文档处置 | ✓（含改判） | `[DESIGN-FE-002]` 1,490 → 主篇 103 行 + 7 子篇；`081` 改判不拆 |
@@ -41,7 +41,7 @@
 原因：DR1 禁删、DR7 禁移。物理合并的收益是文件数，风险是运行时静默失效——不划算。
 B3 / B4a / B5 / B6 四批全部走此范式，共 5 篇总纲（`ARCH-122`、`OPS-MAN-207/208/209`）。
 
-> **生成层边界**（B4a 发现）：`scripts/restore/*.js --gen-doc` 产出 18 篇带「请勿手改」banner 的文档，
+> **生成层边界**（B4a 发现）：`core/scripts/restore/*.js --gen-doc` 产出 18 篇带「请勿手改」banner 的文档，
 > 手改会被下次生成覆盖。故 B4a 只给 5 篇**手写**还原文档加头；`096` 同理跳过。
 > 要给生成层文档加导航，必须改生成器——已列 followup。
 
@@ -50,7 +50,7 @@ B3 / B4a / B5 / B6 四批全部走此范式，共 5 篇总纲（`ARCH-122`、`OP
 **问题**：`checkDocsIndexComplete` 要求阶段目录（`01`–`09`）的每一篇 `.md` 在**主索引**里逐字出现，
 导致主索引必须与 7 个就近索引重复同一份清单，B1「主索引降为导读」的意图被这条守卫卡死。
 
-**改法**（`scripts/ci/check-repo-layout.js`）：覆盖判据由「主索引里有」放宽为
+**改法**（`core/scripts/ci/check-repo-layout.js`）：覆盖判据由「主索引里有」放宽为
 「**主索引里有** 或 **本阶段就近 `00_INDEX_*` 里有**」；被就近索引接管的份数另计入
 `docs-index-delegated`（观察口径，不入基线、不判违规）。仍亮红的只剩「两处都没有」的真漏链。
 
@@ -76,7 +76,7 @@ B3 / B4a / B5 / B6 四批全部走此范式，共 5 篇总纲（`ARCH-122`、`OP
 | --- | --- |
 | `docs:verify` | 1056 源 md / 1057 html / 12594 本地链接 **全通过** |
 | `check:repo-layout` | `docs-index-complete 0`、`unresolved-require 0`、`extension-* 0`；`dangling-task 87`（≤基线）、`cross-layer-require 39`（与基线持平） |
-| `scripts/tests/check-repo-layout.test.js` | **49/49 通过** |
+| `core/scripts/tests/check-repo-layout.test.js` | **49/49 通过** |
 | `check-rules-registry` | 通过（TOOLING-007 双向一致、TOOLING-008 规则卡逐字节一致） |
 | `check-gov-rules` | 通过（GOV-MOD-004 十板块 / GOV-TOOL-004/005/006） |
 | `check-agent-docs`（DOCS-003） | 0 error / 0 warning |

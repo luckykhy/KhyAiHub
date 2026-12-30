@@ -178,8 +178,8 @@
 | P1-8 | 工具体系收敛 | 未开始 | 目录工具 + 平铺工具 + legacy bridge 并存 | 统一 tool 定义规范，逐步下线 legacy 入口 | `backend/src/tools/index.js`, `backend/src/services/toolCalling.js`, `backend/src/tools/*` | 工具注册链路单一；重复实现减少 |
 | P1-9 | 端口与服务发现统一 | 未开始 | 自动端口递增已存在，但客户端提示不总是同源 | 始终输出“实际端口 + 客户端配置方式” | `backend/server.js`, `backend/src/cli/handlers/service.js`, `frontend/src/config/*` | 端口冲突下仍可一次连通 |
 | P2-10 | 前端/旅程测试补齐 | 未开始 | 后端测试较多，前端自动化较弱 | 前端关键链路自动化 + CLI 用户旅程测试 | `frontend/*`, `.github/workflows/*`, `backend/tests/cli/*` | 回归缺陷前置发现率提升 |
-| P2-11 | 文档自动同步 | 未开始 | README 发布说明版本滞后于 0.1.51 | 发布流程自动更新/校验文档版本块 | `README.md`, `scripts/ci/*`, `.github/workflows/release*.yml` | 文档版本与发布版本始终一致 |
-| P2-12 | 目录治理与能力归一 | 未开始 | `backend/frontend` 与 `ai-*` 并行，边界心智成本高 | 明确边界：合并、桥接或淘汰路线 | `docs/03_DESIGN_设计/*`, `package.json`, `scripts/*` | 新成员可在 30 分钟内理解目录职责 |
+| P2-11 | 文档自动同步 | 未开始 | README 发布说明版本滞后于 0.1.51 | 发布流程自动更新/校验文档版本块 | `README.md`, `core/scripts/ci/*`, `.github/workflows/release*.yml` | 文档版本与发布版本始终一致 |
+| P2-12 | 目录治理与能力归一 | 未开始 | `backend/frontend` 与 `ai-*` 并行，边界心智成本高 | 明确边界：合并、桥接或淘汰路线 | `docs/03_DESIGN_设计/*`, `package.json`, `core/scripts/*` | 新成员可在 30 分钟内理解目录职责 |
 
 ---
 

@@ -4,7 +4,7 @@ REM khy-cli.bat - Khy-OS CLI shortcut
 REM =============================================================================
 REM
 REM Delegates to khy.bat instead of spawning node directly. It used to be
-REM `node "%~dp0runtime\node\backend\bin\khy.js" %*` with no environment at
+REM `node "%~dp0terminal\bin\khy.js" %*` with no environment at
 REM all, which meant the data home, cache and session store forked onto a
 REM different tree than every other entry point -- one machine, two states.
 REM Going through khy.bat costs a cached Python probe (~0ms after the first

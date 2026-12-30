@@ -23,16 +23,16 @@
 - MoonBit/WASM 层：
   - `backend/wasm-indicators/`（纯指标算法）
   - `backend/src/services/wasmAppService.js`（WASM 应用导出执行）
-  - `scripts/moonbit/run-wasm-indicators-tests-offline.sh`（离线验证）
+  - `core/scripts/moonbit/run-wasm-indicators-tests-offline.sh`（离线验证）
 
 ## 构建与交付
 
 - 统一组件构建入口：
-  - `scripts/build-khy-os.sh`
+  - `core/scripts/build-khy-os.sh`
 - VMware 镜像规划/构建：
-  - `extensions/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan|vmware-create`
+  - `extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan|vmware-create`
 - 便携包：
-  - `extensions/scripts/khy-portable/build-usb-portable.sh`
+  - `extensions/core/scripts/khy-portable/build-usb-portable.sh`
 
 ## WASM ABI
 

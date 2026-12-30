@@ -55,7 +55,7 @@
 | `docs:lint` | 通过，0 error / 0 warning |
 | `docs:build` | 通过，生成 1665 个页面 |
 | `docs:verify` | 通过，HTML 与本地链接完整 |
-| `check:layout` | 文档索引检查通过；整体失败于既存影子目录 `runtime/node/backend/.khy` |
+| `check:layout` | 文档索引检查通过；整体失败于既存影子目录 `core/runtime/node/backend/.khy` |
 | 发布策略 | 自动发布禁用 |
 
 测试日志：

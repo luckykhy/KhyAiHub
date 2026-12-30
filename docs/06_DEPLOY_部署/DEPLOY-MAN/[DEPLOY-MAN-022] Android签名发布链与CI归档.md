@@ -1,7 +1,7 @@
 # [DEPLOY-MAN-022] Android 签名发布链与 CI 归档
 
 > 交付物：`dist/android/`（`app-release.apk` + `app-release.aab` + `mapping.txt` + `SHA256SUMS.txt`）。
-> 本篇管它在 CI 里怎么被构建、签名、归档。**本地怎么构建见 `scripts/release/build-android.ps1` 头注**，两处不重复。
+> 本篇管它在 CI 里怎么被构建、签名、归档。**本地怎么构建见 `core/scripts/release/build-android.ps1` 头注**，两处不重复。
 > 登记表侧的条目是 `BUILD-OUTPUTS.json` 的 `android-release-chain`（2026-11-20 补登记）。
 
 ## 0. 为什么需要 CI 归档这一环
@@ -25,7 +25,7 @@ git 追踪不到它，所以它**没有任何版本库意义上的备份**。
 | Setup Android SDK | `android-actions/setup-android@v3`，设 `ANDROID_SDK_ROOT` / `ANDROID_HOME`（脚本 `:152-163` 认这两个），并自动接受 licence |
 | Setup Flutter | `subosito/flutter-action@v2`，**pin 3.47.2**（自带 Dart 3.13.2，对齐 pubspec 的 `sdk: ^3.13.2`） |
 | Materialize release keystore | 从 secret 解出 keystore 到 `android/khyos-release.keystore` |
-| Build signed release APK and AAB | 直接调 `scripts/release/build-android.ps1`，不重写构建逻辑 |
+| Build signed release APK and AAB | 直接调 `core/scripts/release/build-android.ps1`，不重写构建逻辑 |
 | Verify release signature | `verify-android-signature.js` 交叉核对 APK signer 与 keystore；非 release 签名就 `throw` |
 | Upload artifacts | `actions/upload-artifact@v4`，retention 30 天 |
 
@@ -74,7 +74,7 @@ Settings → Secrets and variables → Actions → New repository secret：
 - 复杂的那块（`Verify release signature`）与送检片段**逐字节一致**
 - `bash base64 -d` 字节级往返一致
 - `build-android.ps1` 在 5.1 下解析干净，且已用 5.1 跑通过一次完整签名构建
-- `scripts/ci/check-workflow-sanity.js --changed`：0 error
+- `core/scripts/ci/check-workflow-sanity.js --changed`：0 error
 
 **未验证**（需要推 tag 才能测，属于发布动作，没做）：
 
@@ -102,13 +102,13 @@ gh run watch
 
 | 用途 | 路径 |
 |---|---|
-| 构建脚本（签名优先级、产物命名的真源） | `scripts/release/build-android.ps1` |
-| 签名校验（交叉核对 APK signer 与 keystore） | `scripts/release/verify-android-signature.js` |
-| gradle 签名配置（读 `KHY_ANDROID_*` 与 `key.properties`） | `delivery/channel/mobile/khy-os-client-app/android/app/build.gradle:156-196` |
+| 构建脚本（签名优先级、产物命名的真源） | `core/scripts/release/build-android.ps1` |
+| 签名校验（交叉核对 APK signer 与 keystore） | `core/scripts/release/verify-android-signature.js` |
+| gradle 签名配置（读 `KHY_ANDROID_*` 与 `key.properties`） | `apk/khy-os-client-app/android/app/build.gradle:156-196` |
 | CI job | `.github/workflows/build-executables.yml` 的 `build-android` |
 | 登记表条目 | `docs/10_规范/registry/BUILD-OUTPUTS.json` 的 `android-release-chain` |
-| keystore / 口令（**gitignored，全仓唯一一份**） | `delivery/channel/mobile/khy-os-client-app/android/khyos-release.keystore`、同目录 `key.properties` |
-| 防误删 | `scripts/maintenance/clean.js` 的 `PROTECTED_FILE_EXACT` |
+| keystore / 口令（**gitignored，全仓唯一一份**） | `apk/khy-os-client-app/android/khyos-release.keystore`、同目录 `key.properties` |
+| 防误删 | `core/scripts/maintenance/clean.js` 的 `PROTECTED_FILE_EXACT` |
 
 > `PROTECTED_FILE_EXACT` 里同时列了 `android/app/build.gradle`（Groovy，签名配置所在）和
 > `android/build.gradle.kts`（Kotlin，项目级）——两个都存在、都未被 git 跟踪、都是承重构建入口。

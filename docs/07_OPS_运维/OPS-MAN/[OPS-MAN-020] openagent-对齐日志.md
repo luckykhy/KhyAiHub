@@ -49,14 +49,14 @@
      - KHY 现状：`backend/src/skills/index.js` 现已对两种键风格的 trigger 与可调用标志进行归一化
      - 决策：适配（在保持向后兼容的同时，稍后再收敛到单一规范格式）。
 - 已提交动作：
-  - 代码：新增 `scripts/ci/check-skill-evals.js`、`backend/src/skills/evals/` 下的评测 schema/baseline 文件、`.github/workflows/ci.yml` 中的 CI 钩子、`package.json` 中的 npm 脚本、`backend/src/skills/index.js` 中的加载器兼容性加固，以及回归测试 `backend/tests/services/skillsManifestCompat.test.js`。
+  - 代码：新增 `core/scripts/ci/check-skill-evals.js`、`backend/src/skills/evals/` 下的评测 schema/baseline 文件、`.github/workflows/ci.yml` 中的 CI 钩子、`package.json` 中的 npm 脚本、`backend/src/skills/index.js` 中的加载器兼容性加固，以及回归测试 `backend/tests/services/skillsManifestCompat.test.js`。
   - 验证：
-    - `node --check scripts/ci/check-skill-evals.js`
+    - `node --check core/scripts/ci/check-skill-evals.js`
     - `node --check backend/src/skills/index.js`
-    - `node scripts/ci/check-skill-evals.js --report docs/reports/skill-eval-latest.json`
+    - `node core/scripts/ci/check-skill-evals.js --report docs/reports/skill-eval-latest.json`
     - `npm run check:quality-gates`
     - `npm run --workspace backend test -- --runInBand backend/tests/services/skillsManifestCompat.test.js`
-    - `node scripts/check-agent-rules.js --changed`（本对齐切片之外、预先存在的已修改文件中仍有告警）
+    - `node core/scripts/check-agent-rules.js --changed`（本对齐切片之外、预先存在的已修改文件中仍有告警）
 - 评分更新：
   - D2: 1 -> 2
   - D5: 2 -> 2
@@ -75,7 +75,7 @@
      - 决策：采纳（强制元数据完整性以提升评测信号质量）。
   2. [能力][高] 基线使用面向场景、带显式断言列表的评测用例；KHY 此前仅有元数据级检查，缺少用于技能行为引导的场景断言。
      - 基线证据：`/tmp/oh-my-openagent-dev/oh-my-openagent-dev/.agents/skills/work-with-pr-workspace/evals/evals.json`
-     - KHY 现状：新增 `backend/src/skills/evals/skill-scenario-suite.json` + `scripts/ci/check-skill-scenarios.js`，带 prompt 级断言与阈值。
+     - KHY 现状：新增 `backend/src/skills/evals/skill-scenario-suite.json` + `core/scripts/ci/check-skill-scenarios.js`，带 prompt 级断言与阈值。
      - 决策：采纳（增加场景式评测契约与自动化 runner）。
   3. [流程][中] 基线存储迭代产物以便持续比较；KHY 有静态报告输出但没有用于场景级跟踪的第二报告通道。
      - 基线证据：`/tmp/oh-my-openagent-dev/oh-my-openagent-dev/.agents/skills/work-with-pr-workspace/iteration-1/eval-1/eval_metadata.json`
@@ -98,7 +98,7 @@
       - `backend/src/skills/built-in/verify/manifest.json`
     - 新增场景评测套件与 runner：
       - `backend/src/skills/evals/skill-scenario-suite.json`
-      - `scripts/ci/check-skill-scenarios.js`
+      - `core/scripts/ci/check-skill-scenarios.js`
       - `backend/src/skills/evals/skill-scenario-report.schema.json`
     - CI/质量集成：
       - `package.json`（`check:skill-scenario-eval`，扩展 `check:quality-gates`）
@@ -108,10 +108,10 @@
       - `docs/reports/skill-eval-latest.json`
       - `docs/reports/skill-scenario-eval-latest.json`
   - 验证：
-    - `node scripts/ci/check-skill-evals.js --report docs/reports/skill-eval-latest.json` -> PASS（`overall=1.000`，`warning-failures=0`）
-    - `node scripts/ci/check-skill-scenarios.js --report docs/reports/skill-scenario-eval-latest.json` -> PASS（`15/15 assertions`）
+    - `node core/scripts/ci/check-skill-evals.js --report docs/reports/skill-eval-latest.json` -> PASS（`overall=1.000`，`warning-failures=0`）
+    - `node core/scripts/ci/check-skill-scenarios.js --report docs/reports/skill-scenario-eval-latest.json` -> PASS（`15/15 assertions`）
     - `npm run --workspace backend test -- --runInBand backend/tests/services/skillsManifestCompat.test.js` -> PASS
-    - `node scripts/check-agent-rules.js --changed` -> 预先存在的无关文件中仍有告警
+    - `node core/scripts/check-agent-rules.js --changed` -> 预先存在的无关文件中仍有告警
     - `npm run check:quality-gates` -> PASS（版本同步 + 语法检查 + 技能评测 + 技能场景评测）
 - 评分更新：
   - D2: 2 -> 3
@@ -192,7 +192,7 @@
     - `node --check backend/src/services/planModeService.js`
     - `node --check backend/tests/services/planModeService.approval.test.js`
     - `npm run --workspace backend test -- --runInBand backend/tests/services/planModeService.approval.test.js backend/tests/services/planModeService.idleTimeout.test.js`
-    - `node scripts/check-agent-rules.js --changed`（预先存在的无关文件中仍有告警）
+    - `node core/scripts/check-agent-rules.js --changed`（预先存在的无关文件中仍有告警）
 - 评分更新：
   - D1: 1 -> 2
   - D5: 3 -> 3

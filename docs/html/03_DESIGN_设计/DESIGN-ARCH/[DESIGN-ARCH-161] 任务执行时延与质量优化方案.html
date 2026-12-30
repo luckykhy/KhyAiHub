@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-161] 任务执行时延与质量优化方案.md -->
 <title>[DESIGN-ARCH-161] 任务执行时延与质量优化方案（对标 ZCode 主循环） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -66,7 +67,7 @@
 <p><code>KHY_REPLAY_LEDGER_SYNC=1</code> 行为与旧实现逐字节一致。</p>
 <ol><li>探活并行验证：预算 600ms 下 3 个慢适配器（各 3s）总耗时 ≤ ~预算+探针超时上限，</li></ol>
 <p>且选中结果与串行版一致（顺序优先）。</p>
-<ol><li><code>node scripts/ci/check-agent-rules.js --changed</code> 全绿。</li></ol>
+<ol><li><code>node core/scripts/ci/check-agent-rules.js --changed</code> 全绿。</li></ol>
 <h2 id="5-实施记录">5. 实施记录<a class="anchor" href="#5-实施记录" aria-label="锚点">#</a></h2>
 <h3 id="5-1-p0-2-回放账本-2026-09-26">5.1 P0-2 回放账本（2026-09-26）<a class="anchor" href="#5-1-p0-2-回放账本-2026-09-26" aria-label="锚点">#</a></h3>
 <ul><li><code>services/backend/src/services/domain/trajectory/trajectoryReplay/replayLedger.js</code>：</li></ul>
@@ -97,7 +98,7 @@
 <p>P0-1（适配器透传缓存语义）、P1-2 网关侧（退避/冷却/hedged race，涉<br><code>aiGatewayGenerateMethod.js</code> 与未跟踪新文件 <code>tool/loop/recovery.js</code>）、P2（预压缩，<br>与 #7 同线）——目标文件全部在途，等收口后按本文档 §2 推进。<br><code>tests/enhancedModelSelector.test.js</code> 与 <code>gatewayAutoModelWiring.test.js</code> 为 jest 风格<br>而本机 jest 包未安装（<code>npm test</code> → jest），属既有环境限制，两文件在 HEAD 上同样无法<br>本机运行；纯叶子回归由 node:test 的 <code>autoModelSelect.test.js</code> 覆盖。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-160] 惯性执行机制设计方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-160] 惯性执行机制设计方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-162] Auto模式模型粒度健康路由方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

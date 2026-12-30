@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RUNTIME-010] 工具授权须明确授予（默认拒绝）.md -->
 <title>[RUNTIME-010] 工具授权须明确授予（默认拒绝） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -32,7 +33,7 @@
 <h1 id="runtime-010-工具授权须明确授予-默认拒绝">[RUNTIME-010] 工具授权须明确授予（默认拒绝）<a class="anchor" href="#runtime-010-工具授权须明确授予-默认拒绝" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: RUNTIME-010 -->
 <blockquote><p><strong>规则卡</strong> · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。</p>
-<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-AGENT-002] 智能体工具授权矩阵.md。</p></blockquote>
+<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node core/scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-AGENT-002] 智能体工具授权矩阵.md。</p></blockquote>
 <h2 id="约束">约束<a class="anchor" href="#约束" aria-label="锚点">#</a></h2>
 <p>没有被显式授予的工具不得可被获得。① 未声明授权面不得解释为全权（禁止输出/实现为 All tools）；② 只读角色/profile/agent 不得持有任何写通道，含 Bash（重定向、sed -i、tee、git add、npm install 皆可写）——确需跑命令的角色（verify）必须显式授予，不得默认继承；③ 授权解析禁止 fail-open：未知 profile 名必须收敛为拒绝，而非放行；④ 声明面收窄必须有执行面强制与之对应，禁止仅在提示词中禁止；⑤ 同一个只读角色概念禁止有两份不一致定义；⑥ 提示词中「你没有权限」必须与机制事实一致；⑦ 权限判定失败禁止静默降级为放行，必须留痕。</p>
 <h2 id="授予权力">授予权力<a class="anchor" href="#授予权力" aria-label="锚点">#</a></h2>
@@ -49,7 +50,7 @@
 <ul><li>1.0.0 (2026-09-22) 初版 / 迁移自 无</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/规则卡/[RUNTIME-009] 删除先报部位（搓澡）.html"><div class="dir">← 上一篇</div><div class="ttl">[RUNTIME-009] 删除先报部位（搓澡）</div></a><a class="next" href="../../../../docs/html/10_规范/规则卡/[RUNTIME-011] TUI 动画节拍三方一致.html"><div class="dir">下一篇 →</div><div class="ttl">[RUNTIME-011] TUI 动画节拍三方一致</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

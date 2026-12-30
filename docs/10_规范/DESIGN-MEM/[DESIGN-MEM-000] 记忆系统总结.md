@@ -91,17 +91,17 @@ khy-os 记忆系统存在大量垃圾记忆，需要：
 ### 2.4 工具脚本
 
 **脚本文件**：
-1. **scripts/memory/clear-memory.js**
+1. **core/scripts/memory/clear-memory.js**
    - 安全清空记忆系统
    - 支持预览模式
    - 按优先级分层清理
 
-2. **scripts/memory/restore-memory.js**
+2. **core/scripts/memory/restore-memory.js**
    - 从归档中恢复记忆
    - 支持按文件/类型恢复
    - 提供完整恢复机制
 
-3. **scripts/memory/README.md**
+3. **core/scripts/memory/README.md**
    - 脚本使用说明
    - 命令参考
    - 故障排除
@@ -300,9 +300,9 @@ unset KHY_DISABLE_MEMORY
 
 ### 7.2 工具脚本
 
-- scripts/memory/clear-memory.js
-- scripts/memory/restore-memory.js
-- scripts/memory/README.md
+- core/scripts/memory/clear-memory.js
+- core/scripts/memory/restore-memory.js
+- core/scripts/memory/README.md
 
 ### 7.3 环境变量
 

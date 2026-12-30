@@ -1,0 +1,107 @@
+'use strict';
+
+/* ── DATA_PATHS 查表（DESIGN-LAY-007 §5.2 代码引用改向单点）────────────────
+ * 逻辑名 → 档位路径（相对项目数据家）。派生自
+ * docs/10_规范/registry/DATA-LOCATIONS.json 的 tiers[1..4]；2026-10-09 归位后
+ * getDataDir('conversations') 一类调用经此表直接解析到 T 档真目录。
+ * 未列入的名字走老路径，数据家根即真目录——2026-11-19 用户裁决仓库不再使用
+ * junction/symlink，不再为数据家维护任何可见别名。
+ *
+ * 从 src/utils/dataHome.js 原样抽出，避免 dataPaths.js 与 dataHome.js 双向
+ * require 在模块初始化期拿到未赋值的 module.exports；dataHome.js 再导出以兼容。
+ */
+const DATA_PATHS = {
+  conversations: 'T1-domains/sessions/conversations',
+  sessions: 'T1-domains/sessions/sessions',
+  checkpoints: 'T1-domains/sessions/checkpoints',
+  turn_checkpoints: 'T1-domains/sessions/turn_checkpoints',
+  'sessions.db': 'T2-regenerable/sessions.db',
+  'taskboard.db': 'T0-authoritative/state/taskboard.db',
+  // 模型注册真源（[DESIGN-ARCH-228]）：默认绑定 / 上下文窗口 / 能力 / 退役的单一真源。
+  // 与 taskboard.db 同档（T0-authoritative/state）：丢了不能从代码重建，只能从
+  // bundled snapshot 重新播种，而 snapshot 是快照不是真源。
+  'model-registry.db': 'T0-authoritative/state/model-registry.db',
+  // 跨会话消息中心真源：消息、未读游标、回放游标与通知偏好均不可由代码重建。
+  'message-center.db': 'T0-authoritative/state/message-center.db',
+  khyquant: 'T1-domains/_unsorted/khyquant',
+  memory: 'T1-domains/memory/memory',
+  cognitive_snapshots: 'T1-domains/memory/cognitive_snapshots',
+  gateway: 'T1-domains/ai/gateway',
+  ai_gateway_logs: 'T1-domains/ai/ai_gateway_logs',
+  prompts: 'T1-domains/ai/prompts',
+  training: 'T1-domains/ai/training',
+  'instruction-review': 'T1-domains/ai/instruction-review',
+  'ai_gateway_pricing.json': 'T1-domains/ai/ai_gateway_pricing.json',
+  'ai_gateway_customer_usage.json': 'T1-domains/ai/ai_gateway_customer_usage.json',
+  agents: 'T1-domains/agents/agents',
+  'agent-workspaces': 'T1-domains/agents/agent-workspaces',
+  orchestrator: 'T1-domains/agents/orchestrator',
+  arena: 'T1-domains/agents/arena',
+  evo_engine: 'T1-domains/agents/evo_engine',
+  approvals: 'T1-domains/agents/approvals',
+  instances: 'T1-domains/agents/instances',
+  jobs: 'T1-domains/agents/jobs',
+  plans: 'T1-domains/agents/plans',
+  projects: 'T1-domains/agents/projects',
+  tasks: 'T1-domains/agents/tasks',
+  skills: 'T1-domains/tools/skills',
+  generated_tools: 'T1-domains/tools/generated_tools',
+  commands: 'T1-domains/tools/commands',
+  hooks: 'T1-domains/tools/hooks',
+  bin: 'T1-domains/tools/bin',
+  devEnv: 'T1-domains/tools/env',
+  desktopControl: 'T1-domains/desktop/desktopControl',
+  computerUse: 'T1-domains/desktop/computerUse',
+  browser: 'T1-domains/desktop/browser',
+  'clipboard-img2file': 'T1-domains/desktop/clipboard-img2file',
+  'desktop-audit': 'T1-domains/desktop/desktop-audit',
+  telemetry: 'T1-domains/telemetry/telemetry',
+  reports: 'T1-domains/telemetry/reports',
+  events: 'T1-domains/telemetry/events',
+  receipts: 'T1-domains/telemetry/receipts',
+  ruleguard: 'T1-domains/telemetry/ruleguard',
+  feedback: 'T1-domains/telemetry/feedback',
+  audit: 'T1-domains/telemetry/audit',
+  credentials: 'T1-domains/secrets/credentials',
+  cache: 'T2-regenerable/cache',
+  'learn-cache': 'T2-regenerable/learn-cache',
+  'break-cache': 'T2-regenerable/break-cache',
+  'audit-trajectory': 'T3-archives/audit-trajectory',
+  logs: 'T3-archives/logs',
+  backups: 'T3-archives/backups',
+  db_backup: 'T3-archives/db_backup',
+  tmphq_backup: 'T3-archives/tmphq_backup',
+  'tui-nightlog': 'T3-archives/tui-nightlog',
+  trajectory_replay: 'T3-archives/trajectory_replay',
+  tmp: 'T4-transient/tmp',
+  diag: 'T4-transient/diag',
+  'r231-sb': 'T4-transient/r231-sb',
+  file_history: 'T1-domains/_unsorted/file_history',
+  toolLoop: 'T1-domains/_unsorted/toolLoop',
+  tool_results: 'T1-domains/_unsorted/tool_results',
+  bridge: 'T1-domains/_unsorted/bridge',
+  sync: 'T1-domains/_unsorted/sync',
+  updates: 'T1-domains/_unsorted/updates',
+  'pr-subscriptions': 'T1-domains/_unsorted/pr-subscriptions',
+  growth: 'T1-domains/_unsorted/growth',
+  apps: 'T1-domains/_unsorted/apps',
+  boulder: 'T1-domains/_unsorted/boulder',
+  'change-watch': 'T1-domains/_unsorted/change-watch',
+  'file-sync': 'T1-domains/_unsorted/file-sync',
+  im: 'T1-domains/_unsorted/im',
+  node: 'T1-domains/_unsorted/node',
+  resources: 'T1-domains/_unsorted/resources',
+  trajectoryGuide: 'T1-domains/_unsorted/trajectoryGuide',
+  'cli-anything': 'T1-domains/_unsorted/cli-anything',
+  khyanything: 'T1-domains/_unsorted/khyanything',
+  deployments: 'T1-domains/_unsorted/deployments',
+  extensions: 'T1-domains/_unsorted/extensions',
+  monitor: 'T1-domains/_unsorted/monitor',
+  remotedev: 'T1-domains/_unsorted/remotedev',
+  templates: 'T1-domains/_unsorted/templates',
+  workflows: 'T1-domains/_unsorted/workflows',
+  'ycode-borrowing': 'T1-domains/_unsorted/ycode-borrowing',
+  taste: 'T1-domains/base/taste',
+};
+
+module.exports = { DATA_PATHS };

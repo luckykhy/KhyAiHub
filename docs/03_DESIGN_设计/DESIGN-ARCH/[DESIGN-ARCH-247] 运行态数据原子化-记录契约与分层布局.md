@@ -165,7 +165,7 @@ desktop `keyStore`、`provider-hub` 三个写者。项目树同时存在 root
 **代码（全部新增，单文件 <2500 行，满足 R4；不改既有上帝文件）**
 
 ```
-runtime/node/backend/src/records/
+core/runtime/node/backend/src/records/
   envelope.js            # createRecord/validateRecord/mergeLatest，纯函数零 IO
   jsonl.js               # 分块流式读 + append-only 写
   memoryFact.js          # memory_fact 事件
@@ -176,8 +176,8 @@ runtime/node/backend/src/records/
   workflowRun.js         # workflow 运行事件
   projection.js          # 从记录重建 T2 索引（JSON + SQLite）
 docs/10_规范/registry/RECORD-CONTRACTS.json   # 生成物：entity→unit/fields/storage/relations
-scripts/ci/gen-record-contracts.js
-scripts/ci/check-record-contracts.js          # 漂移/孤儿写者/未登记实体即红
+core/scripts/ci/gen-record-contracts.js
+core/scripts/ci/check-record-contracts.js          # 漂移/孤儿写者/未登记实体即红
 ```
 
 **数据（严格按 DATA-LOCATIONS.json 的 T0-T4 语义）**
@@ -297,7 +297,7 @@ scripts/ci/check-record-contracts.js          # 漂移/孤儿写者/未登记实
 
 | 步骤 | 落点 | 开关 | 验证 |
 |---|---|---|---|
-| 1 契约 | `scripts/lib/recordContractRegistry.js`、`scripts/ci/gen-record-contracts.js`、`scripts/ci/check-record-contracts.js`、`docs/10_规范/registry/RECORD-CONTRACTS.json`（50 实体） | 无 | `check-record-contracts --strict` 0 error；已接 `check:wiring` |
+| 1 契约 | `core/scripts/lib/recordContractRegistry.js`、`core/scripts/ci/gen-record-contracts.js`、`core/scripts/ci/check-record-contracts.js`、`docs/10_规范/registry/RECORD-CONTRACTS.json`（50 实体） | 无 | `check-record-contracts --strict` 0 error；已接 `check:wiring` |
 | 2 信封 | `src/records/envelope.js`、`src/records/jsonl.js`、`src/contracts/records/*.schema.json` | 无 | records 定向套件 26/26；四类既有账本形状 round-trip |
 | 3 记忆事实 | `src/records/memoryFact.js`；`memdir.saveMemory/deleteMemory/readMemory` 旁路 | `KHY_RECORD_MEMORY_DUALWRITE` / `KHY_RECORD_MEMORY_V2`（均默认关） | 同一 `(type,name)` 单 id；retract 归并；读开关前后一致 |
 | 4 知识/指令/用量/审批 | `src/records/entityLog.js` + 四个既有 writer 旁路 | `KHY_RECORD_CAPTURE_DUALWRITE`（默认关） | 四类各 1 例集成测试 |
@@ -305,8 +305,8 @@ scripts/ci/check-record-contracts.js          # 漂移/孤儿写者/未登记实
 | 6 任务事件 | `src/records/taskEvents.js`：Proxy 包 `largeTaskRuntimeStore` 接口，**不改 2600+ 行巨石** | `KHY_RECORD_CAPTURE_DUALWRITE` | seq 连续；checkpoint 记录；gate 关返回原对象 |
 | 7 计划/工作流步骤 | `src/records/planStep.js` + `planModeService.savePlan/updatePersistedPlan` 旁路；`src/records/workflowRun.js` + `workflowRunWorker` 节点日志旁路 | `KHY_RECORD_CAPTURE_DUALWRITE` | 同一步骤按 id 归并最新状态；workflow 每节点/终态一行 events.jsonl |
 | 8 工作区检查点 | `checkpointService._saveManifest` 改 tmp+rename；新增 `checkpointDelta.js`（`<id>.delta.json` + CAS blob，逐文件 before/after）；`readCheckpointDelta` / `verifyCheckpointDelta`；`checkpoint-records.jsonl` | `KHY_RECORD_CAPTURE_DUALWRITE`（记录旁路） | 15 例 checkpoint + 4 例 delta + 10 例 objectStore 全绿；回滚仍走 patch/tar，契约未动 |
-| 9 派生索引 | `src/records/jsonl.js` 改为分块流式读（1 MiB + StringDecoder）；`src/records/projection.js`：`memory-index.json` + `memory-index.db`（`memory_entries`）+ `record-index.db`（`record_index` + `record_fts`，扫描 T1 全部 JSONL）；`scripts/maintenance/records-rebuild-index.js` | 无（显式命令） | 删库重建逐行相等；FTS5 可检索；Node <22.5 自动降级 JSON；真实 T1 重建 91,329 行 |
-| 10 历史回填（记忆试点） | `scripts/maintenance/records-backfill-memory.js` | `--apply` + `--infer-missing-identity`（只补 type，不按标题造 name） | 实测 2 文件：补 frontmatter 后回填 1 条，`dream_*` 归 daily_event；V2 开/关一致 |
+| 9 派生索引 | `src/records/jsonl.js` 改为分块流式读（1 MiB + StringDecoder）；`src/records/projection.js`：`memory-index.json` + `memory-index.db`（`memory_entries`）+ `record-index.db`（`record_index` + `record_fts`，扫描 T1 全部 JSONL）；`core/scripts/maintenance/records-rebuild-index.js` | 无（显式命令） | 删库重建逐行相等；FTS5 可检索；Node <22.5 自动降级 JSON；真实 T1 重建 91,329 行 |
+| 10 历史回填（记忆试点） | `core/scripts/maintenance/records-backfill-memory.js` | `--apply` + `--infer-missing-identity`（只补 type，不按标题造 name） | 实测 2 文件：补 frontmatter 后回填 1 条，`dream_*` 归 daily_event；V2 开/关一致 |
 | 11 双轨/归档/回退 | `records-dual-run-check.js`（只读对账）、`records-dual-run-watch.js`（N 天执行器，每天落 T3 快照）、`records-archive-legacy.js`（T3 gzip，只归档不删除）、`records-rollback-drill.js`（V2 开/关逐文件比对） | 无（显式命令） | 四脚本 + watcher 实跑；N=1 快照 `ok=true`；真实归档 145 条 / 40.4 MB；V2 演练 mismatches=0 |
 
 补充：`projectMemoryService.pruneProjects` 已加硬闸——`KHY_RECORD_CAPTURE_DUALWRITE`
@@ -331,7 +331,7 @@ scripts/ci/check-record-contracts.js          # 漂移/孤儿写者/未登记实
 
 ### 12.3 验证与已知红
 
-- 定向测试：`node --test runtime/node/backend/src/records/records.test.js` 26/26；
+- 定向测试：`node --test core/runtime/node/backend/src/records/records.test.js` 26/26；
   `checkpointService`/`checkpointDelta`/`checkpointObjectStore` 合计 29/29；
   `workflowRunWorker` 15/15。
 - 既有相关套件：memdir 3 套、knowledge/instruction/approval/skillCurator 4 套、
@@ -342,7 +342,7 @@ scripts/ci/check-record-contracts.js          # 漂移/孤儿写者/未登记实
 - 脚本：`records-rebuild-index`（JSON+DB，真实 T1 重建 91,329 行、0 解析错误）、
   `records-dual-run-check`（facts=1 / md=1 / errors=0）、`records-archive-legacy`
   （真实写入 145 条 / 40.4 MB）、`records-rollback-drill`（mismatches=0）均实跑通过；
-  `scripts/tests/recordsMaintenance.test.js` 4/4（对账/漂移失败/归档/回退四路子进程实测）。
+  `core/scripts/tests/recordsMaintenance.test.js` 4/4（对账/漂移失败/归档/回退四路子进程实测）。
 - 存量红（与本文无关）：`check-doc-drift` 5 份 done-missing、`check-flag-registry`
   41 error、`check-core-layers` 预算超、`archDebtScan` R2b/R3、`check-repo-layout`
   entry-buffer 2459 vs 基线 2458（新增项不在 `src/records`）。

@@ -151,6 +151,7 @@ khy-os TUI 存在两条**并行**的渲染路径，由 `App.js` 的 `threeColumn
 - **最小高度**：4 rows
 - **最大高度**：`vrows - 10`（vrows = `process.stdout.rows || 24`）
 - **可用文本宽度**：`cols - MARKER_W(2) - 2`（标记 2 列 + 光标 + margin）
+- **输入行整行宽度预算**：首行 = 标记 2 + 内联 MIC 5（仅非无边框路径）+ 文本显示宽 + 行尾光标格 1（光标在文末时追加，行中光标复用原字符格）+ 右侧提示条宽 + gap（≥1），总宽必须 ≤ `cols - 1`。`_hintSuffixNode` 与 `layoutPromptRows` 共用同一 1 列 slack；漏计行尾光标格会让整行超宽，Yoga 会压缩输入文本并裁掉最后一个字符（BUG-028，2026-12-22）
 - **折叠触发**：wrapped 行数 > maxRows 时，以光标为中心窗口化显示
 
 **边框行为**：
@@ -1456,7 +1457,7 @@ node -e "const g = require('./cli/ghostBorder'); console.log(g.ghostChar(1, 1, '
 # 4. 全量回归
 node services/backend/src/cli/tui/vim/test-vim-mode.js
 node services/backend/src/cli/tui/test-cli-keys.js
-python scripts/hq_check.py
+python core/scripts/hq_check.py
 ```
 
 ---
@@ -1479,7 +1480,7 @@ python scripts/hq_check.py
 2. **向后兼容**：`KHY_SOFT_WRAP` 和 `KHY_GHOST_BORDER` 默认 off
 3. **JS 风格**：2 空格缩进、单引号、分号、CommonJS
 4. **不改 `platform/khy_platform/__init__.py`**
-5. **改完必跑** `python scripts/hq_check.py`
+5. **改完必跑** `python core/scripts/hq_check.py`
 6. **软换行只用于全宽文本块**：表格、边框等需要精确布局的组件仍使用硬换行
 
 ---
@@ -1487,7 +1488,7 @@ python scripts/hq_check.py
 ### 回填
 
 ```bash
-python scripts/update_status.py task T-XXX done --note "软换行 + Ghost Border 基础设施，对齐 opencode 复制行为"
+python core/scripts/update_status.py task T-XXX done --note "软换行 + Ghost Border 基础设施，对齐 opencode 复制行为"
 ```
 
 ---

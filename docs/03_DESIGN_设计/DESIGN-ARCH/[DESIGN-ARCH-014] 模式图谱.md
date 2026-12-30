@@ -6,9 +6,9 @@
 
 **引用层已过期，按历史快照读。** 实测 2026-09-28：全篇 162 条文件路径中 **42 条在磁盘上不存在**
 （含 `backend/src/services/agentsight/discover.js` —— 该文件从未存在，它是 `[MGMT-PLAN-006]` 的**规划**落点）。
-且头部自称的「自动生成」目前**没有对应生成器**：`scripts/` 下无任何脚本写这份 md，
+且头部自称的「自动生成」目前**没有对应生成器**：`core/scripts/` 下无任何脚本写这份 md，
 `generate-pattern-registry.js` 只写注册表 JSON。注册表侧的一致性由
-`node scripts/ci/check-pattern-coverage.js` 守（`pattern-ghost`），**本 md 的引用不在任何守卫覆盖内**。
+`node core/scripts/ci/check-pattern-coverage.js` 守（`pattern-ghost`），**本 md 的引用不在任何守卫覆盖内**。
 
 ## 项目级模式 — Facade（外观模式）
 
@@ -177,7 +177,7 @@ Khy-OS 对外暴露单一入口（`khy` CLI / Web UI / REST API），将内核�
 - `ai-backend/src/services/gateway/proxyServer.js`
 - `ai-backend/src/services/securityGuardService.js`
 - `ai-frontend/src/api/request.js`
-- `backend/scripts/proxy-daemon.js`
+- `backend/core/scripts/proxy-daemon.js`
 - ... (35 个省略)
 - `packages/shared/src/middleware/auth.js`
 - `packages/shared/src/middleware/errorHandler.js`
@@ -199,20 +199,20 @@ Khy-OS 对外暴露单一入口（`khy` CLI / Web UI / REST API），将内核�
 
 ### Command (命令) — 246 个文件
 
-- `ai-backend/scripts/reset-admin-password.js`
+- `ai-backend/core/scripts/reset-admin-password.js`
 - `ai-backend/src/routes/ai.js`
 - `ai-backend/src/routes/aiGatewayAdmin.js`
 - `ai-backend/src/routes/auth.js`
 - `ai-backend/src/routes/news.js`
 - ... (238 个省略)
-- `scripts/release/check-pip-dist-size.sh`
-- `scripts/release/generate-pip-part-manifest.py`
-- `scripts/release/publish-from-pip-dual.ps1`
+- `core/scripts/release/check-pip-dist-size.sh`
+- `core/scripts/release/generate-pip-part-manifest.py`
+- `core/scripts/release/publish-from-pip-dual.ps1`
 
 ### Interpreter (解释器) — 14 个文件
 
-- `backend/scripts/patch_gguf_rope.py`
-- `backend/scripts/patch_gguf_tensors.py`
+- `backend/core/scripts/patch_gguf_rope.py`
+- `backend/core/scripts/patch_gguf_tensors.py`
 - `backend/src/cli/commandSchema.js`
 - `backend/src/services/binaryAnalyzer.js`
 - `backend/src/services/directiveParser.js`
@@ -291,7 +291,7 @@ Khy-OS 对外暴露单一入口（`khy` CLI / Web UI / REST API），将内核�
 - ... (184 个省略)
 - `packages/shared/src/utils/apiKeyHash.js`
 - `packages/vscode-extension/src/extension.js`
-- `scripts/obfuscate.js`
+- `core/scripts/obfuscate.js`
 
 ### Template Method (模板方法) — 95 个文件
 
@@ -313,7 +313,7 @@ Khy-OS 对外暴露单一入口（`khy` CLI / Web UI / REST API），将内核�
 - `backend/src/services/antivirusService.js`
 - `backend/src/services/documentSnippetService.js`
 - ... (17 个省略)
-- `scripts/ci/generate-pattern-registry.js`
-- `extensions/scripts/khy-installer/check-boot-capability.sh`
-- `scripts/release/check-pip-dist-size.sh`
+- `core/scripts/ci/generate-pattern-registry.js`
+- `extensions/core/scripts/khy-installer/check-boot-capability.sh`
+- `core/scripts/release/check-pip-dist-size.sh`
 

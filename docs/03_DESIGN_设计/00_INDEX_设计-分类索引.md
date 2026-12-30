@@ -6,6 +6,8 @@
 
 本目录（`docs/03_DESIGN_设计/`）收容**架构与设计规范**类文档：架构设计（ARCH）、协议、数学建模、治理规范、设计期提示词（OTHER）。**不收**实现报告（归 `04_IMPL_实现/`）、运维指南（归 `07_OPS_运维/`）。
 
+> 技术决策记录（ADR）单独在子目录 [`ADR/00_INDEX_ADR-总目录.md`](ADR/00_INDEX_ADR-总目录.md)。
+
 > 注：`DESIGN-ARCH-026`、`DESIGN-ARCH-029` 历史遗留重号已治理——`khy-agent-sdk` 改 `DESIGN-ARCH-043`、`Agent自愈微循环` 改 `DESIGN-ARCH-044`，内部印记与外部引用已同步更新，全目录编号现唯一。
 
 ## 二、文件清单
@@ -106,7 +108,7 @@
 |[DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.md|CH-6 外部智能体委派准入：G1 显式点名 / G2 本地能力缺失 / G3 需隔离环境，其余一律 khy 自做（默认档是自做，委派需举证）|在产|在产|
 |[DESIGN-ARCH-115] TUI 启动板块设计.md|TUI 板块设计第 1 块：进程→输入框可用的六拍节拍链与契约、两渲染层原子交接、失败态二分、门控净新增 0、10 条验收|在产|在产|
 |[DESIGN-ARCH-116] khyos-插件系统契约(@khy/plugin-sdk).md|自有插件系统契约真源：① @khy/plugin-sdk（manifest 4 必填字段 name/namespace/engines.khy/main、发现源 6 路 eager-lazy 边界、命名空间+版本门控，测试 26 条全绿）；② 姊妹篇 .khy/hooks.json Hooks 配置契约（hookConfigSchema 真源 + 11 事件 + 阻断/审计退出码语义 + 最小 PreToolUse 危险命令拦截样例，测试 17 条全绿）；与 `ccSkillBridge`（借 CC 生态）并行|在产|在产|
-|[DESIGN-ARCH-117] khy-多端入口矩阵.md|四端（cli/desktop/mobile/web）入口的单一真源：把此前五处互相矛盾的端定义收敛成带检活的登记表；落点 L2 `services/backend/src/services/entrypoints/`（不新建顶层目录）、仓库级 vs 本机级定档分离、产物坐标只存指针不复制；含幽灵端等四条未收口清单|在产|在产|
+|[DESIGN-ARCH-117] khy-多端入口矩阵.md|四端（cli/desktop/mobile/web）入口的单一真源：把此前五处互相矛盾的端定义收敛成带检活的登记表；落点 L2 `core/runtime/node/backend/src/services/entrypoints/`（不新建顶层目录）、仓库级 vs 本机级定档分离、产物坐标只存指针不复制；含幽灵端等四条未收口清单|在产|在产|
 |[DESIGN-ARCH-119] TUI原生文本选择与复制可用性修复.md|拖选复制失效的三条独立根因（press 被无条件吞 / Shift 修饰位被丢弃 / 备屏绕过未知终端保护）；v2 三层方案：判据收窄（已完成）→ 应用内自绘选择（跳出鼠标通道互斥，对齐 claude-code 松手即复制）→ 门控与登记收口；含 13 条反例矩阵与三层落地清单|在产|在产|
 |[DESIGN-ARCH-119] TUI文本选择与复制-验收标准.md|ARCH-119 第二层（应用内自绘选择）的可执行验收标准：`S-xx`/`V-xx`/`A-xx`/`X-xx`/`N-xx` 五组用例的三段式（输入→期望输出→通过条件），面向小模型直接据以实现；含自验结果（模型层 27/27 实跑绿、全 TUI 771/771 无回归、5 条反例均能检出错误实现）|在产|在产|
 |[DESIGN-ARCH-120] khy-移动端合并方案.md|收口 ARCH-117 遗留幽灵端：`apps/khy-mobile` 0 个 git 跟踪文件、源码已丢失，故不存在源码级合并，改为三段收编（契约收编 / 引用收口 / 目录隔离）；唯一真实差距是扫码，用 `mobile_scanner` 补齐并修掉 `Uri.splitQueryString` 误用；含能力对等矩阵、解析器四条不变量、跨语言契约测试、三条不可回退不变量；目录隔离明确不执行并列出爆炸半径|在产|在产|
@@ -477,7 +479,7 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 > **补登（2026-11-03）**：`[DESIGN-ARCH-200]`（对标 stepx 的 amoo 深度配合，新增——四候选对标选型，推荐主线为「反向 LOCAL 能力通道」，状态列取 `待评审`）。**占用号已达 `200`**。盘存口径（2026-11-02 实测）：`DESIGN-ARCH/` 目录 192 个 `.md`（扣 `00_INDEX` 得 191 篇在册），最大编号 199、重复号 6 组、断档 14 个，`200` 为首个可用空号，本篇即占用之。**登记缺口如实记档**：`192`–`199` 八篇此前只进了 DESIGN-ARCH 总目录、**未入本表**，本轮只补 200 一行，未代劳补登那八篇；下文「下一个空号」以 DESIGN-ARCH 总目录盘存为准（下一篇应为 `201`）。
 
 > **另注（守卫覆盖缺口）**：`docs-index-complete` 只扫阶段目录的**直接子文件**
-> （`scripts/ci/check-repo-layout.js:376` 非递归），而本目录下只有本索引自身一个 `.md` 且被 `:379` 跳过
+> （`core/scripts/ci/check-repo-layout.js:376` 非递归），而本目录下只有本索引自身一个 `.md` 且被 `:379` 跳过
 > ⇒ **该守卫对本索引的扫描面为 0**。本索引的完整性无任何自动守卫兜底，只能靠人工体检。
 
 > **补登（2026-12-02）**：`[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁`（实施中），详见 `DESIGN-ARCH/` 就近总目录。

@@ -69,7 +69,7 @@ related:
 | 术语 | 定义 |
 |---|---|
 | **规范** | 具名的约束性文本，至少含 `constraint`（约束）与 `scope`（适用范围）。本仓形态为：规则卡（`RULES-REGISTRY.json` 条目）、规范文档（`docs/10_规范/**`）、工程红线（`AGENTS.md` / `CLAUDE.md`）、协议契约（schema / 常量表）。 |
-| **规范实现** | 使规范**真的生效**的载体，本仓共五种：① 守卫/检查器（`scripts/ci/*.js`）；② 真源登记表（`docs/10_规范/registry/*.json`）；③ 运行时闸门（`riskGate.js` / `toolCallingPermissions.js` 等）；④ 生成器（`gen-rules-cards.js` / `build_docs_site.js` 等）；⑤ 测试断言（`scripts/tests/**`）。 |
+| **规范实现** | 使规范**真的生效**的载体，本仓共五种：① 守卫/检查器（`core/scripts/ci/*.js`）；② 真源登记表（`docs/10_规范/registry/*.json`）；③ 运行时闸门（`riskGate.js` / `toolCallingPermissions.js` 等）；④ 生成器（`gen-rules-cards.js` / `build_docs_site.js` 等）；⑤ 测试断言（`core/scripts/tests/**`）。 |
 | **不一致（Divergence）** | 规范文本所描述的「应有行为」与实现实际产生的「实有行为」之间存在可观测差异。**注意**：`docs/` 文档与 `.html` 孪生件不同步、生成物与生成器不同步，属**产物过期**，不是不一致 —— 处置是「重跑生成器」，不走本规范。 |
 | **真源（Authority）** | 在一处不一致中，**哪一边被裁定为权威**。裁决后的另一边即为「须修正方」。**真源不是永久属性**，它由本规范按场景裁决，并须登记。 |
 | **偏差（Accepted Deviation）** | 经裁决**明确接受**的不一致，必须带：接受人、理由、到期日、收敛条件。**什么都不写的「暂时不管」不算偏差，算漏裁**。 |
@@ -243,7 +243,7 @@ related:
 
 #### 分支 A — 改实现（最常见）
 
-1. **锁定期望**：把规范条文转成**一条或多条**可测断言（放 `scripts/tests/**`）。
+1. **锁定期望**：把规范条文转成**一条或多条**可测断言（放 `core/scripts/tests/**`）。
 2. **取证 RED**：先让断言失败，存证到 `.khyos/diag/<case>.txt`（`RUNTIME-007` 修复先复现）。
 3. **迁移实施**：按 `[DESIGN-SOURCING-001]` B-L2 三步：① 标记旧实现（`@deprecated` + 指向新位置）→ ② 迁调用方 → ③ 删旧实现。**每步单独可回滚**。
 4. **双向验证**：守卫在「改动前快照」与「改动后」各跑一次，确认**只有目标 finding 变化**。
@@ -358,7 +358,7 @@ related:
 | 1 | 落盘本规范文档 + `.html` 孪生件 | `docs:verify` 不报本文件 |
 | 2 | 登记规则 `PROCESS-011` 进 `RULES-REGISTRY.json`（含三元字段、`gate=manual`、同步 `meta.ruleCount`） | `npm run check:rules` 绿 |
 | 3 | 本文件第 3 行附近的 `<!-- RULES-REGISTRY: PROCESS-011 -->` 标记行与登记表 `ssot` **双向可达** | `npm run check:rules` 绿 |
-| 4 | 治理总纲 `[DESIGN-GOV-001]` §8 GOV-PROCESS 板块补一行（指路，不复制正文） | `node scripts/ci/check-gov-rules.js` 绿 |
+| 4 | 治理总纲 `[DESIGN-GOV-001]` §8 GOV-PROCESS 板块补一行（指路，不复制正文） | `node core/scripts/ci/check-gov-rules.js` 绿 |
 | 5 | 回写 `docs/10_规范/其它规范/00_INDEX_其它规范-总目录.md` | `check:layout` 的 `docs-index-complete` 绿 |
 | 6 | 重生成规则卡 `npm run docs:rules-cards` | `npm run check:rules` 绿（卡与登记表逐字节一致） |
 
@@ -426,14 +426,14 @@ npm run rules:manifest                            # 看每条规则的执行器�
 ```powershell
 # 本规范自身的接线验收
 npm run check:rules                          # 登记表 ↔ 真源标记行 双向可达
-node scripts/ci/check-gov-rules.js           # 十板块 + 三元字段 + 权力-约束配对
+node core/scripts/ci/check-gov-rules.js           # 十板块 + 三元字段 + 权力-约束配对
 npm run check:layout -- --list=docs-index-complete   # 判「新增」不判存量全红
 npm run rules:coverage                       # 覆盖率与红线（记得另看 unenforced/orphans）
 npm run docs:rules-cards                     # 规则卡重生成
 
 # 本规范关注的三个体检指标
 npm run rules:manifest                       # T1 类残留
-node scripts/ci/check-rollout-stage.js --explain   # T3-e 类漂移
+node core/scripts/ci/check-rollout-stage.js --explain   # T3-e 类漂移
 ```
 
 ---

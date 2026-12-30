@@ -29,18 +29,18 @@
 
 | 事实 | 证据 |
 |---|---|
-| 后端**没有任何 OAuth 登录**，能力位显式为空 | `runtime/node/backend/src/routes/auth.js:62-85`（`oauthProviders: []`，注释「No OAuth identity providers are wired」） |
-| 前端能力位发现已有、且 fail-soft 到最保守档 | `delivery/web/ai-frontend/src/api/auth.js:10-42` |
-| 登录页**只读** `defaultAdminAvailable` / `passwordReset`，**未读** `oauthProviders` | `delivery/web/ai-frontend/src/views/Login.vue:99-108` |
-| `User` 已有 `aliases`（登录别名，全局唯一）与 `displayName`（昵称） | `runtime/substrate/platform/packages/shared/src/models/User.js:95-109` |
-| 会话签发入口 | `runtime/node/backend/src/routes/auth.js:26-29` → `authSessionService.issueSessionForUser()` |
-| 桌面应用登录页是**纯模拟**且**未被引用** | `apps/khyos-desktop/src/renderer/components/auth/LoginPage.tsx:22`（`setTimeout` 假登录）；`App.tsx` 无 import |
-| 桌面应用**无登录闸门**（直接进 IDE） | `apps/khyos-desktop/src/renderer/App.tsx:95-97,540` |
-| web 前端有按路由门控 | `delivery/web/ai-frontend/src/router/index.js:532-562`（`beforeEach` + `resolveAuthGuard`） |
-| CLI 启动节拍真源 | `runtime/node/backend/src/cli/startupBeats.js`、`bootPhaseLine.js` |
+| 后端**没有任何 OAuth 登录**，能力位显式为空 | `core/runtime/node/backend/src/routes/auth.js:62-85`（`oauthProviders: []`，注释「No OAuth identity providers are wired」） |
+| 前端能力位发现已有、且 fail-soft 到最保守档 | `core/delivery/web/ai-frontend/src/api/auth.js:10-42` |
+| 登录页**只读** `defaultAdminAvailable` / `passwordReset`，**未读** `oauthProviders` | `core/delivery/web/ai-frontend/src/views/Login.vue:99-108` |
+| `User` 已有 `aliases`（登录别名，全局唯一）与 `displayName`（昵称） | `core/runtime/substrate/platform/packages/shared/src/models/User.js:95-109` |
+| 会话签发入口 | `core/runtime/node/backend/src/routes/auth.js:26-29` → `authSessionService.issueSessionForUser()` |
+| 桌面应用登录页是**纯模拟**且**未被引用** | `desktop/src/renderer/components/auth/LoginPage.tsx:22`（`setTimeout` 假登录）；`App.tsx` 无 import |
+| 桌面应用**无登录闸门**（直接进 IDE） | `desktop/src/renderer/App.tsx:95-97,540` |
+| web 前端有按路由门控 | `core/delivery/web/ai-frontend/src/router/index.js:532-562`（`beforeEach` + `resolveAuthGuard`） |
+| CLI 启动节拍真源 | `terminal/src/cli/startupBeats.js`、`bootPhaseLine.js` |
 | `.env.example` **无任何** OAuth 配置项 | `grep -niE "oauth\|github\|gitee" .env.example` → 空 |
 
-> ⚠ 仓库已做过目录迁移：`services/backend` → `runtime/node/backend`；`apps/ai-frontend` → `delivery/web/ai-frontend`。
+> ⚠ 仓库已做过目录迁移：`services/backend` → `core/runtime/node/backend`；`apps/ai-frontend` → `core/delivery/web/ai-frontend`。
 > `[DESIGN-ARCH-074]` §4 的文件清单仍是**旧路径**，实施时按本文路径为准。
 
 ---
@@ -99,12 +99,12 @@ GitHub/Gitee 的 `login`（用户名）**可变**，稳定的只有数字 `id`�
 
 | # | 文件 | 改动 |
 |---|---|---|
-| A1 | `runtime/node/backend/src/routes/auth.js` | `AUTH_CAPABILITIES.oauthProviders` 由 `[]` → 由配置派生（未配置的 provider 不进列表） |
-| A2 | `runtime/node/backend/src/services/oauth/oauthProviderRegistry.js`（新，纯叶子） | provider 元数据：`github` / `gitee` 的 authorize/token/userinfo 端点、scope、字段映射。**零 IO、可单测** |
-| A3 | `runtime/node/backend/src/services/oauth/oauthStateStore.js`（新） | `state` 防 CSRF（一次性、TTL、内存 Map + 定期清理，仿 `qrLoginStore` 既有手法 `auth.js:50-113`） |
-| A4 | `runtime/node/backend/src/services/oauth/oauthLoginService.js`（新） | 授权码换 token → 拉 userinfo → 匹配/建号（§4.3）→ 调 `issueSessionForUser` |
-| A5 | `runtime/node/backend/src/routes/auth.js` | 新增 `GET /api/auth/oauth/:provider`（跳授权）+ `GET /api/auth/oauth/:provider/callback`（回调 → 302 回前端并带一次性登录票据） |
-| A6 | `runtime/node/backend/src/constants/serviceDefaults.js` | 加 `GITHUB_CLIENT_ID/SECRET`、`GITEE_CLIENT_ID/SECRET`、`OAUTH_REDIRECT_BASE` 的 env 读取（单一真源） |
+| A1 | `core/runtime/node/backend/src/routes/auth.js` | `AUTH_CAPABILITIES.oauthProviders` 由 `[]` → 由配置派生（未配置的 provider 不进列表） |
+| A2 | `core/runtime/node/backend/src/services/oauth/oauthProviderRegistry.js`（新，纯叶子） | provider 元数据：`github` / `gitee` 的 authorize/token/userinfo 端点、scope、字段映射。**零 IO、可单测** |
+| A3 | `core/runtime/node/backend/src/services/oauth/oauthStateStore.js`（新） | `state` 防 CSRF（一次性、TTL、内存 Map + 定期清理，仿 `qrLoginStore` 既有手法 `auth.js:50-113`） |
+| A4 | `core/runtime/node/backend/src/services/oauth/oauthLoginService.js`（新） | 授权码换 token → 拉 userinfo → 匹配/建号（§4.3）→ 调 `issueSessionForUser` |
+| A5 | `core/runtime/node/backend/src/routes/auth.js` | 新增 `GET /api/auth/oauth/:provider`（跳授权）+ `GET /api/auth/oauth/:provider/callback`（回调 → 302 回前端并带一次性登录票据） |
+| A6 | `core/runtime/node/backend/src/constants/serviceDefaults.js` | 加 `GITHUB_CLIENT_ID/SECRET`、`GITEE_CLIENT_ID/SECRET`、`OAUTH_REDIRECT_BASE` 的 env 读取（单一真源） |
 | A7 | `.env.example` | 补 OAuth 配置项与注释（未配置 → capabilities 不出现该 provider） |
 | A8 | `User.js`（若 §9 Q-1 选 A） | 加 `oauthAccounts` JSON 字段 |
 
@@ -115,18 +115,18 @@ GitHub/Gitee 的 `login`（用户名）**可变**，稳定的只有数字 `id`�
 
 | # | 文件 | 改动 |
 |---|---|---|
-| B1 | `delivery/web/ai-frontend/src/api/auth.js` | `FALLBACK_CAPABILITIES` 已有 `oauthProviders`，**无需改**；`resolveCapabilities` 已透传 |
-| B2 | `delivery/web/ai-frontend/src/views/Login.vue` | 读 `caps.oauthProviders`，渲染第三方登录按钮；点击 → `window.location = /api/auth/oauth/<id>` |
-| B3 | `delivery/web/ai-frontend/src/views/Login.vue` | 处理回调（`?oauth_ticket=...`）→ 换 token（复用 `userStore`，加一个 `loginWithTicket` action） |
-| B4 | `apps/khyos-desktop/src/renderer/components/auth/LoginPage.tsx` | 现为 mock：接真实 `__KHYOS__` auth IPC（或复用 web 同一后端），渲染方式选择；**并在 App.tsx 接线**（当前未引用） |
-| B5 | `apps/khyos-desktop/src/preload/index.ts` + `src/main/index.ts` | 新增 auth IPC（`authLogin` / `authCapabilities` / `authOauthStart`）—— 落点待实施时按既有 IPC 范式确认 |
+| B1 | `core/delivery/web/ai-frontend/src/api/auth.js` | `FALLBACK_CAPABILITIES` 已有 `oauthProviders`，**无需改**；`resolveCapabilities` 已透传 |
+| B2 | `core/delivery/web/ai-frontend/src/views/Login.vue` | 读 `caps.oauthProviders`，渲染第三方登录按钮；点击 → `window.location = /api/auth/oauth/<id>` |
+| B3 | `core/delivery/web/ai-frontend/src/views/Login.vue` | 处理回调（`?oauth_ticket=...`）→ 换 token（复用 `userStore`，加一个 `loginWithTicket` action） |
+| B4 | `desktop/src/renderer/components/auth/LoginPage.tsx` | 现为 mock：接真实 `__KHYOS__` auth IPC（或复用 web 同一后端），渲染方式选择；**并在 App.tsx 接线**（当前未引用） |
+| B5 | `desktop/src/preload/index.ts` + `src/main/index.ts` | 新增 auth IPC（`authLogin` / `authCapabilities` / `authOauthStart`）—— 落点待实施时按既有 IPC 范式确认 |
 
 ### C 片 — 按需登录（G3）
 
 | # | 落点 | 改动 |
 |---|---|---|
-| C1 | `delivery/web/ai-frontend/src/router/index.js` | 现状：`requiresAuth` 按路由标注。**审查每一条**，只保留「必须登录」的（账号/密钥/付费/管理）；纯浏览页放开 |
-| C2 | `apps/khyos-desktop/src/renderer/App.tsx` | 现状无门控。引入「默认放行 + 必要功能引导」：给需账号的入口（密钥管理、云同步）加登录引导，**不是**整屏登录闸门 |
+| C1 | `core/delivery/web/ai-frontend/src/router/index.js` | 现状：`requiresAuth` 按路由标注。**审查每一条**，只保留「必须登录」的（账号/密钥/付费/管理）；纯浏览页放开 |
+| C2 | `desktop/src/renderer/App.tsx` | 现状无门控。引入「默认放行 + 必要功能引导」：给需账号的入口（密钥管理、云同步）加登录引导，**不是**整屏登录闸门 |
 | C3 | 后端 | 标出「必须登录」的接口清单（哪些 API 在未登录时返回 401 是**预期**而非缺陷）—— 作为 C 片的契约真源 |
 
 ### D 片 — 启动优化（G4，与 A/B/C **互相独立**，可并行）
@@ -211,12 +211,12 @@ GitHub/Gitee 的 `login`（用户名）**可变**，稳定的只有数字 `id`�
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：79 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # 现状证据复核
-sed -n '62,90p' runtime/node/backend/src/routes/auth.js          # oauthProviders: []
+sed -n '62,90p' core/runtime/node/backend/src/routes/auth.js          # oauthProviders: []
 grep -niE "oauth|github|gitee" .env.example                       # 空
-sed -n '95,109p' runtime/substrate/platform/packages/shared/src/models/User.js  # aliases / displayName
+sed -n '95,109p' core/runtime/substrate/platform/packages/shared/src/models/User.js  # aliases / displayName
 
 # 启动诊断（D 片）
-cd runtime/node/backend
+cd core/runtime/node/backend
 STARTUP_PROFILE=1 node bin/khy.js version
 ```
 
@@ -300,7 +300,7 @@ STARTUP_PROFILE=1 node bin/khy.js version
 ### 12.4 复现方式
 
 ```bash
-cd apps/khyos-desktop
+cd desktop
 ../../node_modules/electron/dist/electron.exe ../../.khyos/diag/d2-trace2.mjs \
     --no-sandbox --disable-gpu --disable-software-rasterizer --in-process-gpu
 # IPC 负载：把 d2-trace2.mjs 换成 d2-trace3.mjs
@@ -317,14 +317,14 @@ renderer 进程被**直接杀掉**（`render-process-gone {"reason":"killed","ex
 
 | # | 发现 | 证据（file:line） | 状态 |
 |---|---|---|---|
-| a | 桌面端 **host 进程 8 条 backend 路径全是旧路径** `services/backend/**`，而该目录在 HEAD 已不存在 | `apps/khyos-desktop/src/host/index.ts:52,92,126,134,147,176,207,228`；`git ls-tree -d HEAD services/` → 空 | **已修**（§12.6）。`loadGatewayEnvFile()` 在首次 `ai.generate` 才惰性调用（`:406`）⇒ 启动不报错、**运行时才炸** |
+| a | 桌面端 **host 进程 8 条 backend 路径全是旧路径** `services/backend/**`，而该目录在 HEAD 已不存在 | `desktop/src/host/index.ts:52,92,126,134,147,176,207,228`；`git ls-tree -d HEAD services/` → 空 | **已修**（§12.6）。`loadGatewayEnvFile()` 在首次 `ai.generate` 才惰性调用（`:406`）⇒ 启动不报错、**运行时才炸** |
 | b | 同类旧路径还散在两处，另发现一处**深度错** | `src/main/index.ts:1308`（相对回退少一级）；`src/main/keyManager/agentWriters.ts:38,40,41,95` | **已修**（§12.6） |
-| c | 仓库自带的迁移守卫**漏报 a/b**：`path-integrity.js --scan-refs` 报告 3544 处真断，但 **`apps/khyos-desktop` 出现 0 次** | 最小复现：别名正则要求连续 `services/` token（`buildAliasRegexes()`），而 host 写的是 `path.join(root, 'services', 'backend', '.env')` —— **拆段字面量** ⇒ 正则永不命中（实测：连续写法 `true` / 拆段写法 `false`） | **已补检测能力**（§12.6，只加不改、不进 CI 门禁） |
-| d | ~~`node_modules/electron` 实装 **32.3.3**，而 `apps/khyos-desktop/package.json` 声明 **44.2.0**（版本漂移）~~ —— **2026-10-04 复核：不是漂移，是我的探针取错了二进制** | 桌面端有**两份** Electron：`apps/khyos-desktop/node_modules/electron` = **44.2.0**（node 24.20.0 / chrome 152，**app 真正用的那份**，`electron-vite` 从 app 目录解析）；`<repo>/node_modules/electron` = **32.3.3**（node 20.18.1 / chrome 128，根 devDependencies 的**遗留工具链**：根 `package.json` 无任何 script 引用 electron，也无 workspace 成员需要它）。§12.2 的基线命令写的是 `../../node_modules/electron/...` ⇒ 跑的是 **32.3.3** | **已定性**（见 §12.7）。连带发现：`apps/khyos-desktop` **不是任何 workspace 成员**（`workspaces` / `pnpm-workspace.yaml` 都指向不存在的 `delivery/desktop/khyos-desktop`），该缺口 `path-integrity` 默认模式**已报** |
+| c | 仓库自带的迁移守卫**漏报 a/b**：`path-integrity.js --scan-refs` 报告 3544 处真断，但 **`desktop` 出现 0 次** | 最小复现：别名正则要求连续 `services/` token（`buildAliasRegexes()`），而 host 写的是 `path.join(root, 'services', 'backend', '.env')` —— **拆段字面量** ⇒ 正则永不命中（实测：连续写法 `true` / 拆段写法 `false`） | **已补检测能力**（§12.6，只加不改、不进 CI 门禁） |
+| d | ~~`node_modules/electron` 实装 **32.3.3**，而 `desktop/package.json` 声明 **44.2.0**（版本漂移）~~ —— **2026-10-04 复核：不是漂移，是我的探针取错了二进制** | 桌面端有**两份** Electron：`desktop/node_modules/electron` = **44.2.0**（node 24.20.0 / chrome 152，**app 真正用的那份**，`electron-vite` 从 app 目录解析）；`<repo>/node_modules/electron` = **32.3.3**（node 20.18.1 / chrome 128，根 devDependencies 的**遗留工具链**：根 `package.json` 无任何 script 引用 electron，也无 workspace 成员需要它）。§12.2 的基线命令写的是 `../../node_modules/electron/...` ⇒ 跑的是 **32.3.3** | **已定性**（见 §12.7）。连带发现：`desktop` **不是任何 workspace 成员**（`workspaces` / `pnpm-workspace.yaml` 都指向不存在的 `core/delivery/desktop/khyos-desktop`），该缺口 `path-integrity` 默认模式**已报** |
 
 ### 12.6 同轮落地的动作（2026-10-04）
 
-**（1）修桌面端旧路径断链（a + b）** —— 按别名表 `services/ → runtime/node/` **机械映射**：
+**（1）修桌面端旧路径断链（a + b）** —— 按别名表 `services/ → core/runtime/node/` **机械映射**：
 
 - `src/host/index.ts` 8 处、`src/main/index.ts` 1 处、`src/main/keyManager/agentWriters.ts` 4 处
   （+ `proxyStatus.ts:130` 的**面向用户报错文案**，本仓 `[DESIGN-ARCH-170]` 管「指路真实性」）；
@@ -350,13 +350,13 @@ renderer 进程被**直接杀掉**（`render-process-gone {"reason":"killed","ex
 
 首次全仓扫描：**真断 209 处**（`runtime` 93 / `scripts` 59 / `delivery` 35 / `docs` 13 / `apps` 6 / `works` 2 / `entries` 1，
 其中 **82 处落在测试文件**里）+「新旧都不存在」273 处（多为便携包相对路径）。
-**`apps/khyos-desktop/src` 与 `out` 已归零**（剩余 6 处全在 `dist-ts/` 这个 tsc 中间产物里）。
+**`desktop/src` 与 `out` 已归零**（剩余 6 处全在 `dist-ts/` 这个 tsc 中间产物里）。
 
 实现要点（写的时候踩到并修掉的两条）：① 假阳性类 —— 新路径里含旧别名子串
-（`runtime/node/backend/src/services/…` 里的 `services/`、`runtime/substrate/platform/…` 里的 `platform/`），
+（`core/runtime/node/backend/src/services/…` 里的 `services/`、`core/runtime/substrate/platform/…` 里的 `platform/`），
 用「前缀已含 `to`」过滤，与 `--scan-refs` 的 noop 规则同旨；② 该模块有**模块级缓存**，
 验证解析分支必须**分进程**跑，同进程第二次调用只会拿到缓存值。
-判据见 `scripts/tests/path-integrity-split-refs.test.js`（18 用例，含对上述 6 个已修文件的**回归锁**）。
+判据见 `core/scripts/tests/path-integrity-split-refs.test.js`（18 用例，含对上述 6 个已修文件的**回归锁**）。
 
 > **边界声明**：a/b 属「迁移未收口」，c 属「守卫失明」。本轮按「先修能证明的、补检测能力但不放开成门禁」
 > 处理；**未**批量改全仓那 209 处（判据是「这行是不是真的要去读那个路径」，机器答不了）。
@@ -367,17 +367,17 @@ renderer 进程被**直接杀掉**（`render-process-gone {"reason":"killed","ex
 
 | 位置 | 版本 | 谁在用 |
 |---|---|---|
-| `apps/khyos-desktop/node_modules/electron` | **44.2.0**（node 24.20.0 / chrome 152） | **桌面端真正跑的那份** —— `npm run dev` 里 `electron-vite` 从 app 目录解析 |
+| `desktop/node_modules/electron` | **44.2.0**（node 24.20.0 / chrome 152） | **桌面端真正跑的那份** —— `npm run dev` 里 `electron-vite` 从 app 目录解析 |
 | `<repo>/node_modules/electron` | **32.3.3**（node 20.18.1 / chrome 128） | 根 devDependencies 的**遗留工具链**：根 `package.json` **没有任何 script 引用 electron**，也没有 workspace 成员需要它 ⇒ 疑似死声明 |
 
 §12.2 的基线命令写的是 `../../node_modules/electron/...` ⇒ **实际跑的是 32.3.3**。
 dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这个比值不受影响**；
 但**绝对值严格说属于 32.3.3**。44.2.0 的复测在 2026-10-04 的会话环境里**被卡住**（见下），列为待办。
 
-**连带发现（已在守卫里报出，非新增缺陷）**：`apps/khyos-desktop` **不是任何 workspace 成员** ——
-根 `workspaces` 与 `pnpm-workspace.yaml` 都指向**不存在**的 `delivery/desktop/khyos-desktop`，
-而真身在 `apps/khyos-desktop`（所以才需要一份局部 node_modules）。
-`node scripts/maintenance/path-integrity.js` 默认模式**已报**：`MISS workspaces: delivery/desktop/khyos-desktop`。
+**连带发现（已在守卫里报出，非新增缺陷）**：`desktop` **不是任何 workspace 成员** ——
+根 `workspaces` 与 `pnpm-workspace.yaml` 都指向**不存在**的 `core/delivery/desktop/khyos-desktop`，
+而真身在 `desktop`（所以才需要一份局部 node_modules）。
+`node core/scripts/maintenance/path-integrity.js` 默认模式**已报**：`MISS workspaces: core/delivery/desktop/khyos-desktop`。
 
 **复测被卡住的三个坑（都已写进 skill `khyos-startup-perf` §2.9）**：
 
@@ -417,12 +417,12 @@ dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这�
 
 | 文件 | 处 | 形态 |
 |---|---|---|
-| `runtime/node/backend/src/services/updateCoordinator.js` | 4 | `existsSync(path.join(root,'services','backend','package.json')) ? root : null` —— 旧路径恒不存在 ⇒ **仓库根探测恒失败**，静默返回 `null` |
-| `scripts/ci/check-agent-docs.js` | 3 | `path.join('services','backend','src',…)` 写死在守卫里（`:61-64`）⇒ 三个「真源」全部回退硬编码兜底。**但实测「陈旧 ≠ 当前失明」**，见下 |
-| `runtime/node/backend/src/services/domain/deploy/publish/projectState.js` | 4 | 候选清单里 `platform/`、`services/backend`、`packaging/npm`、`packaging/modules` 四段全是旧顶层 |
-| `runtime/node/backend/src/cli/handlers/gatewayManageDaemon.js` | 8 | `apps/ai-frontend` **候选清单**（多路 push）⇒ 更可能是**该补新路径**而非替换旧路径 |
-| `delivery/web/provider-hub/src/main/toolWriters.ts` | 4 | `path.join(portable,'khy-os','services','backend','src','services')` —— 与桌面端 §12.5a 同款病 |
-| `runtime/node/backend/src/cli/handlers/publish.js` | 3 | `extensions/scripts/khy-alpine-iso` |
+| `core/runtime/node/backend/src/services/updateCoordinator.js` | 4 | `existsSync(path.join(root,'services','backend','package.json')) ? root : null` —— 旧路径恒不存在 ⇒ **仓库根探测恒失败**，静默返回 `null` |
+| `core/scripts/ci/check-agent-docs.js` | 3 | `path.join('services','backend','src',…)` 写死在守卫里（`:61-64`）⇒ 三个「真源」全部回退硬编码兜底。**但实测「陈旧 ≠ 当前失明」**，见下 |
+| `core/runtime/node/backend/src/services/domain/deploy/publish/projectState.js` | 4 | 候选清单里 `platform/`、`services/backend`、`packaging/npm`、`packaging/modules` 四段全是旧顶层 |
+| `terminal/src/cli/handlers/gatewayManageDaemon.js` | 8 | `apps/ai-frontend` **候选清单**（多路 push）⇒ 更可能是**该补新路径**而非替换旧路径 |
+| `core/delivery/web/provider-hub/src/main/toolWriters.ts` | 4 | `path.join(portable,'khy-os','services','backend','src','services')` —— 与桌面端 §12.5a 同款病 |
+| `terminal/src/cli/handlers/publish.js` | 3 | `extensions/core/scripts/khy-alpine-iso` |
 
 > **注意候选清单与真断的区别**：`candidates.push(...)` 那种多路兜底，正确动作往往是
 > **补一条新路径**，而不是把旧路径替换掉（旧路径可能仍是老装机/便携包的合法布局）。
@@ -457,7 +457,7 @@ dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这�
 
 `broken` 桶内 14 文件 / 41 处，`bothGone` 桶内另 2 文件 / 3 处。
 
-扫描口径：`node scripts/maintenance/path-integrity.js --scan-split-refs --json`。
+扫描口径：`node core/scripts/maintenance/path-integrity.js --scan-split-refs --json`。
 本仓 HEAD 复扫 **205 处 / 88 文件**（`broken` 桶 = 旧路径不存在 + 重映射后存在 ⇒ 高置信真断），
 另有 `bothGone` 281 处（新旧都不存在，多为便携/仓外相对路径）与 `oldAlive` 0 处。
 
@@ -467,22 +467,22 @@ dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这�
 
 | # | 文件 | 处 | 症状（可复现判据） | 动作 | 验收 |
 |---|---|---|---|---|---|
-| 1 | `runtime/node/backend/src/services/updateCoordinator.js` | 4 | `findSourceRoot` / `findSourceRootAsync` / `readSourceVersion` / `moduleSourceRoot` 四处全指 `services/backend/package.json` ⇒ **仓库根探测恒 `null`、版本恒 `'0.0.0'`** | 四处 → `runtime/node/backend/package.json`；同步 `:212` 注释 | `node --check` ✓；`updateCoordinator.test.js`（mock fs，须同步改 mock） |
-| 2 | `runtime/node/backend/src/services/domain/deploy/publish/projectState.js` | 4 | 四条候选清单（`platform/`、`services/backend`、`packaging/npm`、`packaging/modules`）全指不存在路径 ⇒ **`check-version-sync.js` 的第 3/4 版本红线源读不到** | 按候选清单语义**补新路径在首位、保留旧项作布局兜底** | 探针：四组候选 `ALL_SETS_RESOLVE_OK`；`_readState()` 现返回 `versionAligned: true`（pyproject/npm/backend/modules 全 `1.2.0`）；`publishProjectState.test.js` **9/9** |
-| 3 | `runtime/node/backend/src/cli/handlers/gatewayManageDaemon.js` | 8 | `_resolveAiFrontendDir` / `_resolveAiFrontendDistDir` 的**全部**候选（env / cwd / `__dirname`）都落空 ⇒ 返回 `null`，gateway daemon 找不到前端 | 补 `delivery/web/ai-frontend` 候选（含 `KHYQUANT_ROOT` 上溯 3 级、cwd、`__dirname` 上溯 6 级），旧 `apps/ai-frontend` 保留 | 内存编译真源 + 探针：`DIR_OK=true DIST_OK=true`（解析到 `<root>/delivery/web/ai-frontend[/dist]`）；`node --check` ✓ |
-| 4 | `runtime/node/backend/src/services/freshInstallDoctor.js` | 7 | 已知链接清单三条的 `linkPath`/`target` 全是旧路径 ⇒ `fixPortableIssues` 的「目标不存在」闸把**三条修复全部判失败**；forest 几何检查恒不成立 | 链接清单**替换**为 `runtime/node/backend` + `runtime/substrate/platform/packages/shared`（与 `portable-health-check.js:154-162` 逐字对齐）；forest 两标记改为**新旧 OR** | `freshInstallDoctor.test.js` **46/46** |
-| 5 | `delivery/web/provider-hub/src/main/toolWriters.ts` | 4 | `resolveBackendServicesRoot` 的 portable / `_walkRepoRoot` 候选与 `_walkRepoRoot` 的上溯判据全是 `services/backend` ⇒ 源码布局下恒 `null`（与桌面端 §12.5a 同款病） | 补 `source/runtime/node/backend/…`、`runtime/node/backend/…` 候选与上溯判据；旧项保留 | `tsc --noEmit` **exit 0** |
-| 6 | `delivery/channel/khyquant/handlers/bootstrap.js` | 2 | 源码分支 `path.resolve(__dirname,'..','..','..','services','backend',…)`：文件迁到 `delivery/channel/khyquant/handlers`（深度 4）后**少了一层**，且注释早已写成 `runtime/node/backend/src/cli/` ⇒ `findBackendCli()` 恒落到 no-op | 修为上溯 4 级 + `runtime/node/backend/…`，并补旧布局兜底 | 路径算术：`dev` EXISTS / `legacy` MISSING（符合预期）；`node --check` ✓ |
-| 7 | `runtime/node/backend/src/cli/handlers/where.js` | 2 | `_findProjectRoot` 的校验检查用 `services/backend/bin` ⇒ 落到 walk-up 兜底再落到 `return startDir`。**实跑 `khy where` 复现：项目根目录误报为 `…\backend\bin`** | 校验改 `runtime/node/backend/bin`（旧项 OR）；walk-up 兜底加 `pyproject.toml` / `runtime/substrate/platform`；版本候选补新路径 | **实跑复验：项目根目录 = `D:\Portable\khy-os`** ✓ |
-| 8 | `runtime/node/backend/src/services/domain/maintenance/selfRepair/primitives.js` | 1 | 自修复跑受影响测试时按 `^services\/backend\/` 剥前缀、`cwd: projectDir/services/backend` ⇒ **cwd 不存在，`node --test` 必失败** | 前缀剥离兼容新布局；cwd 改为布局感知（新布局优先） | `node --check` ✓ |
-| 9 | `runtime/node/backend/src/services/domain/docs/docsFreshness/docsFreshnessRunner.js` | 1 | `require(repoRoot/services/backend/package.json)` 死分支（**有兜底，功能未断**） | 补新路径在首位，旧路径与模块相对兜底保留 | `docsFreshnessRunner.test.js` + `evolutionPolicy.test.js` **40/40** |
+| 1 | `core/runtime/node/backend/src/services/updateCoordinator.js` | 4 | `findSourceRoot` / `findSourceRootAsync` / `readSourceVersion` / `moduleSourceRoot` 四处全指 `services/backend/package.json` ⇒ **仓库根探测恒 `null`、版本恒 `'0.0.0'`** | 四处 → `core/runtime/node/backend/package.json`；同步 `:212` 注释 | `node --check` ✓；`updateCoordinator.test.js`（mock fs，须同步改 mock） |
+| 2 | `core/runtime/node/backend/src/services/domain/deploy/publish/projectState.js` | 4 | 四条候选清单（`platform/`、`services/backend`、`packaging/npm`、`packaging/modules`）全指不存在路径 ⇒ **`check-version-sync.js` 的第 3/4 版本红线源读不到** | 按候选清单语义**补新路径在首位、保留旧项作布局兜底** | 探针：四组候选 `ALL_SETS_RESOLVE_OK`；`_readState()` 现返回 `versionAligned: true`（pyproject/npm/backend/modules 全 `1.2.0`）；`publishProjectState.test.js` **9/9** |
+| 3 | `terminal/src/cli/handlers/gatewayManageDaemon.js` | 8 | `_resolveAiFrontendDir` / `_resolveAiFrontendDistDir` 的**全部**候选（env / cwd / `__dirname`）都落空 ⇒ 返回 `null`，gateway daemon 找不到前端 | 补 `core/delivery/web/ai-frontend` 候选（含 `KHYQUANT_ROOT` 上溯 3 级、cwd、`__dirname` 上溯 6 级），旧 `apps/ai-frontend` 保留 | 内存编译真源 + 探针：`DIR_OK=true DIST_OK=true`（解析到 `<root>/core/delivery/web/ai-frontend[/dist]`）；`node --check` ✓ |
+| 4 | `core/runtime/node/backend/src/services/freshInstallDoctor.js` | 7 | 已知链接清单三条的 `linkPath`/`target` 全是旧路径 ⇒ `fixPortableIssues` 的「目标不存在」闸把**三条修复全部判失败**；forest 几何检查恒不成立 | 链接清单**替换**为 `core/runtime/node/backend` + `core/runtime/substrate/platform/packages/shared`（与 `portable-health-check.js:154-162` 逐字对齐）；forest 两标记改为**新旧 OR** | `freshInstallDoctor.test.js` **46/46** |
+| 5 | `core/delivery/web/provider-hub/src/main/toolWriters.ts` | 4 | `resolveBackendServicesRoot` 的 portable / `_walkRepoRoot` 候选与 `_walkRepoRoot` 的上溯判据全是 `services/backend` ⇒ 源码布局下恒 `null`（与桌面端 §12.5a 同款病） | 补 `source/core/runtime/node/backend/…`、`core/runtime/node/backend/…` 候选与上溯判据；旧项保留 | `tsc --noEmit` **exit 0** |
+| 6 | `core/delivery/channel/khyquant/handlers/bootstrap.js` | 2 | 源码分支 `path.resolve(__dirname,'..','..','..','services','backend',…)`：文件迁到 `core/delivery/channel/khyquant/handlers`（深度 4）后**少了一层**，且注释早已写成 `terminal/src/cli/` ⇒ `findBackendCli()` 恒落到 no-op | 修为上溯 4 级 + `core/runtime/node/backend/…`，并补旧布局兜底 | 路径算术：`dev` EXISTS / `legacy` MISSING（符合预期）；`node --check` ✓ |
+| 7 | `terminal/src/cli/handlers/where.js` | 2 | `_findProjectRoot` 的校验检查用 `services/backend/bin` ⇒ 落到 walk-up 兜底再落到 `return startDir`。**实跑 `khy where` 复现：项目根目录误报为 `…\backend\bin`** | 校验改 `terminal/bin`（旧项 OR）；walk-up 兜底加 `pyproject.toml` / `core/runtime/substrate/platform`；版本候选补新路径 | **实跑复验：项目根目录 = `D:\Portable\khy-os`** ✓ |
+| 8 | `core/runtime/node/backend/src/services/domain/maintenance/selfRepair/primitives.js` | 1 | 自修复跑受影响测试时按 `^services\/backend\/` 剥前缀、`cwd: projectDir/services/backend` ⇒ **cwd 不存在，`node --test` 必失败** | 前缀剥离兼容新布局；cwd 改为布局感知（新布局优先） | `node --check` ✓ |
+| 9 | `core/runtime/node/backend/src/services/domain/docs/docsFreshness/docsFreshnessRunner.js` | 1 | `require(repoRoot/services/backend/package.json)` 死分支（**有兜底，功能未断**） | 补新路径在首位，旧路径与模块相对兜底保留 | `docsFreshnessRunner.test.js` + `evolutionPolicy.test.js` **40/40** |
 
 **顺带修的两处测试（属 C/D 桶，但与本轮 PROD 改动同源）**：
 
-- `runtime/node/backend/tests/updateCoordinator.test.js` —— `sourceFs()` / `repoFs()` 的 `existsSync` mock 钉在 `services[\\/]backend[\\/]package\.json$`，
-  **必须跟随生产契约**改为 `runtime[\\/]node[\\/]backend[\\/]package\.json$`；`cwd: 'C:/repo/services/backend'` → `'C:/repo/runtime/node/backend'`。
+- `core/runtime/node/backend/tests/updateCoordinator.test.js` —— `sourceFs()` / `repoFs()` 的 `existsSync` mock 钉在 `services[\\/]backend[\\/]package\.json$`，
+  **必须跟随生产契约**改为 `runtime[\\/]node[\\/]backend[\\/]package\.json$`；`cwd: 'C:/repo/services/backend'` → `'C:/repo/core/runtime/node/backend'`。
   改前 3 文件合计 **14 失败**，改后 **2 失败**（其中 1 个是下面这条既有 stale）。
-- `runtime/node/backend/tests/services/publishProjectState.test.js` —— `_readState` 断言 `deepEqual(versions, {pyproject,python,backend})` 是 **3 键**，
+- `core/runtime/node/backend/tests/services/publishProjectState.test.js` —— `_readState` 断言 `deepEqual(versions, {pyproject,python,backend})` 是 **3 键**，
   而 `_readState` 自 `bc43302f`（`feat(delivery): R4 apps 迁移收口`）起就返回 **5 键**（含 `npm`/`modules`）。
   **用 `git show HEAD:` 把模块单独落到临时目录隔离复现，确认该失败先于本轮改动**（HEAD 版同样 `not ok`）。
   已更正为 5 键断言，并**补一条 npm/modules 漂移用例**（补上 r59 引入 G1 对齐集时漏掉的测试覆盖）。
@@ -493,50 +493,50 @@ dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这�
 
 | 文件 | 处 | 待定问题 |
 |---|---|---|
-| `delivery/extension/scripts/khy-portable/package-portable.js` | 6 | 便携产物实为 `source/<repo 布局>`（source kind）或 `web/ai` + `runtime/khy`（payload kind），**既不是 `apps/ai-frontend` 也不是 `services/backend`** |
-| `delivery/extension/scripts/khy-portable/build-portable-artifact.js` | 3 | 同上；另有 `runtimeSourceFilter` 的 `roots` 用旧顶层（**扫描器未报，因单字面量归 `--scan-refs` 轴**） |
-| `delivery/extension/scripts/khy-installer/verify-install.js` | 3 | 安装器要同时认新旧装机 |
-| `runtime/node/backend/src/services/portableSyncService.js` | 3 | 同步源/目标的 marker 与 `node_modules` 路径 |
-| `works/ship/installer/build_installer.js` / `works/ship/npm/scripts/assemble.js` | 各 1 | 同上 |
-| `delivery/extension/scripts/khy-diagnostics/hydration-doctor.js` | 1 | 同上 |
+| `core/delivery/extension/scripts/khy-portable/package-portable.js` | 6 | 便携产物实为 `source/<repo 布局>`（source kind）或 `web/ai` + `runtime/khy`（payload kind），**既不是 `apps/ai-frontend` 也不是 `services/backend`** |
+| `core/delivery/extension/scripts/khy-portable/build-portable-artifact.js` | 3 | 同上；另有 `runtimeSourceFilter` 的 `roots` 用旧顶层（**扫描器未报，因单字面量归 `--scan-refs` 轴**） |
+| `core/delivery/extension/scripts/khy-installer/verify-install.js` | 3 | 安装器要同时认新旧装机 |
+| `core/runtime/node/backend/src/services/portableSyncService.js` | 3 | 同步源/目标的 marker 与 `node_modules` 路径 |
+| `core/works/ship/installer/build_installer.js` / `core/works/ship/npm/scripts/assemble.js` | 各 1 | 同上 |
+| `core/delivery/extension/scripts/khy-diagnostics/hydration-doctor.js` | 1 | 同上 |
 
 **（b）CI / 证据 / 管理脚本，需 owner 决定**：
 
 | 文件 | 处 |
 |---|---|
-| `scripts/ci/check-traffic-log.js`、`scripts/ci/check-data-layout.js`、`scripts/ci/check-f2e-wiring.js`、`scripts/ci/check-frontend-tokens.js`、`scripts/ci/check-tui-gates.js`、`scripts/ci/test-a2a-mcp-server-smoke.js` | 2+1+1+1+1+2 |
-| `scripts/evidence/collect-contribution.js`、`scripts/evidence/capture-runtime.js`、`scripts/quality-gate/provider-contract.js`、`scripts/restore/restore-check.js`、`scripts/admin/_create-admin.js`、`scripts/admin/_insert-user.js` | 2+1+1+3+1+1 |
+| `core/scripts/ci/check-traffic-log.js`、`core/scripts/ci/check-data-layout.js`、`core/scripts/ci/check-f2e-wiring.js`、`core/scripts/ci/check-frontend-tokens.js`、`core/scripts/ci/check-tui-gates.js`、`core/scripts/ci/test-a2a-mcp-server-smoke.js` | 2+1+1+1+1+2 |
+| `core/scripts/evidence/collect-contribution.js`、`core/scripts/evidence/capture-runtime.js`、`core/scripts/quality-gate/provider-contract.js`、`core/scripts/restore/restore-check.js`、`core/scripts/admin/_create-admin.js`、`core/scripts/admin/_insert-user.js` | 2+1+1+3+1+1 |
 
 **（c）已知「陈旧但需确认口径」**：
 
 | 文件 | 处 | 说明 |
 |---|---|---|
-| `scripts/ci/check-agent-docs.js` | 3 | 见 §12.8.1，**另有会话在改**，本轮未动 |
-| `runtime/node/backend/src/services/sourceHealService.js` | 1 | `MANAGED_REL = 'services/backend/src'` 是自愈快照锚点；需确认「锚当前布局」还是「锚老装机」 |
-| `runtime/node/backend/src/cli/handlers/publish.js` | 3 | `extensions/scripts/khy-alpine-iso`（ISO 组装路径，与发布链同源） |
-| `runtime/node/backend/src/services/crossPlatform/crossLauncher.js` | 2 | `getPortableRoot()/apps/ai-frontend`，属便携布局 |
-| `delivery/channel/khyquant/handlers/formatters.js` | 1 | 同 bootstrap.js 同族 |
-| `runtime/substrate/platform/khy_platform/cli.py` | 1 | `extensions/scripts/khy-alpine-iso` |
-| `entries/launch.js` | 1 | `services/backend/bin/khy.js` |
-| `runtime/node/backend/scripts/makeSourceSnapshot.js`、`scripts/prepack.js`、`_probe_tools.js` | 各 1 | 打包/探针脚本 |
+| `core/scripts/ci/check-agent-docs.js` | 3 | 见 §12.8.1，**另有会话在改**，本轮未动 |
+| `core/runtime/node/backend/src/services/sourceHealService.js` | 1 | `MANAGED_REL = 'services/backend/src'` 是自愈快照锚点；需确认「锚当前布局」还是「锚老装机」 |
+| `terminal/src/cli/handlers/publish.js` | 3 | `extensions/core/scripts/khy-alpine-iso`（ISO 组装路径，与发布链同源） |
+| `core/runtime/node/backend/src/services/crossPlatform/crossLauncher.js` | 2 | `getPortableRoot()/apps/ai-frontend`，属便携布局 |
+| `core/delivery/channel/khyquant/handlers/formatters.js` | 1 | 同 bootstrap.js 同族 |
+| `core/runtime/substrate/platform/khy_platform/cli.py` | 1 | `extensions/core/scripts/khy-alpine-iso` |
+| `core/entries/launch.js` | 1 | `services/backend/bin/khy.js` |
+| `core/scripts/makeSourceSnapshot.js`、`core/scripts/prepack.js`、`_probe_tools.js` | 各 1 | 打包/探针脚本 |
 
-##### 12.9.3 第二批：`scripts/release/*` 与 `bothGone` 桶（7 个生产文件 + 1 个测试）
+##### 12.9.3 第二批：`core/scripts/release/*` 与 `bothGone` 桶（7 个生产文件 + 1 个测试）
 
 `broken` 桶内 5 文件 / 8 处，`bothGone` 桶内另 2 文件 / 3 处。
 
-`scripts/release/*` 是**操作本仓树**的发布工具（`root` = 仓库根），没有便携/打包布局的歧义 —— 上一轮
+`core/scripts/release/*` 是**操作本仓树**的发布工具（`root` = 仓库根），没有便携/打包布局的歧义 —— 上一轮
 把它们归到「需 owner 决定」是**过度保守**，实际全是无歧义真断。
 
 | 文件 | 处 | 症状 | 动作 | 验收 |
 |---|---|---|---|---|
-| `scripts/release/pin-khyos-toolchain.js` | 3 | 3 处 `require` 全指 `platform/packages/shared/…`（**扫描器只报了 1 处**，另 2 处因 `_artifact`/`toolchainProvisioner` 是 `.js` 文件、字面量不存在而被误判进 `bothGone`） | 三处前缀补 `runtime/substrate` | `require()` 可加载；**`manifestPins.test.js` 7/7** |
-| `scripts/release/assemble-pip-runtime.js` | 2 | `packaging/build/esbuild-modules.js`、`platform/khy_platform/bundled` 均不存在 ⇒ pip 组装断 | → `works/ship/build/…`、`runtime/substrate/platform/khy_platform/bundled` | 路径落地存在 |
-| `scripts/release/pin-runtime-binaries.js` | 2 | `services/backend/config/runtime-binaries.json`、`services/backend/node_modules` | → `runtime/node/backend/…` | 路径落地存在 |
-| `scripts/release/build-payload-assets.js` | 3 | 版本校验读 `services/backend/package.json`；快照脚本路径旧；**`resolveMarkdownExtensionDir` 两个候选全 miss ⇒ 必抛**（发布流水线断） | 前两处换新路径；候选表补 `delivery/extension/tools/khy-markdown` 在首位、旧项保留 | `resolveMarkdownExtensionDir(root)` 落到 `delivery/extension/tools/khy-markdown` |
-| `runtime/node/backend/tests/manifestPins.test.js` | — | **纯深度错**：`require('../../../scripts/release/…')` 从 `runtime/node/backend/tests`（深度 4）只上溯 3 级 ⇒ 加载即 `MODULE_NOT_FOUND`。**扫描器抓不到（无别名可命中）** | 补一级 `../../../../scripts/…` | **7/7** |
-| `scripts/ci/lint-debt-tracker.js` | 2 | `LINT-DEBT.json` 与 `cwd` 用 `services/backend`（**头注释早已写成 `runtime/node/backend/src`**） | 两处换新路径 | 路径落地存在 |
-| `scripts/hooks/agentFeedbackHint.js` | 1 | `require(REPO_ROOT/services/backend/src/utils/dataHome)` ⇒ 走 `catch` 兜底到 `~/.khyos`（**静默降级，数据家找错**） | 换新路径 | `require.resolve` 成功 |
-| `delivery/extension/scripts/khy-diagnostics/model-type-providers.js` | 2 | 两个 `require` 指 `services/backend/src/{services/gateway/providerPresets,constants/serviceDefaults}` | 换新路径 | 两个 `require.resolve` 成功 |
+| `core/scripts/release/pin-khyos-toolchain.js` | 3 | 3 处 `require` 全指 `platform/packages/shared/…`（**扫描器只报了 1 处**，另 2 处因 `_artifact`/`toolchainProvisioner` 是 `.js` 文件、字面量不存在而被误判进 `bothGone`） | 三处前缀补 `core/runtime/substrate` | `require()` 可加载；**`manifestPins.test.js` 7/7** |
+| `core/scripts/release/assemble-pip-runtime.js` | 2 | `packaging/build/esbuild-modules.js`、`platform/khy_platform/bundled` 均不存在 ⇒ pip 组装断 | → `core/works/ship/build/…`、`core/runtime/substrate/platform/khy_platform/bundled` | 路径落地存在 |
+| `core/scripts/release/pin-runtime-binaries.js` | 2 | `services/backend/config/runtime-binaries.json`、`services/backend/node_modules` | → `core/runtime/node/backend/…` | 路径落地存在 |
+| `core/scripts/release/build-payload-assets.js` | 3 | 版本校验读 `services/backend/package.json`；快照脚本路径旧；**`resolveMarkdownExtensionDir` 两个候选全 miss ⇒ 必抛**（发布流水线断） | 前两处换新路径；候选表补 `core/delivery/extension/tools/khy-markdown` 在首位、旧项保留 | `resolveMarkdownExtensionDir(root)` 落到 `core/delivery/extension/tools/khy-markdown` |
+| `core/runtime/node/backend/tests/manifestPins.test.js` | — | **纯深度错**：`require('../../../core/scripts/release/…')` 从 `core/runtime/node/backend/tests`（深度 4）只上溯 3 级 ⇒ 加载即 `MODULE_NOT_FOUND`。**扫描器抓不到（无别名可命中）** | 补一级 `../../../../core/scripts/…` | **7/7** |
+| `core/scripts/ci/lint-debt-tracker.js` | 2 | `LINT-DEBT.json` 与 `cwd` 用 `services/backend`（**头注释早已写成 `core/runtime/node/backend/src`**） | 两处换新路径 | 路径落地存在 |
+| `core/scripts/hooks/agentFeedbackHint.js` | 1 | `require(REPO_ROOT/services/backend/src/utils/dataHome)` ⇒ 走 `catch` 兜底到 `~/.khyos`（**静默降级，数据家找错**） | 换新路径 | `require.resolve` 成功 |
+| `core/delivery/extension/scripts/khy-diagnostics/model-type-providers.js` | 2 | 两个 `require` 指 `services/backend/src/{services/gateway/providerPresets,constants/serviceDefaults}` | 换新路径 | 两个 `require.resolve` 成功 |
 
 **`bothGone` 桶的新认识**：该桶 281 处并不只是「便携/仓外相对路径」——它同时装着两类仓内命中：
 
@@ -546,8 +546,8 @@ dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这�
 2. **相对引用按非仓根解析**：`require('../services/docHelper.py')` 从 `src/tools/` 上溯正好命中 `src/services/docHelper.py`，
    扫描器却把它当顶层别名重映射 ⇒ 假阳性（`readFileFormatRouter.js`、`resourceGuard.js`）。
 3. 剩下的才是真断（本批已修 `agentFeedbackHint.js`、`model-type-providers.js`、`lint-debt-tracker.js`）。
-   `bothGone` 的 PROD 里还有大量**glob 模式**（`scripts/ruleguard/*` 的 `services/**/platform/**`）与**别名表自身**
-   （`path-integrity.js` 的 `services/→runtime/node/`），那些是刻意保留，**不是断链**。
+   `bothGone` 的 PROD 里还有大量**glob 模式**（`core/scripts/ruleguard/*` 的 `services/**/platform/**`）与**别名表自身**
+   （`path-integrity.js` 的 `services/→core/runtime/node/`），那些是刻意保留，**不是断链**。
 
 ##### 12.9.4 方法论沉淀（本轮新增到 skill）
 
@@ -566,11 +566,11 @@ dev 与生产**两条臂用的是同一个二进制**，所以 **3–10 倍这�
    只读代码时我一度把 `entryPath` 的层级也算错了（`../../..` 从 `handlers` 是落到 `backend` 而非 `src`）。
 6. **`broken` 桶不等于「全部真断」**：它只收「旧不存在 **且** 重映射后存在」。
    两类真断会漏到 `bothGone`：① 叶子是**带扩展名的文件**（`require(…,'sessionSearchIndex')` → `sessionSearchIndex.js`，
-   扫描器按字面量判 ⇒ 误判）；② **纯深度错**（`require('../../../scripts/release/…')` 少一级，
+   扫描器按字面量判 ⇒ 误判）；② **纯深度错**（`require('../../../core/scripts/release/…')` 少一级，
    字面量里没有别名可命中 ⇒ 扫描器**结构性失明**）。所以每轮都要**按别名 grep 交叉核对**，
    并对可疑文件**实跑**（`manifestPins.test.js` 的深度错就是这么暴露的）。
 7. **`bothGone` 里的假阳性有三种**，别一律当真断：带扩展名文件、相对引用被当顶层别名重映射、
-   glob 模式 / 别名表自身（`path-integrity.js` 的 `services/→runtime/node/` 是**定义**不是引用）。
-8. **「需 owner 决定」的判断要能被证伪**：上一轮把 `scripts/release/*` 归为「改错会污染发布产物」而搁置，
+   glob 模式 / 别名表自身（`path-integrity.js` 的 `services/→core/runtime/node/` 是**定义**不是引用）。
+8. **「需 owner 决定」的判断要能被证伪**：上一轮把 `core/scripts/release/*` 归为「改错会污染发布产物」而搁置，
    本轮一看 —— 它们 `root = path.resolve(__dirname,'..','..')` 就是**仓库根**，只读本仓文件，
    根本不存在打包布局歧义。**过度保守也是成本**。

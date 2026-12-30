@@ -26,18 +26,18 @@
 | 2 | `[DESIGN-TOOL-002]` §1.1（= ARCH-069） | **核 = 壳 + 漏斗 + 网关**（三件套） | 三件套契约 | 强制规范，但 `IMPL-STATUS: todo` |
 | 3 | `[DESIGN-ARCH-097]` 核心边界定稿 | **七核两层**：运行核 4（壳/漏斗/网关/智能体）+ 主张核 3（工作流/记忆/拓展契约） | 7 项词表 | `done`，但**基于 2026-09-14 的读数** |
 | 4 | `[DESIGN-ARCH-220]` §3 | **CoreHandle 六成员**：gateway/events/storage/session/capabilities/plugins | TS 接口面 | 评审稿 v2，**未实现代码** |
-| 5 | `[DESIGN-ARCH-220]` §1.1 | **物理 core 包** = `runtime/substrate/platform/packages/core` | npm 包 | **已落地**（实测存在） |
+| 5 | `[DESIGN-ARCH-220]` §1.1 | **物理 core 包** = `core/runtime/substrate/platform/packages/core` | npm 包 | **已落地**（实测存在） |
 | 6 | `[DESIGN-ARCH-219]` D1/D2 | **core 落点 + 7 份终端清单 + 生态三形态** | 施工决策 | v2 收口稿，**多项 ABSENT** |
 
 **理不清的机制**：第 2、3 套讲的是「**系统必须有的能力**」（职责视角），第 4、5 套讲的是「**一个可 import 的包**」（物理视角）。两个视角**各自自洽，但没有一座桥**。于是：
 
 - 问「核心包含哪些能力」，`097` 答七核；`220` 答六成员。**两份都自称定稿。**
-- 问「核心在哪个目录」，`220` §1.1 答 `packages/core`；但 `097` 的七核落点全在 `runtime/node/backend/src/` 里（实测全部存在），**没有一个在 core 包内**。
+- 问「核心在哪个目录」，`220` §1.1 答 `packages/core`；但 `097` 的七核落点全在 `core/runtime/node/backend/src/` 里（实测全部存在），**没有一个在 core 包内**。
 - 问「终端有几个」，`entries.json` 答 7 个；`221` 答 7 份 `khy.terminal.json`；而 `khy.terminal.json` **实测一份都不存在**。
 
 ### 0.2 实测：core 包已经在了，但几乎是空的
 
-`runtime/substrate/platform/packages/core` 实测存在，含 7 个可解析子路径、24 个源文件（合计约 3700 行）、**282 个测试全绿**（实测 `node --test`，pass 282 / fail 0）。
+`core/runtime/substrate/platform/packages/core` 实测存在，含 7 个可解析子路径、24 个源文件（合计约 3700 行）、**282 个测试全绿**（实测 `node --test`，pass 282 / fail 0）。
 
 但它的**真实完成度**与文档宣称有系统性差距：
 
@@ -59,23 +59,23 @@
 
 | 终端 | 引用数 | 状态 |
 |---|---|---|
-| `apps/khyos-desktop` | 3 | **唯一真消费者**，`src/host/index.ts:260` 走 `obtainCoreNode({mode:'embedded'})` |
-| `runtime/node/backend` | 3 | 仅 `observability/eventBus.js:15` + `eventLog.js:16` 两处**懒加载**引用 `@khy/core/server/events` |
-| `delivery/channel/web/ai-frontend` | 0 | 未接 |
-| `delivery/channel/web/provider-hub` | 0 | 未接 |
-| `delivery/channel/khyquant` | 0 | 未接 |
-| `delivery/channel/mobile` | 0 | 未接 |
-| `runtime/node/ai-backend` | 0 | 未接（且**自带第二套网关**，见 §0.5） |
+| `desktop` | 3 | **唯一真消费者**，`src/host/index.ts:260` 走 `obtainCoreNode({mode:'embedded'})` |
+| `core/runtime/node/backend` | 3 | 仅 `observability/eventBus.js:15` + `eventLog.js:16` 两处**懒加载**引用 `@khy/core/server/events` |
+| `web/ai-frontend` | 0 | 未接 |
+| `web/provider-hub` | 0 | 未接 |
+| `core/delivery/channel/khyquant` | 0 | 未接 |
+| `apk` | 0 | 未接 |
+| `core/runtime/node/ai-backend` | 0 | 未接（且**自带第二套网关**，见 §0.5） |
 
 **「一核心多终端」当前的实际形态是：一核、一端（desktop）、其余六端各自为政。**
 
 ### 0.4 实测：两套终端清单并存
 
-| | `entries/entries.json` | `khy.terminal.json` × 7（`221` 计划） |
+| | `core/entries/entries.json` | `khy.terminal.json` × 7（`221` 计划） |
 |---|---|---|
 | 状态 | **存在**，7 个条目（cli / cli-node / desktop / desktop-provider-hub / web / web-quant / mobile），真源指向 ARCH-117 | **一份都不存在**（实测 `Get-ChildItem -Filter khy.terminal.json` 全仓 0 命中） |
 | 角色 | 手写真源 | `221` §6.3 计划为手写真源 |
-| 校验器 | `registry.js` 按 `kinds/statuses/modes` 校验 | `scripts/ci/check-manifests.js` **不存在**（实测） |
+| 校验器 | `registry.js` 按 `kinds/statuses/modes` 校验 | `core/scripts/ci/check-manifests.js` **不存在**（实测） |
 
 **冲突点**：`221` §6.3 要把 `entries.json` 降为**生成投影**，真源换成 7 份 `khy.terminal.json`；但 `entries.json` 的 `meta` 明确自称「多端入口矩阵的单一真源」。**两份文档对「谁是真源」的判断直接相反。**
 
@@ -97,10 +97,10 @@
 | # | 背离 | 证据 |
 |---|---|---|
 | B1 | **core server 文档描述过期**：README 称「本刀零业务，S4 起承接 HTTP/WS」，实测已真起 HTTP 并实现两个帧 | `packages/core/README.md:13` vs `src/server/index.js:174-194` |
-| B2 | **两套网关**：`ai-backend` 自带完整网关（含 `aiGateway.js`/`tokenUsageService.js`），与 core 的 gateway 成员并存 | `runtime/node/ai-backend/src/services/gateway/`；实测 `check-core-boundary` 报 `metering-dual-writer`（3 个写者） |
+| B2 | **两套网关**：`ai-backend` 自带完整网关（含 `aiGateway.js`/`tokenUsageService.js`），与 core 的 gateway 成员并存 | `core/runtime/node/ai-backend/src/services/gateway/`；实测 `check-core-boundary` 报 `metering-dual-writer`（3 个写者） |
 | B3 | **计量未收敛**：D4 要求「收敛完成前任何 single 断言一律报 `metering-dual-writer`」——该 finding 现在是**真在报**的 | `check-core-boundary.js --json` → `metering-dual-writer: 1`、`metering-unknown-writer: 2` |
 | B4 | **core 包版本轨道游离**：`@khy/core` 版本 `0.1.0`，不在 G1/G2/G3 任一轨道，`check-version-sync.js` 的 10 源里没有它 | `packages/core/package.json:3` |
-| B5 | **发布面不含 core**：`works/ship/npm/package.json` 的 `files` 只有 `bin/ bundled/ scripts/…`，**无 core** | 实测 `works/ship/npm/package.json` |
+| B5 | **发布面不含 core**：`core/works/ship/npm/package.json` 的 `files` 只有 `bin/ bundled/ core/scripts/…`，**无 core** | 实测 `core/works/ship/npm/package.json` |
 | B6 | **core 包不在 `check-repo-layout.js` 的 `WORKSPACE_ROOTS`**：219 D1 明确要求登记，实测 11 条里无 core | `check-repo-layout.js:310-322` |
 
 ### 0.7 诊断小结：真正没理清的是什么
@@ -268,7 +268,7 @@
 **物理侧面的核心（1 个包 + 3 个不迁的域）**：
 
 ```
-core（物理核心）= runtime/substrate/platform/packages/core  →  @khy/core
+core（物理核心）= core/runtime/substrate/platform/packages/core  →  @khy/core
 ├── contracts/     契约面（零 node:，所有端可 import）
 ├── client/        attached 客户端（零 node:，浏览器/第三方用）
 ├── locator-host/  Node 宿主定位器（唯一允许 node:）
@@ -415,7 +415,7 @@ core（物理核心）= runtime/substrate/platform/packages/core  →  @khy/core
 
 ### 4.4 裁决三：`ARCH-010` 的位置 —— 退役
 
-`[DESIGN-ARCH-010] 核心架构.md` 是 **2026-09 的产物**，讲的是「受 Alpine 启发的启动分层」，5 层模型里有「微内核层（仓库范围之外）」——而**仓库里现在有 `runtime/boot/kernel/`**（实测存在，含 C 内核 + MoonBit 绑定）。它对当前形态的描述已大面积失真。
+`[DESIGN-ARCH-010] 核心架构.md` 是 **2026-09 的产物**，讲的是「受 Alpine 启发的启动分层」，5 层模型里有「微内核层（仓库范围之外）」——而**仓库里现在有 `core/runtime/boot/kernel/`**（实测存在，含 C 内核 + MoonBit 绑定）。它对当前形态的描述已大面积失真。
 
 **裁决**：`ARCH-010` **退役**（标记为历史文档 + 指向本文）。理由：它的标题是「核心架构」，但内容与本文/097/220 全部冲突，且没有任何文档引用它作为真源。**一个叫「核心架构」却与三份核心文档冲突的文档，是「核心理不清」的最大帮凶。**
 
@@ -471,33 +471,33 @@ core（物理核心）= runtime/substrate/platform/packages/core  →  @khy/core
 
 ```bash
 # 1. core 包存在与测试
-ls runtime/substrate/platform/packages/core/src
-cd runtime/substrate/platform/packages/core && node --test "src/**/*.test.js" "test/**/*.test.js"
+ls core/runtime/substrate/platform/packages/core/src
+cd core/runtime/substrate/platform/packages/core && node --test "src/**/*.test.js" "test/**/*.test.js"
 #   实测：tests 282 / pass 282 / fail 0
 
 # 2. core 边界守卫（S1 观察者，恒 exit 0）
-node scripts/ci/check-core-boundary.js --json
+node core/scripts/ci/check-core-boundary.js --json
 #   实测：core-boundary-import=0, terminal-cross-reference=0, core-private-path=0,
 #        terminal-direct-gateway-import=7, metering-dual-writer=1, metering-unknown-writer=2
 
 # 3. 其余三个守卫
-node scripts/ci/check-core-derivation.js --json   # exit 0（1 warning: shouldDefer-contradiction）
-node scripts/ci/check-core-safety.js               # 31 findings（2 high/1 medium/28 low，均 unbounded-cache）
-node scripts/ci/check-core-layers.js --json        # exit 1（4 error，均为 V0 冷闭包超预算）
+node core/scripts/ci/check-core-derivation.js --json   # exit 0（1 warning: shouldDefer-contradiction）
+node core/scripts/ci/check-core-safety.js               # 31 findings（2 high/1 medium/28 low，均 unbounded-cache）
+node core/scripts/ci/check-core-layers.js --json        # exit 1（4 error，均为 V0 冷闭包超预算）
 
 # 4. 终端接入实况
 git grep -c "@khy/core" -- apps runtime delivery
-#   实测：仅 apps/khyos-desktop(3) 与 runtime/node/backend(3)，其余 0
+#   实测：仅 desktop(3) 与 core/runtime/node/backend(3)，其余 0
 
 # 5. 终端清单现状
-ls entries/entries.json && node -e "console.log(require('./entries/entries.json').entries.length)"
+ls core/entries/entries.json && node -e "console.log(require('./core/entries/entries.json').entries.length)"
 #   实测：7 条
 find . -name "khy.terminal.json" -not -path "*/node_modules/*"   # 实测：0 命中
-ls scripts/ci/check-manifests.js                                # 实测：不存在
+ls core/scripts/ci/check-manifests.js                                # 实测：不存在
 
 # 6. 核心包是否在发布面
-node -e "console.log(require('./works/ship/npm/package.json').files)"
-#   实测：["bin/","bundled/","scripts/postinstall-compress.js","scripts/install/enable-fs-compression.sh"]（无 core）
+node -e "console.log(require('./core/works/ship/npm/package.json').files)"
+#   实测：["bin/","bundled/","core/scripts/postinstall-compress.js","core/scripts/install/enable-fs-compression.sh"]（无 core）
 ```
 
 ---

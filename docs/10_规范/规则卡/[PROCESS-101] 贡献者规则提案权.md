@@ -24,7 +24,7 @@ owner: governance-team
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-008] 规则编写与管理规范（元规则）.md §4.2。
 
 ## 约束
@@ -45,7 +45,7 @@ owner: governance-team
 
 ## 校验方式
 
-`node scripts/ci/check-gov-rules.js`（字段齐全 + 查重）+ PR 评审
+`node core/scripts/ci/check-gov-rules.js`（字段齐全 + 查重）+ PR 评审
 
 ## 例外
 

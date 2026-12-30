@@ -1,7 +1,7 @@
 # [OPS-MAN-095] 还原解包完整性对账
 
-> 本文件由 `scripts/restore-verify-complete.js --gen-doc` 确定性生成，请勿手改；
-> 对账逻辑改在 `scripts/lib/restoreCompletenessVerifier.js`，再重新生成。
+> 本文件由 `core/scripts/restore-verify-complete.js --gen-doc` 确定性生成，请勿手改；
+> 对账逻辑改在 `core/scripts/lib/restoreCompletenessVerifier.js`，再重新生成。
 
 ## 这一层闭合什么：fileCount 是个死字段
 
@@ -15,7 +15,7 @@
 
 ```bash
 khy restore ./Khy-OS                          # 解包源码快照
-node scripts/restore-verify-complete.js ./Khy-OS --json   # 再对账一次：数量真吻合吗？
+node core/scripts/restore-verify-complete.js ./Khy-OS --json   # 再对账一次：数量真吻合吗？
 ```
 
 ## 判定档：对账 + 前置门（最保守优先）

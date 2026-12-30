@@ -4,8 +4,8 @@
   "$registry": "docs/10_规范/registry/RULES-REGISTRY.json",
   "$ruleIds": ["SOURCING-003", "SOURCING-006"],
   "$consumedBy": [
-    "scripts/ci/check-proposal-index.js",
-    "scripts/ruleguard/lib/externalRules.js"
+    "core/scripts/ci/check-proposal-index.js",
+    "core/scripts/ruleguard/lib/externalRules.js"
   ],
   "$status": "active",
   "$updated": "2026-09-16",

@@ -25,7 +25,7 @@ html,css,moonbit,jdk,wasm……等开发语言环境」。
 
 ## 2. 总原则：不另起炉灶
 
-v1 = 在既有「依赖自愈子系统」`runtime/node/backend/src/services/domain/network/dependency/`
+v1 = 在既有「依赖自愈子系统」`core/runtime/node/backend/src/services/domain/network/dependency/`
 （`[DESIGN-ARCH-027]`，registry/installRunner/toolchainVersions/共置测试文化）之上做
 「盘点/清单/编排」增量。四块新能力（版本探针、全量盘点、清单 IO、任务编排）以同目录共置
 新叶子补齐，**不建第二套探测/安装机器**：
@@ -194,12 +194,12 @@ DEV_ENV_NOT_INSTALLABLE）、客户端错 400（DEV_ENV_UNKNOWN_DEP / DEV_ENV_MA
 registry ∪ 盘点目录——html/css 是纯目录项（无 registry 条目），只按 registry 判会把
 informational 误报成「未知依赖」。job 终态 progress 由 installJobs settle 时采纳
 `result.progress` 覆写，轮询方读到的完成文案即最终态。前端消费见
-`delivery/web/ai-frontend/src/api/devEnv.js`（8 方法一一对应；catalog/inventory/export 标
+`core/delivery/web/ai-frontend/src/api/devEnv.js`（8 方法一一对应；catalog/inventory/export 标
 `silent`——409 由页面空态承接而非全局报错）。
 
 ### 桌面（host 桥，桌面通道实施者阅读）
 
-主通道 = host nodeRequire 后端门面（`resolveKhyOsDir() + '/runtime/node/backend/src/services/
+主通道 = host nodeRequire 后端门面（`resolveKhyOsDir() + '/core/runtime/node/backend/src/services/
 domain/network/dependency/index.js'`，对每个导出 typeof 兜底）；main 只持通道字面量与文件
 对话框。6 组 host 消息（env.catalog/scan/install/importPreview/importApply/export）+
 2 个流事件（env.progress / env.jobDone）；`env:lastScan` 是唯一不经 host 的通道（main 直读
@@ -209,7 +209,7 @@ domain/network/dependency/index.js'`，对每个导出 typeof 兜底）；main �
 
 ## 7. 棘轮与登记（如实记录）
 
-2026-11-07 实测 `node scripts/ci/check-delivery-baseline.js`：本功能实施后
+2026-11-07 实测 `node core/scripts/ci/check-delivery-baseline.js`：本功能实施后
 `routerCommands=249/245 · aliasEntries=595/591 · handlerFiles=167/155 · ruleCount=101/94`
 （实施前 248/591/166/101——本功能增量 +1/+4/+1/0）。任务面棘轮在实施前本已突破
 （delivery-surface-ratchet-breach，S1 WARN 不阻断），增量 finding 如实接受、不为绕过砍功能；

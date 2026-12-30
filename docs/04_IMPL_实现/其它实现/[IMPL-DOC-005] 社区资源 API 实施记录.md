@@ -6,12 +6,12 @@
 
 ## 1. 实现入口
 
-- 路由：`runtime/node/backend/src/routes/community.js`
-- 挂载：`runtime/node/backend/server.js` 的 `app.use('/api/community', communityRoutes)`
-- 模型：`runtime/substrate/platform/packages/shared/src/models/CommunityResource.js`
-- 模型：`runtime/substrate/platform/packages/shared/src/models/CommunityMember.js`
-- 模型：`runtime/substrate/platform/packages/shared/src/models/CommunityFavorite.js`
-- 注册与关联：`runtime/substrate/platform/packages/shared/src/models/index.js`
+- 路由：`core/runtime/node/backend/src/routes/community.js`
+- 挂载：`core/runtime/node/backend/server.js` 的 `app.use('/api/community', communityRoutes)`
+- 模型：`core/runtime/substrate/platform/packages/shared/src/models/CommunityResource.js`
+- 模型：`core/runtime/substrate/platform/packages/shared/src/models/CommunityMember.js`
+- 模型：`core/runtime/substrate/platform/packages/shared/src/models/CommunityFavorite.js`
+- 注册与关联：`core/runtime/substrate/platform/packages/shared/src/models/index.js`
 
 ## 2. 数据模型
 

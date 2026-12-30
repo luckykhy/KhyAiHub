@@ -7,6 +7,6 @@
   "category": "khy-guidance",
   "tags": ["khy-os", "architecture-debt", "remediation", "god-file", "cycle", "flag", "guard", "docs-ssot", "r4", "bundle-size", "asar", "delivery-size", "governance"],
   "platforms": ["khy-os"],
-  "when_to_use": "在 Khy-OS 做架构层或交付体积整改时激活：拆上帝文件、消循环依赖、收敛 KHY_* flag、瘦身 scripts/ci 守卫、修文档真源、清仓库体积、建交付体积预算、裁 monaco、收敛 bundle 副本、或需要给「CC 模式预览态」做产品定案。也用于派活与验收整改卡。日常加功能不需要本 skill。",
+  "when_to_use": "在 Khy-OS 做架构层或交付体积整改时激活：拆上帝文件、消循环依赖、收敛 KHY_* flag、瘦身 core/scripts/ci 守卫、修文档真源、清仓库体积、建交付体积预算、裁 monaco、收敛 bundle 副本、或需要给「CC 模式预览态」做产品定案。也用于派活与验收整改卡。日常加功能不需要本 skill。",
   "context": "inline"
 }

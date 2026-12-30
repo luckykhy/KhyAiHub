@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-060] khy 功能接线与编排总图.md -->
 <title>[DESIGN-ARCH-060] khy 功能接线与编排总图 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -33,7 +34,7 @@
 <hr>
 <h2 id="一-接线契约-五件套铁律">一、接线契约(五件套铁律)<a class="anchor" href="#一-接线契约-五件套铁律" aria-label="锚点">#</a></h2>
 <p>任何新功能落地都必须同时满足以下五条,缺一即&quot;半接线&quot;:</p>
-<ol><li><strong>纯叶子(leaf)</strong> — 零 IO、零业务 require 的确定性核心,过 <code>scripts/check-leaf-contract.js</code>。</li><li><strong>薄壳(thin shell)</strong> — handler/service 注入协作者调用叶子,不在壳里重写算法。</li><li><strong>三处登记(命令类功能)</strong> — <code>constants/commandSchema.js</code>(ROUTER 行 + <code>getRouterCommandNames</code>)<ul><li><code>cli/router.js</code> 的 <code>ROUTER_COMMANDS</code> 允许集 + <code>switch case</code>。三者缺一,命令要么不可达、要么死 case。</li></ul></li><li><strong>门控字节回退</strong> — <code>KHY_&lt;FEATURE&gt;</code>,默认开;<code>=0/false/off/no</code> 时<strong>逐字节</strong>回退到 legacy 行为。</li><li><strong>bundled 三副本重建</strong> — <code>platform/khy_os/bundled</code>、<code>packaging/npm/bundled</code>、<code>build/lib/khy_os/bundled</code></li></ol>
+<ol><li><strong>纯叶子(leaf)</strong> — 零 IO、零业务 require 的确定性核心,过 <code>core/scripts/check-leaf-contract.js</code>。</li><li><strong>薄壳(thin shell)</strong> — handler/service 注入协作者调用叶子,不在壳里重写算法。</li><li><strong>三处登记(命令类功能)</strong> — <code>constants/commandSchema.js</code>(ROUTER 行 + <code>getRouterCommandNames</code>)<ul><li><code>cli/router.js</code> 的 <code>ROUTER_COMMANDS</code> 允许集 + <code>switch case</code>。三者缺一,命令要么不可达、要么死 case。</li></ul></li><li><strong>门控字节回退</strong> — <code>KHY_&lt;FEATURE&gt;</code>,默认开;<code>=0/false/off/no</code> 时<strong>逐字节</strong>回退到 legacy 行为。</li><li><strong>bundled 三副本重建</strong> — <code>platform/khy_os/bundled</code>、<code>packaging/npm/bundled</code>、<code>build/lib/khy_os/bundled</code></li></ol>
 <p>三处副本须随 wheel/npm 重建(裸 require 新叶子否则抛)。三副本 git-ignored,<strong>绝不手改</strong>。</p>
 <blockquote><p>这五条是&quot;接线准不准&quot;的判据,不是风格偏好。审计脚本与 <code>.ai/GUARDS.md</code> 红线据此设防。</p></blockquote>
 <hr>
@@ -82,7 +83,7 @@
 <blockquote><p>注:经典 REPL 的 <code>!</code> shell-escape 走 records 式 <code>formatShellEscapeContext</code>,与 pty.js <strong>无关</strong>,<br>不能互相替代。</p></blockquote>
 <hr>
 <h2 id="五-新功能落地自查清单">五、新功能落地自查清单<a class="anchor" href="#五-新功能落地自查清单" aria-label="锚点">#</a></h2>
-<pre><code>□ 叶子过 leaf-contract:  node scripts/check-leaf-contract.js &lt;leaf&gt;.js
+<pre><code>□ 叶子过 leaf-contract:  node core/scripts/check-leaf-contract.js &lt;leaf&gt;.js
 □ 命令三处登记齐:        commandSchema(ROUTER 行+名)+ router ROUTER_COMMANDS + switch case
 □ 门控字节回退已验:      KHY_&lt;F&gt;=0 时逐字节 == legacy
 □ 三守卫过:              leaf-contract / agent-rules / model-hardcoding
@@ -92,7 +93,7 @@
 <p>承 <code>.ai/GUARDS.md</code> 全部红线;与 <code>[DESIGN-ARCH-014] 模式图谱</code> 互补(那篇讲模式,本篇讲接线与编排切点)。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-059] 能力即代码.html"><div class="dir">← 上一篇</div><div class="ttl">DESIGN-ARCH-059 能力即代码（capability-as-code）</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-061] 更新包学习-取其精华弃其糟粕.html"><div class="dir">下一篇 →</div><div class="ttl">DESIGN-ARCH-061 更新包学习：取其精华弃其糟粕（upstream archive study）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

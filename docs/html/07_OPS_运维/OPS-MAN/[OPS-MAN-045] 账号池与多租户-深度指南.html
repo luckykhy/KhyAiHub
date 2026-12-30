@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-045] 账号池与多租户-深度指南.md -->
 <title>账号池与多租户 — 深度指南（khy pool） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -39,7 +40,7 @@
 <h2 id="二-khy-pool-全命令速查">二、<code>khy pool</code> 全命令速查<a class="anchor" href="#二-khy-pool-全命令速查" aria-label="锚点">#</a></h2>
 <blockquote><p>提示：<code>pool</code> 是子命令，完整形式是 <code>khy pool &lt;子命令&gt;</code>。无子命令时默认显示 <code>pool status</code>。</p></blockquote>
 <table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td><code>khy pool list [provider]</code></td><td>列出池内账号（ID / 提供商 / 标签 / 状态 / token 预览 / 来源）；带 <code>provider</code> 只看某家</td></tr><tr><td><code>khy pool import &lt;provider&gt; [path]</code></td><td>从某提供商的本地登录态导入账号；不带 <code>path</code> 走交互选择</td></tr><tr><td><code>khy pool add &lt;provider&gt; [token]</code></td><td>手动新增一个登录 token（不带 token 会提示输入，并可顺手设为当前账号）</td></tr><tr><td>`khy pool use &lt;provider&gt; &lt;id\</td><td>label\</td></tr><tr><td>`khy pool delete &lt;id\</td><td>label\</td></tr><tr><td>`khy pool enable &lt;id\</td><td>label\</td></tr><tr><td>`khy pool disable &lt;id\</td><td>label\</td></tr><tr><td><code>khy pool status</code></td><td>账号池概览：总数、调度模式、熔断器、各提供商当前活跃账号</td></tr><tr><td><code>khy pool scheduling [mode]</code></td><td>查看 / 设置调度模式（不带 <code>mode</code> 只查看）</td></tr><tr><td><code>khy pool api [clientLabel]</code></td><td><strong>多租户</strong>：为一个客户铸造独立访问令牌（见第五节）</td></tr><tr><td><code>khy pool auto-import now [provider] [sourcePath]</code></td><td>强制触发一次自动导入（绕过冷却）</td></tr></tbody></table>
-<p>定位实现：<code>runtime/node/backend/src/cli/handlers/pool.js</code>（命令清单见文件头 <code>:3-14</code>）。</p>
+<p>定位实现：<code>terminal/src/cli/handlers/pool.js</code>（命令清单见文件头 <code>:3-14</code>）。</p>
 <hr>
 <h2 id="三-可导入的提供商矩阵">三、可导入的提供商矩阵<a class="anchor" href="#三-可导入的提供商矩阵" aria-label="锚点">#</a></h2>
 <p><code>import</code> / <code>add</code> 支持的提供商（<code>pool.js:23</code>）：</p>
@@ -99,7 +100,7 @@ khy pool auto-import now trae /path/to/source.zip</code></pre>
 <ul><li>[OPS-MAN-032] 网关-自定义provider配置-agnes —— API-key 类提供商与自定义 preset。</li><li>[OPS-MAN-003] ai-管理-访问与登录 —— 网关访问、登录与适配器总览。</li><li>[OPS-MAN-023] pip安装后-完整功能清单 —— 装完到底能干什么。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-044] 从使用入门到开发精通-开发者成长路线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-044] 从使用入门到开发精通：khy 开发者成长路线</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-046] 旗舰特性目录-vault-notify-mesh-insights-forge-image2web.html"><div class="dir">下一篇 →</div><div class="ttl">旗舰特性目录 — vault / notify / mesh / insights / forge / image2web</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -452,7 +452,7 @@ D8 钉的是「怎么进来」；D9 钉「进来之后用户看得见什么」�
   删除 `.khy/images/` 中对应文件后重试 → 降级 OCR 摘要 + 一行如实提示，不崩。
 - **A4（登记）**：对 `.khyos/vision_capability.json` 中有 `verdict:vision-ok` 记录的 adapter，
   `adapterVisionCapability` 返回 true；无记录者维持保守 false。
-- **A5（回归）**：`node scripts/ci/check-agent-rules.js --changed` 零 error；
+- **A5（回归）**：`node core/scripts/ci/check-agent-rules.js --changed` 零 error；
   既有 `tests/` 图片相关套件全绿且新增用例断言输入图片数 >0（防空转）。
 
 ## 8. 非目标与不支持清单

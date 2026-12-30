@@ -1,7 +1,7 @@
 /* Khy-OS 文档站脚本 — 离线自包含，无外部依赖（mermaid 从同目录 mermaid.min.js 加载）。
  * 职责：0) 声音层（WebAudio 现场合成音效 + 右上角开关，默认静音）  1) 初始化 mermaid 图表
  *       2) 滚动进入动画  3) 侧边栏移动端开合 + 搜索过滤  4) TOC 高亮  5) 小测  6) 翻卡/popover。
- * 维护：改完请重跑 `node scripts/docs/build_docs_site.js`（本文件是被复制引用，不参与构建逻辑）。 */
+ * 维护：改完请重跑 `node core/scripts/docs/build_docs_site.js`（本文件是被复制引用，不参与构建逻辑）。 */
 (function () {
   "use strict";
 

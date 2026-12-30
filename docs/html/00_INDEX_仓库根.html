@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 00_INDEX_仓库根.md -->
 <title>00INDEX — 仓库根楼层索引 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../docs/index.html"><img class="brand-mark" src="../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -28,9 +29,9 @@
       <article class="doc-body">
 <p>&lt;!-- 文档分类: INDEX | 阶段: 常驻 | 上位: [MGMT-STD-001] 第 1.3 条 / [DESIGN-LAY-005] --&gt;</p>
 <h1 id="00-index-仓库根楼层索引">00_INDEX — 仓库根楼层索引<a class="anchor" href="#00-index-仓库根楼层索引" aria-label="锚点">#</a></h1>
-<blockquote><p>核对日期：2026-12-02。根目录共 <strong>43 项</strong>（13 目录 + 30 文件，含 <code>.git/</code>），按消费方分为六族。<br>本索引描述<strong>当前物理树</strong>，不把历史迁移方案写成现状。根条目变更须同步结构锁与 <code>[DESIGN-LAY-005]</code>；工具按根路径读取的条目属于契约面，不得只改文档。</p></blockquote>
+<blockquote><p>核对日期：2026-12-29。根目录共 <strong>45 项</strong>（13 目录 + 32 文件，不含 <code>.git/</code>），按消费方分为六族。<br>本索引描述<strong>当前物理树</strong>，不把历史迁移方案写成现状。根条目变更须同步结构锁与 <code>[DESIGN-LAY-005]</code>；工具按根路径读取的条目属于契约面，不得只改文档。</p></blockquote>
 <h2 id="①-架构目录-7-项">① 架构目录 — 7 项<a class="anchor" href="#①-架构目录-7-项" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>条目</th><th>当前职责</th><th style="text-align:right">已跟踪文件数</th></tr></thead><tbody><tr><td><code>runtime/</code></td><td>L0–L2：内核、Python 启动/共享包、Node 运行时</td><td style="text-align:right">8544</td></tr><tr><td><code>delivery/</code></td><td>L4–L6：用户渠道、独立项目接入载体与扩展</td><td style="text-align:right">1811</td></tr><tr><td><code>apps/</code></td><td>L3：平台桌面宿主</td><td style="text-align:right">519</td></tr><tr><td><code>docs/</code></td><td>长期文档单一真源；含文档站生成目录 <code>html/</code></td><td style="text-align:right">2212</td></tr><tr><td><code>scripts/</code></td><td>CI、构建、发布、维护与脚本测试</td><td style="text-align:right">586</td></tr><tr><td><code>works/</code></td><td>数据、记录、材料与生产准备物，职责见 <code>works/README.md</code></td><td style="text-align:right">572</td></tr><tr><td><code>entries/</code></td><td>入口真源索引与可再生产物单一根</td><td style="text-align:right">83</td></tr></tbody></table>
+<table><thead><tr><th>条目</th><th>当前职责</th><th style="text-align:right">已跟踪文件数</th></tr></thead><tbody><tr><td><code>core/runtime/</code></td><td>L0–L2：内核、Python 启动/共享包、Node 运行时</td><td style="text-align:right">8544</td></tr><tr><td><code>core/delivery/</code></td><td>L4–L6：用户渠道、独立项目接入载体与扩展</td><td style="text-align:right">1811</td></tr><tr><td><code>apps/</code></td><td>L3：平台桌面宿主</td><td style="text-align:right">519</td></tr><tr><td><code>docs/</code></td><td>长期文档单一真源；含文档站生成目录 <code>html/</code></td><td style="text-align:right">2212</td></tr><tr><td><code>core/scripts/</code></td><td>CI、构建、发布、维护与脚本测试</td><td style="text-align:right">586</td></tr><tr><td><code>works/</code></td><td>数据、记录、材料与生产准备物，职责见 <code>works/README.md</code></td><td style="text-align:right">572</td></tr><tr><td><code>core/entries/</code></td><td>入口真源索引与可再生产物单一根</td><td style="text-align:right">83</td></tr></tbody></table>
 <h2 id="②-工具与生成目录-5-项">② 工具与生成目录 — 5 项<a class="anchor" href="#②-工具与生成目录-5-项" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>条目</th><th>性质</th></tr></thead><tbody><tr><td><code>.github/</code></td><td>GitHub 工作流与协作配置（31 个已跟踪文件）</td></tr><tr><td><code>.git/</code></td><td>版本库元数据，不参与层级与文档统计</td></tr><tr><td><code>.zcode/</code></td><td>工具私有本机目录，不作为项目结构真源</td></tr><tr><td><code>node_modules/</code></td><td>依赖安装产物，不入库</td></tr><tr><td><code>dist/</code></td><td>构建产物，不入库；可再生产物按登记表归位</td></tr></tbody></table>
 <h2 id="③-机器契约文件-16-项">③ 机器契约文件 — 16 项<a class="anchor" href="#③-机器契约文件-16-项" aria-label="锚点">#</a></h2>
@@ -43,12 +44,12 @@
 <p><code>README.md</code>、<code>AGENTS.md</code>、<code>CLAUDE.md</code>、<code>CHANGELOG.md</code></p>
 <p><code>docs/</code> 承载长期文档；根文档只承担 GitHub、AI 工具和用户约定识别的入口职责。</p>
 <h2 id="⑥-工具规则与品牌资产-1-个文件-1-个目录">⑥ 工具规则与品牌资产 — 1 个文件 + 1 个目录<a class="anchor" href="#⑥-工具规则与品牌资产-1-个文件-1-个目录" aria-label="锚点">#</a></h2>
-<ul><li><code>.clinerules</code>：Cline 生态指令入口。</li><li><code>vibe_images/</code>：品牌/吉祥物/壁纸资产，按路径引用，迁移须先清引用面。</li></ul>
+<ul><li><code>.clinerules</code>：Cline 生态指令入口。</li><li><code>core/vibe_images/</code>：品牌/吉祥物/壁纸资产，按路径引用，迁移须先清引用面。</li></ul>
 <h2 id="当前边界">当前边界<a class="anchor" href="#当前边界" aria-label="锚点">#</a></h2>
-<ul><li><code>business/</code> 尚未物理化；业务上下文仍在 <code>runtime/node/backend/src/services/domain/</code>。</li><li>文档迁移不等于业务目录迁移。旧数据目录与历史方案条目不得仅因本索引更新而被搬动或删除。</li><li>根普通文件为 30 个；结构锁快照中的 <code>Portable.lnk</code> 当前未出现在物理树中，本索引不将其计为现存入口。新增根条目前先查结构锁和层级规范，不把本索引当成新增授权。</li></ul>
+<ul><li><code>business/</code> 尚未物理化；业务上下文仍在 <code>core/runtime/node/backend/src/services/domain/</code>。</li><li>文档迁移不等于业务目录迁移。旧数据目录与历史方案条目不得仅因本索引更新而被搬动或删除。</li><li>根普通文件为 30 个；结构锁快照中的 <code>Portable.lnk</code> 当前未出现在物理树中，本索引不将其计为现存入口。新增根条目前先查结构锁和层级规范，不把本索引当成新增授权。</li></ul>
       </article>
       <nav class="pager"><span></span><span></span></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

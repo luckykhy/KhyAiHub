@@ -21,14 +21,14 @@ permissions:
   # 参见 conformance.yml 的同款说明。
   actions: write
 
-# 并发策略（magpie test.yml 对齐 + scripts/ci/testCiStrategy.js 真源）：
+# 并发策略（magpie test.yml 对齐 + core/scripts/ci/testCiStrategy.js 真源）：
 # main/master 不取消（发布需等一次绿运行）；PR 取消同一 PR 的旧运行省资源。
 concurrency:
   group: pr-gate-${{ github.ref_name }}-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
 
 # 关于运行时版本：刻意使用 lts/* 与 3.x 而非固定版本号，避免把 CI 钉死在某个
-# 补丁版上。项目声明的支持下限是 Node >=20（runtime/node/backend/package.json 的
+# 补丁版上。项目声明的支持下限是 Node >=20（core/runtime/node/backend/package.json 的
 # engines）与 Python >=3.8（pyproject.toml 的 requires-python）；对「下限仍可用」
 # 的验证由独立的兼容性矩阵流水线负责，不放在这条要求快速反馈的 PR 门禁里。
 
@@ -73,43 +73,43 @@ jobs:
       # 因此改用 --promote 精确挑选：凭据文件阻断，卫生建议保留在下一步的报告里。
       # error 级发现（>20 文件、弱模型护栏横幅缺失）本来就阻断，与 flag 无关。
       - name: Check change safety (blocking — credentials only)
-        run: node scripts/ci/check-change-safety.js --changed --promote=sensitive-paths
+        run: node core/scripts/ci/check-change-safety.js --changed --promote=sensitive-paths
         env:
           GIT_BASE_REF: ${{ github.event.pull_request.base.sha }}
 
       # 报告项：完整的严格模式结论仍然可见，只是不阻断合并。
       - name: Check change safety (report only — full strict pass)
         continue-on-error: true
-        run: node scripts/ci/check-change-safety.js --changed --strict-warnings
+        run: node core/scripts/ci/check-change-safety.js --changed --strict-warnings
         env:
           GIT_BASE_REF: ${{ github.event.pull_request.base.sha }}
 
       - name: Check version sync
-        run: node scripts/ci/check-version-sync.js
+        run: node core/scripts/ci/check-version-sync.js
 
       - name: Check agent rules
-        run: node scripts/ci/check-agent-rules.js --changed
+        run: node core/scripts/ci/check-agent-rules.js --changed
         env:
           GIT_BASE_REF: ${{ github.event.pull_request.base.sha }}
 
       # 可再生产物不得进版本库。这个守卫 2026-11-27 之前只在 package.json 的
       # check:build-artifacts 里，pr-gate 从未跑过它——19.8 MB 的 esbuild 产物
-      # （works/ship/npm/bundled/runtime/khy/bundle.mjs）因此被 git 跟踪了很久，
+      # （core/works/ship/npm/bundled/runtime/khy/bundle.mjs）因此被 git 跟踪了很久，
       # 连带 88.24 MB 历史载荷。守卫写好却不跑，等于没有守卫。
       # 注意：本步只扫「已跟踪」侧；bundle 维度在 PR 上此刻读到 0（见文件末尾注释），
       # 真正的兜底是 check-repo-size 的 size-bundle-copies（按 basename 全树扫）。
       - name: Check build artifacts are not tracked
-        run: node scripts/ci/check-build-artifacts.js
+        run: node core/scripts/ci/check-build-artifacts.js
 
       - name: Check leaf contracts
-        run: node scripts/ci/check-leaf-contract.js --changed
+        run: node core/scripts/ci/check-leaf-contract.js --changed
 
       # 架构债棘轮（R1 分层倒置 / R2 新巨石 / R2b 存量巨石增长 / R3 循环依赖）。
       # 全量扫描（不接受 --changed）：基线是仓库全局属性，只看改动集看不见
       # 「基线巨石又长了一截」。零依赖、离线可跑。基线重锚：
-      # node runtime/node/backend/scripts/archDebtScan.js --update-baseline（承认现状，diff 可审）。
+      # node core/runtime/node/backend/scripts/archDebtScan.js --update-baseline（承认现状，diff 可审）。
       - name: Check architecture debt (R1/R2/R2b/R3 vs baseline)
-        run: node runtime/node/backend/scripts/archDebtScan.js
+        run: node core/runtime/node/backend/scripts/archDebtScan.js
 
       # 巨型环节点数棘轮（P2-A B 步，2026-11-26 接入）。
       # 与上一步**不是同一件事**：上一步的 R3 按**成员清单**登记阻断
@@ -123,24 +123,24 @@ jobs:
       # 注意别把「这一步绿」读成「archDebtScan 绿」：默认全量模式当前仍 exit 1
       # （R2b 存量巨石增长），两者结论互不替代。
       - name: Check giant cycle size ratchet (--scc --gate)
-        run: node runtime/node/backend/scripts/archDebtScan.js --scc --gate
+        run: node core/runtime/node/backend/scripts/archDebtScan.js --scc --gate
 
       # 仓库层级/结构守卫（真源 docs/10_规范/[DESIGN-LAY-005] 仓库层级板块规范）。
       # 刻意**不**传 --changed：层级是仓库的全局属性，只看改动集会漏掉
       # 「别人搬走了索引文件」「新顶层目录未登记」这类破坏，脚本本身也不接受该参数。
       # --promote 精确挑选三条 error 级规则阻断；四条 warning 规则走
-      # scripts/ci/repo-layout-baseline.json 棘轮（只降不升，超基线自动升 error）。
+      # core/scripts/ci/repo-layout-baseline.json 棘轮（只降不升，超基线自动升 error）。
       - name: Check repo layout
-        run: node scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
+        run: node core/scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
 
       # 仓库体积预算守卫（[DESIGN-SIZE-002] §3.2 P1-b）。
       #
       # 为什么接这里：2026-11-25 复盘实测，本仓 tracked 源码以 12.42 MB/天 加速增长，
-      # 而最大驱动不是代码——是 works/design/khy-mascot 123.12 MB 品牌美术与一份
+      # 而最大驱动不是代码——是 core/works/design/khy-mascot 123.12 MB 品牌美术与一份
       # 18.90 MB 被跟踪的构建产物。size-tracked 这条线拦的正是「把数据/产物提交进
       # 源码树」，它在 PR 上真实可量（CI 检出即全量跟踪文件）。
       #
-      # 诚实说明 bundle 两条线在本 job 的量级：entries/ 被 .gitignore 覆盖，干净检出
+      # 诚实说明 bundle 两条线在本 job 的量级：core/entries/ 被 .gitignore 覆盖，干净检出
       # 里没有 bundle.mjs，所以 size-bundle / size-bundle-copies 在 PR 上读到 0、
       # 此刻不拦。它们要在产物真正构建出来的地方才咬得住（build-executables /
       # dual-channel-release）。把 bundle 天花板接进构建链是后续项，本步先让
@@ -149,7 +149,7 @@ jobs:
       # workdir 是 report 模式（基线 lineModes），不阻断——数据家还没外部化完，
       # 先观察。residue / bundle / bundle-copies 是 hard 模式。
       - name: Check repo size budget (tracked source must not grow)
-        run: node scripts/ci/check-repo-size.js --strict
+        run: node core/scripts/ci/check-repo-size.js --strict
 
       # 交付体积预算线（管「用户真正下载的那一坨」，与上面那条分工）：
       # check-repo-size 管仓库与工作目录，本条管分发物本体（wheel / npm 包 / asar /
@@ -157,7 +157,7 @@ jobs:
       # monaco 94.2 MB 都不在任何预算线内。
       # 产物没构建的渠道判「无量」不算违规，所以 PR 上不会误红。
       - name: Check delivery size budget (user-facing artifacts must not grow)
-        run: node scripts/ci/check-delivery-size.js --strict
+        run: node core/scripts/ci/check-delivery-size.js --strict
 
       # npm 岛二进制出处台账。动机：2026-11-25 对抗验证实测，两棵 npm 岛里的二进制
       # 此前没有任何统一记录，最极端的是 brand 岛 ffmpeg-static 的 ffmpeg.exe
@@ -168,42 +168,42 @@ jobs:
       # 两棵岛不在 pnpm workspace 里，CI 的 install:core 不装它们，所以脚本在
       # 「一棵都没装」时明确 skip 而不是判红（否则这道门在 CI 上恒红）。
       - name: Check npm island binary provenance manifest
-        run: node scripts/ci/pin-npm-island-binaries.js --check
+        run: node core/scripts/ci/pin-npm-island-binaries.js --check
 
       # 治理总纲入口、根检查链与 PR gate 必须同时可达，避免文档或守卫静默脱钩。
       - name: Check governance rules
-        run: node scripts/ci/check-gov-rules.js
+        run: node core/scripts/ci/check-gov-rules.js
 
       # 版本递增批准闸（R-2a / AGENTS.md「MINOR/MAJOR 必须由人批准」）。
       # 工具无关：拦的是绕过 version-mode.js 直接编辑 pyproject.toml 的路径，
       # 那种做法另一个 AI 或人都可能上手，脚本层的 --approved-by 拦不住。
       # PATCH 放行（开发态批次 bump 已由 T4 预授权），只有 MAJOR/MINOR 要批准标记。
       - name: Check version bump approval
-        run: node scripts/ci/check-version-bump-approval.js
+        run: node core/scripts/ci/check-version-bump-approval.js
 
       # 「该换版本号了」提示器。软指标：报告开发态下距上次 bump 积压了多少提交，
       # 不阻断（R-1 管什么时候该 bump，本步只负责在该做决定的时刻把事实摆出来）。
       - name: Check version freshness
-        run: node scripts/ci/check-version-freshness.js --strict
+        run: node core/scripts/ci/check-version-freshness.js --strict
 
       # 统一治理状态视图（MGMT-RPT-034 P0-2 落地，2026-10-10 人工点头接入门）——
       # 一表读全：版本三轨道 + semver 合法性 + 规则覆盖率 + 抑制台账 + 治理接线。
       # exit 1 只在命中阻断红线（版本不匹配 / 非 semver / P0 未执行 / 死指针 /
       # 接线缺口）；软指标（覆盖率、抑制数）只报不阻，与 coverage 步骤同口径。
       - name: Check governance status (aggregate)
-        run: node scripts/ci/check-gov-status.js
+        run: node core/scripts/ci/check-gov-status.js
 
       # TUI 门控 token 预算（DESIGN-ARCH-102 H7：cli/tui/ 唯一 KHY_* ≤ 目标上限）。
       # 与治理档同类的全局检查，不传 --changed：只看改动集会漏掉「门控在 tui 外被
       # 悄悄新增」的情形。
       - name: Check TUI gate budget
-        run: node scripts/ci/check-tui-gates.js
+        run: node core/scripts/ci/check-tui-gates.js
 
       # 洋葱分层契约（TOOLING-012）：芯纯净 + 冷闭包重量预算 + 视觉侧同构判据。
       # 全局属性，不传 --changed —— 重量是仓库整体的事实，只看改动集看不见
       # 「别人在别处加了重量」。静态面可离线跑，故进阻断档。
       - name: Check onion layer contract
-        run: node scripts/ci/check-core-layers.js
+        run: node core/scripts/ci/check-core-layers.js
 
       # 运行时重量（体积轴，同 TOOLING-012）：跑真实命令读真实 require.cache。
       # **报告档，不阻断** —— 它要跑 `khy ai -p "hi"` 这类真实请求，需要网络与凭据，
@@ -211,7 +211,7 @@ jobs:
       # 阻断档由静态守卫承担，本步的价值是「让重量趋势可见」。
       - name: Check runtime footprint (report only — needs network and credentials)
         continue-on-error: true
-        run: node scripts/ci/check-runtime-footprint.js --report
+        run: node core/scripts/ci/check-runtime-footprint.js --report
 
       # 规则登记表与真源的双向可达（GOV-TOOL-007），以及逐条规则卡与登记表的
       # 逐字节一致性（GOV-TOOL-008，卡片为 gen-rules-cards.js 的构建产物）。
@@ -219,7 +219,7 @@ jobs:
       # 漏掉「真源文档被删而登记表条目还在」这类断链，也漏掉「手改某张卡片」。
       # 脚本对「无登记表 / 非 git 检出」静默跳过，不会误伤外部 fixture。
       - name: Check rules registry and rule cards
-        run: node scripts/ci/check-rules-registry.js
+        run: node core/scripts/ci/check-rules-registry.js
 
       # 发布触发链路（PROCESS-005，P1，真源 docs/10_规范/[DESIGN-SEMVER-002] §2.5）：
       # 把「改一个字符就静默失效、且不会报错」的四类事实变成可机判的 finding ——
@@ -231,7 +231,7 @@ jobs:
       # 不传 --changed：这些是仓库全局属性，只看改动集会漏掉「过滤器被改坏」。
       # 豁免走 `# release-trigger-exempt: <理由>`（理由必填）。
       - name: Check release triggers
-        run: node scripts/ci/check-release-triggers.js
+        run: node core/scripts/ci/check-release-triggers.js
 
       # 委派边界（PROCESS-004，P1，真源 docs/10_规范/[DESIGN-PROCESS-001]）：
       # 默认档是「自做」，委派须命中 G1/G2/G3 三闸门之一。这一步静态校验
@@ -239,7 +239,7 @@ jobs:
       # ③ 委派决策必经准入判定；④ 没有绕过闸门的旁路 spawn。
       # 不传 --changed：同登记表，默认档是仓库全局属性。
       - name: Check delegation boundary
-        run: node scripts/ci/check-delegation-boundary.js
+        run: node core/scripts/ci/check-delegation-boundary.js
 
       # 数据事实单一真源（LAYOUT-008，判据真源 docs/10_规范/DESIGN-LAY/[DESIGN-LAY-009]）：
       # 同一份数据被写在两个地方时，改一处另一处就成矛盾 —— 这类漂移没有任何一个
@@ -249,10 +249,10 @@ jobs:
       # 不传 --changed：影子副本与真源是仓库全局属性，只看改动集会漏掉「真源改了而
       # 影子没改」这类对不上的另一半。S1 观察者档：只报告不阻断。
       - name: Check data single source of truth
-        run: node scripts/ci/check-ssot-data.js
+        run: node core/scripts/ci/check-ssot-data.js
 
       # HQ 任务/Bug 状态真源自检（`khy hq verify`，判据实现于
-      # runtime/node/backend/src/cli/hqStore.js 的 validateDataset）—— 断言
+      # core/runtime/node/backend/src/cli/hqStore.js 的 validateDataset）—— 断言
       # PROGRESS.json / BUGS.json / ROADMAP.md / MODELS.json / prompts/ 五处数据
       # 互相对得上：任务 ID 与状态行同步、占用与租约自洽、done 复算可重放、模板
       # 注册表齐全。多机协作靠的就是这一份状态真源（[DESIGN-ARCH-118]，AGENTS.md
@@ -270,22 +270,22 @@ jobs:
       #   ② 存量 warning 逐条处置或登记到期日，且观察期内本步无 error 级输出。
       - name: Check HQ data self-consistency (report only — shadow mode)
         continue-on-error: true
-        run: node runtime/node/backend/bin/khy.js hq verify
+        run: node terminal/bin/khy.js hq verify
 
-      # 反孤儿守卫（TOOLING-005，[DESIGN-ARCH-111]）：每个 scripts/ci 检查器
+      # 反孤儿守卫（TOOLING-005，[DESIGN-ARCH-111]）：每个 core/scripts/ci 检查器
       # 必须被至少一个门引用，否则它在 CI 中永远不会运行，等价于没写。
-      # 零接线的合法例外必须登记在 scripts/ci/wiring-exemptions.json，
+      # 零接线的合法例外必须登记在 core/scripts/ci/wiring-exemptions.json，
       # 且带 reason 与 until 到期日 —— 到期未处理即判 error，豁免不是永久通行证。
       # 同时校验 package.json 的 check:* 别名不死指针、登记表规则绑定不失效。
       - name: Check checker wiring
-        run: node scripts/ci/check-wiring.js
+        run: node core/scripts/ci/check-wiring.js
 
       # 覆盖率红线（[DESIGN-ARCH-111] §4）：阻断只针对两类不可辩护的状态 ——
       # P0 规则完全无执行器、规则声明的执行器路径不存在或零接线。
       # 软指标（覆盖率百分比、未接线数）只打印不阻断，供趋势观察。
       # 不传 --ci：本地与 CI 口径一致，避免 CI 上更严导致本地绿 CI 红。
       - name: Check rule enforcement coverage
-        run: node scripts/ruleguard/index.js coverage
+        run: node core/scripts/ruleguard/index.js coverage
 
       # 规则门总入口（[DESIGN-ARCH-111]）：门档成员资格从 RULES-REGISTRY.json 派生，
       # 一次跑完 pr 档全部执行器，是上面逐个步骤的「总门」—— 上面漏接一个检查器，
@@ -294,7 +294,7 @@ jobs:
       # 刻意先以**上报档**接入（continue-on-error），不直接阻断。三条理由均可复核：
       #   1) 这条执行链此前从未在 CI 跑过（本文件原只跑 coverage，不跑 run），
       #      一次转阻断等于让此后每个 PR 为存量债买单，且失败点不可预期；
-      #   2) scripts/ci/check-code-standards.js 与 check-protocol-naming.js 目前
+      #   2) core/scripts/ci/check-code-standards.js 与 check-protocol-naming.js 目前
       #      尚未纳入版本控制（git ls-files 无记录），CI 检出里不存在这两个文件；
       #   3) COMMS-002 的执行器实际扫描 .khy/，而 .khy/ 被 .gitignore 整体覆盖
       #      （入仓文件 0 个），作为 pr 门输入恒为空。
@@ -308,47 +308,47 @@ jobs:
       # 设计模式注册表守卫（真源 docs/16_设计模式/registry/模式注册表.json）。与上一步同档：
       # 同样不传 --changed —— 注册表是仓库的全局属性，只看改动集看不见
       # 「别人删了文件而条目还在」这类幽灵条目。三条规则全走
-      # scripts/ci/pattern-coverage-baseline.json 棘轮（只降不升，超基线自动升 error），
+      # core/scripts/ci/pattern-coverage-baseline.json 棘轮（只降不升，超基线自动升 error），
       # 所以不需要 --promote：ghost 与 invalid 的基线本就是 0，新增一处即红。
       - name: Check pattern coverage
-        run: node scripts/ci/check-pattern-coverage.js
+        run: node core/scripts/ci/check-pattern-coverage.js
 
       # 以下为 ruleguard 绑定层（[DESIGN-ARCH-111]）纳入的四条原「人工兜底」规则：
       # 它们此前的缺口是「无检查器」而非「检查器坏了」，故单列步骤便于定位。
       # 许可证分级硬门槛（SOURCING-002，P0）：GPL/AGPL 家族是 error 直接阻断；
       # 源码可用档与发布包缺 license 是 warning 不阻断。
       - name: Check license tiers
-        run: node scripts/ci/check-license-tiers.js
+        run: node core/scripts/ci/check-license-tiers.js
 
       # 权限档 fail-closed 不变量（SECURITY-004，P0）：静态校验「未知档不得落到
       # 宽松档」「deny 先于 allow 求值」「档表冻结」「yolo 别名显式映射」。
       - name: Check permission invariants
-        run: node scripts/ci/check-permission-invariants.js
+        run: node core/scripts/ci/check-permission-invariants.js
 
       # critical gate 不可绕过（SECURITY-002，P0）：行为断言 isUnbypassableGate，
       # 覆盖「不可逆必阻断」「判定与 KHY_SYSCALL_GATEWAY / bypass / yolo 无关」
       # 「critical 与 destructive 双通道独立」三条红线。
       - name: Check unbypassable gate
-        run: node scripts/ci/check-unbypassable-gate.js
+        run: node core/scripts/ci/check-unbypassable-gate.js
 
       # 能力域归属登记（SOURCING-004，P1）：登记表早已存在但守卫一直没落地
       # （登记表 $schemaNote 自述「check:feature-ownership 尚未落地」），本步补齐。
       - name: Check feature ownership
-        run: node scripts/ci/check-feature-ownership.js
+        run: node core/scripts/ci/check-feature-ownership.js
 
       # 原子能力聚合（DESIGN-ARCH-194）：6 个暴露面 336 个暴露名归一到 117 个
       # 原子能力。新增工具未归组即红（atomic-orphan-exposure），从机制上阻止
       # 「二级/三级能力另造一份轮子」。真源工件为
       # docs/10_规范/registry/ATOMIC-CAPABILITIES.json（生成物，漂移即红）。
       - name: Check atomic capabilities
-        run: node scripts/ci/check-atomic-capabilities.js
+        run: node core/scripts/ci/check-atomic-capabilities.js
 
       # 核心职责边界（一核多终端，[DESIGN-ARCH-220] §13.3）：core 不回引
       # backend/apps/delivery、终端不直连 aiGateway、入口冷闭包不含 core、
       # 终端皮肤不进 core。S1 观察者：finding 全 warning、恒 exit 0
       # （PROCESS-008 PP-3：S1 不得阻断），门成员资格不走 RULES-REGISTRY（D3）。
       - name: Check core boundary
-        run: node scripts/ci/check-core-boundary.js --json
+        run: node core/scripts/ci/check-core-boundary.js --json
 
       # com.stepos.ailauncher 字面量冻结表：khyos 独立化改造静态面判据
       # 「只减不增」的执行面。四源码根（Flutter lib / android/app/src /
@@ -357,13 +357,13 @@ jobs:
       # 26——记录对代码说谎；本步把计数变成机检：出现清单外行、清单行消失、
       # 清单行文本变更（含把包名打错一个字母的等数变异）即红。
       - name: Check amoo package literals
-        run: node scripts/ci/check-amoo-package-literals.cjs
+        run: node core/scripts/ci/check-amoo-package-literals.cjs
 
       # 弱模型改动护栏（SECURITY-003，P1）：行为断言 classifyChangeRisk /
       # assessWeakModelChange，覆盖「6 类红线分类全覆盖」「弱档+红线必拦、
       # 弱档+敏感须确认」「判定与 bypass/yolo 无关」「拒绝信号有生产消费者」。
       - name: Check weak model guard
-        run: node scripts/ci/check-weak-model-guard.js
+        run: node core/scripts/ci/check-weak-model-guard.js
 
       # 记忆记录 schema + 指定读写入口（MEMORY-002/003，P1）：此前无检查器，
       # 缺口是「无可断言对象」而非「检查器坏了」——真源工件为
@@ -371,24 +371,24 @@ jobs:
       # 必填性、「缺一不得写」与凭据策略可断言、指定入口载体可核实、
       # DESIGN-MEM-006 §2 字段名未与 schema 分叉。
       - name: Check memory schema
-        run: node scripts/ci/check-memory-schema.js
+        run: node core/scripts/ci/check-memory-schema.js
 
       # 来源出处台账（SOURCING-001，P1）：真源工件为
       # docs/10_规范/registry/SOURCING-PROVENANCE.json。断言上游来源标识/本地路径/对应关系
       # 三项必填、台账路径真实存在、relationship 落在 B-M 枚举内、
       # vendored 关系须同时在 FEATURE-OWNERSHIP.json 登记（B-M1 第 6 条）。
       - name: Check provenance ledger
-        run: node scripts/ci/check-provenance.js
+        run: node core/scripts/ci/check-provenance.js
 
       # 提案工件索引（SOURCING-003/006，P1）：真源工件为
       # docs/10_规范/registry/PROPOSAL-ARTIFACT-INDEX.json。断言 B-P2 七编号字段齐全
       # （缺一不落地）、先提案后编码规则可断言、B-L2 三步分离与 B-L3 只追加可断言，
       # 并实测 [DESIGN-ARCH-105] 内 7 条【借鉴提案】是否真的填齐 1-7。
       - name: Check proposal artifact index
-        run: node scripts/ci/check-proposal-index.js
+        run: node core/scripts/ci/check-proposal-index.js
 
       - name: Check Node syntax
-        run: node scripts/ci/check-node-syntax.js
+        run: node core/scripts/ci/check-node-syntax.js
 
   # ───────────────────────────────────────────────────────────────────────────
   # 层级可发现性往返（LAYOUT-006，[DESIGN-LAY-006] §7 步骤3）。
@@ -419,14 +419,14 @@ jobs:
 
       # ① 反例矩阵：14 场景，含 9 条「应放行」。任一场景强度/条数漂移即红。
       - name: Guard counter-example matrix
-        run: node scripts/ci/discoverability-demo.js --all
+        run: node core/scripts/ci/discoverability-demo.js --all
 
       # ②③ 幂等 + 基线只降不升
       - name: Baseline ratchet (no upward drift)
-        run: node scripts/ci/check-discoverability.js --verify-baseline
+        run: node core/scripts/ci/check-discoverability.js --verify-baseline
 
   # ───────────────────────────────────────────────────────────────────────────
-  # Python 语法检查：scripts/ci/check-python-syntax.py 一直存在，但此前
+  # Python 语法检查：core/scripts/ci/check-python-syntax.py 一直存在，但此前
   # 没有被任何 workflow 引用 —— Python 侧在 CI 中完全没有把关。
   # 只检查本 PR 变更到的 .py 文件（脚本支持通过 argv 传入目标路径）。
   # ───────────────────────────────────────────────────────────────────────────
@@ -464,12 +464,12 @@ jobs:
       # py_compile 是标准库，无需 pip install，不引入任何依赖。
       - name: Check syntax of changed Python files
         if: steps.changed.outputs.count != '0'
-        run: xargs -a /tmp/py-changed.txt python scripts/ci/check-python-syntax.py
+        run: xargs -a /tmp/py-changed.txt python core/scripts/ci/check-python-syntax.py
 
   # ───────────────────────────────────────────────────────────────────────────
   # 代码风格棘轮（ratchet）
   #
-  # 为什么不直接全量 `npm run lint`：实测 runtime/node/backend/src 存在
+  # 为什么不直接全量 `npm run lint`：实测 core/runtime/node/backend/src 存在
   # 3417 个问题（428 errors + 2989 warnings，覆盖 2246 个文件中的 1060 个）。
   # `npm run lint` 用的是 --max-warnings 0，全量检查在可预见期内不可能通过；
   # 把它设为阻断等于让主干永久红灯。
@@ -505,7 +505,7 @@ jobs:
       - name: Install dependencies
         run: npm run install:core:ignore-scripts
 
-      - name: Collect changed JS files under runtime/node/backend
+      - name: Collect changed JS files under core/runtime/node/backend
         id: changed
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -515,8 +515,8 @@ jobs:
           # 从该目录内调用，才能命中 config 里的相对 ignores。
           collect() {
             git diff --name-only --diff-filter="$1" "$BASE_SHA" HEAD \
-              -- 'runtime/node/backend/src/**/*.js' 'runtime/node/backend/scripts/**/*.js' 2>/dev/null \
-              | sed 's|^runtime/node/backend/||' || true
+              -- 'core/runtime/node/backend/src/**/*.js' 'core/runtime/node/backend/scripts/**/*.js' 2>/dev/null \
+              | sed 's|^core/runtime/node/backend/||' || true
           }
           collect A > /tmp/js-added.txt
           collect MR > /tmp/js-modified.txt
@@ -529,14 +529,14 @@ jobs:
       # 阻断项：新增文件零容忍。
       - name: Lint added files (blocking, zero tolerance)
         if: steps.changed.outputs.added != '0'
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: xargs -a /tmp/js-added.txt npx eslint --max-warnings 0
 
       # 报告项：修改文件的存量问题只提示，不阻断。
       - name: Lint modified files (report only)
         if: steps.changed.outputs.modified != '0'
         continue-on-error: true
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           set -uo pipefail
           xargs -a /tmp/js-modified.txt npx eslint || {
@@ -548,9 +548,9 @@ jobs:
       # 与上方 report-only 的 eslint 不同 —— eslint 只看存量问题且不阻断；
       # 这里看「被改文件是否比 base 更脏」：任一 HARD 指标（最长函数/嵌套/
       # console/debugger/TODO）变差即红。存量债不动，但凡你碰过的文件，
-      # 改完不许比改前更脏。细节见 scripts/ci/check-file-ratchet.js。
+      # 改完不许比改前更脏。细节见 core/scripts/ci/check-file-ratchet.js。
       - name: Check per-file change ratchet (touched files must not get dirtier)
-        run: node scripts/ci/check-file-ratchet.js
+        run: node core/scripts/ci/check-file-ratchet.js
         env:
           GIT_BASE_REF: ${{ github.event.pull_request.base.sha }}
 
@@ -606,7 +606,7 @@ jobs:
       - name: Jest
         id: jest
         continue-on-error: true
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           set -o pipefail
           # 先把退出码存下来再记录：`echo "exit=$?" >> f` 紧跟在管道后会读到
@@ -618,7 +618,7 @@ jobs:
       - name: Node built-in tests
         id: node_tests
         continue-on-error: true
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           set -o pipefail
           npm run test:node 2>&1 | tee /tmp/node-test.log
@@ -633,7 +633,7 @@ jobs:
       - name: TUI leak check (--expose-gc)
         id: tui_leak
         continue-on-error: true
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           set -o pipefail
           node --expose-gc --test tests/cli/tui/leakGuard.test.js 2>&1 | tee /tmp/leak.log
@@ -683,7 +683,7 @@ jobs:
       # 阻断的那一步：采样面失败 suite 必须 ⊆ 基线（审计 DEP-11 的棘轮）。
       # 既有失败在基线内 → 绿；出现基线之外的新失败 → 红并逐条点名。
       - name: Baseline ratchet (tests/cli + tests/utils)
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: node ../../../scripts/ci/check-test-baseline.js
 
       - name: Report test debt status
@@ -737,7 +737,7 @@ jobs:
 
       - name: node:test (src/)
         id: src_tests
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           set -o pipefail
           npm run test:node:src 2>&1 | tee /tmp/src-node-test.log
@@ -779,7 +779,7 @@ jobs:
   #   - trivy 容器扫描
   # ───────────────────────────────────────────────────────────────────────────
   # 送别礼守卫收口（2026-10-27）：这些测试此前要么只跑在 report-only 的
-  # test:node 里，要么根本不在任何 CI 入口（scripts/tests）。它们验证的是
+  # test:node 里，要么根本不在任何 CI 入口（core/scripts/tests）。它们验证的是
   # 「能力是否真的接线」，一旦漂移必须红，而不是躺在日志里。
   gift-guards:
     name: Gift guards (orphan wiring + restore)
@@ -804,7 +804,7 @@ jobs:
         run: npm run install:core
 
       - name: Backend gift guards (orphan wiring)
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           node --test \
             tests/directiveComposer.test.js \
@@ -823,19 +823,19 @@ jobs:
       - name: Restore + channel contract guards
         run: |
           node --test \
-            scripts/tests/restoreReadiness.test.js \
-            scripts/tests/installIntegrity.test.js \
-            scripts/tests/hydrationHealth.test.js \
-            scripts/tests/agentRestorePlan.test.js \
-            scripts/tests/restoreConflictDetector.test.js \
-            scripts/tests/restoreConflictResolver.test.js \
-            scripts/tests/restoreConvergenceVerifier.test.js \
-            scripts/tests/bundleLaunchContract.test.js \
-            scripts/tests/duplicationGuard.test.js \
-            scripts/tests/check-duplication.test.js \
-            scripts/tests/maintainerTriage.test.js \
-            scripts/tests/visualLayerGraph.test.js \
-            scripts/tests/requireGraph.test.js
+            core/scripts/tests/restoreReadiness.test.js \
+            core/scripts/tests/installIntegrity.test.js \
+            core/scripts/tests/hydrationHealth.test.js \
+            core/scripts/tests/agentRestorePlan.test.js \
+            core/scripts/tests/restoreConflictDetector.test.js \
+            core/scripts/tests/restoreConflictResolver.test.js \
+            core/scripts/tests/restoreConvergenceVerifier.test.js \
+            core/scripts/tests/bundleLaunchContract.test.js \
+            core/scripts/tests/duplicationGuard.test.js \
+            core/scripts/tests/check-duplication.test.js \
+            core/scripts/tests/maintainerTriage.test.js \
+            core/scripts/tests/visualLayerGraph.test.js \
+            core/scripts/tests/requireGraph.test.js
 
   security-scan:
     name: Security scan (PR gate)

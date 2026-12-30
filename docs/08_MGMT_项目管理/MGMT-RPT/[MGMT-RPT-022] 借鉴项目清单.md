@@ -115,7 +115,7 @@
 
 | 方面 | 借鉴点 | khy-os 实现 |
 |------|--------|-------------|
-| **UI 布局** | 1:1 复刻 ZCode Desktop v3.11.2 界面 | `apps/khyos-desktop/` 完整复刻 |
+| **UI 布局** | 1:1 复刻 ZCode Desktop v3.11.2 界面 | `desktop/` 完整复刻 |
 | **交互文案** | 文案/交互/数据契约完全对齐 | `zcode-analysis/i18n-zh.json` (5070条) |
 | **CSS 令牌** | 456 个 CSS 自定义属性 | `zcode-analysis/tokens.txt` |
 | **RPC 表面** | 127 个 RPC 方法 | `zcode-analysis/rpc-surface.json` |

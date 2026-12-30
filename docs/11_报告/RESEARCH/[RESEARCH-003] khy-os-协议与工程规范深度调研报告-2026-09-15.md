@@ -57,7 +57,7 @@
 
 | 步骤 | 内容 |
 |------|------|
-| 结构度量 | 目录层级（L0 `kernel/` → L6 `tools/`）、`scripts/ci/` 全部 55 个守卫清点、`docs/` 两轴命名体系清点 |
+| 结构度量 | 目录层级（L0 `kernel/` → L6 `tools/`）、`core/scripts/ci/` 全部 55 个守卫清点、`docs/` 两轴命名体系清点 |
 | 协议精读 | `services/backend/src/services/domain/messaging/mcp/` 全部 21 个文件；`services/backend/src/services/a2a*` / `acp*` / `a2a/**` 全部实现 |
 | 规范对照 | MCP 四修订的 changelog 逐条；A2A v0.3.0 的 AgentCard / Task / Message / Part / TaskState / 方法集 |
 | **运行时实测** | 直接 `require` 协议叶子并驱动其纯函数；以 ajv 6.15.0 校验契约 schema；新增 47 个单测并跑通 68（MCP jest）+ 80（其它 jest）+ 8（A2A header node:test） |
@@ -185,7 +185,7 @@
 | 结构化保真（M11） | `mcpServerProtocol.js` | 对象 → 同时回 `structuredContent`；数组只进 `text`；禁用 `String()` 折叠 |
 | 工具定义透传 | `mcpServerProtocol.js` | 新增 `title` / `annotations` / `outputSchema` 透传（原先被丢弃） |
 | 错误码分级 | `mcpServer.js` | 解析层区分 `-32700`（不是 JSON）与 `-32600`（信封非法） |
-| **自建一致性守卫** | `scripts/ci/check-protocol-conformance.js` | 27 项 MCP 断言全绿 |
+| **自建一致性守卫** | `core/scripts/ci/check-protocol-conformance.js` | 27 项 MCP 断言全绿 |
 
 > 注：`Origin` 校验（M5）、`MCP-Protocol-Version`（M6）、会话校验（M7）、
 > `WWW-Authenticate` + 移除 `?token=`（M8）、版本协商（M1）、客户端能力（M2/M3/M4）
@@ -254,7 +254,7 @@
 | 发布规范文档 | `docs/_规范/[DESIGN-A2A-002]` | 划清边界、映射表、迁移路线 |
 | 定位更正横幅 | `docs/_规范/[DESIGN-A2A-001]` | 明确它是私有方言，不是标准协议 |
 | **命名与术语规范** | `docs/_规范/[DESIGN-NAM-002]` | A2A（标准协议）vs ACP（私有方言）的命名单一真源；方法集对照、env 前缀纪律、改名决策 |
-| **协议命名守卫** | `scripts/ci/check-protocol-naming.js` + `protocol-naming.json` | 扫描全仓禁止私有方法名（`a2a.*` 等）、env 前缀纪律；**实测 0 违规，已接入 `check:structure`** |
+| **协议命名守卫** | `core/scripts/ci/check-protocol-naming.js` + `protocol-naming.json` | 扫描全仓禁止私有方法名（`a2a.*` 等）、env 前缀纪律；**实测 0 违规，已接入 `check:structure`** |
 | 参考卡纠错 | `docs/03_DESIGN_设计/[DESIGN-ARCH-073]` | 删除被当成真 API 的「A2A 速查」（私有方法名 + WebSocket 传输），改指正确规范 |
 
 ### 4.3 剩余缺口与路线
@@ -322,7 +322,7 @@
 | **NAM-001** | JS camelCase / Python snake_case / CSS BEM | `check-code-standards.js` |
 | **COM-001** | 公开函数需 JSDoc；禁止裸 TODO/FIXME | 同上 |
 | **COMP-001** | 函数 ≤ 50 行、参数 ≤ 5、嵌套 ≤ 4、文件 ≤ 500 行 | 同上 |
-| 其它 | 层级/结构、依赖方向、零硬编码、flag 治理、重复代码、前端体积、依赖体积、构建产物、运行时落位、prompt 分类、JSON schema、协议契约、可靠性、安全头、鉴权会话、API 契约、上传安全、设计 token … | **`scripts/ci/` 共 55 个脚本** |
+| 其它 | 层级/结构、依赖方向、零硬编码、flag 治理、重复代码、前端体积、依赖体积、构建产物、运行时落位、prompt 分类、JSON schema、协议契约、可靠性、安全头、鉴权会话、API 契约、上传安全、设计 token … | **`core/scripts/ci/` 共 55 个脚本** |
 
 这已是**远超市面上绝大多数开源项目**的治理密度。项目自身的 `[DESIGN-GOV-001] 治理总纲`
 把规则收拢为 MOD / MEM / TOOL / ACP / API 五个板块，`check:gov-rules` 校验入口连通性 ——
@@ -387,7 +387,7 @@
 **本次已补机制层**：`[DESIGN-QUAL-002] 官方一致性套件接入规范` 锁定了权威工具
 （`@modelcontextprotocol/conformance`、`@modelcontextprotocol/inspector`、`a2a-tck`、`a2a-inspector`）、
 所需产出物（MCP `results/server-*/checks.json`、A2A `reports/compatibility.json|html|junit`）、
-版本钉扎与 CI 接线；`scripts/ci/conformance-runner.mjs` 已就位（工具未安装时降级 SKIPPED，
+版本钉扎与 CI 接线；`core/scripts/ci/conformance-runner.mjs` 已就位（工具未安装时降级 SKIPPED，
 `--required` 在 CI 强制产出真实报告）。**待排期**：在 release 流水线安装工具并以 `--required` 运行。
 
 **建议**：把「接入官方 TCK」列为一等验收标准，而不是可选项。

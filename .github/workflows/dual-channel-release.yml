@@ -66,11 +66,11 @@ jobs:
         run: npm run install:core
 
       - name: Run test suite (Jest)
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: npm test -- --passWithNoTests
 
       - name: Run Node built-in tests
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: npm run test:node
 
       - name: Install publish dependencies
@@ -79,23 +79,23 @@ jobs:
           pip install twine build sigstore cyclonedx-bom cyclonedx-py
 
       - name: Verify version sync
-        run: node scripts/ci/check-version-sync.js
+        run: node core/scripts/ci/check-version-sync.js
 
       - name: Verify CHANGELOG
-        run: node scripts/release/changelog-new.js --check
+        run: node core/scripts/release/changelog-new.js --check
 
       - name: Verify update index protocol
-        run: node --test scripts/tests/updateIndex.test.js
+        run: node --test core/scripts/tests/updateIndex.test.js
 
       - name: Run release gate (deterministic checks)
-        run: node scripts/release/release-gate.js
+        run: node core/scripts/release/release-gate.js
         env:
           NODE_ENV: release-gate
 
       - name: Build executables
         run: |
-          node works/ship/build/esbuild-modules.js --prod
-          node works/ship/build/pack-executable.js --all
+          node core/works/ship/build/esbuild-modules.js --prod
+          node core/works/ship/build/pack-executable.js --all
 
       - name: Build on-demand payload assets
         run: |
@@ -104,7 +104,7 @@ jobs:
           else
             VERSION="$(node -p "require('./runtime/node/backend/package.json').version")"
           fi
-          node scripts/release/build-payload-assets.js --version "$VERSION" --out publish/payloads
+          node core/scripts/release/build-payload-assets.js --version "$VERSION" --out publish/payloads
           node -e "const m=require('./publish/payloads/khy-payload-manifest.json'); if(m.version!==process.argv[1]) process.exit(1); if(Object.values(m.payloads).some(p=>p.files.some(f=>!/^[a-f0-9]{64}$/.test(f.sha256)||f.size<=0))) process.exit(1)" "$VERSION"
 
       # ── Sign artifacts before publishing ─────────────────────────────────────
@@ -122,7 +122,7 @@ jobs:
           # The signature .sig files are attached to the PyPI upload as
           # provenance metadata and can be verified offline.
           failed=()
-          for f in entries/pip/*.whl entries/pip/*.tar.gz; do
+          for f in core/entries/pip/*.whl core/entries/pip/*.tar.gz; do
             [ -f "$f" ] || continue
             echo "Signing $f..."
             if ! sigstore sign --yes "$f"; then
@@ -144,7 +144,7 @@ jobs:
           # publish/payloads —— 那是 Release 资产的唯一出口，不收进去等于没签。
           PACK_DIR="$RUNNER_TEMP/npm-pack"
           mkdir -p "$PACK_DIR"
-          ( cd works/ship/npm && npm pack --pack-destination "$PACK_DIR" > /dev/null )
+          ( cd core/works/ship/npm && npm pack --pack-destination "$PACK_DIR" > /dev/null )
           PACK_TARBALL="$(find "$PACK_DIR" -maxdepth 1 -name '*.tgz' | head -1)"
           if [ -z "$PACK_TARBALL" ] || [ ! -f "$PACK_TARBALL" ]; then
             echo "::error::npm pack 未产出 tarball（$PACK_DIR）—— 无可签名产物，发布中止"
@@ -211,7 +211,7 @@ jobs:
 
       - name: Publish dual-channel
         run: |
-          chmod +x scripts/release/publish-dual.sh
+          chmod +x core/scripts/release/publish-dual.sh
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
           else
@@ -222,7 +222,7 @@ jobs:
           if [ "${{ inputs.skip_npm || 'false' }}" = 'true' ]; then ARGS+=( "--skip-npm" ); fi
           if [ "${{ inputs.test_pypi || 'false' }}" = 'true' ]; then ARGS+=( "--test-pypi" ); fi
           if [ "${{ github.event_name }}" = 'workflow_dispatch' ]; then ARGS+=( "--tag" "--push" "-y" ); fi
-          bash scripts/release/publish-dual.sh "${ARGS[@]}"
+          bash core/scripts/release/publish-dual.sh "${ARGS[@]}"
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           TWINE_USERNAME: __token__
@@ -230,17 +230,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # 候选包整安装清单（D5 的下载侧独立校验）。刻意放在 publish-dual.sh 之后：
-      # entries/pip 由该脚本内部构建，早于它目录还不存在。signing-state unsigned 是
-      # 当前链上的事实——上面的 sigstore 步面对的是彼时尚未构建的 entries/pip，
+      # core/entries/pip 由该脚本内部构建，早于它目录还不存在。signing-state unsigned 是
+      # 当前链上的事实——上面的 sigstore 步面对的是彼时尚未构建的 core/entries/pip，
       # for 循环全 continue，pip 产物此刻未签名。SKIP(78) 只可能是 pip 产物没出来，
       # 如实报告，不冒充已生成。
       - name: Build candidate manifest
         if: ${{ inputs.skip_pip != 'true' }}
         run: |
           code=0
-          node scripts/release/build-candidate-manifest.js --from entries/pip --signing-state unsigned || code=$?
+          node core/scripts/release/build-candidate-manifest.js --from core/entries/pip --signing-state unsigned || code=$?
           if [ "$code" -eq 78 ]; then
-            echo "::notice::entries/pip 无产物 —— 候选清单未生成（SKIP，不等于已生成）"
+            echo "::notice::core/entries/pip 无产物 —— 候选清单未生成（SKIP，不等于已生成）"
             exit 0
           fi
           exit "$code"
@@ -258,8 +258,8 @@ jobs:
             gh release create "$TAG" --title "khy OS ${VERSION}" --notes "khy OS ${VERSION} release assets"
           ASSETS=(publish/payloads/*)
           # 候选清单与产物同源发布：缺它就不上传，不把「没有清单」伪装成上传成功。
-          if [ -f "entries/candidates/${VERSION}/manifest.json" ]; then
-            ASSETS+=("entries/candidates/${VERSION}/manifest.json")
+          if [ -f "core/entries/candidates/${VERSION}/manifest.json" ]; then
+            ASSETS+=("core/entries/candidates/${VERSION}/manifest.json")
           fi
           gh release upload "$TAG" "${ASSETS[@]}" --clobber
         env:

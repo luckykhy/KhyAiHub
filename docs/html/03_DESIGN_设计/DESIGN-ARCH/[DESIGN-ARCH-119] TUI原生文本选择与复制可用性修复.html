@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-119] TUI原生文本选择与复制可用性修复.md -->
 <title>[DESIGN-ARCH-119] TUI 文本选择与复制可用性修复 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -335,7 +336,7 @@ PASS  默认(备屏开)= 强制接管鼠标 → 用户失去原生拖选        
 <p>teardown 时无条件写 <code>disableBytes()</code>（含 <code>?1002l</code>），所以正常退出是干净的。<br>   但<strong>进程被 <code>SIGKILL</code> / 终端崩溃 / 断电</strong>时不会走 teardown，终端会残留<br>   <code>1002</code> 态 —— 表现为「之后这个终端里按住鼠标拖动会输出乱码」。<br>   ⇒ <strong>这不是本方案引入的新问题</strong>（<code>1000h</code> 本来就有同样的残留风险，<code>disableBytes</code><br>   的注释已承认），但 <code>1002</code> 让残留的<strong>可见症状</strong>更明显（出现 <code>[&lt;32;...M</code> 文本）。<br>   缓解：文档里把 <code>KHY_MOUSE=off</code> / <code>reset</code> 写进排障表（步骤 3 第 16 步）；<br>   <strong>不在本方案里加信号处理器</strong>（<code>app.js</code> 已有 <code>_altScreenExitHooked</code> 基础设施，<br>   但复用它是独立改动，另立提案）。</p>
 <hr>
 <h2 id="八-落地清单-三层-一次提交只做一层">八、落地清单（三层，一次提交只做一层）<a class="anchor" href="#八-落地清单-三层-一次提交只做一层" aria-label="锚点">#</a></h2>
-<blockquote><p><strong>注意</strong>：本方案不新增 <code>scripts/ci/</code> 检查器、不改 <code>RULES-REGISTRY.json</code>、不改<br><code>package.json</code>、不动门档。改动集落在 <code>services/backend/src/cli/tui/</code> + 测试 + 文档。</p></blockquote>
+<blockquote><p><strong>注意</strong>：本方案不新增 <code>core/scripts/ci/</code> 检查器、不改 <code>RULES-REGISTRY.json</code>、不改<br><code>package.json</code>、不动门档。改动集落在 <code>services/backend/src/cli/tui/</code> + 测试 + 文档。</p></blockquote>
 <h3 id="步骤-1-判据收窄-已完成">步骤 1 —— 判据收窄（✓ 已完成）<a class="anchor" href="#步骤-1-判据收窄-已完成" aria-label="锚点">#</a></h3>
 <ol><li><code>services/backend/src/cli/tui/mouseButtons.js</code>：<code>parseSgrMouse</code> 加三个修饰位字段；</li></ol>
 <p><code>onInput</code> 加前置放行（排除 <code>isWheel</code>）；press/release 改条件性吞；改掉头部错误断言。</p>
@@ -475,7 +476,7 @@ node --<span class="hljs-built_in">test</span> tests/cli/tui/selection.test.js t
 <blockquote><p><strong>改动顺序不可交换</strong>：2b-0 必须早于 2b-2。若先做 2b-2，<code>onSelectEvent</code> 会永远收不到<br><code>extend</code>，而单测（直接驱动 dispatcher）仍然全绿 —— 这是最容易误判「已完成」的顺序。<br><strong>2b-0 的真机冒烟是本方案唯一不可用单测替代的验收项。</strong></p></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] TUI文本选择与复制-验收标准.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-119] TUI 文本选择与复制 —— 验收标准</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-120] khy-移动端合并方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-120] khy 移动端合并方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

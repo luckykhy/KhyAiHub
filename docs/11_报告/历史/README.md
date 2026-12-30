@@ -28,7 +28,7 @@ git cat-file blob 26ab5af64a9e27f8197ff946c36e7edc8cbf6102
 
 ## 同批清理的近重复备份
 
-`runtime/node/backend/src/services/gateway/` 下两个带日期的 `.bak-<日期>-fix` 文件
+`core/runtime/node/backend/src/services/gateway/` 下两个带日期的 `.bak-<日期>-fix` 文件
 （`claudeAdapter.js.bak-20261009-fix` 120 KB、`aiGatewayGenerateMethod.js.bak-20261009-fix` 323 KB）
 已于 2026-11-25 删除。删除前已 `git grep` 确认**全仓无任何 require 引用**
 （唯一提及是 `.gitignore:392` 的说明注释）；原文件均在版本控制内，

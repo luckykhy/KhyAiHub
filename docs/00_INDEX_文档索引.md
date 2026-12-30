@@ -1,10 +1,10 @@
 # Khy-OS 文档索引
 
-> 本索引为文档总入口，按「阶段 → 类型 → 序号」归类，命名格式 `[阶段-类型-序号] 中文名`（更新于 2026-12-02）。
+> 本索引为文档总入口，按「阶段 → 类型 → 序号」归类，命名格式 `[阶段-类型-序号] 中文名`（更新于 2026-12-29）。
 > 各阶段目录另设 `00_INDEX_*` 分类索引作为该目录的就近导航入口。
 
 > **首次克隆后请跑一次 `npm run docs:build`**：图表引擎 `docs/19_资产/site/mermaid.min.js`
-> 是 `scripts/docs/mermaid-embed/` 的构建产物、不进 git，在重建之前所有 Mermaid 图表区域留白。
+> 是 `core/scripts/docs/mermaid-embed/` 的构建产物、不进 git，在重建之前所有 Mermaid 图表区域留白。
 
 ## 一分钟导读：怎么找文档
 
@@ -44,17 +44,17 @@
 
 | 序号 | 阶段目录 | 文档数 | 本索引已列 |
 |---|---|---:|---:|
-| 01 | `01_INIT_立项/` | 6 | 目录入口（见下） |
+| 01 | `01_INIT_立项/` | 7 | 目录入口（见下） |
 | 02 | `02_CONCEPTS_概念入门/` | 33 | 目录入口（见下） |
-| 03 | `03_DESIGN_设计/` | 281 | 目录入口（见下） |
-| 04 | `04_IMPL_实现/` | 63 | 目录入口（见下） |
+| 03 | `03_DESIGN_设计/` | 299 | 目录入口（见下） |
+| 04 | `04_IMPL_实现/` | 67 | 目录入口（见下） |
 | 05 | `05_TEST_测试/` | 12 | 目录入口（见下） |
 | 06 | `06_DEPLOY_部署/` | 26 | 目录入口（见下） |
 | 07 | `07_OPS_运维/` | 189 | 目录入口（见下） |
-| 08 | `08_MGMT_项目管理/` | 62 | 目录入口（见下） |
+| 08 | `08_MGMT_项目管理/` | 65 | 目录入口（见下） |
 | 09 | `09_STORY_修仙学AI/` | 29 | 目录入口（见下） |
-| 10 | `10_规范/`（跨阶段·规范族，2026-09-10 自 `03_DESIGN_设计/` 拆出） | 225 | 目录入口（见下） |
-| 11 | `11_报告/`（跨阶段·一次性快照报告与调研件，写完即冻结） | 53 | 目录入口（见下） |
+| 10 | `10_规范/`（跨阶段·规范族，2026-09-10 自 `03_DESIGN_设计/` 拆出） | 229 | 目录入口（见下） |
+| 11 | `11_报告/`（跨阶段·一次性快照报告与调研件，写完即冻结） | 55 | 目录入口（见下） |
 | 12 | `12_模板/`（跨阶段·文档模板） | 0 | 目录入口（见下） |
 | 13 | `13_传承/`（跨阶段·生存文档，不隶属任何生命周期阶段） | 1 | 目录入口（见下） |
 | 14 | `14_维护者/`（跨阶段·维护映射表与值班） | 1 | 目录入口（见下） |
@@ -69,14 +69,14 @@
 > 真源 `[DESIGN-LAY-005]` §3.1。上表「文档数」为各目录下**非索引 `.md`** 的递归实测值（2026-12-02）；
 > `17_AI协作预设包` 另计 8 个可安装 skill。`12_模板`/`16_设计模式` 显示 0 是因为其主要内容是 `.json` 配置与资产而非 `.md`，非空目录。
 
-> ✓ **本页与磁盘现实已对齐**（2026-12-02 实测）：「文档数」是各阶段目录下非索引 `.md` 的
+> ✓ **本页与磁盘现实已对齐**（2026-12-29 实测）：「文档数」是各阶段目录下非索引 `.md` 的
 > 实际文件数，「本索引已列」是本页实际链到的文档份数。七个被扫描阶段目录全部 100% 覆盖，
 > `docs-index-complete` 实测为 **0**。上一轮遗留的 **`07_OPS_运维/` 102 份漏链**已在 2026-08-17
 > 全部补齐；2026-09-08 本轮又补齐 **44 份**（`03_DESIGN_设计/` 43 + `04_IMPL_实现/` 1）——
 > 这批是 2026-08-17 之后新增的设计文档没同步登记造成的，各分区末的「补登记」块即本轮补的。
 > 该状态不靠人工记忆维持：由 `npm run check:layout` 的 `docs-index-complete` 规则实测，
-> 计入 `scripts/ci/repo-layout-baseline.json` 基线（已下调至 0），只允许下降；
-> 全量漏链名单跑 `node scripts/ci/check-repo-layout.js --list=docs-index-complete`。
+> 计入 `core/scripts/ci/repo-layout-baseline.json` 基线（已下调至 0），只允许下降；
+> 全量漏链名单跑 `node core/scripts/ci/check-repo-layout.js --list=docs-index-complete`。
 > 新增阶段文档时**必须同时**在本页补一行，否则 `check:layout` 亮红灯。
 >
 > ⚠ 文件名含**半角括号**的文档（如 `[OPS-MAN-166] cc(Claude Code)…`）在本页用
@@ -84,7 +84,7 @@
 > 裸括号又会截断 Markdown 链接，尖括号是唯一同时满足渲染与校验的写法。
 >
 > `02_CONCEPTS_概念入门/` 与 `09_STORY_修仙学AI/` **刻意不在本页逐篇点名**：这两个
-> 小白向目录的可达性由 `npm run docs:check-beginner`（`scripts/docs/check_beginner_docs.js`）
+> 小白向目录的可达性由 `npm run docs:check-beginner`（`core/scripts/docs/check_beginner_docs.js`）
 > 保证——禁孤儿页、禁死链、禁无导航死胡同页，比「本页有没有这一行」更强。
 > 本页只链它们的目录入口（见下一节）。`docs-index-complete` 规则对这两个目录同样豁免。
 
@@ -133,7 +133,7 @@
 - [`DESIGN-ARCH-050` 项目整体意识与自驱收尾保障](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-050] 项目整体意识与自驱收尾保障.md)
 - [`DESIGN-ARCH-063` 对照《Claude Code 架构》一书读懂 Khy-OS（书序架构阅读主线）](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-063] 对照《Claude Code 架构》一书读懂 Khy-OS.md)
 - [`DESIGN-LAY-005` 仓库层级板块规范](10_规范/DESIGN-LAY/[DESIGN-LAY-005] 仓库层级板块规范.md) — **顶层目录 L0–L6 分层、允许依赖边、`docs/` 统一编号轴命名、任务入口命名的单一真源**；新增文件或新增顶层目录前先读它，由 `npm run check:layout` 强制
-- [`DESIGN-GOV-001` 治理总纲与可执行规则](10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md) — **既有治理规则的索引与缺口登记**：MOD、MEM、TOOL、ACP、API 五板块；不推翻既有单一真源；由 `node scripts/ci/check-gov-rules.js` 守住总纲与 CI 接线。
+- [`DESIGN-GOV-001` 治理总纲与可执行规则](10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md) — **既有治理规则的索引与缺口登记**：MOD、MEM、TOOL、ACP、API 五板块；不推翻既有单一真源；由 `node core/scripts/ci/check-gov-rules.js` 守住总纲与 CI 接线。
 - [`DESIGN-ARCH-072` 任务最小闭环-裁决接线与交付台账](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-076] 任务最小闭环-裁决接线与交付台账.md) — 普通任务从「模型想停」到「交付完成」的最小闭环单一真源：收尾仲裁门（close/redrive/close_partial 三态）+ 交付台账 `khy deliveries`
 - [`DESIGN-ARCH-073` khyos 核心任务循环-稳定交付总纲](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-077] khyos 核心任务循环-稳定交付总纲.md) — 任务从受理到交付的核心循环运行时契约（登记→执行→裁决→交付→台账 + 想停轮 20 道门序），`072` 的上位总纲
 - [`DESIGN-PERF-001` khy-cli-交互流畅度修复方案-v1](./03_DESIGN_设计/DESIGN-PERF/[DESIGN-PERF-002]%20khy-cli-交互流畅度修复方案-v1.md) — khy CLI 流畅度对位调研（10 处推断校正）与三阶段修复方案（fast-startup 默认化 / CLI bundle / 首 token 解耦），只立项未动码
@@ -193,7 +193,7 @@
 - [`DESIGN-ARCH-110` TUI-CLASSIC-SYNC 设计笔记](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-110] TUI-CLASSIC-SYNC 设计笔记.md) — 原在 `docs/design/`，该目录已合并删除
 - [`DESIGN-ARCH-114` CLI 错误标准化规范](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-114] CLI 错误标准化规范.md) — 补齐 API-003（机器面）/ COMMS-004（进程面）之后的**人面**：CLI/TUI 失败展示的机器码登记表、结构化失败信封字段规约、三屏渲染秩序（推广清单不得占首屏）、以及「钉选优先的严格边界」；规则 `RUNTIME-005`，叶子 `cliFailureEnvelope.js`
 - [`DESIGN-ARCH-116` khyos-插件系统契约(@khy/plugin-sdk)](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-116]%20khyos-插件系统契约%28@khy-plugin-sdk%29.md) — 自有插件系统契约单一真源：manifest 4 必填字段（name / namespace / engines.khy / main）、发现源 6 路的 eager/lazy 边界、命名空间 + 版本门控；落地件 `platform/packages/plugin-sdk/`，与 `[DESIGN-TOOL-002]`（拓展契约）分工互补、与 `ccSkillBridge`（借 CC 生态）并行
-- [`DESIGN-ARCH-117` khy-多端入口矩阵](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-117] khy-多端入口矩阵.md) — 回答「khy 有哪些端、入口在哪、怎么起、怎么构建、现在能不能用」：把此前五份互相矛盾的端定义（`crossLauncher.js` 硬编码表 / `android_build.py` / `khy desktop` 与 `khy mobile` 两个同名不同义命令 / 三套桌面线）收敛成一份带检活的登记表。落点 L2 `services/backend/src/services/entrypoints/`（不新建顶层目录）、仓库级 vs 本机级定档分离、产物坐标只存指针不复制；含幽灵端 `apps/khy-mobile` 等四条未收口清单
+- [`DESIGN-ARCH-117` khy-多端入口矩阵](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-117] khy-多端入口矩阵.md) — 回答「khy 有哪些端、入口在哪、怎么起、怎么构建、现在能不能用」：把此前五份互相矛盾的端定义（`crossLauncher.js` 硬编码表 / `android_build.py` / `khy desktop` 与 `khy mobile` 两个同名不同义命令 / 三套桌面线）收敛成一份带检活的登记表。落点 L2 `core/runtime/node/backend/src/services/entrypoints/`（不新建顶层目录）、仓库级 vs 本机级定档分离、产物坐标只存指针不复制；含幽灵端 `apps/khy-mobile` 等四条未收口清单
 - [`DESIGN-ARCH-118` HQ 能力吸收与多机协作规范](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-118] HQ 能力吸收与多机协作规范.md) — 把指挥部仓库 `khy-os-hq` 的能力**吸收**进 khy-os 单仓（非搬家）后废弃 HQ：状态真源落 `.ai/hq/`、命令面 `khy hq`（10 子命令 + 状态机 + 多机租约）、自动同步落 `.khyos/autopull.js`。含四条硬约束死因（D1 向上四级推算 `PORTABLE_ROOT` / D2 递归自扫）、`DOCS-003` D9 补上 HQ `drivability` 丢弃后的孪生面机械保障、步骤 1–3 已完成记录与「诚实代价」清单
 - [`DESIGN-ARCH-124` CC 模式剪贴板复制能力补齐提案](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-124] CC 模式剪贴板复制能力补齐提案.md) — CC 模式（`KHY_CC_TUI=1`）下剪贴板底层通道（`utils/ccClipboard.writeClipboard`）与选区算法叶子（`selection.js`）的补齐提案（**提案待评审、尚未编码**）；上游依赖 `[DESIGN-ARCH-119]`、`[DESIGN-ARCH-111]`；属 TUI 设计族，总纲见 `[DESIGN-ARCH-122]`
 - [`DESIGN-ARCH-122` TUI 设计族总纲](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-122] TUI 设计族总纲.md) — `docs/03_DESIGN_设计/` 中 TUI 设计族的**唯一导航入口与 scope 裁决真源**：23 个编号 / 24 个文件分 5 组（设计规范 · CC 复刻 · 组件设计 · 调研痛点 · 启动与可用性修复）；裁决重叠归属（规则真源 = `[DESIGN-ARCH-102]`、`[DESIGN-ARCH-079]` 已降级、`[DESIGN-ARCH-119]` 同号双文件勿合并），各子篇已加「隶属」头指向本文件
@@ -216,7 +216,7 @@
 - [`DESIGN-LAY-001` 后端分层架构规范](10_规范/DESIGN-LAY/[DESIGN-LAY-001] 后端分层架构规范.md) — 原 `DESIGN-ARCH-082`，与 `03_DESIGN_设计/[DESIGN-ARCH-082] CC模式输入框与光标设计` 跨目录撞号，改用 LAY 域码退出 ARCH 序列
 - [`DESIGN-LAY-002` 目录层级与文件归类规范](10_规范/DESIGN-LAY/[DESIGN-LAY-002] 目录层级与文件归类规范.md) — **放新文件前先看这篇**：ARCH-068 层级之外的四个空白——可见性轴 PUB/INT/PRV（谁能依赖我）、分层→命名风格映射、扩展名归类矩阵、完整典型目录树；含 `_` 前缀三义裁定与三条存量冲突裁决（HTML 孪生是否入库、JS 文件名 camelCase 优先、`_source/` 注册表幻影）；规则登记为 `LAYOUT-001`
 - [`DESIGN-LAY-003` 仓库整理与巡检规范](10_规范/DESIGN-LAY/[DESIGN-LAY-003] 仓库整理与巡检规范.md) — 存量杂物（生成物/临时物/产物）回收；HK-1–HK-8 红线、只隔离不删除；规则登记为 `LAYOUT-004`
-- [`DESIGN-LAY-004` 构建产物单一根规范](10_规范/DESIGN-LAY/[DESIGN-LAY-004] 构建产物单一根规范.md) — **产物放哪、删了怎么回来**：唯一产物根 `entries/`（2026-09-18 由 `_build/` 迁入）、三条不变量（可删除性 / 零越界 / 非寄生棘轮）、`BUILD-OUTPUTS.json` 一份真源派生三处清单；实测证据含「`check-build-artifacts` 绿着放行 10 个已跟踪产物」「`clean.js` 漏登记 17 条」「`.gitignore` 指向已改名路径致 3.2 MB 产物裸奔」；规则登记为 `LAYOUT-005`
+- [`DESIGN-LAY-004` 构建产物单一根规范](10_规范/DESIGN-LAY/[DESIGN-LAY-004] 构建产物单一根规范.md) — **产物放哪、删了怎么回来**：唯一产物根 `core/entries/`（2026-09-18 由 `_build/` 迁入）、三条不变量（可删除性 / 零越界 / 非寄生棘轮）、`BUILD-OUTPUTS.json` 一份真源派生三处清单；实测证据含「`check-build-artifacts` 绿着放行 10 个已跟踪产物」「`clean.js` 漏登记 17 条」「`.gitignore` 指向已改名路径致 3.2 MB 产物裸奔」；规则登记为 `LAYOUT-005`
 - [`DESIGN-LAY-008` 目录层级重设计执行路线图](10_规范/DESIGN-LAY/[DESIGN-LAY-008] 目录层级重设计执行路线图.md) — **搬任何东西前先看这篇**：不新增设计，只给 `[DESIGN-LAY-007]` 三态目标的执行序列（Phase 0 清创 → 骨架 → 数据归位 → 代码态减法 → 文档态分区）；裁决根级无主垃圾（立即走 LAY-003 隔离）与根启动器去留（原地登记 + 根索引，不搬）；含 2026-09-28 七项棘轮基线
 - [`DESIGN-LAY-010` 目录结构唯一原则-位置与语义双射](10_规范/DESIGN-LAY/[DESIGN-LAY-010] 目录结构唯一原则-位置与语义双射.md) — **判断「这棵树好不好」的判据真源**：位置 ⟺ 语义双射（存在/唯一/可读三面）、双向唯一测试、同层同轴推论、轴的选择规定；只出判据不登记名册
 - [`DESIGN-LAY-011` 新增文件落位与命名规程](10_规范/DESIGN-LAY/[DESIGN-LAY-011] 新增文件落位与命名规程.md) — **新东西放哪、叫什么、老存量怎么迁**：六问决策树、四桶落位（取代已废止 `_产物/` 与 B8 禁区 `.khyos/`）、命名语法总表、存量迁移五步、禁物清单与工具家点目录允许项；操作规程，真源指回 LAY-002/003/005/007/009/010
@@ -271,7 +271,7 @@
 
 > **本区 178 份怎么读**：001–070 是**使用与配置手册**（上手、指南、速查）；071–164 多为**单点能力的落地记录**，
 > 按族群成串阅读更省力 —— 还原/离机自检族（075·076·079·082·084–090·095·105·107·108·110·113·114·117·119·128·130·133）多由
-> `scripts/restore-*.js --gen-doc` 确定性生成，**请勿手改**；OCR 兜底诚实与显示降噪族（104·109·111·112·115·116·118·120·122·124·126·127·132·134·138·140·142·144·145·148·150·159·161·164）；
+> `core/scripts/restore-*.js --gen-doc` 确定性生成，**请勿手改**；OCR 兜底诚实与显示降噪族（104·109·111·112·115·116·118·120·122·124·126·127·132·134·138·140·142·144·145·148·150·159·161·164）；
 > 读前防卡死守卫族（121·123·125·129·143·146·147·149）；波次调度与结果诚实族（083·087·091–094·097–099·101）；
 > 孤儿能力接线族（151–158·160·162·163）。165 以后是**新增手册**（个性化、消息、技能、MCP、任务入口、备份恢复）。
 
@@ -290,7 +290,7 @@
 
 2026-09-15 补登记（此前漏链，`check:layout` 的 `docs-index-complete` 因此报 15）：
 
-- [`OPS-MAN-207` 还原子系统总纲](07_OPS_运维/OPS-MAN/[OPS-MAN-207] 还原子系统总纲.md) — `docs/07_OPS_运维/` 中**还原子系统**（23 篇 / 5 组）的**唯一导航入口与 scope 裁决真源**；给出生成层 18 篇 ↔ `scripts/restore/*.js` 的映射表与「生成层不可手改、手写层 5 篇可编辑」的边界；含 DR7 约束（路径被代码当常量引用，禁移动/重命名）
+- [`OPS-MAN-207` 还原子系统总纲](07_OPS_运维/OPS-MAN/[OPS-MAN-207] 还原子系统总纲.md) — `docs/07_OPS_运维/` 中**还原子系统**（23 篇 / 5 组）的**唯一导航入口与 scope 裁决真源**；给出生成层 18 篇 ↔ `core/scripts/restore/*.js` 的映射表与「生成层不可手改、手写层 5 篇可编辑」的边界；含 DR7 约束（路径被代码当常量引用，禁移动/重命名）
 - [`OPS-MAN-208` OCR 兜底族总纲](07_OPS_运维/OPS-MAN/[OPS-MAN-208] OCR 兜底族总纲.md) — `docs/07_OPS_运维/` 中 **OCR 兜底族**（17 篇 / 3 组）的**唯一导航入口与 scope 裁决真源**；三功能组为「兜底能力与质量边界 / 告知与透明度 / 纠正与降噪」；含代码耦合表（127/138/140/148→`flagRegistry.js`、132/142/144/148→`aiGatewayGenerateMethod.js`、126→`debt-ledger.json`），故受 DR7 约束不物理合并
 - [`OPS-MAN-209` AI 供应商接入族总纲](07_OPS_运维/OPS-MAN/[OPS-MAN-209] AI 供应商接入族总纲.md) — **AI 供应商接入族**（4 篇 + 1 邻接）的唯一导航入口；三层分工为「速配 `205` / 流程 `172`+`032` / 对账 `096`」；声明端点与模型清单的数值真源在代码（`providerPresets.js` / `serviceDefaults.js`），`096` 属 `--gen-doc` 生成层禁手改
 - [`OPS-MAN-210` StepX独立Web-App接入指南](07_OPS_运维/OPS-MAN/[OPS-MAN-210] StepX独立Web-App接入指南.md) — 10 个 StepX 独立 Web-App 的 9100 同源网关、游客优先手机号登录、Godot/Three.js 游戏与美学验收契约；live 验收未完成前不得宣称已打通

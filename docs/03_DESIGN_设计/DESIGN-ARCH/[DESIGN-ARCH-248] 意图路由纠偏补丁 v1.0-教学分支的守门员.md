@@ -4,9 +4,9 @@
 
 > **状态**：已实施（2026-12-16）。补丁原文由用户提交（占位符模板，见 §1），
 > 本篇把它映射到本仓真源并记录落地判据。
-> **落点**：`runtime/node/backend/src/services/intentGate.js`（判定）、
-> `runtime/node/backend/src/services/teachingService.js`（确认文案）、
-> `runtime/node/backend/src/cli/aiChatCore.js`（教学分支）。
+> **落点**：`core/runtime/node/backend/src/services/intentGate.js`（判定）、
+> `core/runtime/node/backend/src/services/teachingService.js`（确认文案）、
+> `terminal/src/cli/aiChatCore.js`（教学分支）。
 > **相关**：[MGMT-RPT-002] 借鉴分析 #5（teach-vs-delegate 的原始落地）、
 > [CONCEPT-33] 什么是委派模型（对外概念口径）、
 > [DESIGN-ARCH-164] 用户需求理解管线（E3 教学分流一行）。
@@ -75,14 +75,14 @@
 ## 5. 验收判据
 
 ```bash
-node --test runtime/node/backend/tests/services/intentGate.teachingPatch.test.js
-npm run test:one -- runtime/node/backend/tests/services/intentGate.teaching.test.js \
-  runtime/node/backend/tests/services/teachingService.test.js
-node --test runtime/node/backend/tests/services/intentGate.teachingStrict.test.js \
-  runtime/node/backend/tests/services/intentGate.teachingInterrogative.test.js \
-  runtime/node/backend/tests/services/intentGate.teachingRoleFraming.test.js
-node scripts/ci/check-change-safety.js runtime/node/backend/src/services/intentGate.js \
-  runtime/node/backend/src/services/teachingService.js runtime/node/backend/src/cli/aiChatCore.js
+node --test core/runtime/node/backend/tests/services/intentGate.teachingPatch.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/intentGate.teaching.test.js \
+  core/runtime/node/backend/tests/services/teachingService.test.js
+node --test core/runtime/node/backend/tests/services/intentGate.teachingStrict.test.js \
+  core/runtime/node/backend/tests/services/intentGate.teachingInterrogative.test.js \
+  core/runtime/node/backend/tests/services/intentGate.teachingRoleFraming.test.js
+node core/scripts/ci/check-change-safety.js core/runtime/node/backend/src/services/intentGate.js \
+  core/runtime/node/backend/src/services/teachingService.js terminal/src/cli/aiChatCore.js
 ```
 
 （node:test 套件需带 `--require ./tests/nodeTestEnvPin.cjs` 走仓库统一入口

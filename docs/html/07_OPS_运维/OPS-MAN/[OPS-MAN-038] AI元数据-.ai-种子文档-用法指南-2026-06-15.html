@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-038] AI元数据-.ai-种子文档-用法指南-2026-06-15.md -->
 <title>AI 元数据（.ai/ 种子文档）用法指南 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ai-元数据-ai-种子文档-用法指南">AI 元数据（`.ai/` 种子文档）用法指南</a></li><li class="lvl-2"><a href="#1-一句话定位">1. 一句话定位</a></li><li class="lvl-2"><a href="#2-三件套-机器自有模式">2. 三件套（机器自有模式）</a></li><li class="lvl-2"><a href="#3-它是怎么生成的-确定性地板-可选模型增强">3. 它是怎么生成的（确定性地板 + 可选模型增强）</a></li><li class="lvl-2"><a href="#4-它怎么-随项目变化自动更新-不靠-ai">4. 它怎么「随项目变化自动更新」（不靠 AI）</a></li><li class="lvl-2"><a href="#5-人工撰写-机器派生骨架-本仓库就是这种">5. 人工撰写 + 机器派生骨架（本仓库就是这种）</a></li><li class="lvl-2"><a href="#6-让其它-ai-工具默认读到-ai">6. 让其它 AI 工具默认读到 `.ai/`</a></li><li class="lvl-2"><a href="#7-cli-速查-khy-metadata-别名-meta-maintain">7. CLI 速查（`khy metadata`，别名 `meta` / `maintain`）</a></li><li class="lvl-2"><a href="#8-环境变量-全部有界-有安全默认">8. 环境变量（全部有界、有安全默认）</a></li><li class="lvl-2"><a href="#9-设计上值得学习的几点">9. 设计上值得学习的几点</a></li><li class="lvl-2"><a href="#10-快速上手清单">10. 快速上手清单</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ai-元数据-ai-种子文档-用法指南">AI 元数据（<code>.ai/</code> 种子文档）用法指南<a class="anchor" href="#ai-元数据-ai-种子文档-用法指南" aria-label="锚点">#</a></h1>
-<blockquote><p>面向使用者与维护者的学习文档。<br>对应实现：<code>runtime/node/backend/src/services/projectMetadataService.js</code>、<code>metadataPointers.js</code>、<code>metadataHook.js</code>，<br>CLI 入口 <code>runtime/node/backend/src/cli/handlers/metadata.js</code>（<code>khy metadata …</code>）。<br>设计规范：<code>docs/03_DESIGN_设计/</code> 中 DESIGN-ARCH 元数据相关条目。</p></blockquote>
+<blockquote><p>面向使用者与维护者的学习文档。<br>对应实现：<code>core/runtime/node/backend/src/services/projectMetadataService.js</code>、<code>metadataPointers.js</code>、<code>metadataHook.js</code>，<br>CLI 入口 <code>terminal/src/cli/handlers/metadata.js</code>（<code>khy metadata …</code>）。<br>设计规范：<code>docs/03_DESIGN_设计/</code> 中 DESIGN-ARCH 元数据相关条目。</p></blockquote>
 <hr>
 <h2 id="1-一句话定位">1. 一句话定位<a class="anchor" href="#1-一句话定位" aria-label="锚点">#</a></h2>
 <p><code>.ai/</code> 是 khy 给<strong>每个项目</strong>自动生成的一套「种子文档」，目标只有一个：</p>
@@ -123,7 +124,7 @@ khy metadata check    <span class="hljs-comment"># 退出码非零即代表元�
 <p>读三件套时记住一句话：<br><strong><code>MAP</code> 告诉你「在哪」，<code>CONTEXT</code> 告诉你「连着谁」，<code>GUARDS</code> 告诉你「别碰啥」。</strong></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-037] pip安装后-完整还原与全功能开启指南.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-037] pip 安装后：完整还原项目 · 开启全部功能</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-039] 文档排版-用法指南-2026-06-12.html"><div class="dir">下一篇 →</div><div class="ttl">文档排版用法指南：让 agent 写出格式精确的 Word</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

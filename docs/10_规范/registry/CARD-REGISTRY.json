@@ -11,9 +11,9 @@
     "failSoft": "加载失败（文件缺失 / JSON 损坏 / 校验不过）⇒ 消费方根本不查本表：tool/reasoning/note/task 的渲染路径逐字节回到今日行为。本表只对今日零渲染的 kind（skill/mcp/error）增加渲染。",
     "failSoftForbidden": "禁止把 fail-soft 实现成「退回 defaults 简化子集」：那会让注册表损坏时静默渲染出一套第二形态的卡片，比不渲染更糟。",
     "consumers": [
-      "runtime/node/backend/src/cli/cardRegistry.js（加载/校验/查询叶子）",
-      "runtime/node/backend/src/cli/cardRegistryPolicy.js（取合并策略叶子：注册表 → ProcessGroup.groupTimeline 第二参）",
-      "runtime/node/backend/scripts/ci/check-card-registry.js（注册表守卫）"
+      "terminal/src/cli/cardRegistry.js（加载/校验/查询叶子）",
+      "terminal/src/cli/cardRegistryPolicy.js（取合并策略叶子：注册表 → ProcessGroup.groupTimeline 第二参）",
+      "core/scripts/ci/check-card-registry.js（注册表守卫）"
     ],
     "scope": "v1 地基：SSOT + 加载/校验叶子 + 注册表守卫。合并策略（cardMerge.js）已实现并经 merge.injectionPoints 接进三个 groupTimeline 调用点（2026-11-23）；TUI 卡片组件、OSC 8 叶子仍不在本版范围内，其占位字段 implemented 为 false。"
   },
@@ -245,7 +245,7 @@
       "annotate": false,
       "source": "src/cli/cardMerge.js#CARD_TIMELINE_POLICY（三个布尔位已按 2026-11-23 裁决全关，见 timelinePolicyNote）"
     },
-    "timelinePolicyNote": "kind 启用集与 cardMerge.CARD_TIMELINE_POLICY 一致；**三个布尔位 2026-11-23 裁决全关**（familySplit / countFailed / annotate 均为 false），故本策略与「不传策略」等价。理由三条——① 注册表不随 npm/pip 分发（runtime/node/backend/package.json 的 files 无 docs/ 条目、pyproject.toml packages=[khy_platform] 也不含它），安装形态下本策略恒取不到；默认开启一个用户看不见的变更，只换来 tests/tui/transcriptLinesInlineGroups.test.js 三条断言变红。② 实测：三个布尔位**任何一个**为 true 都会改渲染文本——familySplit 拆组；annotate 给段加 kind/count，而 transcriptLines 的渲染器读 count（输出多出「· 0/2 完成」）；countFailed 同理。要「默认路径逐字节相同」就得三个全关。③ 管道接续（注册表→策略→三调用点→cardMerge→groupTimeline）已端到端验证，与布尔位是否打开无关；打开卡片语义应是一次有意识的注册表编辑，不是静默的默认变更。",
+    "timelinePolicyNote": "kind 启用集与 cardMerge.CARD_TIMELINE_POLICY 一致；**三个布尔位 2026-11-23 裁决全关**（familySplit / countFailed / annotate 均为 false），故本策略与「不传策略」等价。理由三条——① 注册表不随 npm/pip 分发（core/runtime/node/backend/package.json 的 files 无 docs/ 条目、pyproject.toml packages=[khy_platform] 也不含它），安装形态下本策略恒取不到；默认开启一个用户看不见的变更，只换来 tests/tui/transcriptLinesInlineGroups.test.js 三条断言变红。② 实测：三个布尔位**任何一个**为 true 都会改渲染文本——familySplit 拆组；annotate 给段加 kind/count，而 transcriptLines 的渲染器读 count（输出多出「· 0/2 完成」）；countFailed 同理。要「默认路径逐字节相同」就得三个全关。③ 管道接续（注册表→策略→三调用点→cardMerge→groupTimeline）已端到端验证，与布尔位是否打开无关；打开卡片语义应是一次有意识的注册表编辑，不是静默的默认变更。",
     "injectionPoints": [
       {
         "id": "process-group-timeline",
@@ -257,7 +257,7 @@
       {
         "id": "transcript-lines-inline",
         "target": "cli/tui/transcriptLines.js 的 _timelineLines（内联投影，门控 KHY_TUI_INLINE_TOOL_GROUPS 默认开）",
-        "file": "runtime/node/backend/src/cli/tui/transcriptLines.js",
+        "file": "terminal/src/cli/tui/transcriptLines.js",
         "line": 292,
         "form": "groupTimeline(timeline, _mergePolicy()) —— 策略经 fail-soft require 的 cardRegistryPolicy.cardTimelinePolicy 取；返回 null 时不传策略",
         "implemented": true
@@ -265,7 +265,7 @@
       {
         "id": "transcript-message-block-assistant",
         "target": "cli/tui/ink-components/Transcript.js 的 MessageBlock assistant 分支（<Static> committed 区）",
-        "file": "runtime/node/backend/src/cli/tui/ink-components/Transcript.js",
+        "file": "terminal/src/cli/tui/ink-components/Transcript.js",
         "line": 411,
         "form": "groupTimeline(timeline, _mergePolicy()) —— 与内联投影同一个取策略叶子；返回 null 时不传策略",
         "implemented": true
@@ -273,7 +273,7 @@
       {
         "id": "transcript-message-block-expansion",
         "target": "cli/tui/ink-components/Transcript.js 的 MessageBlock expansion 分支（Ctrl+O 全量展开浮层）",
-        "file": "runtime/node/backend/src/cli/tui/ink-components/Transcript.js",
+        "file": "terminal/src/cli/tui/ink-components/Transcript.js",
         "line": 581,
         "form": "groupTimeline(timeline, _mergePolicy()) —— 与上一条同一个取策略叶子；返回 null 时不传策略",
         "implemented": true

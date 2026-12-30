@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-RPT-023] GitHub调研-模型训练-2026-09-12.md -->
 <title>GitHub 调研 — 模型训练板块（LoRA/蒸馏/导出）— 2026-09-12 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#github-调研-模型训练板块-lora-蒸馏-导出-2026-09-12">GitHub 调研 — 模型训练板块（LoRA/蒸馏/导出）— 2026-09-12</a></li><li class="lvl-2"><a href="#调研对象">调研对象</a></li><li class="lvl-2"><a href="#对标项目">对标项目</a></li><li class="lvl-2"><a href="#值得借鉴的点">值得借鉴的点</a></li><li class="lvl-3"><a href="#1-json-lines-结构化训练日志-p0">1. JSON-lines 结构化训练日志（P0）</a></li><li class="lvl-3"><a href="#2-训后评测门-自动回滚-p0">2. 训后评测门 + 自动回滚（P0）</a></li><li class="lvl-3"><a href="#3-配方可复现-yaml-快照-p0">3. 配方可复现 YAML 快照（P0）</a></li><li class="lvl-3"><a href="#4-val-loss-门-earlystopping-p1">4. val-loss 门 + EarlyStopping（P1）</a></li><li class="lvl-3"><a href="#5-minhash-去重-质量分桶-p1">5. MinHash 去重 + 质量分桶（P1）</a></li><li class="lvl-3"><a href="#6-多教师投票-拒采样蒸馏-p2">6. 多教师投票/拒采样蒸馏（P2）</a></li><li class="lvl-3"><a href="#7-模型发现-切换-ui-p2">7. 模型发现/切换 UI（P2）</a></li><li class="lvl-2"><a href="#落地建议-排序">落地建议（排序）</a></li><li class="lvl-2"><a href="#参考链接">参考链接</a></li><li class="lvl-2"><a href="#落地记录">落地记录</a></li><li class="lvl-3"><a href="#已实现条目">已实现条目</a></li><li class="lvl-3"><a href="#改动文件清单">改动文件清单</a></li><li class="lvl-3"><a href="#检查结果">检查结果</a></li><li class="lvl-3"><a href="#未实现项-标-待人工决策">未实现项（标「待人工决策」）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="github-调研-模型训练板块-lora-蒸馏-导出-2026-09-12">GitHub 调研 — 模型训练板块（LoRA/蒸馏/导出）— 2026-09-12<a class="anchor" href="#github-调研-模型训练板块-lora-蒸馏-导出-2026-09-12" aria-label="锚点">#</a></h1>
-<blockquote><p>每日板块轮转调研（索引 3/12）：khy-os 模型训练板块（<code>services/backend/src/services/modelTrainingService.js</code>、<code>trainingDataService.js</code>、<code>services/backend/scripts/uncensor_model.py</code>）对标 GitHub 开源 LLM 微调/蒸馏工具链，寻找可借鉴点。</p></blockquote>
+<blockquote><p>每日板块轮转调研（索引 3/12）：khy-os 模型训练板块（<code>services/backend/src/services/modelTrainingService.js</code>、<code>trainingDataService.js</code>、<code>services/backend/core/scripts/uncensor_model.py</code>）对标 GitHub 开源 LLM 微调/蒸馏工具链，寻找可借鉴点。</p></blockquote>
 <h2 id="调研对象">调研对象<a class="anchor" href="#调研对象" aria-label="锚点">#</a></h2>
 <p>khy-os 模型训练板块现状：</p>
 <table><thead><tr><th>组件</th><th>位置</th><th>机制</th></tr></thead><tbody><tr><td>数据记录</td><td><code>modelTrainingService.js</code> §1 TrainingDataRecorder</td><td>被动记录交互 → JSONL；水质量过滤 + 毒化/密钥模式隔离</td></tr><tr><td>本地训练</td><td><code>trainLocal</code> + <code>generateTrainScript</code></td><td>生成 Python 脚本（transformers + peft），spawn 子进程；预设 quick/standard/thorough</td></tr><tr><td>蒸馏</td><td><code>distill</code></td><td>AI gateway 生成教师回复 → 学生 LoRA 训练（离线文本级）</td></tr><tr><td>导出</td><td><code>exportGGUF</code> / <code>exportSafetensors</code> / <code>registerWithOllama</code> / <code>uploadToGitRepo</code></td><td>llama.cpp / HF 格式 + Ollama 注册 + Git LFS 私有仓</td></tr><tr><td>版本管理</td><td><code>getNextVersion</code> / <code>rollbackModel</code> / <code>setActiveModel</code></td><td><code>khy-&lt;version&gt;</code> 命名 + env 回滚</td></tr><tr><td>消融</td><td><code>abliterateModel</code></td><td>权重正交化去拒绝行为（uncensor_model.py）</td></tr></tbody></table>
@@ -79,12 +80,12 @@
 <h3 id="改动文件清单">改动文件清单<a class="anchor" href="#改动文件清单" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>文件</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>services/backend/src/services/modelTrainingService.js</code></td><td>改</td><td>+<code>buildTrainLogHelper</code>/<code>parseTrainLogProgress</code>/<code>buildRecipeSnapshot</code>/<code>writeRecipeSnapshot</code>/<code>readRecipeSnapshot</code>/<code>EVAL_PROBES</code>/<code>evaluateModel</code>/<code>autoRollbackOnEvalFailure</code>；改 <code>trainLocal</code>/<code>generateTrainScript</code>/<code>registerModel</code>/<code>setActiveModel</code>/<code>getNextVersion</code>；+<code>crypto</code> import</td></tr><tr><td><code>services/backend/src/cli/routerDispatchOps.js</code></td><td>改</td><td><code>train start</code> 成功路径打印评测门结果 + 配方路径</td></tr><tr><td><code>services/backend/src/services/__tests__/modelTrainingService.trainLog.test.js</code></td><td>新增</td><td>10 个 jest 用例覆盖日志解析、配方快照、评测门 fail-open、自动回滚</td></tr></tbody></table>
 <h3 id="检查结果">检查结果<a class="anchor" href="#检查结果" aria-label="锚点">#</a></h3>
-<ul><li><code>node -e &quot;require('./services/backend/src/services/modelTrainingService.js')&quot;</code>：✓ 加载成功，38 个导出</li><li><code>node scripts/ci/check-agent-rules.js services/backend/src/services/modelTrainingService.js services/backend/src/cli/routerDispatchOps.js</code>：✓ 通过，无违规</li><li><code>npx jest src/services/__tests__/modelTrainingService.trainLog.test.js</code>：✓ 10/10 通过</li><li>生成的 LoRA / full 微调 Python 脚本各用 <code>python -c &quot;import ast; ast.parse(...)&quot;</code> 校验语法：✓ 均通过</li></ul>
+<ul><li><code>node -e &quot;require('./services/backend/src/services/modelTrainingService.js')&quot;</code>：✓ 加载成功，38 个导出</li><li><code>node core/scripts/ci/check-agent-rules.js services/backend/src/services/modelTrainingService.js services/backend/src/cli/routerDispatchOps.js</code>：✓ 通过，无违规</li><li><code>npx jest src/services/__tests__/modelTrainingService.trainLog.test.js</code>：✓ 10/10 通过</li><li>生成的 LoRA / full 微调 Python 脚本各用 <code>python -c &quot;import ast; ast.parse(...)&quot;</code> 校验语法：✓ 均通过</li></ul>
 <h3 id="未实现项-标-待人工决策">未实现项（标「待人工决策」）<a class="anchor" href="#未实现项-标-待人工决策" aria-label="锚点">#</a></h3>
 <ul><li><strong>P1 MinHash 去重 + DEITA 质量分桶</strong>：需引入 <code>datasketch</code> 依赖 + 数据整备管线重构，影响面大，建议单独立项</li><li><strong>P2 多教师投票 / 拒采样蒸馏</strong>：<code>distill</code> 目前是单教师顺序生成，改造需先定题型配比协议，建议先跑 1-2 轮评测门积累基线后再做</li><li><strong>P2 模型发现 UI（Open WebUI 模式）</strong>：<code>registerWithOllama</code> 注册后前端不自知，需前端配合，建议与前端团队对齐后做</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-022] 借鉴项目清单.html"><div class="dir">← 上一篇</div><div class="ttl">khy-os 借鉴/参考项目清单</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-024] 数据整备与多教师蒸馏设计方案-2026-09-13.html"><div class="dir">下一篇 →</div><div class="ttl">数据整备 + 多教师蒸馏 + 模型发现落地 设计方案 — 2026-09-13</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

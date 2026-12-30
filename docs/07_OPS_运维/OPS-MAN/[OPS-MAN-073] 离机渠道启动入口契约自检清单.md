@@ -19,12 +19,12 @@ pip 的启动壳在 `platform/khy_platform/cli.py:2304` 直接 exec
 （"错误：找不到 CLI 入口脚本 …"）。
 
 历史上 npm 的发布完整性清单
-（`packaging/npm/scripts/audit-purity.js` 的 `REQUIRED_PATHS`）已同时钉死
+（`packaging/npm/core/scripts/audit-purity.js` 的 `REQUIRED_PATHS`）已同时钉死
 `bin/khy.js` 与 `server.js`；但 pip 的清单
-（`scripts/release/pip_packaging_rules.py` 的 `REQUIRED_WHEEL_PATHS` /
+（`core/scripts/release/pip_packaging_rules.py` 的 `REQUIRED_WHEEL_PATHS` /
 `REQUIRED_SDIST_PATHS`）只钉死了 `models/index.js`、`auth.js`、`main.js` 等，
 **唯独漏了它自己 exec 的启动脚本**。后果：一个丢了 `bin/khy.js` 的 wheel 能通过
-`scripts/release/audit_pip_artifacts.py`、正常发布，然后 `pip install khy-os` 在
+`core/scripts/release/audit_pip_artifacts.py`、正常发布，然后 `pip install khy-os` 在
 别人机器上直接死在启动第一行。
 
 `installIntegrity`（OPS-MAN-069）是**装完之后**在幸存者机器上离线自检，其反漂移断言
@@ -33,30 +33,30 @@ npm 背书。本契约是**发布之前**、**逐渠道**的更强不变量，�
 
 ## 单一真源与分层
 
-- 纯叶子 `scripts/lib/bundleLaunchContract.js`：零 IO、绝不抛。
+- 纯叶子 `core/scripts/lib/bundleLaunchContract.js`：零 IO、绝不抛。
   `LAUNCH_CRITICAL_BUNDLE_PATHS` 列出每条渠道启动早期真正 exec 的「地板」文件；
   `assessChannelParity({pipWheelText, pipSdistText, npmText})` 给定三份权威清单的
   **原文文本**，算出各渠道各缺哪些。
-- 数据真源 `scripts/release/pip_packaging_rules.py`：`REQUIRED_WHEEL_PATHS`
+- 数据真源 `core/scripts/release/pip_packaging_rules.py`：`REQUIRED_WHEEL_PATHS`
   （前缀 `khy_os/bundled/`）与 `REQUIRED_SDIST_PATHS`（无前缀）——已补上
-  `runtime/node/backend/bin/khy.js` 与 `runtime/node/backend/server.js`。
-- 数据真源 `packaging/npm/scripts/audit-purity.js`：`REQUIRED_PATHS`
+  `terminal/bin/khy.js` 与 `core/runtime/node/backend/server.js`。
+- 数据真源 `packaging/npm/core/scripts/audit-purity.js`：`REQUIRED_PATHS`
   （前缀 `package/bundled/`）——早已含两者。
 - 真正读盘的 IO 在配套测试里（解析磁盘上三份清单再喂进纯叶子）。
 
 ## 启动地板清单（`LAUNCH_CRITICAL_BUNDLE_PATHS`）
 
 | bundle 相对路径 | 来源 |
-| `runtime/node/backend/bin/khy.js` | pip 壳 `cli.py:2304` 直接 exec；缺失即 `cli.py:2307` 致命退出 |
-| `runtime/node/backend/server.js` | 管理后端服务入口 |
-| `runtime/node/backend/src/models/index.js` | 后端启动早期即 require 的数据模型入口 |
+| `terminal/bin/khy.js` | pip 壳 `cli.py:2304` 直接 exec；缺失即 `cli.py:2307` 致命退出 |
+| `core/runtime/node/backend/server.js` | 管理后端服务入口 |
+| `core/runtime/node/backend/src/models/index.js` | 后端启动早期即 require 的数据模型入口 |
 | `services/ai-backend/src/middleware/auth.js` | 缺它曾让 bundled 安装的每条 proxy/user-gateway 路由 500 |
 | `apps/ai-frontend/src/main.js` | 前端 SPA 入口，缺则管理页白屏 |
 | `software/khyquant/frontend/src/main.js` | khyquant 前端入口 |
 
 > ⚠ **深挖修正（渠道非对称）**：本清单初版只列前 2 条。深挖发现 pip 的
 > `REQUIRED_WHEEL_PATHS` / `REQUIRED_SDIST_PATHS` 早已三处钉死全部 6 条运行时关键
-> 文件，而 npm 的 `packaging/npm/scripts/audit-purity.js` 的 `REQUIRED_PATHS` **只钉了
+> 文件，而 npm 的 `packaging/npm/core/scripts/audit-purity.js` 的 `REQUIRED_PATHS` **只钉了
 > 前 2 条**——一个丢了 `ai-backend/src/middleware/auth.js` 的 npm tarball 能通过 npm
 > 自己的 purity 审计并发布，却在别人机器上让每条 proxy/user-gateway 路由 500（该文件
 > 曾真实掉出打包一次）。已把全部 6 条补进 `LAUNCH_CRITICAL_BUNDLE_PATHS`（本契约的
@@ -73,11 +73,11 @@ npm 背书。本契约是**发布之前**、**逐渠道**的更强不变量，�
 > 都是带引号字面量，故真实清单不受影响；伪命中（子串/注释）不再放行。
 
 1. **构建自由的一致性断言**（`must` + pre-commit）：
-   `scripts/tests/bundleLaunchContract.test.js` 解析磁盘上三份权威清单，断言三渠道都
+   `core/scripts/tests/bundleLaunchContract.test.js` 解析磁盘上三份权威清单，断言三渠道都
    钉死了启动地板。无需构建、不联网、纯读盘。任一渠道漏钉即变红并点名。已并入
    `npm run test:maintainer:safety`（发布门 `maintainer-safety` 为 `must` 阶段，
    pre-commit 亦跑）。
-2. **真实产物审计**：`scripts/release/audit_pip_artifacts.py` 现在会对真实
+2. **真实产物审计**：`core/scripts/release/audit_pip_artifacts.py` 现在会对真实
    wheel/sdist 强制这两条路径（数据已补进 `REQUIRED_*_PATHS`）。
 
 ## 怎么验证
@@ -91,10 +91,10 @@ npm run test:maintainer:safety          # 契约已并入的 must 守卫集
 
 又出现某条渠道在启动早期就会 exec/require 的新「地板」文件（缺它即整体起不来）：
 
-1. 先把它加进 `scripts/release/pip_packaging_rules.py` 的 `REQUIRED_WHEEL_PATHS`
-   与 `REQUIRED_SDIST_PATHS`，以及 `packaging/npm/scripts/audit-purity.js` 的
+1. 先把它加进 `core/scripts/release/pip_packaging_rules.py` 的 `REQUIRED_WHEEL_PATHS`
+   与 `REQUIRED_SDIST_PATHS`，以及 `packaging/npm/core/scripts/audit-purity.js` 的
    `REQUIRED_PATHS`。
-2. 再把 bundle 相对路径加进 `scripts/lib/bundleLaunchContract.js` 的
+2. 再把 bundle 相对路径加进 `core/scripts/lib/bundleLaunchContract.js` 的
    `LAUNCH_CRITICAL_BUNDLE_PATHS`。
 3. 配套测试会解析三份真实清单、强制三渠道一致；只加一处会红，这是刻意的护栏。
 4. 改完跑：`npm run test:bundle-launch-contract`（必须绿）。

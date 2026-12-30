@@ -1,0 +1,27 @@
+{
+  "all": true,
+  "lines": 60,
+  "functions": 60,
+  "branches": 60,
+  "statements": 60,
+  "include": ["core/runtime/node/backend/src/**/*.js"],
+  "exclude": [
+    "**/*.test.js",
+    "**/__tests__/**",
+    "**/vendor/**",
+    "**/generated/**",
+    "**/coverage/**",
+    ".cache/quality-gate/**",
+    "core/runtime/node/backend/src/bridge/**",
+    "core/runtime/node/backend/src/bootstrap/**",
+    "core/runtime/node/backend/src/assistant/**",
+    "core/runtime/node/backend/src/buddy/**",
+    "terminal/src/cli/tui/**",
+    "terminal/src/cli/ui/**",
+    "terminal/src/cli/handlers/**",
+    "core/runtime/node/backend/src/adapters/im/**"
+  ],
+  "check-coverage": false,
+  "reporter": ["text-summary", "json-summary"],
+  "reports-dir": ".cache/quality-gate/coverage"
+}

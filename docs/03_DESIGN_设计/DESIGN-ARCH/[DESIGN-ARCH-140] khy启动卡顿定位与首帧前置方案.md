@@ -150,7 +150,7 @@ setx KHY_AUTO_GIT_INIT off
 | 2 | 动画期每一拍都有真实工作，无时长驱动空壳拍 | 扩 `startupBeatsWiring.test.js`：禁止 `setTimeout(*, N)` 触发 `beats.done` |
 | 3 | gateway 降级后恢复**不重印横幅**、不抖动 | H2 门（零 `ESC[2J`）+ P2 判据（A 区字节计数不变） |
 | 4 | git 缺失时启动时间与有 git 时差值 **≤ 1s** | 两次 PTY 对照 |
-| 5 | 零新增 `KHY_*` | `node scripts/ci/check-tui-gates.js` 计数仍为 226 |
+| 5 | 零新增 `KHY_*` | `node core/scripts/ci/check-tui-gates.js` 计数仍为 226 |
 | 6 | 既有启动套件零回归 | `node --test services/backend/tests/cli/startupBeats.test.js tests/cli/tui/startupBeatsWiring.test.js` = 17 + 8 全绿 |
 
 ---

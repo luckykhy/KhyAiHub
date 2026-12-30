@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DEPLOY-0101] PORTABLE.md -->
 <title>Khy-OS 便携化使用指南 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,12 +25,14 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>06_DEPLOY_部署<span class="sep">›</span>DEPLOY<span class="sep">›</span>Khy-OS 便携化使用指南</div>
       <header class="hero reveal"><h1>Khy-OS 便携化使用指南</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-便携化使用指南">Khy-OS 便携化使用指南</a></li><li class="lvl-2"><a href="#直接压缩源码文件夹-原样源码包">直接压缩源码文件夹（原样源码包）</a></li><li class="lvl-2"><a href="#发布版一键打包">发布版一键打包</a></li><li class="lvl-2"><a href="#支持平台">支持平台</a></li><li class="lvl-2"><a href="#使用-portable-runtime">使用 portable-runtime</a></li><li class="lvl-2"><a href="#使用-portable-dev">使用 portable-dev</a></li><li class="lvl-2"><a href="#构建产物">构建产物</a></li><li class="lvl-3"><a href="#构建-portable-runtime">构建 portable-runtime</a></li><li class="lvl-3"><a href="#构建-portable-dev">构建 portable-dev</a></li><li class="lvl-2"><a href="#校验与打包">校验与打包</a></li><li class="lvl-2"><a href="#数据与宿主隔离">数据与宿主隔离</a></li><li class="lvl-2"><a href="#移动-备份与升级">移动、备份与升级</a></li><li class="lvl-2"><a href="#与源码启动的区别">与源码启动的区别</a></li><li class="lvl-3"><a href="#源码目录下的三种启动档位">源码目录下的三种启动档位</a></li><li class="lvl-2"><a href="#故障排除">故障排除</a></li><li class="lvl-3"><a href="#目标平台不匹配">目标平台不匹配</a></li><li class="lvl-3"><a href="#manifest-或-sha256sums-校验失败">manifest 或 SHA256SUMS 校验失败</a></li><li class="lvl-3"><a href="#启动器找不到嵌入式-runtime">启动器找不到嵌入式 runtime</a></li><li class="lvl-3"><a href="#portable-dev-离线安装缺包">portable-dev 离线安装缺包</a></li><li class="lvl-3"><a href="#状态需要清空">状态需要清空</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-便携化使用指南">Khy-OS 便携化使用指南</a></li><li class="lvl-2"><a href="#便携解决的是什么业务问题">便携解决的是什么业务问题</a></li><li class="lvl-2"><a href="#直接压缩源码文件夹-原样源码包">直接压缩源码文件夹（原样源码包）</a></li><li class="lvl-2"><a href="#发布版一键打包">发布版一键打包</a></li><li class="lvl-2"><a href="#支持平台">支持平台</a></li><li class="lvl-2"><a href="#使用-portable-runtime">使用 portable-runtime</a></li><li class="lvl-2"><a href="#使用-portable-dev">使用 portable-dev</a></li><li class="lvl-2"><a href="#构建产物">构建产物</a></li><li class="lvl-3"><a href="#构建-portable-runtime">构建 portable-runtime</a></li><li class="lvl-3"><a href="#构建-portable-dev">构建 portable-dev</a></li><li class="lvl-2"><a href="#校验与打包">校验与打包</a></li><li class="lvl-2"><a href="#数据与宿主隔离">数据与宿主隔离</a></li><li class="lvl-2"><a href="#移动-备份与升级">移动、备份与升级</a></li><li class="lvl-2"><a href="#与源码启动的区别">与源码启动的区别</a></li><li class="lvl-3"><a href="#源码目录下的三种启动档位">源码目录下的三种启动档位</a></li><li class="lvl-2"><a href="#故障排除">故障排除</a></li><li class="lvl-3"><a href="#目标平台不匹配">目标平台不匹配</a></li><li class="lvl-3"><a href="#manifest-或-sha256sums-校验失败">manifest 或 SHA256SUMS 校验失败</a></li><li class="lvl-3"><a href="#启动器找不到嵌入式-runtime">启动器找不到嵌入式 runtime</a></li><li class="lvl-3"><a href="#portable-dev-离线安装缺包">portable-dev 离线安装缺包</a></li><li class="lvl-3"><a href="#状态需要清空">状态需要清空</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="khy-os-便携化使用指南">Khy-OS 便携化使用指南<a class="anchor" href="#khy-os-便携化使用指南" aria-label="锚点">#</a></h1>
+<h2 id="便携解决的是什么业务问题">便携解决的是什么业务问题<a class="anchor" href="#便携解决的是什么业务问题" aria-label="锚点">#</a></h2>
+<p>把 Khy-OS 装进 U 盘或压缩包，到任何一台机器上<strong>双击就能用</strong>——不污染目标机器的系统环境（不改 PATH、不写注册表、不装系统级依赖），拔掉就走。对比 <code>pip install</code> 装到系统 site-packages 的方式，便携版适合：演示环境、受限机器、临时借用别人的电脑、以及不想在每台机器上都跑一遍环境配置的场景。</p>
 <p>Khy-OS 有两条不同的便携路径，请按用途选择：</p>
 <h2 id="直接压缩源码文件夹-原样源码包">直接压缩源码文件夹（原样源码包）<a class="anchor" href="#直接压缩源码文件夹-原样源码包" aria-label="锚点">#</a></h2>
-<p>如果只是要把当前开发环境整体传给另一台机器，直接在 Windows 资源管理器中对整个 <code>khy-os</code> 文件夹右键，选择“压缩为 ZIP 文件”即可。这个操作不需要先运行 npm 命令，也不需要执行 <code>打包便携版.bat</code>。</p>
+<p>如果只是要把当前开发环境整体传给另一台机器，直接在 Windows 资源管理器中对整个 <code>khy-os</code> 文件夹右键，选择“压缩为 ZIP 文件”即可。这个操作不需要先运行 npm 命令。</p>
 <p>解压时保留最外层 <code>khy-os</code> 目录和全部子目录。无需注册全局命令时，可直接从解压后的目录启动：</p>
 <pre><code class="language-powershell"><span class="hljs-built_in">cd</span> &lt;解压后的 khy<span class="hljs-literal">-os</span>&gt;
 .\khy.bat <span class="hljs-literal">--help</span></code></pre>
@@ -47,7 +50,7 @@ khy --<span class="hljs-built_in">help</span></code></pre>
 <p>这是“原样压缩”，压缩包会忠实包含压缩时源码目录中已有的所有内容，包括 <code>node_modules/</code>、<code>.khy/</code>、缓存、日志、数据库和本地配置；不会自动清理、裁剪或重排。若目录中含有个人凭据或运行状态，请在压缩前自行处理。该方式适合继续开发和保留当前工作区，不等同于面向终端用户的发布包。</p>
 <h2 id="发布版一键打包">发布版一键打包<a class="anchor" href="#发布版一键打包" aria-label="锚点">#</a></h2>
 <p>需要生成经过裁剪、清单记录、SHA-256 校验并带内置运行时的发布 ZIP 时，使用发布打包入口：</p>
-<ul><li>Windows 双击 <code>打包便携版.bat</code></li><li><code>npm run portable:package</code></li><li><code>npm run portable:package:runtime</code></li><li><code>npm run portable:package:dev</code></li></ul>
+<ul><li><code>npm run portable:package</code></li><li><code>npm run portable:package:runtime</code></li><li><code>npm run portable:package:dev</code></li></ul>
 <p>发布版流程会组装独立的 <code>portable-runtime</code> 或 <code>portable-dev</code> artifact，并执行健康检查后再压缩。它与上面的源码目录原样压缩是两条独立路径。</p>
 <p>Windows 本机构建的运行版默认输出到：</p>
 <pre><code class="language-text">dist/releases/portable-runtime-&lt;version&gt;-win-x64.zip</code></pre>
@@ -74,11 +77,11 @@ npm run portable:package:runtime</code></pre>
 <p>启动器只为当前进程设置环境变量，不修改系统配置。产物可整体移动到其他目录、盘符以及包含空格或中文的路径，再从新位置运行同一启动器。</p>
 <p>目录结构：</p>
 <pre><code class="language-text">portable-runtime-&lt;version&gt;-&lt;platform&gt;/
-├── services/backend/     后端运行代码
+├── core/runtime/node/backend/  后端运行代码
 ├── platform/             共享平台包
 ├── software/khyquant/    量化后端运行代码
 ├── node_modules/         已安装运行依赖
-├── runtime/node/         同平台 Node.js 运行时
+├── core/runtime/node/         同平台 Node.js 运行时
 ├── runtime/python/       同平台 Python 运行时
 ├── web/ai/               AI 前端构建产物
 ├── web/quant/            量化前端构建产物
@@ -99,7 +102,7 @@ npm run portable:package:runtime</code></pre>
 <p>目录结构：</p>
 <pre><code class="language-text">portable-dev-&lt;version&gt;-&lt;platform&gt;/
 ├── source/               完整 workspace、源码和依赖
-├── runtime/node/         同平台 Node.js 22.12.0
+├── core/runtime/node/         同平台 Node.js 22.12.0
 ├── runtime/python/       同平台嵌入式 Python
 ├── caches/npm/           npm 离线缓存
 ├── caches/pip/           pip 离线缓存或 wheels
@@ -150,15 +153,15 @@ npm run portable:build:runtime -- \
 <p>构建器拒绝缺失的运行时、缓存、lockfile 或 workspace/前端依赖，并排除 <code>.env*</code>、数据库、日志、凭据、运行状态和旧输出目录。</p>
 <h2 id="校验与打包">校验与打包<a class="anchor" href="#校验与打包" aria-label="锚点">#</a></h2>
 <p>构建完成后，先校验目录产物：</p>
-<pre><code class="language-sh">node extensions/scripts/khy-portable/portable-health-check.js --artifact dist/portable/ARTIFACT_DIR</code></pre>
+<pre><code class="language-sh">node extensions/core/scripts/khy-portable/portable-health-check.js --artifact dist/portable/ARTIFACT_DIR</code></pre>
 <p>校验内容包括：</p>
 <ul><li><code>MANIFEST.json</code> schema、kind、OS 和 CPU；</li><li>每个载荷文件的大小与 SHA-256；</li><li><code>SHA256SUMS</code> 自身的路径集合、manifest 摘要和载荷摘要；</li><li>启动器、运行时、可执行文件和两个前端入口的完整性；</li><li>目标平台必须与执行校验的主机一致。</li></ul>
 <p>只有通过校验的 artifact 才能压缩：</p>
-<pre><code class="language-sh">node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR</code></pre>
+<pre><code class="language-sh">node extensions/core/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR</code></pre>
 <p>预览而不生成压缩包：</p>
-<pre><code class="language-sh">node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --dry-run</code></pre>
+<pre><code class="language-sh">node extensions/core/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --dry-run</code></pre>
 <p>自定义压缩包输出目录：</p>
-<pre><code class="language-sh">node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --out dist/releases</code></pre>
+<pre><code class="language-sh">node extensions/core/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --out dist/releases</code></pre>
 <p>打包器在压缩前重新验证 manifest，检测到文件缺失、篡改或额外摘要条目时立即终止。</p>
 <h2 id="数据与宿主隔离">数据与宿主隔离<a class="anchor" href="#数据与宿主隔离" aria-label="锚点">#</a></h2>
 <p>启动器以自身所在目录为 <code>KHY_PORTABLE_ROOT</code>，并统一设置：</p>
@@ -168,8 +171,8 @@ npm run portable:build:runtime -- \
 <ol><li>退出该便携实例，确保数据库和后台进程已关闭。</li><li>复制整个 artifact 目录；需要保留状态时包含 <code>state/.khy/</code>。</li><li>从新目录执行 <code>launch.bat</code> 或 <code>launch.sh</code>。</li><li>运行 artifact health check，确认文件完整性和目标平台匹配。</li></ol>
 <p><code>MANIFEST.json</code> 描述发布载荷，不包含运行后在 <code>state/</code> 中新增的用户状态。升级时建议解压新的只读产物，再显式复制或迁移旧 <code>state/.khy/</code>；不要用新压缩包直接覆盖正在使用的目录。</p>
 <h2 id="与源码启动的区别">与源码启动的区别<a class="anchor" href="#与源码启动的区别" aria-label="锚点">#</a></h2>
-<p>仓库根目录的 <code>khy.bat</code>、<code>khy.sh</code>、<code>extensions/scripts/khy-portable/run.ps1</code> 和旧同步脚本仍服务于源码开发、自举或兼容流程。它们不是可发布 artifact 的替代品，也不构成“目标机无预装运行时、离线启动”的交付证明。</p>
-<p>发布和验收只以 <code>extensions/scripts/khy-portable/build-portable-artifact.js</code> 生成、带完整 manifest 且通过 <code>portable-health-check.js --artifact</code> 的目录为准。</p>
+<p>仓库根目录的 <code>khy.bat</code>、<code>khy.sh</code>、<code>extensions/core/scripts/khy-portable/run.ps1</code> 和旧同步脚本仍服务于源码开发、自举或兼容流程。它们不是可发布 artifact 的替代品，也不构成“目标机无预装运行时、离线启动”的交付证明。</p>
+<p>发布和验收只以 <code>extensions/core/scripts/khy-portable/build-portable-artifact.js</code> 生成、带完整 manifest 且通过 <code>portable-health-check.js --artifact</code> 的目录为准。</p>
 <h3 id="源码目录下的三种启动档位">源码目录下的三种启动档位<a class="anchor" href="#源码目录下的三种启动档位" aria-label="锚点">#</a></h3>
 <p>&lt;!-- 本小节由根目录 PORTABLE_GUIDE.md 归并而来（归档日期 2026-08-15）。 --&gt;</p>
 <p>把源码文件夹整份拷到另一台机器后，按「要不要 Web 界面」选档位：</p>
@@ -182,14 +185,14 @@ npm run portable:build:runtime -- \
 <h3 id="manifest-或-sha256sums-校验失败">manifest 或 SHA256SUMS 校验失败<a class="anchor" href="#manifest-或-sha256sums-校验失败" aria-label="锚点">#</a></h3>
 <p>不要继续运行该副本。重新复制或重新构建完整 artifact；不得只更新单个载荷文件后沿用旧摘要。</p>
 <h3 id="启动器找不到嵌入式-runtime">启动器找不到嵌入式 runtime<a class="anchor" href="#启动器找不到嵌入式-runtime" aria-label="锚点">#</a></h3>
-<p>确认解压工具保留了完整目录层级；Linux/macOS 上确认 <code>launch.sh</code> 与 <code>runtime/node/bin/node</code> 具有执行权限。随后再次运行 health check。</p>
+<p>确认解压工具保留了完整目录层级；Linux/macOS 上确认 <code>launch.sh</code> 与 <code>core/runtime/node/bin/node</code> 具有执行权限。随后再次运行 health check。</p>
 <h3 id="portable-dev-离线安装缺包">portable-dev 离线安装缺包<a class="anchor" href="#portable-dev-离线安装缺包" aria-label="锚点">#</a></h3>
 <p>在可联网构建机补齐 npm/pip 缓存，并重新生成整个开发产物。不要把其他 OS/CPU 的 <code>node_modules</code> 或 Python 环境复制进来。</p>
 <h3 id="状态需要清空">状态需要清空<a class="anchor" href="#状态需要清空" aria-label="锚点">#</a></h3>
 <p>退出所有 Khy-OS 进程后备份并删除 artifact 内的 <code>state/.khy/</code>，再运行启动器。该操作只重置当前便携实例。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY/[DEPLOY-0100] LAN-FIREWALL.html"><div class="dir">← 上一篇</div><div class="ttl">LAN-FIREWALL — 局域网登录防火墙放行</div></a><a class="next" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY/[DEPLOY-0102] CPA+NewAPI分层架构快速指南.html"><div class="dir">下一篇 →</div><div class="ttl">[DEPLOY-0102] CPA + New API 分层架构快速指南</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

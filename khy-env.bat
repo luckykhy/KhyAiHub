@@ -20,31 +20,54 @@ REM No literal drive letter, no user directory.
 
 set "KHY_ENV_ROOT=%~dp0"
 
+REM Data home: default source/portable checkouts keep the in-repo canonical
+REM works\data\khy (DATA-LOCATIONS roots.khy). External data/source separation
+REM stays opt-in: when a caller/deployment injects APP_DATA_DIR + APP_CONFIG_DIR,
+REM the strict APP_* layout wins; otherwise we pin the legacy KHY_* roots to the
+REM repo's works\data\khy so existing user data stays reachable.
+if not defined APP_ENV set "APP_ENV=dev"
+if /i not "%APP_ENV%"=="prod" if not defined APP_DATA_DIR if not defined APP_CONFIG_DIR (
+    if not defined APP_STRICT_DATA_HOME set "APP_STRICT_DATA_HOME=0"
+)
+if /i not "%APP_ENV%"=="prod" if defined APP_STRICT_DATA_HOME if not "%APP_STRICT_DATA_HOME%"=="0" if not defined APP_DATA_DIR set "APP_DATA_DIR=%LOCALAPPDATA%\khy-os\data"
+if /i not "%APP_ENV%"=="prod" if defined APP_STRICT_DATA_HOME if not "%APP_STRICT_DATA_HOME%"=="0" if not defined APP_CONFIG_DIR set "APP_CONFIG_DIR=%APPDATA%\khy-os"
+if defined APP_DATA_DIR if defined APP_CONFIG_DIR (
+    set "KHY_DATA_HOME=%APP_DATA_DIR%\%APP_ENV%"
+    set "KHY_PROJECT_DATA_HOME=%APP_DATA_DIR%\%APP_ENV%"
+    set "KHYQUANT_DATA_HOME=%APP_DATA_DIR%\%APP_ENV%"
+    set "KHY_APP_HOME=%APP_DATA_DIR%\%APP_ENV%"
+    set "KHYOS_HOME=%APP_DATA_DIR%\%APP_ENV%\T1-domains\base"
+    set "KHY_CACHE_HOME=%APP_DATA_DIR%\%APP_ENV%\T2-regenerable\cache"
+    set "KHY_LOG_HOME=%APP_DATA_DIR%\%APP_ENV%\T3-archives\logs"
+    set "KHY_TEMP_HOME=%APP_DATA_DIR%\%APP_ENV%\T4-transient\tmp"
+    set "KHY_ARCHIVE_HOME=%APP_DATA_DIR%\%APP_ENV%\T3-archives"
+    set "KHY_TRANSIENT_HOME=%APP_DATA_DIR%\%APP_ENV%\T4-transient"
+)
+if /i not "%APP_ENV%"=="prod" if defined APP_CONFIG_DIR if not defined APP_SECRETS_DIR set "APP_SECRETS_DIR=%APP_CONFIG_DIR%\%APP_ENV%\secrets"
+if /i not "%APP_ENV%"=="prod" if defined APP_DATA_DIR if not defined APP_LOG_DIR set "APP_LOG_DIR=%APP_DATA_DIR%\%APP_ENV%\T3-archives\logs"
+if /i not "%APP_ENV%"=="prod" if defined APP_DATA_DIR if not defined APP_TMP_DIR set "APP_TMP_DIR=%APP_DATA_DIR%\%APP_ENV%\T4-transient\tmp"
+if /i not "%APP_ENV%"=="prod" if defined APP_DATA_DIR if not defined APP_ARCHIVE_DIR set "APP_ARCHIVE_DIR=%APP_DATA_DIR%\%APP_ENV%\T3-archives"
+if /i not "%APP_ENV%"=="prod" if defined APP_DATA_DIR if not defined APP_TRANSIENT_DIR set "APP_TRANSIENT_DIR=%APP_DATA_DIR%\%APP_ENV%\T4-transient"
+
 set "KHYQUANT_PORTABLE_ROOT=%KHY_ENV_ROOT%"
 set "KHY_PORTABLE_ROOT=%KHY_ENV_ROOT%"
 set "KHY_OS_ROOT=%KHY_ENV_ROOT%"
 
-REM W9' (2026-10-02) moved the project/base data homes into works\data -- pin the
-REM env to those real roots; the old .khy pins forked CLI data onto a stale home.
+REM In-repo / legacy data home pins. Only fill when no external APP_* branch
+REM already set them, so an injected deployment never gets overridden.
 if not defined KHY_DATA_HOME set "KHY_DATA_HOME=%KHY_ENV_ROOT%works\data\khy"
-if not defined KHY_PROJECT_DATA_HOME set "KHY_PROJECT_DATA_HOME=%KHY_ENV_ROOT%works\data\khy"
+if not defined KHY_PROJECT_DATA_HOME set "KHY_PROJECT_DATA_HOME=%KHY_DATA_HOME%"
 if not defined KHYQUANT_DATA_HOME set "KHYQUANT_DATA_HOME=%KHY_DATA_HOME%"
 
-REM 2026-11-19 (no-junction adjudication): KHYOS_HOME is deliberately NOT set.
-REM getBaseHome() in runtime\node\backend\src\utils\dataHome.js is the single
-REM source of truth for the base home; the portable roots above steer it onto
-REM its portable branch (works\data\khy\T1-domains\base). The pin this replaces
-REM carried the works\data\khyos compatibility junction -- with that junction
-REM retired it would recreate the path as a real directory and fork the base
-REM home off the resolver.
 set "KHY_COORDINATOR_MODE=true"
-set "KHY_RUNTIME_HOME=%KHY_DATA_HOME%\runtime"
-set "KHY_CACHE_HOME=%KHY_DATA_HOME%\cache"
-set "KHY_LOG_HOME=%KHY_DATA_HOME%\logs"
-set "KHY_TEMP_HOME=%KHY_DATA_HOME%\tmp"
-set "KHY_PLATFORM_PATH=%KHY_ENV_ROOT%runtime\substrate\platform"
+if defined KHY_DATA_HOME set "KHY_RUNTIME_HOME=%KHY_DATA_HOME%\runtime"
+if not defined KHY_CACHE_HOME if defined KHY_DATA_HOME set "KHY_CACHE_HOME=%KHY_DATA_HOME%\T2-regenerable\cache"
+if not defined KHY_LOG_HOME if defined KHY_DATA_HOME set "KHY_LOG_HOME=%KHY_DATA_HOME%\T3-archives\logs"
+if not defined KHY_TEMP_HOME if defined KHY_DATA_HOME set "KHY_TEMP_HOME=%KHY_DATA_HOME%\T4-transient\tmp"
+if not defined KHY_CACHE_HOME set "KHY_CACHE_HOME=%TEMP%\khy-os-cache"
+set "KHY_PLATFORM_PATH=%KHY_ENV_ROOT%core\runtime\substrate\platform"
 set "KHY_INVOKED_AS=khy"
-set "KHYQUANT_ROOT=%KHY_ENV_ROOT%runtime\node\backend"
+set "KHYQUANT_ROOT=%KHY_ENV_ROOT%core\runtime\node\backend"
 set "KHYQUANT_INVOKED_AS=khy"
 
 exit /b 0

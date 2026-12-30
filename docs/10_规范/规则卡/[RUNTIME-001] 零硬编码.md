@@ -3,7 +3,7 @@ name: 零硬编码
 id: RUNTIME-001
 domain: RUNTIME
 nature: 约束为主，兼权力与福利
-scope: "runtime/node/**, apps/**, delivery/channel/web/**, runtime/substrate/platform/**, delivery/channel/**, runtime/boot/kernel/**, tools/**, scripts/**（非测试文件）"
+scope: "core/runtime/node/**, apps/**, web/**, core/runtime/substrate/platform/**, core/delivery/channel/**, core/runtime/boot/kernel/**, tools/**, core/scripts/**（非测试文件）"
 priority: P1
 trigger: 源码中出现网络端点 / 文件系统路径 / 第一方生产域名的字面量时
 constraint: "禁止硬编码 IP、端口、绝对路径、第一方生产域名（清单即守卫 check-agent-rules.js 的 PRODUCTION_HOST_PATTERN）；端点必须从 constants/serviceDefaults.js 导入或由 env 覆盖；dev server 端口冲突必须自动探测下一个可用端口，不得以 EADDRINUSE 崩溃。"
@@ -15,7 +15,7 @@ status: active
 ssot: "AGENTS.md#工程规则-规则1"
 formerly: 规则1/零硬编码
 owner: backend-team
-enforcement: "scripts/ci/check-agent-rules.js"
+enforcement: "core/scripts/ci/check-agent-rules.js"
 ---
 
 # [RUNTIME-001] 零硬编码
@@ -25,7 +25,7 @@ enforcement: "scripts/ci/check-agent-rules.js"
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：AGENTS.md#工程规则-规则1。
 
 ## 约束
@@ -46,7 +46,7 @@ enforcement: "scripts/ci/check-agent-rules.js"
 
 ## 校验方式
 
-`node scripts/ci/check-agent-rules.js --changed`；`grep -rn "localhost:[0-9]" --include="*.js" --include="*.vue" --include="*.ts"`
+`node core/scripts/ci/check-agent-rules.js --changed`；`grep -rn "localhost:[0-9]" --include="*.js" --include="*.vue" --include="*.ts"`
 
 ## 例外
 

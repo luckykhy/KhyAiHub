@@ -12,7 +12,7 @@
 >
 > **触发**：用户 2026-09-18 目标——「khyos 的目录太扁平，缺乏一种空间立体感（方便查找、层级分明）」，并明确选择「三态统一一套分层方案」。
 >
-> **守卫**：`scripts/ci/check-data-layout.js`（`npm run check:data-layout`，S1 观察者档，恒 exit 0）+ `docs/10_规范/registry/DATA-LOCATIONS.json`。代码态一侧继续由 `[DESIGN-LAY-005]` 的 `check:layout` 与 `[DESIGN-LAY-006]` 的 `check:discoverability` 把门。
+> **守卫**：`core/scripts/ci/check-data-layout.js`（`npm run check:data-layout`，S1 观察者档，恒 exit 0）+ `docs/10_规范/registry/DATA-LOCATIONS.json`。代码态一侧继续由 `[DESIGN-LAY-005]` 的 `check:layout` 与 `[DESIGN-LAY-006]` 的 `check:discoverability` 把门。
 >
 > **谁该读**：任何要新增顶层目录、新增 `.khy/` 数据落点、或抱怨「找不到东西」的人与 AI。
 
@@ -211,8 +211,8 @@
 
 顶层 7 个板块（L0–L6）由 LAY-005 定死，本篇**一律不碰**。本篇只做三件减法：
 
-- **G-2 运行残留出根**：`nul`（Windows 重定向误建的空文件）入 `.state/`；`khy_os.egg-info/` 与 `node_modules/` 属安装产物，纳入 `[DESIGN-LAY-004]` 的 `BUILD-OUTPUTS.json` 登记并由 `entries/<producer>/` 承接，而非长期占顶层目录位。
-- **G-3 探针出文档目录**：`docs/10_规范/DESIGN-LAY/` 内 5 个 `.js`（`layout-probe.js`、`family-probe.js`、`move-cost.js`、`build-root-demo.js`、`discoverability` 原型）迁 `scripts/ci/`，按 LAY-006 §4 留 re-export 壳后清壳（实测：壳计入预算，迁移 + 留壳 = 父目录 +1，见 LAY-006 §1.3.1）。
+- **G-2 运行残留出根**：`nul`（Windows 重定向误建的空文件）入 `.state/`；`khy_os.egg-info/` 与 `node_modules/` 属安装产物，纳入 `[DESIGN-LAY-004]` 的 `BUILD-OUTPUTS.json` 登记并由 `core/entries/<producer>/` 承接，而非长期占顶层目录位。
+- **G-3 探针出文档目录**：`docs/10_规范/DESIGN-LAY/` 内 5 个 `.js`（`layout-probe.js`、`family-probe.js`、`move-cost.js`、`build-root-demo.js`、`discoverability` 原型）迁 `core/scripts/ci/`，按 LAY-006 §4 留 re-export 壳后清壳（实测：壳计入预算，迁移 + 留壳 = 父目录 +1，见 LAY-006 §1.3.1）。
 - **顶层文件按 A 轴分组**：根 28 文件中，打包清单（`pyproject.toml`、`MANIFEST.in`、`.npmrc`、`.dockerignore`、`.gitignore`、`.gitattributes`、`.editorconfig`、`.portable`）与入口（`khy.sh`、`khy.bat`、`khy-cli.bat`、`install-khy.ps1`）与智能体规则（`AGENTS.md`、`CLAUDE.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`、`README.md`、`.clinerules`）分三族；**工具按名读取的文件不许动**（`package.json`、`pyproject.toml`、`AGENTS.md`、`CLAUDE.md`、`.gitignore`、`Dockerfile`、`docker-compose.yml`、`fly.staging.toml`、`.env*`）——这是 LAY-006 §6.1「改它们等于改工具契约」的直接适用。它们的立体感靠 `00_INDEX` 提供，不靠搬家。
   > ⚠ 2026-09-23：智能体规则族原列 `.windsurfrules`，该文件已随 Windsurf IDE 退役删除
   > （生成器 `services/backend/src/services/metadataPointers.js` 的 `POINTER_TARGETS` 已无 windsurf
@@ -264,13 +264,13 @@
 
 派生关系：§2 五档八族的**目录表**、`dataHome.js` 的 `DATA_PATHS` 查表、执行器的预算常量、`.gitignore` 的数据段——全部从该表生成，**禁止手写第二份**（沿用 LAY-004 的「登记表派生」原则）。
 
-### 7.2 执行器 `scripts/ci/check-data-layout.js`（三条检查）
+### 7.2 执行器 `core/scripts/ci/check-data-layout.js`（三条检查）
 
 | 检查 | 判级（S3 后） |
 | --- | --- |
 | L-1 档位归属：任何 `T*` 子目录名必须出现在登记表，未登记即报错 | error |
 | L-2 预算：§3 的「数据档 50 / 数据族 20」，超了**只允许拆、不允许豁免** | error |
-| L-3 绕表直拼：非 `dataHome.js` 文件里出现 `.khy` / `.khyos` 段字面量拼接 | warning（P2 棘轮，`scripts/ci/data-layout-baseline.json` 只降不升） |
+| L-3 绕表直拼：非 `dataHome.js` 文件里出现 `.khy` / `.khyos` 段字面量拼接 | warning（P2 棘轮，`core/scripts/ci/data-layout-baseline.json` 只降不升） |
 
 ### 7.3 四阶段（`PROCESS-008`，登记于 `FEATURE-OWNERSHIP.json`）
 

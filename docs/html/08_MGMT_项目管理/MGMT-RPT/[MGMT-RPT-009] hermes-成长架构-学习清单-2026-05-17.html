@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-RPT-009] hermes-成长架构-学习清单-2026-05-17.md -->
 <title>Hermes Growth Architecture → KHY 学习清单 (2026-05-17) · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -49,7 +50,7 @@
 <h3 id="5-p1-调度器从会话内存迈向持久化自动化">5) P1 — 调度器从会话内存迈向持久化自动化<a class="anchor" href="#5-p1-调度器从会话内存迈向持久化自动化" aria-label="锚点">#</a></h3>
 <ul><li>Hermes 证据：<ul><li><code>cron/scheduler.py</code> 具备锁保护的 tick 循环、平台投递桥接以及插件平台扩展路径。</li></ul></li><li>KHY 现状：<ul><li><code>backend/src/tools/ScheduleCronTool/index.js</code> 将作业存储在内存 map（<code>_cronJobs</code>）中，仅限会话作用域。</li></ul></li><li>KHY 可学习：<ul><li>将 cron 作业和运行状态持久化到耐久存储。</li><li>支持显式投递目标（CLI/home-channel/webhook），并具备回退与审计追踪。</li></ul></li><li>验证：<ul><li>进程重启恢复测试：调度作业在重启后仍存活，并在预期时间窗口内执行一次。</li></ul></li></ul>
 <h3 id="6-p1-发布纪律-dry-run-变更日志-打标签-产物流水线">6) P1 — 发布纪律：dry-run 变更日志 + 打标签 + 产物流水线<a class="anchor" href="#6-p1-发布纪律-dry-run-变更日志-打标签-产物流水线" aria-label="锚点">#</a></h3>
-<ul><li>Hermes 证据：<ul><li><code>scripts/release.py</code> 提供 dry-run/publish 模式、semver 版本递增、变更日志生成、标签创建、产物构建、GitHub release。</li></ul></li><li>KHY 现状：<ul><li><code>backend/src/cli/handlers/publish.js</code> 很好地处理了构建/检查/上传，但发布说明/标签编排仍为手动。</li></ul></li><li>KHY 可学习：<ul><li>添加 release dry-run 命令，在发布前输出分类的变更日志以及计划中的版本/标签变更。</li><li>保留当前 <code>publish</code> 路径作为产物上传执行器。</li></ul></li><li>验证：<ul><li>CI release 模拟：dry-run 必须生成确定性的发布说明文件和版本差异摘要。</li></ul></li></ul>
+<ul><li>Hermes 证据：<ul><li><code>core/scripts/release.py</code> 提供 dry-run/publish 模式、semver 版本递增、变更日志生成、标签创建、产物构建、GitHub release。</li></ul></li><li>KHY 现状：<ul><li><code>backend/src/cli/handlers/publish.js</code> 很好地处理了构建/检查/上传，但发布说明/标签编排仍为手动。</li></ul></li><li>KHY 可学习：<ul><li>添加 release dry-run 命令，在发布前输出分类的变更日志以及计划中的版本/标签变更。</li><li>保留当前 <code>publish</code> 路径作为产物上传执行器。</li></ul></li><li>验证：<ul><li>CI release 模拟：dry-run 必须生成确定性的发布说明文件和版本差异摘要。</li></ul></li></ul>
 <h3 id="7-p1-打包中的供应链加固策略">7) P1 — 打包中的供应链加固策略<a class="anchor" href="#7-p1-打包中的供应链加固策略" aria-label="锚点">#</a></h3>
 <ul><li>Hermes 证据：<ul><li><code>pyproject.toml</code> 记录了精确锁定（exact-pin）策略，并将特定提供方依赖保留在 extras/惰性路径中。</li></ul></li><li>KHY 现状：<ul><li><code>pyproject.toml</code> 在核心/可选依赖中仍使用多个宽泛的版本范围。</li></ul></li><li>KHY 可学习：<ul><li>将依赖分类为：<ul><li>核心精确锁定，</li><li>可选的提供方 extras，</li><li>适当情况下的惰性安装路径。</li></ul></li><li>在打包文档中添加明确的策略说明。</li></ul></li><li>验证：<ul><li>锁文件可复现性检查 + CI 中的依赖漂移告警。</li></ul></li></ul>
 <h3 id="8-p1-会话状态-可检索记忆作为成长基底">8) P1 — 会话状态 + 可检索记忆作为成长基底<a class="anchor" href="#8-p1-会话状态-可检索记忆作为成长基底" aria-label="锚点">#</a></h3>
@@ -69,7 +70,7 @@
 <ol><li>创建一个 <code>command schema</code> 模块，替换重复的命令列表。</li><li>引入 <code>adapterRegistry</code>，并将 <code>aiGateway</code> 静态列表迁移到注册式。</li><li>起草一份统一的插件生命周期契约，映射现有的：<ul><li><code>plugin-loader</code>，</li><li><code>cli/plugins</code>，</li><li><code>gateway/pluginChain</code>。</li></ul></li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-008] hermes-khy-p0-执行任务-2026-05-17.html"><div class="dir">← 上一篇</div><div class="ttl">KHY P0 执行任务清单（基于 Hermes 学习项）</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-010] windows-工具调用循环冻结-2026-05-28.html"><div class="dir">下一篇 →</div><div class="ttl">Windows 工具调用冻结排查与快速修复（2026-05-28）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

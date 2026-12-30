@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-105] ycode 第三轮增量借鉴调研报告.md -->
 <title>[DESIGN-ARCH-105] ycode（星瑶）第三轮增量借鉴调研报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -45,13 +46,13 @@
 <hr>
 <h2 id="1-本轮唯一技术增量-3dc5546-技能指纹剪枝与首屏异步加载">1. 本轮唯一技术增量：<code>3dc5546</code> 技能指纹剪枝与首屏异步加载<a class="anchor" href="#1-本轮唯一技术增量-3dc5546-技能指纹剪枝与首屏异步加载" aria-label="锚点">#</a></h2>
 <h3 id="1-1-上游设计-结论级描述-不搬代码">1.1 上游设计（结论级描述，不搬代码）<a class="anchor" href="#1-1-上游设计-结论级描述-不搬代码" aria-label="锚点">#</a></h3>
-<p>该提交修的是启动卡顿：技能指纹原实现遍历技能目录的<strong>每一个文件</strong>再逐个读字节，跳过规则只有 <code>__pycache__</code> 与 <code>.pyc</code>。上游内置的一个公众号发布类技能会携带 <code>scripts/node_modules</code>（6326 个文件），而该技能目录本体只有 29 个文件——装完依赖约 200 倍膨胀。上游自测：冷盘首次扫描 25.6 秒，读取文件数 6355 → 29，单目录提速 204 倍、整轮 11.5 倍（注：上游无对应基准脚本，此数据无法用提交代码复现，按推算值对待）。</p>
+<p>该提交修的是启动卡顿：技能指纹原实现遍历技能目录的<strong>每一个文件</strong>再逐个读字节，跳过规则只有 <code>__pycache__</code> 与 <code>.pyc</code>。上游内置的一个公众号发布类技能会携带 <code>core/scripts/node_modules</code>（6326 个文件），而该技能目录本体只有 29 个文件——装完依赖约 200 倍膨胀。上游自测：冷盘首次扫描 25.6 秒，读取文件数 6355 → 29，单目录提速 204 倍、整轮 11.5 倍（注：上游无对应基准脚本，此数据无法用提交代码复现，按推算值对待）。</p>
 <p>三层机制：</p>
 <ol><li><strong>遍历即剪枝</strong>：改用递归 <code>os.scandir</code> 而非「<code>rglob</code> 全量遍历后过滤」，在<strong>进入目录之前</strong>用段名集合（<code>node_modules</code>/<code>.git</code>/<code>dist</code>/<code>build</code>/<code>.venv</code>/<code>__pycache__</code>/<code>.pytest_cache</code> 等）<code>continue</code>，整棵树不进入。</li><li><strong>两级失效</strong>：廉价<strong>元数据签名</strong>（只 stat，含相对路径 + 是否目录 + <code>mtime_ns</code> + 长度）作缓存键，昂贵<strong>内容哈希</strong>作缓存值；签名变化才重算内容哈希。刻意不只看顶层目录 mtime——嵌套子目录内的增删必须让签名变化。</li><li><strong>口径版本迁移</strong>：跳过规则一旦改动就等于换了哈希算法，旧索引记录与新指纹必然永不匹配 → 所有内置技能被误标为「用户」，且自动升级永久失效。解法是给口径加版本号 + 首次启动按新口径重建，且「无法验证用户副本是否与内置源一致的既有记录原样保留、不删除」。</li></ol>
 <p>配套还有两处易漏细节：原子目录替换后<strong>必须显式失效缓存</strong>（<code>copytree</code> 保留源 mtime，替换后签名可能与替换前撞车）；目录不存在返回空串而非「空目录指纹」（旧实现会对不存在的目录算出一个<strong>常量哈希</strong>，会让两个不同的错误路径被判成内容相同）。</p>
 <h3 id="1-2-khy-os-现状-已实现第二轮-d-项-但正踩同一个坑">1.2 khy-os 现状（已实现第二轮 D 项，但正踩同一个坑）<a class="anchor" href="#1-2-khy-os-现状-已实现第二轮-d-项-但正踩同一个坑" aria-label="锚点">#</a></h3>
 <p><code>services/backend/src/services/skillVersionSync.js</code> 已具备完整语义：<code>INDEX_VERSION=1</code>、内容指纹（逐文件 sha256 + 相对路径排序再 sha256）、首次同步释放副本、khy 版本变更时未改动的自动<strong>原子替换</strong>（staging → <code>fs.renameSync</code>）、用户改动保留并标 <code>user_modified</code>、用户删除 tombstone 永不复活、索引 schema 不兼容时跳过且不改动任何文件、6 个写工具外的 43 个内置技能目录随版分发。</p>
-<p><strong>但 <code>_collectRelativeFiles</code>（<code>:55</code>）递归进入每一个子目录，没有任何剪枝集合；<code>computeDirFingerprint</code>（<code>:42</code>）每次全量读所有文件字节，没有签名缓存，没有口径版本迁移。</strong> 这正是上游 3 天前刚修掉的同一缺陷。khy 的内置技能目录是随 pip wheel / npm 包分发的，一旦某个技能携带 <code>scripts/node_modules</code>（上游已有实例），冷启动会重复踩 200 倍膨胀。</p>
+<p><strong>但 <code>_collectRelativeFiles</code>（<code>:55</code>）递归进入每一个子目录，没有任何剪枝集合；<code>computeDirFingerprint</code>（<code>:42</code>）每次全量读所有文件字节，没有签名缓存，没有口径版本迁移。</strong> 这正是上游 3 天前刚修掉的同一缺陷。khy 的内置技能目录是随 pip wheel / npm 包分发的，一旦某个技能携带 <code>core/scripts/node_modules</code>（上游已有实例），冷启动会重复踩 200 倍膨胀。</p>
 <h3 id="借鉴提案-p-01-技能指纹剪枝-两级失效缓存-口径版本迁移">【借鉴提案 P-01】技能指纹剪枝 + 两级失效缓存 + 口径版本迁移<a class="anchor" href="#借鉴提案-p-01-技能指纹剪枝-两级失效缓存-口径版本迁移" aria-label="锚点">#</a></h3>
 <pre><code>1. 借鉴对象：xingyao-y-code @ 3dc5546（v1.2.27，2026-09-14）
 2. 借鉴内容：结论 + 结构。借「遍历即剪枝」「廉价签名作缓存键 / 昂贵哈希作缓存值」
@@ -73,7 +74,7 @@
       无并行实现；③ 模式注册表无「指纹缓存」条目，本仓既有实现即「内容哈希」，
       不新增模式名；④ 层级：L2（services），与第二轮 D 项一致
 7. 验收方式：
-   - 新建带 `scripts/node_modules/pkg/index.js` 与 `dist/bundle.js` 的技能目录，
+   - 新建带 `core/scripts/node_modules/pkg/index.js` 与 `dist/bundle.js` 的技能目录，
      改 node_modules 内文件 / 在 node_modules 新增文件 / 删 dist 内文件，
      断言指纹**不变**；改 `manifest.json` 或 `prompt.md` 断言指纹**必须变**
      （双向断言，防剪枝过度误伤）
@@ -155,7 +156,7 @@
       `Chain of Responsibility`(15)/`Strategy`(144) 既有；④ 层级 L2
 7. 验收方式：自动化来源 + 高风险请求 → 立即得到「自动拒绝」结果且带独立错误码；
    人工来源 + 用户离开 → 请求保持待决且不计入执行超时；用户点取消与点拒绝
-   在结果结构中可区分；`node scripts/ci/check-agent-rules.js --changed` 绿</code></pre>
+   在结果结构中可区分；`node core/scripts/ci/check-agent-rules.js --changed` 绿</code></pre>
 <h3 id="2-3-mcp-硬化-四项低成本低风险改进">2.3 MCP 硬化 —— 四项低成本低风险改进<a class="anchor" href="#2-3-mcp-硬化-四项低成本低风险改进" aria-label="锚点">#</a></h3>
 <p><strong>上游设计</strong>（<code>core/mcp_client.py</code>）：</p>
 <ol><li><strong>tools 列表按工具名排序</strong>：各 server 连接完成顺序随网络波动，不排序会导致每轮 tools 数组顺序变化 → <strong>前缀缓存全部失效</strong>、隐性成本暴涨。这是本轮最便宜的一处纯收益。</li><li><strong>启动命令白名单 + 危险 env 黑名单 + 连接前强制复核</strong>：命令必须是裸 basename 且匹配固定前缀，含路径分隔符直接拒绝；黑名单含 <code>BASH_ENV</code>/<code>LD_PRELOAD</code>/<code>NODE_OPTIONS</code>/<code>PYTHONPATH</code>/<code>DYLD_*</code> 等；<strong>在建立连接前再复核一遍同一套准入规则</strong>（因为手工编辑配置文件会绕过新增接口的校验）；子进程 env 走<strong>白名单继承</strong>，使模型 API 凭据不会泄漏进第三方子进程。</li><li><strong>失败后重置标记允许下次重试</strong>：避免一次连接失败把 MCP 永久变砖，且后续每次调用都重复阻塞等待超时。</li><li><strong>server 级前缀幂等替换 schema</strong>：同 server 的取消-重试竞态下不会产生重复工具与重复子进程。</li></ol>
@@ -228,7 +229,7 @@
    工具白名单外的调用被拒绝</code></pre>
 <hr>
 <h2 id="3-明确不借鉴清单-b-s2-黑名单命中-无决策权-直接拒绝">3. 明确不借鉴清单（B-S2 黑名单命中，无决策权，直接拒绝）<a class="anchor" href="#3-明确不借鉴清单-b-s2-黑名单命中-无决策权-直接拒绝" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>#</th><th>上游内容</th><th>命中条款</th><th>处置</th></tr></thead><tbody><tr><td>1</td><td>2026-09-14 三个品牌提交（界面文案统一为「星瑶Code」、技能与提示词统一为「星瑶」、官网更名与站点资源）</td><td><strong>B-S2 第 5 条</strong>：品牌素材（名称/logo/站点资源）属品牌资产，搬运即侵权</td><td>不借。khy-os 的品牌与文案保持自有</td></tr><tr><td>2</td><td><code>assets/CHANGELOG.md</code>、<code>README.md</code>、<code>LICENSE</code> 文本</td><td>B-S2 第 5 条</td><td>不借。许可证仅用于判定借鉴方式（§0.2），不入库</td></tr><tr><td>3</td><td>官网一键部署脚本 <code>scripts/</code> + 站点部署流程</td><td><strong>B-S2 第 2 条</strong>：上游的构建/发布/CI 系统</td><td>不借。khy-os 有独立的 pip+npm 双轨版本同步（6 真源）</td></tr><tr><td>4</td><td>上游目录布局（<code>core/</code>/<code>待开发/</code>/<code>skills/</code>/<code>vendor/ripgrep/</code>）</td><td><strong>B-S2 第 1 条</strong>：上游内部约定；khy-os 分层真源是 [DESIGN-LAY-005]</td><td>不借</td></tr><tr><td>5</td><td><code>~/.ycode/</code> 数据目录布局与 SQLite 表 schema（harness_owners/harness_turns/harness_steps/harness_events、<code>permissions.json</code>、<code>builtin_skills_index.version</code>）</td><td><strong>B-S2 第 3 条</strong>：运行时数据目录与状态文件格式，破坏 <code>~/.khyquant/</code> 与 <code>.khy/</code> 既有消费者</td><td>只借信息模型，落本仓自己的路径（如 P-07 已改写为 <code>.khy/agents/</code>）</td></tr><tr><td>6</td><td>上游治理/决策文档条款（<code>AGENTS.md</code>、<code>CLAUDE.md</code>、<code>待开发/*/01-完整设计规格.md</code> 的章节措辞、验收清单措辞）</td><td><strong>B-S2 第 4 条 + B-S5</strong>：治理必须内源；连续 12 个中文字以上完全相同即判 ERROR</td><td>只提炼原则，重写成本仓条款。§6 的工程文化经验已全部改写，不含上游连续 12 字以上原文</td></tr><tr><td>7</td><td>上游 Python 源码文件本体（<code>core/harness/</code>、<code>core/computer/</code>、<code>core/skills.py</code>、<code>core/permission_broker.py</code> 等）</td><td><strong>B-S3 红线</strong>：不得复制进 <code>services/</code>、<code>apps/</code>、<code>platform/</code>、<code>scripts/</code>；且本轮已按 B-S4.1 排除 <code>vendored</code></td><td>不搬任何文件</td></tr><tr><td>8</td><td><code>core/llm.py</code> 6704 行单文件 + 27 处 <code>if harness_runtime is not None</code> 守卫挂接的形态</td><td>B-S2 第 1 条（模块分层）</td><td>这是渐进迁移的<strong>历史产物</strong>，上游自己在规格里承认目标是逐步收缩该文件。本仓不应复制该形态，应直接分层（P-03）</td></tr><tr><td>9</td><td>上游 LSP-lite 正则跳转定义、Git Worktree 四函数</td><td>非黑名单，但属<strong>反向不借</strong></td><td>见 §4：khy-os 已有完整真实 LSP 客户端（<code>lspClient.js</code> 780 行，含 definition/references/hover/completion/codeActions/diagnostics）与更重的 worktree 支持（<code>worktreeManager.js</code> + <code>worktreeSessionCwd.js</code> + <code>repl/worktreeCommand.js</code>）。上游的正则版是其严格子集，作为对标基准会误导方向</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>上游内容</th><th>命中条款</th><th>处置</th></tr></thead><tbody><tr><td>1</td><td>2026-09-14 三个品牌提交（界面文案统一为「星瑶Code」、技能与提示词统一为「星瑶」、官网更名与站点资源）</td><td><strong>B-S2 第 5 条</strong>：品牌素材（名称/logo/站点资源）属品牌资产，搬运即侵权</td><td>不借。khy-os 的品牌与文案保持自有</td></tr><tr><td>2</td><td><code>assets/CHANGELOG.md</code>、<code>README.md</code>、<code>LICENSE</code> 文本</td><td>B-S2 第 5 条</td><td>不借。许可证仅用于判定借鉴方式（§0.2），不入库</td></tr><tr><td>3</td><td>官网一键部署脚本 <code>core/scripts/</code> + 站点部署流程</td><td><strong>B-S2 第 2 条</strong>：上游的构建/发布/CI 系统</td><td>不借。khy-os 有独立的 pip+npm 双轨版本同步（6 真源）</td></tr><tr><td>4</td><td>上游目录布局（<code>core/</code>/<code>待开发/</code>/<code>skills/</code>/<code>vendor/ripgrep/</code>）</td><td><strong>B-S2 第 1 条</strong>：上游内部约定；khy-os 分层真源是 [DESIGN-LAY-005]</td><td>不借</td></tr><tr><td>5</td><td><code>~/.ycode/</code> 数据目录布局与 SQLite 表 schema（harness_owners/harness_turns/harness_steps/harness_events、<code>permissions.json</code>、<code>builtin_skills_index.version</code>）</td><td><strong>B-S2 第 3 条</strong>：运行时数据目录与状态文件格式，破坏 <code>~/.khyquant/</code> 与 <code>.khy/</code> 既有消费者</td><td>只借信息模型，落本仓自己的路径（如 P-07 已改写为 <code>.khy/agents/</code>）</td></tr><tr><td>6</td><td>上游治理/决策文档条款（<code>AGENTS.md</code>、<code>CLAUDE.md</code>、<code>待开发/*/01-完整设计规格.md</code> 的章节措辞、验收清单措辞）</td><td><strong>B-S2 第 4 条 + B-S5</strong>：治理必须内源；连续 12 个中文字以上完全相同即判 ERROR</td><td>只提炼原则，重写成本仓条款。§6 的工程文化经验已全部改写，不含上游连续 12 字以上原文</td></tr><tr><td>7</td><td>上游 Python 源码文件本体（<code>core/harness/</code>、<code>core/computer/</code>、<code>core/skills.py</code>、<code>core/permission_broker.py</code> 等）</td><td><strong>B-S3 红线</strong>：不得复制进 <code>services/</code>、<code>apps/</code>、<code>platform/</code>、<code>core/scripts/</code>；且本轮已按 B-S4.1 排除 <code>vendored</code></td><td>不搬任何文件</td></tr><tr><td>8</td><td><code>core/llm.py</code> 6704 行单文件 + 27 处 <code>if harness_runtime is not None</code> 守卫挂接的形态</td><td>B-S2 第 1 条（模块分层）</td><td>这是渐进迁移的<strong>历史产物</strong>，上游自己在规格里承认目标是逐步收缩该文件。本仓不应复制该形态，应直接分层（P-03）</td></tr><tr><td>9</td><td>上游 LSP-lite 正则跳转定义、Git Worktree 四函数</td><td>非黑名单，但属<strong>反向不借</strong></td><td>见 §4：khy-os 已有完整真实 LSP 客户端（<code>lspClient.js</code> 780 行，含 definition/references/hover/completion/codeActions/diagnostics）与更重的 worktree 支持（<code>worktreeManager.js</code> + <code>worktreeSessionCwd.js</code> + <code>repl/worktreeCommand.js</code>）。上游的正则版是其严格子集，作为对标基准会误导方向</td></tr></tbody></table>
 <hr>
 <h2 id="4-khy-os-反向优势-ycode-缺-无需动作">4. khy-os 反向优势（ycode 缺、无需动作）<a class="anchor" href="#4-khy-os-反向优势-ycode-缺-无需动作" aria-label="锚点">#</a></h2>
 <p>记录在案，避免后续误以为要「补齐」：</p>
@@ -314,7 +315,7 @@
 <p><em>调研工具：本地克隆 <code>C:/Users/25789/AppData/Local/Temp/xingyao-y-code</code>（<code>git fetch --unshallow</code> 后 631 提交全量）；khy-os 现状经并行只读核查 + 承重结论人工复核（§1.1 <code>_collectRelativeFiles</code> 无剪枝、§1.2 <code>validateRecorderCoverage</code> 生产零调用、§2.3 MCP 无排序、§0.3 <code>canonicalState.buildSnapshot</code> 无 permissionMode、§2.1 <code>fsm.js</code> 影子契约、§2.5 无子代理注册表、§2.4 capabilityMatrix 与 benchmarkSuite 桌面零命中，均已直接验证）。</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-103] TUI 终端界面重设计方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-103] TUI 终端界面重设计方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-106] 项目规范化总纲.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-106] 项目规范化总纲</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

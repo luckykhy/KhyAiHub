@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-158] TUI默认承载路径工具条目投影缺失修复方案.md -->
 <title>[DESIGN-ARCH-158] TUI 默认承载路径工具条目投影缺失修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -36,7 +37,7 @@
 <h3 id="0-1-病灶总表">0.1 病灶总表<a class="anchor" href="#0-1-病灶总表" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>#</th><th>症状（用户可见）</th><th>根因</th><th>位置</th><th>等级</th></tr></thead><tbody><tr><td><strong>P0</strong></td><td>转录里<strong>看不到任何工具</strong>，只剩合成叙述（「我先定位…」「这轮 14 处，接着往下核对。」）；工具在提交瞬间从屏幕消失</td><td>投影器不认真源形状 <code>{type:'tool'}</code>，<code>continue</code> 静默跳过</td><td><code>transcriptLines.js:212</code>（分支表 <code>:186-220</code>）</td><td><strong>P0</strong></td></tr><tr><td><strong>P2</strong></td><td>以工具为主的回合 <strong>Ctrl+O 判为不可折叠</strong>；<code>expansion</code> 视图里工具条目整条消失</td><td>同一形状判据写歪：<code>_entryIsFoldable</code> 只认 <code>{type:'tools'}</code></td><td><code>useQueryBridge.js:240</code>（判定）/ <code>:285</code>（过滤）</td><td>P1</td></tr><tr><td><strong>P0-b</strong></td><td>同一个工具「运行中」与「已提交」<strong>形态不一致</strong>（<code>  ● name summary</code> ↔ <code>  ◆ name(summary)</code>）</td><td>流式投影是<strong>手写的第二套格式</strong>，与投影器不同源</td><td><code>App.js:5975-5982</code></td><td>P2</td></tr></tbody></table>
 <h3 id="0-2-与既有件的边界-补空白-另起炉灶">0.2 与既有件的边界（补空白 &gt; 另起炉灶）<a class="anchor" href="#0-2-与既有件的边界-补空白-另起炉灶" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>既有件</th><th>它管什么</th><th>本方案做什么</th><th>边界</th></tr></thead><tbody><tr><td><code>[DESIGN-ARCH-155]</code></td><td>一次工具调用<strong>写成哪一行</strong>（行语法契约，四端统一）</td><td>这些行<strong>有没有</strong>被投影出来</td><td>本方案不动行内文案、动词、图标语义；行内容变更一律归 155</td></tr><tr><td><code>[DESIGN-ARCH-152]</code></td><td><strong>桌面端</strong>（<code>apps/khyos-desktop</code>）工具卡片的<strong>数据通路</strong></td><td><strong>TUI</strong> 侧承载路径的投影接线</td><td>152 的范围不含 <code>services/backend/src/cli/tui/**</code></td></tr><tr><td><code>[DESIGN-ARCH-102]</code></td><td>TUI 布局 / 行高 / 键位 / 门控数量</td><td>条目形状归一</td><td>不新增门控、不改行高与键位</td></tr><tr><td><code>[DESIGN-ARCH-146]</code></td><td>卡片点击命中与展开（挂点决定粒度）</td><td>—</td><td>只借用其「判定面常是白名单清单」的教训（见 §1.3）</td></tr></tbody></table>
+<table><thead><tr><th>既有件</th><th>它管什么</th><th>本方案做什么</th><th>边界</th></tr></thead><tbody><tr><td><code>[DESIGN-ARCH-155]</code></td><td>一次工具调用<strong>写成哪一行</strong>（行语法契约，四端统一）</td><td>这些行<strong>有没有</strong>被投影出来</td><td>本方案不动行内文案、动词、图标语义；行内容变更一律归 155</td></tr><tr><td><code>[DESIGN-ARCH-152]</code></td><td><strong>桌面端</strong>（<code>desktop</code>）工具卡片的<strong>数据通路</strong></td><td><strong>TUI</strong> 侧承载路径的投影接线</td><td>152 的范围不含 <code>services/backend/src/cli/tui/**</code></td></tr><tr><td><code>[DESIGN-ARCH-102]</code></td><td>TUI 布局 / 行高 / 键位 / 门控数量</td><td>条目形状归一</td><td>不新增门控、不改行高与键位</td></tr><tr><td><code>[DESIGN-ARCH-146]</code></td><td>卡片点击命中与展开（挂点决定粒度）</td><td>—</td><td>只借用其「判定面常是白名单清单」的教训（见 §1.3）</td></tr></tbody></table>
 <blockquote><p>检索记录：<code>grep -rl &quot;工具卡片\|transcriptLines&quot; docs/ --include=&quot;*.md&quot;</code> 命中 152/155 等 20 件，<br><strong>无一件把 <code>transcriptLines.js</code> 纳入范围</strong>——本方案落在这个空白上。</p></blockquote>
 <hr>
 <h2 id="1-现状实证-file-line-可复核">1. 现状实证（file:line 可复核）<a class="anchor" href="#1-现状实证-file-line-可复核" aria-label="锚点">#</a></h2>
@@ -125,7 +126,7 @@
 <p>补测方式：构造 <code>{ role:'assistant', timeline:[{type:'tool', tool:{…}}] }</code> 调 <code>selectLastFoldableMessage</code>，断言非 null。</p>
 <ul><li><strong>P0-b</strong> 的「形态跳变」由两处源码对比得出，<strong>未在真终端观察</strong>。</li></ul>
 <p><strong>本轮未做什么（防止被误读为已落地）</strong></p>
-<ul><li><strong>未改任何源码</strong>——本文件是提案。</li><li><strong>未跑全站建站</strong>（<code>node scripts/docs/build_docs_site.js</code>）：它会重写 700+ 已跟踪 <code>.html</code> 并卷入他人 WIP，</li></ul>
+<ul><li><strong>未改任何源码</strong>——本文件是提案。</li><li><strong>未跑全站建站</strong>（<code>node core/scripts/docs/build_docs_site.js</code>）：它会重写 700+ 已跟踪 <code>.html</code> 并卷入他人 WIP，</li></ul>
 <p>⇒ 本文件的 <code>.html</code> 孪生件<strong>待生成</strong>。<code>docs:verify</code> 未接线到任何门档（仅 <code>package.json:165</code> 一个别名），故不阻断。</p>
 <ul><li><strong>未回写既有漏收录</strong>：<code>00_INDEX_DESIGN-ARCH-总目录.md</code> 原称「收录 128 篇」，实际 153 个 <code>.md</code>，</li></ul>
 <p>且 147–157 未收录——<strong>只报告，不擅自替他人补</strong>。</p>
@@ -166,14 +167,14 @@ node .khyos/diag/tool-card-projection-probe.js; <span class="hljs-built_in">echo
 <span class="hljs-built_in">cd</span> services/backend &amp;&amp; node --<span class="hljs-built_in">test</span> tests/cli/tui/transcriptLines.test.js
 
 <span class="hljs-comment"># 3) 改动后必跑</span>
-node scripts/ci/check-tui-gates.js          <span class="hljs-comment"># token 数应不变（现查 232；HEAD 上本就超限，勿拿它当回归信号）</span>
-node scripts/ci/check-agent-rules.js --changed</code></pre>
+node core/scripts/ci/check-tui-gates.js          <span class="hljs-comment"># token 数应不变（现查 232；HEAD 上本就超限，勿拿它当回归信号）</span>
+node core/scripts/ci/check-agent-rules.js --changed</code></pre>
 <hr>
 <h2 id="变更记录">变更记录<a class="anchor" href="#变更记录" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-26</td><td>初版提案（含承载路径实证、真源形状 vs 消费面对照表、探针实测输出、P0/P2/P0-b 三处病灶、双向反例清单）</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-157] 文件修改红绿diff三端统一规格.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-157] 文件修改红绿 diff 三端统一规格</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-159] CLI命令输出层次化与缩进统一方案.html"><div class="dir">下一篇 →</div><div class="ttl">《khy-os CLI 命令输出层次化与缩进统一方案》</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: FILE-FORMAT-PROTOCOL.md -->
 <title>khy-os 文件格式协议 (File Format Protocol) · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -50,14 +51,14 @@ RCPT-&lt;hash&gt;.json                  — 审计回执（时间戳或内容哈
 <p><strong>协议约束：</strong></p>
 <ol><li><code>.khy/</code> 下的运行时 JSON 文件<strong>必须</strong>包含 <code>&quot;version&quot;</code> 字段（用于迁移兼容性检查）：<ul><li><strong>格式</strong>：语义化版本字符串（如 <code>&quot;1.0.0&quot;</code>）或整数 schema 版本，同一文件族内必须统一；</li><li><strong>缺失处理</strong>：加载器检测到缺失 <code>version</code> 时<strong>应</strong>报出明确的迁移错误（禁止静默按默认版本处理）；</li><li><strong>版本超范围</strong>：版本高于当前支持范围时<strong>应</strong>拒绝加载并提示升级。</li></ul></li><li>审计 / 回执类 JSON <strong>必须</strong>包含 <code>&quot;ts&quot;</code>（ISO 8601 时间戳）和 <code>&quot;actor&quot;</code>（操作者标识）</li><li>所有 JSON 文件通过 <code>JSON.parse</code> 解析后<strong>必须</strong>是 Array 或 Object（禁止顶层 String / Number / null）</li><li><code>package.json</code> 以外的 JSON 配置文件<strong>禁止</strong>包含 <code>&quot;scripts&quot;</code> 字段（避免与 npm 混淆）</li><li><strong>会话域双轨裁决（v1.1）</strong>：<code>&lt;id&gt;.jsonl</code> transcript 是会话的<strong>唯一 SSOT</strong>；<code>&lt;id&gt;.json</code></li></ol>
 <p>快照与 <code>&lt;id&gt;.checkpoint.json</code> 均为<strong>可再生缓存</strong>。compact/裁剪只允许污染缓存，<br>   <strong>禁止由缓存回写 transcript</strong>。各文件落点档位（T 档）以<br>   <code>docs/10_规范/registry/DATA-LOCATIONS.json</code> 为准</p>
-<p><strong>JSON Schema 注册表（<code>scripts/ci/json-schemas/</code>）：</strong></p>
+<p><strong>JSON Schema 注册表（<code>core/scripts/ci/json-schemas/</code>）：</strong></p>
 <table><thead><tr><th>Schema 文件</th><th>管控对象</th></tr></thead><tbody><tr><td><code>arena-session.schema.json</code></td><td><code>.khy/arena/arena-*.json</code></td></tr><tr><td><code>receipt.schema.json</code></td><td><code>.khy/receipts/RCPT-*.json</code></td></tr><tr><td><code>integrity-manifest.schema.json</code></td><td><code>.khy/integrity_manifest.json</code></td></tr><tr><td><code>runtime-config.schema.json</code></td><td><code>.khy/*.json</code>（通用运行时配置）</td></tr></tbody></table>
-<blockquote><p>新 JSON 格式上线前<strong>必须</strong>在 <code>scripts/ci/json-schemas/</code> 注册 schema，并由 <code>release-gate.js</code> 校验。</p></blockquote>
+<blockquote><p>新 JSON 格式上线前<strong>必须</strong>在 <code>core/scripts/ci/json-schemas/</code> 注册 schema，并由 <code>release-gate.js</code> 校验。</p></blockquote>
 <hr>
 <h4 id="jsonl-中层级-流式写入-极小文件">JSONL — 中层级、流式写入、极小文件<a class="anchor" href="#jsonl-中层级-流式写入-极小文件" aria-label="锚点">#</a></h4>
 <table><thead><tr><th>维度</th><th>取值</th></tr></thead><tbody><tr><td>复杂度</td><td>中</td></tr><tr><td>层级支持</td><td>单层对象（每行一个）</td></tr><tr><td>体积</td><td>极小（&lt; 100 KB/文件，总集可能很大）</td></tr><tr><td>机器可读性</td><td>强（逐行解析，可 <code>tail -f</code>）</td></tr><tr><td>人类可读性</td><td>中</td></tr></tbody></table>
 <p><strong>适用场景（khy-os 内）：</strong></p>
-<table><thead><tr><th>用途</th><th>目录</th><th>示例</th></tr></thead><tbody><tr><td><strong>审计日志</strong></td><td><code>.khy/audit/</code></td><td><code>sess_*.jsonl</code>, <code>trace-events.jsonl</code></td></tr><tr><td><strong>会话轨迹</strong></td><td><code>.khy/sessions/</code>, <code>khy-Trajectory/</code></td><td><code>*.jsonl</code></td></tr><tr><td><strong>安装账本</strong></td><td><code>.khy/</code></td><td><code>.install-ledger.jsonl</code></td></tr><tr><td><strong>A/B 测试数据</strong></td><td><code>scripts/ab-traces/</code></td><td><code>*.jsonl</code></td></tr><tr><td><strong>变更溯源</strong></td><td><code>scripts/</code></td><td>各类 trace 文件</td></tr></tbody></table>
+<table><thead><tr><th>用途</th><th>目录</th><th>示例</th></tr></thead><tbody><tr><td><strong>审计日志</strong></td><td><code>.khy/audit/</code></td><td><code>sess_*.jsonl</code>, <code>trace-events.jsonl</code></td></tr><tr><td><strong>会话轨迹</strong></td><td><code>.khy/sessions/</code>, <code>khy-Trajectory/</code></td><td><code>*.jsonl</code></td></tr><tr><td><strong>安装账本</strong></td><td><code>.khy/</code></td><td><code>.install-ledger.jsonl</code></td></tr><tr><td><strong>A/B 测试数据</strong></td><td><code>core/scripts/ab-traces/</code></td><td><code>*.jsonl</code></td></tr><tr><td><strong>变更溯源</strong></td><td><code>core/scripts/</code></td><td>各类 trace 文件</td></tr></tbody></table>
 <p><strong>命名约定：</strong></p>
 <pre><code>&lt;feature&gt;.jsonl               — 单文件追加日志
 sess_&lt;id&gt;.jsonl               — 按会话分片
@@ -130,7 +131,7 @@ trace-events.jsonl            — 全局追踪流</code></pre>
 │   ├── *.db                    #  SQLite 持久化
 │   └── cognitive_snapshots/    #  JSON（快照）
 ├── docs/                       # Markdown (.md) + 渲染 HTML
-├── scripts/                    # JavaScript (.js) + Shell (.sh) + Python (.py) + JSONL
+├── core/scripts/                    # JavaScript (.js) + Shell (.sh) + Python (.py) + JSONL
 ├── services/
 │   ├── backend/                # JS + JSON + .env + SQL + PY + Dockerfile
 │   └── ai-backend/             # JS + JSON + Dockerfile
@@ -160,13 +161,13 @@ trace-events.jsonl            — 全局追踪流</code></pre>
 <p><strong>新增格式或变更格式用途</strong> → 必须更新本文档 → 必须更新对应门控脚本 → 必须通过 <code>release-gate.js</code>。</p>
 <hr>
 <h2 id="7-关联文档">7. 关联文档<a class="anchor" href="#7-关联文档" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>文档</th><th>关系</th></tr></thead><tbody><tr><td><span class="deadlink" title="目标不存在：../../../10_%E8%A7%84%E8%8C%83/%E5%85%B6%E5%AE%83%E8%A7%84%E8%8C%83/COMMUNICATION-PROTOCOL.html"><code>COMMUNICATION-PROTOCOL.md</code></span>（规划中，尚未创建）</td><td>互补：本文件定义「存什么」，该文件定义「怎么传」。HTTP/WebSocket/IPC/SSE 等通信信封格式请参见该文件。</td></tr><tr><td><code>scripts/ci/json-schemas/*.schema.json</code></td><td>实现：<code>.khy/</code> 下 JSON 文件的 JSON Schema 校验定义</td></tr><tr><td><code>scripts/ci/validate-json-schemas.js</code></td><td>实现：Schema 校验执行器</td></tr><tr><td><code>scripts/ci/validate-protocol-contracts.js</code></td><td>实现：通信协议契约校验执行器</td></tr><tr><td><code>scripts/release/lib/releaseGateStages.js</code></td><td>集成：两个校验均已加入发布门禁</td></tr></tbody></table>
+<table><thead><tr><th>文档</th><th>关系</th></tr></thead><tbody><tr><td><span class="deadlink" title="目标不存在：../../../10_%E8%A7%84%E8%8C%83/%E5%85%B6%E5%AE%83%E8%A7%84%E8%8C%83/COMMUNICATION-PROTOCOL.html"><code>COMMUNICATION-PROTOCOL.md</code></span>（规划中，尚未创建）</td><td>互补：本文件定义「存什么」，该文件定义「怎么传」。HTTP/WebSocket/IPC/SSE 等通信信封格式请参见该文件。</td></tr><tr><td><code>core/scripts/ci/json-schemas/*.schema.json</code></td><td>实现：<code>.khy/</code> 下 JSON 文件的 JSON Schema 校验定义</td></tr><tr><td><code>core/scripts/ci/validate-json-schemas.js</code></td><td>实现：Schema 校验执行器</td></tr><tr><td><code>core/scripts/ci/validate-protocol-contracts.js</code></td><td>实现：通信协议契约校验执行器</td></tr><tr><td><code>core/scripts/release/lib/releaseGateStages.js</code></td><td>集成：两个校验均已加入发布门禁</td></tr></tbody></table>
 <hr>
 <h2 id="6-版本与修订">6. 版本与修订<a class="anchor" href="#6-版本与修订" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>1.0.0</td><td>2026-07-26</td><td>初始版本，覆盖 JSON/JSONL/TOML/YAML/.env/Markdown 核心协议</td></tr><tr><td>1.1.0</td><td>2026-09-26</td><td>新增 §2.0 决策矩阵、§2.6 SQLite、§2.7 边界裁决 D1–D6；JSON 增会话双轨裁决；JSONL 增导出默认；YAML 收紧为白名单制；守卫接入 <code>runtime-yaml</code> 与 L-4</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/00_INDEX_其它规范-总目录.html"><div class="dir">← 上一篇</div><div class="ttl">其它规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/PROCESS-102-下一步最该做什么决策标准.html"><div class="dir">下一篇 →</div><div class="ttl">[PROCESS-102] 下一步最该做什么决策标准</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

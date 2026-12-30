@@ -75,7 +75,7 @@ $ pip show khy-quant   → Name: khy-quant / Version: 0.1.78        ← 命中�
 
 **`[DESIGN-ARCH-156]` §1.5 的写者清单**（① ink stdout Proxy、② 带外看板、③ 主题条 OSC/启动锚点/DECSET 裸写）**不含子进程 fd 继承**；其 §8 已预告「名单继续有效，但新增绕过者的判定标准变成『是否走了 `frameWriter`』」。⇒ ① 是本方案要补登记的第 4 类。
 
-**门控预算实测**：`node scripts/ci/check-tui-gates.js` → `FAIL — 236 unique KHY_* tokens (limit 227)`。⇒ ① 的防复发**不得新增 token**。
+**门控预算实测**：`node core/scripts/ci/check-tui-gates.js` → `FAIL — 236 unique KHY_* tokens (limit 227)`。⇒ ① 的防复发**不得新增 token**。
 
 ### 1.2 ② 幽灵 `*.json` 目录 —— 4 个存储写入 EISDIR
 
@@ -156,7 +156,7 @@ held:
 
 而 `clean.js` 侧**确实做到了**：`:466-493` 的 `bytes: Math.max(0, stats.bytes - keptBytes)`，保留前缀来自 `:183 RUNTIME_KEEP_PREFIXES = { tmp: ['quarantine'] }`，`:548` 传入。**只有 `assessRuntimeFootprint` 没做。**
 
-**★ 修法的分层约束（这一步决定了落点，别踩）**：`cleanupService.js` 在 `services/`，`clean.js` 在 `cli/handlers/`。`services/backend/scripts/archDebtScan.js:12,239-256` 的 **R1 分层倒置**明文规定：
+**★ 修法的分层约束（这一步决定了落点，别踩）**：`cleanupService.js` 在 `services/`，`clean.js` 在 `cli/handlers/`。`services/backend/core/scripts/archDebtScan.js:12,239-256` 的 **R1 分层倒置**明文规定：
 
 > R1 分层倒置（Layering inversion）：`src/services/**` 反向 require `src/cli/**`。
 
@@ -365,7 +365,7 @@ runtimeFootprintNotice: () => {
 | B4 | **④ 的双向测试** | (a) 调用面：断言轻量入口 runner 调用了 `trimQuarantine` 与 `trimTrainingData`（打桩计数）；(b) **字节路径**：超限文件上 `trimQuarantine` 必须真裁掉、且**不得调用整文件 `readFileSync`**（把 `fs.readFileSync` 打桩成对该路径必抛 `ERR_STRING_TOO_LONG`，仍须成功）；(c) 失败须带 `error` 出来 | ④ 的病根是「函数存在但没人调」，但**只测 (a) 会漏掉「调了却内部抛错被吞」**——2026-09-29 实测 (a) 在 A5 单独落地时全绿而文件一行没裁（见 §5-A5'）。判据必须下沉到「结果尺寸真的下降」 |
 | B5 | **名单登记（唯一语义输入）** | `tui/AGENTS.md` §0.9.7 绕过者名单 + `[DESIGN-ARCH-156]` §1.5 写者表 增列「子进程 fd 继承」 | 156 §8 已把名单定义为「绕过者判定标准」的真源；**名单只有一处**，不在本方案重开一份 |
 
-> ⚠ **不新增 `scripts/ci/` 检查器的理由（必须写清，否则会被当成漏做）**：静态判据「源码里有没有写 `stdio`」的**触发面是全部 `child_process` 调用点**，而未来新增的调用点又会漏——按 `[DESIGN-ARCH-156]` §5 的先例，低精度守卫比没有守卫更糟。A2 的**运行时兜底是单点且完备的**（不看源码、只看实际是否逃逸），所以防复发选运行时而非静态。若日后仍要静态守卫，正确形态是「**在 TUI 可达文件集上**扫裸调用」，且必须先解决「可达集怎么算」——列入 §12-Q1。
+> ⚠ **不新增 `core/scripts/ci/` 检查器的理由（必须写清，否则会被当成漏做）**：静态判据「源码里有没有写 `stdio`」的**触发面是全部 `child_process` 调用点**，而未来新增的调用点又会漏——按 `[DESIGN-ARCH-156]` §5 的先例，低精度守卫比没有守卫更糟。A2 的**运行时兜底是单点且完备的**（不看源码、只看实际是否逃逸），所以防复发选运行时而非静态。若日后仍要静态守卫，正确形态是「**在 TUI 可达文件集上**扫裸调用」，且必须先解决「可达集怎么算」——列入 §12-Q1。
 
 ---
 
@@ -389,7 +389,7 @@ runtimeFootprintNotice: () => {
 | **R2** | 保留/豁免规则改动时，两侧必须同改 | 叶子 `runtimeCleanTargets.js` 是唯一产生点；`git grep -n "RECLAIMABLE\|RUNTIME_KEEP_PREFIXES"` 在 `services/` 下命中数 == 0（只允许 `constants/` 与 `cli/handlers/clean.js`） |
 | **R3** | 目录创建 API 不得被用于创建文件路径 | `getDataDir`/`getAppDataDir` 对 `\.(json\|jsonl\|db\|sqlite3?\|log\|pid\|lock)$` 段抛错（B2 测试双向） |
 | **R4** | 静默 `catch` 不得吞掉「功能失效」类错误 | `_ensureDir` 仅 `EEXIST` 静默；`saveCache` 的失败必须至少落一条日志 |
-| **R5** | 净新增 TUI 门控 = 0 | `node scripts/ci/check-tui-gates.js` 的 unique token 数**不上升**（当前 236，已超限 ⇒ 只降不升） |
+| **R5** | 净新增 TUI 门控 = 0 | `node core/scripts/ci/check-tui-gates.js` 的 unique token 数**不上升**（当前 236，已超限 ⇒ 只降不升） |
 | **R6** | 不新增规则 ID | `RULES-REGISTRY.json` 的 `rules.length` 与 `meta.ruleCount` 保持 94 |
 | **R7** | 裁剪类能力必须有「入口覆盖 + 真裁掉」两条判据 | 轻量入口 runner 的 `trimQuarantine` / `trimTrainingData` 调用计数 > 0（B4a）**且** 超限文件上真裁掉、不得整文件读（B4b）。只满足前者 = 可能全绿而文件一行没裁 |
 
@@ -408,8 +408,8 @@ runtimeFootprintNotice: () => {
 **每步的公共验收**：
 
 ```bash
-node scripts/ci/check-tui-gates.js        # R5：token 数不上升
-node scripts/ci/check-repo-layout.js      # 无新增违规（注意：本仓存量本就红，需逐条比对）
+node core/scripts/ci/check-tui-gates.js        # R5：token 数不上升
+node core/scripts/ci/check-repo-layout.js      # 无新增违规（注意：本仓存量本就红，需逐条比对）
 cd services/backend && npm run check:arch-debt   # R1 分层倒置不新增
 ```
 
@@ -457,7 +457,7 @@ node -e "const fs=require('fs'),p='.khy/training';fs.readdirSync(p).forEach(n=>{
 # interaction_quarantine.jsonl 547.8 MB  vs  QUARANTINE_MAX_BYTES = 20 MB
 
 # ── 预算约束 ──
-node scripts/ci/check-tui-gates.js    # FAIL — 236 unique KHY_* tokens (limit 227)
+node core/scripts/ci/check-tui-gates.js    # FAIL — 236 unique KHY_* tokens (limit 227)
 node -e "const j=require('./docs/10_规范/registry/RULES-REGISTRY.json');console.log(j.rules.length)"   # 94
 ```
 

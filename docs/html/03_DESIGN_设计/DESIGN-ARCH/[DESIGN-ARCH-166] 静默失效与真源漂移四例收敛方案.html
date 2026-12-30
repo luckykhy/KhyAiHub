@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-166] 静默失效与真源漂移四例收敛方案.md -->
 <title>[DESIGN-ARCH-166] 静默失效与真源漂移四例收敛方案 —— 出口逃逸·幽灵目录·提示虚高·裁剪漏挂 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -59,7 +60,7 @@ $ pip show khy-quant   → Name: khy-quant / Version: 0.1.78        ← 命中�
 <p><strong>同族既有机制（本方案要复用的）</strong>：<code>services/backend/src/cli/tui/consoleMute.js:1-21</code> 的注释把失败模式写成了「英文内部日志<strong>压在状态栏下面</strong>、重绘后还残留」，并登记为 BUG-13 家族（含 BUG-17 watchdog、BUG-29 陈旧行）。接线在 <code>cli/tui/app.js:316-332</code>，逃生阀 <code>KHY_TUI_CONSOLE_LOG</code>（<code>consoleMute.js:36</code>）。</p>
 <blockquote><p><strong>它治的是 winston 的 <code>console._stdout/_stderr.write</code>；本方案的 ① 治的是「子进程继承数字 fd 2」——同族、不同逃逸路径。</strong></p></blockquote>
 <p><strong><code>[DESIGN-ARCH-156]</code> §1.5 的写者清单</strong>（① ink stdout Proxy、② 带外看板、③ 主题条 OSC/启动锚点/DECSET 裸写）<strong>不含子进程 fd 继承</strong>；其 §8 已预告「名单继续有效，但新增绕过者的判定标准变成『是否走了 <code>frameWriter</code>』」。⇒ ① 是本方案要补登记的第 4 类。</p>
-<p><strong>门控预算实测</strong>：<code>node scripts/ci/check-tui-gates.js</code> → <code>FAIL — 236 unique KHY_* tokens (limit 227)</code>。⇒ ① 的防复发<strong>不得新增 token</strong>。</p>
+<p><strong>门控预算实测</strong>：<code>node core/scripts/ci/check-tui-gates.js</code> → <code>FAIL — 236 unique KHY_* tokens (limit 227)</code>。⇒ ① 的防复发<strong>不得新增 token</strong>。</p>
 <h3 id="1-2-②-幽灵-json-目录-4-个存储写入-eisdir">1.2 ② 幽灵 <code>*.json</code> 目录 —— 4 个存储写入 EISDIR<a class="anchor" href="#1-2-②-幽灵-json-目录-4-个存储写入-eisdir" aria-label="锚点">#</a></h3>
 <p><code>.khy/</code> 顶层存在 4 个<strong>名字以 <code>.json</code> 结尾的空目录</strong>（创建时间 Sep 25 14:47）：</p>
 <pre><code>ai_gateway_customer_usage.json/    ai_gateway_pricing.json/
@@ -99,7 +100,7 @@ held:
 <p><strong>这个不变量在两处被明文写死，却被违反</strong>：</p>
 <table><thead><tr><th>位置</th><th>原文</th></tr></thead><tbody><tr><td><code>cleanupService.js:457-459</code>（就在出问题的 <code>RECLAIMABLE</code> 上方）</td><td>「提示里报的「可回收」必须与那条命令实际会删的一致,否则用户跑完发现回收数字对不上,下一次就不信这个提示了。」</td></tr><tr><td><code>cli/handlers/clean.js:476-477</code>（<code>push</code> 内）</td><td>「预报告的数字必须等于实际会删的量，否则用户跑完发现对不上，下次就不信了。」</td></tr></tbody></table>
 <p>而 <code>clean.js</code> 侧<strong>确实做到了</strong>：<code>:466-493</code> 的 <code>bytes: Math.max(0, stats.bytes - keptBytes)</code>，保留前缀来自 <code>:183 RUNTIME_KEEP_PREFIXES = { tmp: ['quarantine'] }</code>，<code>:548</code> 传入。<strong>只有 <code>assessRuntimeFootprint</code> 没做。</strong></p>
-<p><strong>★ 修法的分层约束（这一步决定了落点，别踩）</strong>：<code>cleanupService.js</code> 在 <code>services/</code>，<code>clean.js</code> 在 <code>cli/handlers/</code>。<code>services/backend/scripts/archDebtScan.js:12,239-256</code> 的 <strong>R1 分层倒置</strong>明文规定：</p>
+<p><strong>★ 修法的分层约束（这一步决定了落点，别踩）</strong>：<code>cleanupService.js</code> 在 <code>services/</code>，<code>clean.js</code> 在 <code>cli/handlers/</code>。<code>services/backend/core/scripts/archDebtScan.js:12,239-256</code> 的 <strong>R1 分层倒置</strong>明文规定：</p>
 <blockquote><p>R1 分层倒置（Layering inversion）：<code>src/services/**</code> 反向 require <code>src/cli/**</code>。</p></blockquote>
 <p>⇒ <strong>不能</strong>用「让 <code>cleanupService</code> require <code>clean.js</code>」这种最直觉的写法——它会当场把 <code>check:arch-debt</code> 变红。真源必须<strong>下沉到两侧都能消费的叶子</strong>。</p>
 <p><strong>叶子落点可行性</strong>：<code>services/backend/src/constants/</code> 现有 31 个文件（<code>retryBudget.js</code> / <code>serviceDefaults.js</code> / <code>riskOrder.js</code> …），<strong>无同类件</strong>；R1 只拦 <code>cli/</code>，<code>constants/</code> 不在拦截面内；<code>clean.js:34</code> 已有 <code>require('../../utils/dataHome')</code> 这类跨目录先例。</p>
@@ -180,21 +181,21 @@ held:
 <hr>
 <h2 id="6-防复发-b-层-零新增规则-id-零新增门控">6. 防复发 B 层 —— 零新增规则 ID、零新增门控<a class="anchor" href="#6-防复发-b-层-零新增规则-id-零新增门控" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>#</th><th>机制</th><th>形态</th><th>为什么不是新守卫</th></tr></thead><tbody><tr><td>B1</td><td><strong>③ 的一致性测试</strong></td><td><code>tests/</code> 用例：在 fixture（含 <code>tmp/quarantine-x/</code>）上断言 <code>assessRuntimeFootprint(root).reclaimableBytes === buildCleanPlan({tiers:['runtime'], dataHome:root}).totalBytes</code></td><td>把两处<strong>明文不变量</strong>变成机器判据。这是「一处语义输入」的直接验收，比任何静态扫描都准</td></tr><tr><td>B2</td><td><strong>② 的双向测试</strong></td><td><code>getDataDir('x.json')</code> <strong>必须抛</strong>（应拦）+ <code>getDataDir('logs')</code> / <code>getDataFile('x.json')</code> <strong>必须通过</strong>（应放行）</td><td>只测「应拦」时，把函数改成恒抛也能全绿</td></tr><tr><td>B3</td><td><strong>① 的双向测试</strong></td><td>在 mute 生效下 <code>execSync</code> 未声明 stdio ⇒ 终端无裸输出（应拦）+ 显式 <code>stdio:'inherit'</code> ⇒ 仍 inherit（应放行）</td><td>同上；且「显式 inherit 仍生效」是 A2 不破坏安装流的唯一证据</td></tr><tr><td>B4</td><td><strong>④ 的双向测试</strong></td><td>(a) 调用面：断言轻量入口 runner 调用了 <code>trimQuarantine</code> 与 <code>trimTrainingData</code>（打桩计数）；(b) <strong>字节路径</strong>：超限文件上 <code>trimQuarantine</code> 必须真裁掉、且<strong>不得调用整文件 <code>readFileSync</code></strong>（把 <code>fs.readFileSync</code> 打桩成对该路径必抛 <code>ERR_STRING_TOO_LONG</code>，仍须成功）；(c) 失败须带 <code>error</code> 出来</td><td>④ 的病根是「函数存在但没人调」，但<strong>只测 (a) 会漏掉「调了却内部抛错被吞」</strong>——2026-09-29 实测 (a) 在 A5 单独落地时全绿而文件一行没裁（见 §5-A5'）。判据必须下沉到「结果尺寸真的下降」</td></tr><tr><td>B5</td><td><strong>名单登记（唯一语义输入）</strong></td><td><code>tui/AGENTS.md</code> §0.9.7 绕过者名单 + <code>[DESIGN-ARCH-156]</code> §1.5 写者表 增列「子进程 fd 继承」</td><td>156 §8 已把名单定义为「绕过者判定标准」的真源；<strong>名单只有一处</strong>，不在本方案重开一份</td></tr></tbody></table>
-<blockquote><p>⚠ <strong>不新增 <code>scripts/ci/</code> 检查器的理由（必须写清，否则会被当成漏做）</strong>：静态判据「源码里有没有写 <code>stdio</code>」的<strong>触发面是全部 <code>child_process</code> 调用点</strong>，而未来新增的调用点又会漏——按 <code>[DESIGN-ARCH-156]</code> §5 的先例，低精度守卫比没有守卫更糟。A2 的<strong>运行时兜底是单点且完备的</strong>（不看源码、只看实际是否逃逸），所以防复发选运行时而非静态。若日后仍要静态守卫，正确形态是「<strong>在 TUI 可达文件集上</strong>扫裸调用」，且必须先解决「可达集怎么算」——列入 §12-Q1。</p></blockquote>
+<blockquote><p>⚠ <strong>不新增 <code>core/scripts/ci/</code> 检查器的理由（必须写清，否则会被当成漏做）</strong>：静态判据「源码里有没有写 <code>stdio</code>」的<strong>触发面是全部 <code>child_process</code> 调用点</strong>，而未来新增的调用点又会漏——按 <code>[DESIGN-ARCH-156]</code> §5 的先例，低精度守卫比没有守卫更糟。A2 的<strong>运行时兜底是单点且完备的</strong>（不看源码、只看实际是否逃逸），所以防复发选运行时而非静态。若日后仍要静态守卫，正确形态是「<strong>在 TUI 可达文件集上</strong>扫裸调用」，且必须先解决「可达集怎么算」——列入 §12-Q1。</p></blockquote>
 <hr>
 <h2 id="7-强度梯度">7. 强度梯度<a class="anchor" href="#7-强度梯度" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>阶段</th><th>①（A1+A2）</th><th>②（A3）</th><th>③（A4）</th><th>④（A5）</th></tr></thead><tbody><tr><td><strong>A 层（立即）</strong></td><td>A1 直接修（无强度问题）</td><td>fail-fast 直接生效</td><td>直接修</td><td>直接补调用</td></tr><tr><td><strong>B 层（观察）</strong></td><td>A2 若采纳 ⇒ 先 S1：只记录「本会话拦了几次逃逸」到日志，不改行为</td><td>双向测试上线</td><td>一致性测试上线</td><td>调用面测试上线</td></tr><tr><td><strong>S3（门禁）</strong></td><td>A2 转默认拦截（需 §12-Q1 裁决）</td><td>—</td><td>—</td><td>—</td></tr></tbody></table>
 <p><strong>回退</strong>：① 用 <code>KHY_TUI_CONSOLE_LOG=1</code> 一键回到旧行为；②③④ 均为 <code>git revert</code> 单文件可回退（③ 涉及 3 文件，但纯重接线，无行为变更）。</p>
 <hr>
 <h2 id="8-防呆铁律-每条都有可自动判的判据">8. 防呆铁律（每条都有可自动判的判据）<a class="anchor" href="#8-防呆铁律-每条都有可自动判的判据" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>#</th><th>铁律</th><th>可自动判的判据</th></tr></thead><tbody><tr><td><strong>R1</strong></td><td>提示里报的「可回收」必须等于命令实际会删的量</td><td><code>assessRuntimeFootprint(root).reclaimableBytes === buildCleanPlan({tiers:['runtime'], dataHome:root}).totalBytes</code>（B1 测试）</td></tr><tr><td><strong>R2</strong></td><td>保留/豁免规则改动时，两侧必须同改</td><td>叶子 <code>runtimeCleanTargets.js</code> 是唯一产生点；`git grep -n &quot;RECLAIMABLE\</td></tr><tr><td><strong>R3</strong></td><td>目录创建 API 不得被用于创建文件路径</td><td><code>getDataDir</code>/<code>getAppDataDir</code> 对 `\.(json\</td></tr><tr><td><strong>R4</strong></td><td>静默 <code>catch</code> 不得吞掉「功能失效」类错误</td><td><code>_ensureDir</code> 仅 <code>EEXIST</code> 静默；<code>saveCache</code> 的失败必须至少落一条日志</td></tr><tr><td><strong>R5</strong></td><td>净新增 TUI 门控 = 0</td><td><code>node scripts/ci/check-tui-gates.js</code> 的 unique token 数<strong>不上升</strong>（当前 236，已超限 ⇒ 只降不升）</td></tr><tr><td><strong>R6</strong></td><td>不新增规则 ID</td><td><code>RULES-REGISTRY.json</code> 的 <code>rules.length</code> 与 <code>meta.ruleCount</code> 保持 94</td></tr><tr><td><strong>R7</strong></td><td>裁剪类能力必须有「入口覆盖 + 真裁掉」两条判据</td><td>轻量入口 runner 的 <code>trimQuarantine</code> / <code>trimTrainingData</code> 调用计数 &gt; 0（B4a）<strong>且</strong> 超限文件上真裁掉、不得整文件读（B4b）。只满足前者 = 可能全绿而文件一行没裁</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>铁律</th><th>可自动判的判据</th></tr></thead><tbody><tr><td><strong>R1</strong></td><td>提示里报的「可回收」必须等于命令实际会删的量</td><td><code>assessRuntimeFootprint(root).reclaimableBytes === buildCleanPlan({tiers:['runtime'], dataHome:root}).totalBytes</code>（B1 测试）</td></tr><tr><td><strong>R2</strong></td><td>保留/豁免规则改动时，两侧必须同改</td><td>叶子 <code>runtimeCleanTargets.js</code> 是唯一产生点；`git grep -n &quot;RECLAIMABLE\</td></tr><tr><td><strong>R3</strong></td><td>目录创建 API 不得被用于创建文件路径</td><td><code>getDataDir</code>/<code>getAppDataDir</code> 对 `\.(json\</td></tr><tr><td><strong>R4</strong></td><td>静默 <code>catch</code> 不得吞掉「功能失效」类错误</td><td><code>_ensureDir</code> 仅 <code>EEXIST</code> 静默；<code>saveCache</code> 的失败必须至少落一条日志</td></tr><tr><td><strong>R5</strong></td><td>净新增 TUI 门控 = 0</td><td><code>node core/scripts/ci/check-tui-gates.js</code> 的 unique token 数<strong>不上升</strong>（当前 236，已超限 ⇒ 只降不升）</td></tr><tr><td><strong>R6</strong></td><td>不新增规则 ID</td><td><code>RULES-REGISTRY.json</code> 的 <code>rules.length</code> 与 <code>meta.ruleCount</code> 保持 94</td></tr><tr><td><strong>R7</strong></td><td>裁剪类能力必须有「入口覆盖 + 真裁掉」两条判据</td><td>轻量入口 runner 的 <code>trimQuarantine</code> / <code>trimTrainingData</code> 调用计数 &gt; 0（B4a）<strong>且</strong> 超限文件上真裁掉、不得整文件读（B4b）。只满足前者 = 可能全绿而文件一行没裁</td></tr></tbody></table>
 <blockquote><p><strong>R2 是本方案最贵的一条</strong>：③ 的病根就是「抄了列表、漏了保留规则」。判据必须是<strong>产生点唯一</strong>，而不是「两处数值当前相等」——后者正是 §1.2 里 156 遇到的「三份抄本今天 Δ=0，危害是漂移敞口」。</p></blockquote>
 <hr>
 <h2 id="9-b-l2-三步接线清单-一次提交只做一步">9. B-L2 三步接线清单（一次提交只做一步）<a class="anchor" href="#9-b-l2-三步接线清单-一次提交只做一步" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>步</th><th>内容</th><th>出口条件</th><th>回退</th></tr></thead><tbody><tr><td><strong>步 1 标记</strong></td><td>A1 + A5 + <strong>A5'</strong>（三处最小改动；A5' 为执行时新增，见 §5-A5）+ B3/B4 双向测试 + B4b 字节路径测试</td><td>测试全绿；<code>khy</code> 启动 5s 后终端<strong>无</strong> <code>WARNING: Package(s) not found</code>（真边界探针已证：未声明 stdio 时标记出现、声明后消失）；<code>trimQuarantine()</code> 在 547.8 MB 副本上裁到 <strong>19.72 MB</strong>、尾部逐字节一致（实测 368 ms）。⚠ <code>.khy/training</code> 真正降到 20 MB 需<strong>下次启动 khy</strong>（或点名执行一次裁剪）——本步未替你执行这次不可逆删除</td><td><code>git revert</code> 单文件</td></tr><tr><td><strong>步 2 迁移</strong></td><td>A4（真源下沉 + 两处消费）+ B1 一致性测试</td><td>B1 绿；<code>assessRuntimeFootprint().reclaimableBytes</code> 与 <code>buildCleanPlan().totalBytes</code> 在真实 <code>.khy</code> 上<strong>数值相等</strong>（当前应为 55.4 MB）</td><td><code>git revert</code> 3 文件</td></tr><tr><td><strong>步 3 收口</strong></td><td>A3（<code>dataHome</code> fail-fast）+ A2（若 §12-Q1 裁决采纳）</td><td>A3：B2 双向测试绿 + 全量 <code>khy</code> 冒烟无新增异常；A2：B3 双向测试绿 + <code>KHY_TUI_CONSOLE_LOG=1</code> 逐字节回到旧行为</td><td>A3 <code>git revert</code>；A2 门控关闭即回旧路径</td></tr></tbody></table>
 <p><strong>每步的公共验收</strong>：</p>
-<pre><code class="language-bash">node scripts/ci/check-tui-gates.js        <span class="hljs-comment"># R5：token 数不上升</span>
-node scripts/ci/check-repo-layout.js      <span class="hljs-comment"># 无新增违规（注意：本仓存量本就红，需逐条比对）</span>
+<pre><code class="language-bash">node core/scripts/ci/check-tui-gates.js        <span class="hljs-comment"># R5：token 数不上升</span>
+node core/scripts/ci/check-repo-layout.js      <span class="hljs-comment"># 无新增违规（注意：本仓存量本就红，需逐条比对）</span>
 <span class="hljs-built_in">cd</span> services/backend &amp;&amp; npm run check:arch-debt   <span class="hljs-comment"># R1 分层倒置不新增</span></code></pre>
 <hr>
 <h2 id="10-验证与反例清单">10. 验证与反例清单<a class="anchor" href="#10-验证与反例清单" aria-label="锚点">#</a></h2>
@@ -225,7 +226,7 @@ node -e <span class="hljs-string">&quot;const fs=require(&#x27;fs&#x27;),p=&#x27
 <span class="hljs-comment"># interaction_quarantine.jsonl 547.8 MB  vs  QUARANTINE_MAX_BYTES = 20 MB</span>
 
 <span class="hljs-comment"># ── 预算约束 ──</span>
-node scripts/ci/check-tui-gates.js    <span class="hljs-comment"># FAIL — 236 unique KHY_* tokens (limit 227)</span>
+node core/scripts/ci/check-tui-gates.js    <span class="hljs-comment"># FAIL — 236 unique KHY_* tokens (limit 227)</span>
 node -e <span class="hljs-string">&quot;const j=require(&#x27;./docs/10_规范/registry/RULES-REGISTRY.json&#x27;);console.log(j.rules.length)&quot;</span>   <span class="hljs-comment"># 94</span></code></pre>
 <hr>
 <h2 id="12-未决问题-不代裁决">12. 未决问题（<strong>不代裁决</strong>）<a class="anchor" href="#12-未决问题-不代裁决" aria-label="锚点">#</a></h2>
@@ -235,7 +236,7 @@ node -e <span class="hljs-string">&quot;const j=require(&#x27;./docs/10_规范/r
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-29</td><td>初始提案。来源：<code>.khyos/diag/2026-09-29-storage-notice-and-tui-leak-diagnosis.md</code>（截图诊断）。§1 四项均附 file:line 与实测数字；§2.2 七字段对照；§3 与 156 / consoleMute / prefetch / clean / backupAssetPlan 的边界；§5 五件最小改动（A1=1 行、A5=2 行）；§6 防复发零新增规则 ID / 零新增门控；§8 七条防呆铁律；§10 八条反例（含四条「应放行」对照）；§12 六项待裁决</td></tr><tr><td>2026-09-29</td><td><strong>首轮误判已推翻并如实记录</strong>：④ 最初判断为「<code>training/interaction_records.jsonl</code> 无界增长」，实测该文件仅 2.3 MB / 799 行（远低于 10000 行上限），真凶是 <code>interaction_quarantine.jsonl</code> 547.8 MB（超 20 MB 上限 27.4 倍）。§1.4 已按实测改写</td></tr><tr><td>2026-09-29</td><td><strong>执行步 1 时发现 A5 单独落地是 no-op，新增 §5-A5'</strong>：<code>trimQuarantine</code> 走「整文件 <code>readFileSync(utf-8)</code>」而该文件 547.8 MB 超 Node 单字符串上限（0x1fffffe8 ≈512 MB）⇒ 必抛 <code>ERR_STRING_TOO_LONG</code> ⇒ 旧 <code>catch { continue }</code> 吞成 <code>{trimmed:false}</code> ⇒ 永不裁。且该文件单行均值 761 KB，<code>QUARANTINE_MAX_LINES=5000</code> 对它无约束力（5000 行 ≈ 3.6 GB）⇒ 修法必须按字节。同时补记：B4 的「调用面计数 &gt; 0」在 A5 单独落地时<strong>全绿</strong>（函数确实被调、只是内部抛错被吞）⇒ §6-B4 与 §8-R7 已加「真裁掉 / 不得整文件读」判据</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-165] TUI 工具卡片渲染规格与两端分工方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-165] TUI 工具卡片渲染规格与两端分工方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-167] 模型选择列表分组与信息分层方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-167] 模型选择列表分组与信息分层方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

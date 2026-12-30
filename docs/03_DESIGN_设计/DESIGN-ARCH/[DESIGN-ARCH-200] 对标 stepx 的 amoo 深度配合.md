@@ -25,7 +25,7 @@
 ### 0.1 编号、证据时效与行号口径
 
 - **编号**：`docs/03_DESIGN_设计/DESIGN-ARCH/` 现有 **192 个 `.md`**（`dir /b *.md | find /c /v ""` = 192），扣掉 `00_INDEX_DESIGN-ARCH-总目录.md` 得 **191 篇在册**；最大编号 199，**200 为首个可用空号**（已实测该目录无 200 号文件）。
-- **证据时效**：读码与检索发生于 **2026-11-02**（修订复核 2026-11-03），当前分支 `chore/docker-image-slim-20261102`。手机侧 amoo 相关源码在当前工作区**大量未入仓**（`git status --porcelain` 对 `delivery/mobile/khy-os-client-app/` 显示 `??`：`bridge/AmooLoop.java`、`Tools.java`、`AmooSafe.java`、`LoopModes.java`、`LoopVerify.java`、`KhyAppFunctions.java`、`SelfDesc.java`、`lib/core/services/amoo_service.dart`、`AMOO-INTEGRATION.md` 等）。**所有 `file:line` 指向工作区今天存在的文件，不是已提交内容**（同 `[DESIGN-ARCH-193]` §3.1 的口径）。
+- **证据时效**：读码与检索发生于 **2026-11-02**（修订复核 2026-11-03），当前分支 `chore/docker-image-slim-20261102`。手机侧 amoo 相关源码在当前工作区**大量未入仓**（`git status --porcelain` 对 `core/delivery/mobile/khy-os-client-app/` 显示 `??`：`bridge/AmooLoop.java`、`Tools.java`、`AmooSafe.java`、`LoopModes.java`、`LoopVerify.java`、`KhyAppFunctions.java`、`SelfDesc.java`、`lib/core/services/amoo_service.dart`、`AMOO-INTEGRATION.md` 等）。**所有 `file:line` 指向工作区今天存在的文件，不是已提交内容**（同 `[DESIGN-ARCH-193]` §3.1 的口径）。
 - **行号口径（初版写错，本版更正）**：本文行号按 **Read / `findstr /n` / `Select-String` / `StreamReader`（UTF-8）** 口径，四者一致；`findstr /n` 复核 `MainActivity.kt` 的 `private fun amooAskResult` 在 **1699**，与 Read 相同。**不要用 PowerShell 5.1 的 `Get-Content` 数行号**——它默认按 ANSI(GBK) 解码无 BOM 的 UTF-8 文件：`MainActivity.kt` 字节级实测 **LF=2083、CR=0、孤立 CR=0**（全文 97,741 字节），`StreamReader` 得 2083 行，而 `Get-Content` 只得 **1939** 行且中文注释变乱码（多字节序列被错判成 GBK 双字节码、吞掉换行）。初版把此现象误归因为「文件含孤立 `\r`」，**该论据是错的，本版撤回**；行号本身经审读员抽查约 50 处 + `findstr /n` 复核无误。
 
 ---
@@ -34,7 +34,7 @@
 
 ### 1.1 对标轴
 
-「stepx」指 **StepOS 平台侧**：设备固件 + `AiLauncher.apk`（`/system_ext/app/`，特权应用）+ 系统 ability 组件（`com.stepos.ability` / `com.stepos.agentbus` / `com.stepos.mcp.sdk`）。「khyos」指本仓 `delivery/mobile/khy-os-client-app/` 的普通第三方 APK。对标的问题是：**amoo 要被「深度调用」，平台侧有什么是普通第三方 APK 今天拿不到的**。
+「stepx」指 **StepOS 平台侧**：设备固件 + `AiLauncher.apk`（`/system_ext/app/`，特权应用）+ 系统 ability 组件（`com.stepos.ability` / `com.stepos.agentbus` / `com.stepos.mcp.sdk`）。「khyos」指本仓 `core/delivery/mobile/khy-os-client-app/` 的普通第三方 APK。对标的问题是：**amoo 要被「深度调用」，平台侧有什么是普通第三方 APK 今天拿不到的**。
 
 ### 1.2 差距表
 
@@ -43,7 +43,7 @@
 | # | 形态 / 能力 | stepx 侧（转引，未复证） | khyos 侧（本轮取证） | 判定 |
 |---|---|---|---|---|
 | G1 | **MCP-over-AIDL LOCAL 能力通道**（`com.stepos.mcp.sdk.TOOLS_SERVICE` + `mcp.tools` meta-data + `IMCPBinderService`/`IMCPBinderCallback` AIDL + `AbsMCPService` 基类） | `AiLauncher.apk` manifest 的 `VoiceAbilityService` 是现成样例；SDK 自包含在 dex 里；amoo 云端要本地动作时经 `nodes invoke` / `ability` 两个入口同步回调 | **零命中**：本次对 `android/app/src/main/java` + `kotlin` + `lib` 全树检索 `TOOLS_SERVICE`/`mcp.tools`/`IMCPBinder` 均 0（§八.1，含正对照）。现有对外能力面是 `KhyAppFunctions`（`AndroidManifest.xml:134-172`，裸 `android.app.appfunctions.AppFunctionService`，非 MCP AIDL） | **holds**（差距存在且已取证）；「第三方自注册 provider 能否被 amoo 派单」**未取证** |
-| G2 | **AppFunctions 描述进索引 + 被助手派单** | 第一方四家（proxy 的 `alipay_life_service`、appstore、camera、weather）dump 里全带 description + parameters + response；APK dex 全含 `androidx/appfunctions/**`，manifest 声明 `android.app.appfunctions.schema` | 我方 11 个函数**描述已进索引**（既往实测：2026-10-28 **上午**两次请派单均无记录，`:216-224`；**同日晚**加 schema 属性后 description 0→11，`:279-296`）；parameters 由 `scripts/generate-appfunctions-metadata.js` 从 `KhyUi.PARAMS`（`KhyUi.java:72`）生成，但**参数是否真进了 AppSearch 索引仍未验证**（`:327-328`，要等设备） | **partial**：机制层 holds（可索引、可 `cmd app_function execute-app-function` 执行）；**助手派单层未取证，且时序前提必须说清——那两次失败发生在描述进索引之前，今天重测的胜率与当时不同**（`:355-358` 自陈「机制层已经通了……MCP-over-AIDL 的『唯一性』从现在起要打问号」；`:368`「自注册能索引」已证实、「自注册能被助手调用」没有） |
+| G2 | **AppFunctions 描述进索引 + 被助手派单** | 第一方四家（proxy 的 `alipay_life_service`、appstore、camera、weather）dump 里全带 description + parameters + response；APK dex 全含 `androidx/appfunctions/**`，manifest 声明 `android.app.appfunctions.schema` | 我方 11 个函数**描述已进索引**（既往实测：2026-10-28 **上午**两次请派单均无记录，`:216-224`；**同日晚**加 schema 属性后 description 0→11，`:279-296`）；parameters 由 `core/scripts/generate-appfunctions-metadata.js` 从 `KhyUi.PARAMS`（`KhyUi.java:72`）生成，但**参数是否真进了 AppSearch 索引仍未验证**（`:327-328`，要等设备） | **partial**：机制层 holds（可索引、可 `cmd app_function execute-app-function` 执行）；**助手派单层未取证，且时序前提必须说清——那两次失败发生在描述进索引之前，今天重测的胜率与当时不同**（`:355-358` 自陈「机制层已经通了……MCP-over-AIDL 的『唯一性』从现在起要打问号」；`:368`「自注册能索引」已证实、「自注册能被助手调用」没有） |
 | G3 | **特权 / 同签名 Companion 形态**（`WRITE_SECURE_SETTINGS`、固件预置） | stepx 固件版自带 | khyos **明确不照搬**：`AMOO-INTEGRATION.md` §六「不要走 root」（解锁清全盘数据、破坏 Play Integrity，这是日用机）；已申请权限面到 `SYSTEM_ALERT_WINDOW`/`WRITE_SETTINGS` 为止（`AndroidManifest.xml:12-22`），无系统签名级 | **holds**（差距存在），但属**不追的差距**——追它要付的代价是日用机数据与完整性，见 §五 |
 | G4 | **AgentBus 本地入站套接字**（帧协议形状：4 字节大端帧长 + v3 握手 + req/event 两帧型，直连 `chat.send`/`chat.abort`/`sessions.*`） | `AMOO-INTEGRATION.md` §一 自陈「不开入站端口，手机主动外连」；dex 里 420 处引用（`:60`，仅此一句） | **零命中**：`LocalSocket`/`localabstract` 在 main java + kotlin + lib 全树 0 命中（§八.1） | **未取证**（本地监听很可能不存在，探针待跑；证据倾向没有）。**帧协议那组细节在仓内无出处**，转引自本轮任务输入——探针若命中，不能凭这组形状写客户端，须另行取证 |
 | G5 | **VirtualDisplay 承载 activity**（`ActivityOptions.setLaunchDisplayId` 把 amoo 聊天页拉进虚拟屏，用户屏幕上始终是 khyos 自己） | 未转引为 stepx 已有形态 | 现有 VirtualDisplay **只是 AUTO_MIRROR 抓屏**：`ScreenCaptureService.kt:182` `createVirtualDisplay` + `:185` `VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR`，不是承载 activity 的形状（全树 `setLaunchDisplayId` 0 命中）；**且唯一截图路径 `KhyAccessibilityService.kt:350-359` 的 `takeScreenshot` 钉死 `Display.DEFAULT_DISPLAY`**，拍虚拟屏必须改这一行 | **holds**（差距存在）；**跨显示可达性未取证**（a11y 服务绑默认屏，`KhyAccessibilityService.kt:88,169,249,285,314` 全走 `rootInActiveWindow`）；「截图走 `takeScreenshot(displayId)`」**不是现成件**，初版表述已更正 |
@@ -109,7 +109,7 @@ PC 侧反代路径在 dispatch 前会 `adb shell am start -n <component> -a <act
 | **foregroundFree** | **full**（同步回调，不读气泡、不占前台） | **full**（若套接字存在） | **partial**（用户屏不被占，但 amoo 仍需在某个显示上活跃） | **partial**（提问路径仍被 F1 拒） |
 | 工作量 | 中高：`AMOO-INTEGRATION.md` §六 记的两个未决（`AbsMCPService` 继承签名、`mcp.tools` 资源形状）要先探针确认，之后按观察/文件/执行三类分批开，每批都要真机派单验证。**另加两道初版未计的门：B-P2 六字段提案（`[DESIGN-SOURCING-001]`，先提案后编码）与「暴露子集」裁决（§3.3）** | 探针半天；帧协议客户端中等；但很可能停在探针（证据倾向没有入站端口），工程份量押不上去 | 中：读写点抽签机制全可复用，但卡在一个未验证的跨显示可达性上，要先做探针 APK 才能估准；截图目标还要改代码 | 低：全是既有构件接线，只新增排队与入口提示 |
 | 风险 | 第三方自注册 provider 能否被 amoo 派单**未证实**（AppFunctions 两次实测没派单，`AMOO-INTEGRATION.md` §6.1——**但那两次在描述进索引之前，:216-224 vs :279-296**）；ability 无确认面，档位门写错就等于把高危工具开给云端；**`khyos_exec` 是 exec 形状接口，与自家硬规则 1 冲突（§3.3）**；**现有 AppFunction 出口已是一个无净化出口（§六），探针本身在往它上面派单** | AiLauncher 自陈不开入站端口，本地套接字很可能不存在，探针不命中即整个方案降为不可行；即便在，是否与 stepx 固件版同一协议无证据；帧协议形状无仓内出处，命中后仍要重新取证 | 跨显示可达性是未验证的平台行为：a11y 服务绑默认屏（`KhyAccessibilityService.kt:88,169,249,285,314`），`getRootInActiveWindow`/`findFocus` 的跨显示语义、`dispatchGesture` 的注入目标、amoo 特权 activity 能否被拉进虚拟屏，任一不成立即全盘失效 | 治标不治本：提问路径仍被 `AmooLoop.java:296-306` 拒绝，分钟级单发不变；只是等待变得可排队、可观察、可恢复 |
-| 复用件 | `KhyAppFunctions` + `scripts/generate-appfunctions-metadata.js`（元数据从 `KhyUi.PARAMS`/`Tools.CATALOG` 派生不手抄）、`Tools.NAMES`/`CATALOG`/`ROUTING`、LoopModes 安全底、LoopVerify 三态、`AmooSafe.forAmoo` 单咽喉、AmooSelfDesc/SelfDesc、`amoo_turn` 五态表、BridgeOverlayService 零 IO 面板、`AmooService.shareText`、`/sdcard/khy-os` 共享工作区。**注意「复用」指语义与数据继承，不是原样照搬——遥测与悬浮框都要新接线（§3.2(c)）** | `amoo_turn` 五态表、BridgeOverlayService、`AmooService.status` 安装探测；Tools/LoopModes/LoopVerify 执行链基本用不上（不再由 khyos 替 amoo 执行），AmooSafe 只覆盖 khyos 自己出站的文本 | 整套 AmooLoop：AmooChatText 几何重建、AmooProtocol 围栏/命令形状、LoopModes、LoopVerify、AmooSafe、Tools、KhyUi、BridgeOverlayService、`amoo_turn`、KeepAwake、MainActivity 三通道；改造点集中在取屏目标（要改 `KhyAccessibilityService.kt:358-359` 的 DEFAULT_DISPLAY）与 writeBack 的输入目标 | `AmooService.shareText`（已实现）、AmooChatService 三通道、`amoo_turn` 五态、BridgeOverlayService 面板（已在读 `AmooLoop.progress`/`elapsedMs`/`lastWriteBack`）、`amoo_task_card` |
+| 复用件 | `KhyAppFunctions` + `core/scripts/generate-appfunctions-metadata.js`（元数据从 `KhyUi.PARAMS`/`Tools.CATALOG` 派生不手抄）、`Tools.NAMES`/`CATALOG`/`ROUTING`、LoopModes 安全底、LoopVerify 三态、`AmooSafe.forAmoo` 单咽喉、AmooSelfDesc/SelfDesc、`amoo_turn` 五态表、BridgeOverlayService 零 IO 面板、`AmooService.shareText`、`/sdcard/khy-os` 共享工作区。**注意「复用」指语义与数据继承，不是原样照搬——遥测与悬浮框都要新接线（§3.2(c)）** | `amoo_turn` 五态表、BridgeOverlayService、`AmooService.status` 安装探测；Tools/LoopModes/LoopVerify 执行链基本用不上（不再由 khyos 替 amoo 执行），AmooSafe 只覆盖 khyos 自己出站的文本 | 整套 AmooLoop：AmooChatText 几何重建、AmooProtocol 围栏/命令形状、LoopModes、LoopVerify、AmooSafe、Tools、KhyUi、BridgeOverlayService、`amoo_turn`、KeepAwake、MainActivity 三通道；改造点集中在取屏目标（要改 `KhyAccessibilityService.kt:358-359` 的 DEFAULT_DISPLAY）与 writeBack 的输入目标 | `AmooService.shareText`（已实现）、AmooChatService 三通道、`amoo_turn` 五态、BridgeOverlayService 面板（已在读 `AmooLoop.progress`/`elapsedMs`/`lastWriteBack`）、`amoo_task_card` |
 | 裁决 | **主线**（内部两路径由步骤 2 分岔，§3.4） | 并行半条探针（证伪即止） | 不押（G5 未取证，且 effort 与主线重叠度高） | **立即上线兜底** |
 
 ### 3.2 推荐主线与理由
@@ -305,7 +305,7 @@ PC 侧反代路径在 dispatch 前会 `adb shell am start -n <component> -a <act
 
 | 手段 | 命令 / 位置 | 验什么 |
 |---|---|---|
-| JVM 单测 | `cd delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest`（现状规模：32 个 `*Test.java` / 507 个 `@Test`，§7.1 实测） | 步骤 3 的全部门槛：档位表逐工具（48 项全枚举）、三入口判语一致、预算累计场景、`AmooSafeHostAuditTest` 全绿、`catalogDrift`/`ParamsDriftTest` 不红 |
+| JVM 单测 | `cd core/delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest`（现状规模：32 个 `*Test.java` / 507 个 `@Test`，§7.1 实测） | 步骤 3 的全部门槛：档位表逐工具（48 项全枚举）、三入口判语一致、预算累计场景、`AmooSafeHostAuditTest` 全绿、`catalogDrift`/`ParamsDriftTest` 不红 |
 | 自描述测试 | `AmooSelfDescTest`（`:154-175` `renderCarriesNoInternalIdentifiers`、`:160-163` 无包名/端口/绝对路径、`:188-219` 措辞钉住） | 步骤 6 的新章节不引入内部标识符 |
 | Dart 测试 | `flutter test`（`[DESIGN-ARCH-193]` E3 留档：257 通过 / 1 失败，失败点是「内置密钥全空」） | 排队语义与 `amoo_turn` 回收（步骤 7 的 Dart 侧） |
 
@@ -401,7 +401,7 @@ Select-String -Pattern '@Test' over src\test\**\*.java                  → 507
 | 档位与安全底 | `LoopModes.java:13-38`（类注释，`:27-30` 不可判定→CONFIRM）、`:62-63,143-148`（高危恒确认）、`:66-77`（KNOWN_TOOLS 36）、`:117-153`（decide）、`:176-191,289`（floorReason/execDangerReason）、`:225-244`（uiTypeFloorReason 及其「故意留开」清单） |
 | 验证三态 | `LoopVerify.java:22,58-85` |
 | AppFunction 暴露面 | `KhyAppFunctions.java:16-56`（类注释，`:36-43` 不暴露的理由）、`:74-81`（白名单）、`:87-95`（EXPOSED + shot 回路径）、`:107-182`（`:162-181` 派发与原样返回，**无净化**）、`:115`（logcat 探针标记） |
-| 参数真源与生成器 | `KhyUi.java:72`；`scripts/generate-appfunctions-metadata.js` |
+| 参数真源与生成器 | `KhyUi.java:72`；`core/scripts/generate-appfunctions-metadata.js` |
 | 无障碍取屏与判活 | `KhyAccessibilityService.kt:57-65,85-88,118-162,169,249,285,314-315,327-329,350-359`（`:358-359` 钉死 DEFAULT_DISPLAY） |
 | 抓屏虚拟屏形状 | `ScreenCaptureService.kt:182,185,224-228` |
 | Shizuku 免 root 提权 | `ShizukuServiceManager.kt:53,93-97,110-116` |

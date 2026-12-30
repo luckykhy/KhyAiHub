@@ -1,0 +1,18 @@
+$ node core/scripts/ci/check-ssot-data.js --strict
+[ERROR] ssot-source-missing  core/runtime/node/backend/src/constants/serviceDefaults.js
+[ERROR] ssot-source-missing  core/runtime/node/backend/src/utils/dataHome.js
+... 20 条真源/作用域不存在错误
+
+$ npm run check:build-root
+Summary: 35 error(s), 9 warning(s).
+[ERROR] entry-outside-root core/entries/ai-frontend
+[ERROR] entry-outside-root core/entries/pip
+
+$ node core/scripts/ci/check-repo-layout.js --list=dangling-task
+counts: {"dangling-task":103,...}
+baseline: {"dangling-task":77,...}
+
+$ git status --short -- delivery core/delivery terminal
+ D delivery/channel/khyquant/...（1950 条旧路径删除）
+?? core/delivery/...（新迁移路径未跟踪）
+?? terminal/...（新终端路径未跟踪）

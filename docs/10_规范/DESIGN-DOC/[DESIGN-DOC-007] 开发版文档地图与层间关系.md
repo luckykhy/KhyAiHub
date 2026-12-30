@@ -32,7 +32,7 @@
 | **① 生命周期轴** | 「一个功能怎么落地」 | [`docs/00_INDEX_文档索引.md`](../00_INDEX_文档索引.md) | 找某阶段的成套文档（立项→设计→实现→测试→部署→运维→管理） |
 | **② 意图速查轴** | 「**某件事**怎么做」 | [`docs/10_规范/00_INDEX_规范-总目录.md`](../00_INDEX_规范-总目录.md) §二 情景速查 | 手上有一件事要做，要「一条红线」 |
 | **③ 认知顺序轴** | 「从启动一路读到 Agent-as-OS 愿景」 | [`[DESIGN-ARCH-063] 对照《Claude Code 架构》一书读懂 Khy-OS](../../03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-063] 对照《Claude Code 架构》一书读懂 Khy-OS.md) | **第一次**读这仓；想按理解顺序而不是分类顺序读 |
-| **④ 物理层轴** | 「根目录那些条目是什么」 | [`docs/00_INDEX_仓库根.md`](../00_INDEX_仓库根.md) | 动根目录、加/删顶层目录、搞清 `runtime/` `delivery/` `works/` 的归属 |
+| **④ 物理层轴** | 「根目录那些条目是什么」 | [`docs/00_INDEX_仓库根.md`](../00_INDEX_仓库根.md) | 动根目录、加/删顶层目录、搞清 `runtime/` `core/delivery/` `works/` 的归属 |
 
 ### 2.1 开发工作的推荐路径
 
@@ -53,7 +53,7 @@
 
 - **文档轴 vs 机器可读真源**：本文讲「去哪找」，**不**是「值是什么」。
   值（版本号、层依赖、守卫清单、材料选材）一律以 `docs/10_规范/registry/*.json` 为准。
-- **人读层 vs 机器层**：`docs/` 是人读的；`works/record/ai/` 是机器生成的骨架
+- **人读层 vs 机器层**：`docs/` 是人读的；`core/works/record/ai/` 是机器生成的骨架
   （`MAP.md` / `CONTEXT.yaml` / `GUARDS.md`），由 `khy metadata refresh` 维护 —— **不要手改**。
 
 ---
@@ -66,16 +66,16 @@
 **依赖方向自上而下，箭头方向 = 允许依赖的方向。**
 
 ```
-D4 交付与接入   apps/  delivery/  entries/  works/ship/
+D4 交付与接入   apps/  core/delivery/  core/entries/  core/works/ship/
       ↓ 可依赖 D1/D2/D3/D4
-D1 运行时内核   runtime/boot/kernel/  runtime/substrate/platform/
-                runtime/node/backend/{bin,src/cli,src/routes,src/services}
+D1 运行时内核   core/runtime/boot/kernel/  core/runtime/substrate/platform/
+                core/runtime/node/backend/{bin,src/cli,src/routes,src/services}
       ↓ 可依赖 D2/D3
-D2 业务上下文   runtime/node/backend/src/services/domain/   （business/ 未建，见 §3.4）
+D2 业务上下文   core/runtime/node/backend/src/services/domain/   （business/ 未建，见 §3.4）
       ↓ 可依赖 D3
-D3 共享底座     runtime/node/backend/src/{utils,constants}   ← 温层，被大量依赖
+D3 共享底座     core/runtime/node/backend/src/{utils,constants}   ← 温层，被大量依赖
 
-D5 工程与档案   scripts/  docs/  .github/  works/{deploy,patches}
+D5 工程与档案   core/scripts/  docs/  .github/  works/{deploy,patches}
       ⚠ 任何域都**不得**依赖 D5（D5 只被构建与治理工具读，不被运行时读）
 ```
 
@@ -98,9 +98,9 @@ D5 工程与档案   scripts/  docs/  .github/  works/{deploy,patches}
 | `d2-no-reach-into-d1` | **D2 不得**依赖 D1 | 「领域层不依赖基础设施层」单向约束 |
 | `domain-direction-*` | 各域 `mayDependOn` 白名单外的边一律禁止 | `domains.*.mayDependOn` 的真实 require 化 |
 
-> 执行器：`scripts/ci/check-repo-layout.js` 的域向规则 + 基线棘轮
-> （`scripts/ci/repo-layout-baseline.json`，只降不升）。读数用
-> `node scripts/ci/check-repo-layout.js --list=domain-direction`。
+> 执行器：`core/scripts/ci/check-repo-layout.js` 的域向规则 + 基线棘轮
+> （`core/scripts/ci/repo-layout-baseline.json`，只降不升）。读数用
+> `node core/scripts/ci/check-repo-layout.js --list=domain-direction`。
 
 ### 3.3 文档放在哪一层
 
@@ -117,12 +117,12 @@ D5 工程与档案   scripts/  docs/  .github/  works/{deploy,patches}
 ### 3.4 已知缺口（写下来免得再当成「没这回事」）
 
 - **`business/` 域目录未建**：31 个上下文 / 1184 文件仍埋在
-  `runtime/node/backend/src/services/domain/`（靠 `domains.D1.overrides` 逐前缀豁免成 D2）。
+  `core/runtime/node/backend/src/services/domain/`（靠 `domains.D1.overrides` 逐前缀豁免成 D2）。
   缺口全貌见 [`[RESEARCH-026] 531目录架构设计与缺口重算`](../../11_报告/RESEARCH/[RESEARCH-026]%20531目录架构设计与缺口重算-2026-10-10.md)。
-- **D3 物理上不再是并列根域**：`runtime/substrate/` 挂在 `runtime/` 之下，
+- **D3 物理上不再是并列根域**：`core/runtime/substrate/` 挂在 `runtime/` 之下，
   但 `DOMAIN-DEPS.json` 里 `targets.D3` 仍登记为独立第五域 —— **逻辑域 ≠ 物理目录**，
   读文档时别把这两者混为一谈。
-- **根层仍有四个架构目录未归域**：`apps/` `docs/` `scripts/` `entries/`（见 `00_INDEX_仓库根.md` ⑤）。
+- **根层仍有四个架构目录未归域**：`apps/` `docs/` `core/scripts/` `core/entries/`（见 `00_INDEX_仓库根.md` ⑤）。
 
 ---
 
@@ -135,24 +135,24 @@ D5 工程与档案   scripts/  docs/  .github/  works/{deploy,patches}
 | 后端业务逻辑 / 新服务 | D1 或 D2 | `docs/10_规范/00_INDEX_规范-总目录.md` 情景速查 → 对应域规范；该模块的 `khy.module.json` | `check-agent-rules --changed`、`check-repo-layout`、`check:change-safety --changed` |
 | 跨域依赖 / 新建跨层调用 | D1↔D2↔D3 | `DOMAIN-DEPS.json` `enforced` 段 + `docs/10_规范/DESIGN-LAY/` | `check-repo-layout`（域向规则）、`check:cycle-deps` |
 | 网关 / 模型适配 | D1 | `docs/03_DESIGN_设计/DESIGN-ARCH/` 里 ai-gateway 系列 | `check:agent-rules --changed`、`check:model-hardcoding`、`check:weak-model-guard` |
-| CLI / TUI 交互 | D1 | `runtime/node/backend/src/cli/tui/AGENTS.md`（**该子系统的约束真源**） | `check:tui-gates`、`check:tui-cadence`、`check:no-emoji` |
-| 前端 / 桌面端 | D4 | `docs/10_规范/DESIGN-FE/` | `scripts/ci/check-frontend-tokens.js`、`check:frontend-design-tokens`、`check:frontend-size` |
-| 数据家 / 存储路径 | D1 | `docs/10_规范/DESIGN-LAY/` + `runtime/node/backend/src/utils/dataHome.js` 头注释 | `check-repo-layout`（根层盘点）、`check:data-layout`、`check:path-integrity` |
+| CLI / TUI 交互 | D1 | `terminal/src/cli/tui/AGENTS.md`（**该子系统的约束真源**） | `check:tui-gates`、`check:tui-cadence`、`check:no-emoji` |
+| 前端 / 桌面端 | D4 | `docs/10_规范/DESIGN-FE/` | `core/scripts/ci/check-frontend-tokens.js`、`check:frontend-design-tokens`、`check:frontend-size` |
+| 数据家 / 存储路径 | D1 | `docs/10_规范/DESIGN-LAY/` + `core/runtime/node/backend/src/utils/dataHome.js` 头注释 | `check-repo-layout`（根层盘点）、`check:data-layout`、`check:path-integrity` |
 | 目录搬移 / 改顶层结构 | D5 | `docs/10_规范/DESIGN-LAY/[DESIGN-LAY-008]`（方案 R/§13、§17.3 终态树） | `check-repo-layout`、`check:path-integrity`、`check:runtime-placement` |
 | 文档（新增/改名/归夹） | D5 | **本文** + `[DESIGN-DOC-001] 文档结构规范` | `check:layout`（`docs-index-complete`）、`check:doc-drift`、`check:doc-claims`、`check:doc-numbers` |
 | 规则 / 红线 / 治理 | D5 | `CLAUDE.md` 第一、二章 + `docs/10_规范/registry/RULES-REGISTRY.json` | `check:gov-rules`、`check:rules-registry`、`check-rule-scaffold` |
-| 版本号 / 发布 | D5 | `[DESIGN-SEMVER-002]` + `scripts/release/version-mode.js` 的用法 | `check:version-sync`、`scripts/ci/check-version-bump-approval.js`、`scripts/ci/check-version-freshness.js` |
-| 软著登记材料 | D5 | `works/record/evidence/06_申报材料/递交核对表.md` + `scripts/copyright/repo-contract.md` | `check:copyright`、`scripts/copyright/build-materials.js` |
-| 密钥 / 凭据 | D1 + D5 | `CLAUDE.md` R2 + `scripts/check_builtin_keys.py` | `check:staged-secrets`、`scripts/ci/check-secrets-staged.js`、`scripts/ci/security-scan.js` |
+| 版本号 / 发布 | D5 | `[DESIGN-SEMVER-002]` + `core/scripts/release/version-mode.js` 的用法 | `check:version-sync`、`core/scripts/ci/check-version-bump-approval.js`、`core/scripts/ci/check-version-freshness.js` |
+| 软著登记材料 | D5 | `core/works/record/evidence/06_申报材料/递交核对表.md` + `core/scripts/copyright/repo-contract.md` | `check:copyright`、`core/scripts/copyright/build-materials.js` |
+| 密钥 / 凭据 | D1 + D5 | `CLAUDE.md` R2 + `core/scripts/check_builtin_keys.py` | `check:staged-secrets`、`core/scripts/ci/check-secrets-staged.js`、`core/scripts/ci/security-scan.js` |
 
 ### 4.1 三守卫为什么是「必跑」
 
 `CLAUDE.md` 第三章规定的三道门（任何改动都要过）：
 
 ```
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-repo-layout.js
 ```
 
 > 三守卫须在**仓库根**跑；untracked 新叶子须**显式**传路径扫描。
@@ -168,7 +168,7 @@ node scripts/ci/check-repo-layout.js
 ### 4.3 目录搬移之后：路径引用必须一起搬
 
 方案 P（2026-09-30）把 `services/` `platform/` `kernel/` `extensions/` `software/` 等
-整体搬进 `runtime/` `delivery/` `works/`。**搬完目录不等于搬完引用** ——
+整体搬进 `runtime/` `core/delivery/` `works/`。**搬完目录不等于搬完引用** ——
 实测搬移后仍残留 **873 处**指向旧布局的路径引用，散在 170 多个文件里：
 机器读的模块清单（`khy.module.json` 的 `fanInEvidence`）、登记真源、规则登记脚本、
 文档路径索引、测试断言、Python 启动器。
@@ -176,18 +176,18 @@ node scripts/ci/check-repo-layout.js
 查法与改法：
 
 ```
-node scripts/maintenance/path-integrity.js --scan-refs        # 只报告
-node scripts/maintenance/path-integrity.js --scan-refs --json  # 机器可读
+node core/scripts/maintenance/path-integrity.js --scan-refs        # 只报告
+node core/scripts/maintenance/path-integrity.js --scan-refs --json  # 机器可读
 ```
 
 - 判据是**功能性用法**（路径被程序消费）+ 旧路径不存在 + 重映射后存在 → 报「真断」。
   注释、散文、迁移映射表里**刻意保留**的来源列不算缺陷。
 - **不要自己写正则批量改**：路径 token 会出现子串误匹配（已正确的
-  `runtime/substrate/platform/…` 里的 `platform/…` 被二次重映射）与引号风格被改写（JSON 失效）。
+  `core/runtime/substrate/platform/…` 里的 `platform/…` 被二次重映射）与引号风格被改写（JSON 失效）。
   正确做法是按扫描器给出的**精确 span**（`spanCol` + `span`）落刀，
   并在改后重新 JSON.parse 复核。
 - **只改机器读的那一类**：模块清单（`khy.module.json`）、登记真源（`docs/10_规范/registry/*.json`）、
-  机器生成的元数据（`works/record/ai/CONTEXT.yaml`）、多端入口真源（`entries/entries.json`）。
+  机器生成的元数据（`core/works/record/ai/CONTEXT.yaml`）、多端入口真源（`core/entries/entries.json`）。
   **源码与测试一律不自动改** —— 实测全量落刀会改坏 3 个测试套件
   （`docPathIndex` / `evolutionPolicy` / `evolutionSafety` 回退后全绿 ⇒ 是自动改写引入的）：
   **测试里的旧路径常是「故意夹具」**（被测函数的输入/期望），机械改写会改变被测语义。
@@ -198,7 +198,7 @@ node scripts/maintenance/path-integrity.js --scan-refs --json  # 机器可读
 > 2026-10-24 实测：873 处 → **401 处**（已安全修复 **472 处 / 49 份机器读配置**，
 > 逐批跑相关测试套件确认零回归）。剩余 401 处的分布：
 > 历史 stash 转储 104 + 生成锁文件 18 + **源码与测试 279**（路径敏感、被测试断言 → 需逐条人工裁决）。
-> 同批还修掉了扫描器自身的重复报告缺陷（计数虚高 76%），记于 `works/record/ai/hq/BUGS.json` BUG-020。
+> 同批还修掉了扫描器自身的重复报告缺陷（计数虚高 76%），记于 `core/works/record/ai/hq/BUGS.json` BUG-020。
 
 ### 4.4 「死代码」怎么认：写好了 ≠ 生效了
 

@@ -16,17 +16,17 @@
 >
 > | 文档 | 管的问题 | 一句话 |
 > | --- | --- | --- |
-> | `[DESIGN-LAY-001]` | L2 `runtime/node/` **内部**代码分层 | 层内怎么分文件夹 |
+> | `[DESIGN-LAY-001]` | L2 `core/runtime/node/` **内部**代码分层 | 层内怎么分文件夹 |
 > | `[DESIGN-LAY-002]` | 层内的**四个空白**：可见性轴 PUB/INT/PRV、分层命名映射、扩展名归类、典型目录树 | 这篇文件**该不该被别的包看见** |
 > | **本篇 `[DESIGN-LAY-005]`** | 顶层**七个板块**是哪几层、**允许的依赖方向**、`docs/` 编号轴、`npm run` 入口命名 | **东西属于哪一层、能不能跨层** |
 > | `[DESIGN-LAY-003]` | 存量杂物怎么回收（只隔离不删除） | **已经乱了的怎么清** |
-> | `[DESIGN-LAY-004]` | 产物放哪（`entries/` 单一根，2026-09-18 由 `_build/` 迁入） | **生成的东西放哪** |
+> | `[DESIGN-LAY-004]` | 产物放哪（`core/entries/` 单一根，2026-09-18 由 `_build/` 迁入） | **生成的东西放哪** |
 >
 > 最容易混的一对：**「我这目录属于哪一层、能不能 require 那层」→ 本篇；
 > 「这个文件该放层内哪个位置、要不要 `_` 前缀、别的包能不能依赖它」→ `LAY-002`。**
 > 两句口诀：本篇管**纵向**（层与层），`LAY-002` 管**横向**（层内与外可见性）。
 >
-> **守卫**：`scripts/ci/check-repo-layout.js`（`npm run check:layout`）。本文的层级清单与根目录白名单在该脚本内以常量落地；改本文须同步改守卫，否则守卫会失效而无人察觉。
+> **守卫**：`core/scripts/ci/check-repo-layout.js`（`npm run check:layout`）。本文的层级清单与根目录白名单在该脚本内以常量落地；改本文须同步改守卫，否则守卫会失效而无人察觉。
 >
 > **谁该读**：任何要新增文件、新增目录、新增任务入口的人或 AI。动手前先在此定位「我这东西属于哪一层」。
 
@@ -38,28 +38,28 @@
 
 | 层 | 目录 | 一句话职责 | 代表入口 | 语言 |
 | --- | --- | --- | --- | --- |
-| **L0** | `runtime/boot/kernel/` | 手写 OS 内核：抢占式调度、按需分页、COW `fork`、POSIX 信号、ELF+PE 双加载器，QEMU 下引导 | `runtime/boot/kernel/` | C / ASM / MoonBit |
-| **L1** | `runtime/substrate/platform/` | Python 启动器（探测环境、拉起 Node）+ 共享包 + 交付编排 | `runtime/substrate/platform/khy_platform/cli.py` | Python / JS |
-| **L2** | `runtime/node/` | Node 运行时，**全部业务逻辑**：CLI、AI 网关、各类 service、Web API | `runtime/node/backend/bin/khy.js` | Node.js |
-| **L3** | `apps/` | 平台**自带**的桌面应用；平台 Web 前端已归 L4 交付面 | `apps/khyos-desktop/` | TypeScript / Vue |
-| **L4** | `delivery/channel/` | 面向最终用户的交付与接入载体，包括平台 Web 前端、独立项目 khyquant 与移动端 | `delivery/channel/web/ai-frontend/`、`delivery/channel/khyquant/` | TypeScript / Vue / Dart / Python |
-| **L5** | `delivery/extension/` | **内置拓展，随主包分发**；目录与契约见 `[DESIGN-TOOL-002]` §2.3 | `delivery/extension/tools/khy-markdown/` | Node.js |
-| **L6** | `delivery/extension/tools/` | 具体扩展工具；是否参与运行时由拓展契约判定，不由 `tools` 字面名推断 | `delivery/extension/tools/khy-markdown/` | Node.js |
+| **L0** | `core/runtime/boot/kernel/` | 手写 OS 内核：抢占式调度、按需分页、COW `fork`、POSIX 信号、ELF+PE 双加载器，QEMU 下引导 | `core/runtime/boot/kernel/` | C / ASM / MoonBit |
+| **L1** | `core/runtime/substrate/platform/` | Python 启动器（探测环境、拉起 Node）+ 共享包 + 交付编排 | `core/runtime/substrate/platform/khy_platform/cli.py` | Python / JS |
+| **L2** | `core/runtime/node/` | Node 运行时，**全部业务逻辑**：CLI、AI 网关、各类 service、Web API | `core/runtime/node/backend/bin/khy.js` | Node.js |
+| **L3** | `apps/` | 平台**自带**的桌面应用；平台 Web 前端已归 L4 交付面 | `desktop/` | TypeScript / Vue |
+| **L4** | `core/delivery/channel/` | 面向最终用户的交付与接入载体，包括平台 Web 前端、独立项目 khyquant 与移动端 | `web/ai-frontend/`、`core/delivery/channel/khyquant/` | TypeScript / Vue / Dart / Python |
+| **L5** | `core/delivery/extension/` | **内置拓展，随主包分发**；目录与契约见 `[DESIGN-TOOL-002]` §2.3 | `core/delivery/extension/tools/khy-markdown/` | Node.js |
+| **L6** | `core/delivery/extension/tools/` | 具体扩展工具；是否参与运行时由拓展契约判定，不由 `tools` 字面名推断 | `core/delivery/extension/tools/khy-markdown/` | Node.js |
 
 ### 1.1 L3 与 L4 的分界（最容易混的一条）
 
-`apps/` 与 `delivery/channel/` 都装应用，语义上不是同一类：
+`apps/` 与 `core/delivery/channel/` 都装应用，语义上不是同一类：
 
 - **`apps/` = 平台桌面宿主**。当前唯一成员 `khyos-desktop` 是平台运行与交付的桌面载体。
-- **`delivery/channel/` = 用户产品与接入渠道**。平台 Web 前端、独立项目 khyquant 和移动端都在这里。
+- **`core/delivery/channel/` = 用户产品与接入渠道**。平台 Web 前端、独立项目 khyquant 和移动端都在这里。
 
 khyquant 是**独立项目**（人 2026-09-28 明示），它**连接** Khy-OS 使用；本目录只是它**随平台分发/接入的载体**，打包事实不改变其独立项目与独立著作权主体的定位（见 `README.md` / `AGENTS.md` 同一表述）。
 
-**判据**：先问「它是平台桌面宿主吗」——是 → `apps/`；否则属于某个用户渠道 → `delivery/channel/`。
+**判据**：先问「它是平台桌面宿主吗」——是 → `apps/`；否则属于某个用户渠道 → `core/delivery/channel/`。
 
 ### 1.1b L5 与 L6 的分界
 
-物理化后 L5/L6 是父子关系：`delivery/extension/` 是拓展根，`delivery/extension/tools/` 是其中的工具分类。
+物理化后 L5/L6 是父子关系：`core/delivery/extension/` 是拓展根，`core/delivery/extension/tools/` 是其中的工具分类。
 
 - **运行时激活 → L5 拓展**，按 `[DESIGN-TOOL-002]` 的 manifest 与契约发现。
 - **具体工具 → L6**，但 `tools/` 只是分类名，不表示「只在开发期运行」。`khy-markdown` 会被 `khy md` 拉起，因此仍属运行时拓展。
@@ -72,20 +72,20 @@ khyquant 是**独立项目**（人 2026-09-28 明示），它**连接** Khy-OS �
 
 | 目录 | 职责 |
 | --- | --- |
-| `scripts/` | 工程任务：CI 守卫、公共库、测试、文档站、发布、维护；不是业务运行时 |
+| `core/scripts/` | 工程任务：CI 守卫、公共库、测试、文档站、发布、维护；不是业务运行时 |
 | `works/` | **工程产物与工作态区**：数据、记录、证据、品牌与市场材料、设计工作稿、部署与打包准备物；子目录职责以 [works/README.md](../../../works/README.md) 为准 |
 | `docs/` | **全部长期文档的单一真源**：设计、规范、实现说明、测试、部署、运维与报告（统一编号轴命名见第三节） |
-| `entries/` | **多端入口真源数据与构建产物单一根**：端矩阵 `entries.json`、人读地图 `README.md`、入口壳 `launch.js`；`entries/<producer>/` 为可再生产物，按 `BUILD-OUTPUTS.json` 登记与忽略 |
+| `core/entries/` | **多端入口真源数据与构建产物单一根**：端矩阵 `entries.json`、人读地图 `README.md`、入口壳 `launch.js`；`core/entries/<producer>/` 为可再生产物，按 `BUILD-OUTPUTS.json` 登记与忽略 |
 
 ### 1.2a `docs/` 与 `works/` 的职责边界
 
 两者都放 Markdown，但**真源只能有一个**：
 
 - 需要跨会话维护、供他人查证的结论、方案、规范、报告 → `docs/` 对应编号目录。
-- 仍在生成中的设计工作稿、图像母版、提案草稿 → `works/design/`；冻结并成为实施依据时，迁入 `docs/` 并在 `works/design/` 留下指向真源的说明。
-- `works/record/` 只放任务状态、AI 导航与机器记录；不得把长期设计规范藏在这里。
-- `works/evidence/` 只放软著证据与由脚本采集的登记材料；不得替代设计真源。
-- `works/data/` 与 `works/deploy/` 分别是运行数据和部署准备区，不承载长期文档。
+- 仍在生成中的设计工作稿、图像母版、提案草稿 → `core/works/design/`；冻结并成为实施依据时，迁入 `docs/` 并在 `core/works/design/` 留下指向真源的说明。
+- `core/works/record/` 只放任务状态、AI 导航与机器记录；不得把长期设计规范藏在这里。
+- `core/works/evidence/` 只放软著证据与由脚本采集的登记材料；不得替代设计真源。
+- `works/data/` 与 `core/works/deploy/` 分别是运行数据和部署准备区，不承载长期文档。
 
 **迁移规则**：先确认引用方与当前在飞改动，再更新索引和守卫；不得用软链、junction 或复制两份真源代替迁移。历史目录只标记停写，实际移动另批执行，不与文档修订混做。
 
@@ -94,21 +94,21 @@ khyquant 是**独立项目**（人 2026-09-28 明示），它**连接** Khy-OS �
 > 直接条目是否超「可发现性预算」、是否要按前缀家族拆分为子目录，由 `[DESIGN-LAY-006]`
 > / `LAYOUT-006` / `npm run check:discoverability` 管辖。两者维度正交、互不替代。
 
-前四项是**工程横切**（服务构建期与文档期）；`entries/` 是**运行时横切**——它声明
+前四项是**工程横切**（服务构建期与文档期）；`core/entries/` 是**运行时横切**——它声明
 「运行时有哪些端、怎么起」，被 Python 启动器、Node CLI、脚本与文档**同时**按路径读。
 `evidence/` 是**证据横切**——它不参与运行时，也不产出可交付物，只是把散在 L0–L6 与
 `docs/` 里的开发过程痕迹收拢成一份可复核的底档（软著登记用）。
 三类都满足本节判据「服务于所有层，不参与 L0–L6 的依赖判定」，故登记在同一张表。
 
-**`entries/` 为什么必须在根、不能埋进某一层**：读取方横跨 L1（Python 启动器）、
+**`core/entries/` 为什么必须在根、不能埋进某一层**：读取方横跨 L1（Python 启动器）、
 L2（Node CLI）与横切（脚本 / 文档）。埋进 L1，L2 就要反向读 L1 的实现目录；埋进 L2，
 Python 侧就要读 L2 的实现目录——两种都会让部分读取方绕路或触碰第二节的禁止边。
-**实现（含 `child_process`）仍归 L2**：`runtime/node/backend/src/services/entrypoints/`，
-依据 §6 第 3 条「Node 业务逻辑 → `runtime/node/`」。**数据在根、代码在 L2 是有意的分工**，
+**实现（含 `child_process`）仍归 L2**：`core/runtime/node/backend/src/services/entrypoints/`，
+依据 §6 第 3 条「Node 业务逻辑 → `core/runtime/node/`」。**数据在根、代码在 L2 是有意的分工**，
 不是没搬完。守卫侧对应 `check-repo-layout.js` 的 `CROSSCUTTING.entries`。
 
 **本节新增目录的门槛**（与 §1.4 同规）：先在本表补一行、写清「为什么不能归入 L0–L6」，
-再同步补 `scripts/ci/check-repo-layout.js` 的 `CROSSCUTTING`。**只改脚本不改本文，
+再同步补 `core/scripts/ci/check-repo-layout.js` 的 `CROSSCUTTING`。**只改脚本不改本文，
 或只改本文不改脚本，同样视为违规**——`layer-registry` 是 error 级，两边不一致会直接
 表现为「守卫拦不住」或「CI 误报」，而两种都是静默的。
 
@@ -120,10 +120,10 @@ Python 侧就要读 L2 的实现目录——两种都会让部分读取方绕路
 
 ### 1.4 根级例外目录（登记在册，不新增层级）
 
-方案 P 后，旧例外目录 `electron/`、`tests/`、`_产物/`、`deploy/`、`patches/` 已不在根。当前唯一登记的根级例外是 `vibe_images/`：品牌/吉祥物/壁纸资产，被多份文档与出图工具按路径引用；未经引用面迁移不得搬走，也不得用软链替代。
+方案 P 后，旧例外目录 `electron/`、`tests/`、`_产物/`、`deploy/`、`patches/` 已不在根。当前唯一登记的根级例外是 `core/vibe_images/`：品牌/吉祥物/壁纸资产，被多份文档与出图工具按路径引用；未经引用面迁移不得搬走，也不得用软链替代。
 
 **新增例外目录的门槛**：必须在 §1.4 表格补一行说明「为什么不能归入 L0-L6 或 §1.2 横切」，
-再同步补 `scripts/ci/check-repo-layout.js` 的 `CROSSCUTTING`。只改脚本不改本文即视为违规。
+再同步补 `core/scripts/ci/check-repo-layout.js` 的 `CROSSCUTTING`。只改脚本不改本文即视为违规。
 
 ---
 
@@ -133,21 +133,21 @@ Python 侧就要读 L2 的实现目录——两种都会让部分读取方绕路
 
 | 允许边 | 形式 | 实测依据 |
 | --- | --- | --- |
-| `L1 → L2` | 进程启动（spawn），非模块导入 | `runtime/substrate/platform/khy_platform/` 定位并拉起 `runtime/node/backend/` |
-| `L2 → L1` | workspace 包导入 `@khy/shared` | `runtime/node/ai-backend/src/config/database.js` → `require('@khy/shared/config/database')`（包真身在 `runtime/substrate/platform/packages/shared`） |
-| `L3 → L2` | HTTP / REST，**不得**跨目录 import | `apps/khyos-desktop/` → 后端 API |
-| `L4 → L2` | HTTP + 少量进程调用 | `delivery/channel/` → 后端 API |
-| `L4 → L1` | 打包清单 | `delivery/channel/khyquant/pyproject.toml`、根 `MANIFEST.in` |
+| `L1 → L2` | 进程启动（spawn），非模块导入 | `core/runtime/substrate/platform/khy_platform/` 定位并拉起 `core/runtime/node/backend/` |
+| `L2 → L1` | workspace 包导入 `@khy/shared` | `core/runtime/node/ai-backend/src/config/database.js` → `require('@khy/shared/config/database')`（包真身在 `core/runtime/substrate/platform/packages/shared`） |
+| `L3 → L2` | HTTP / REST，**不得**跨目录 import | `desktop/` → 后端 API |
+| `L4 → L2` | HTTP + 少量进程调用 | `core/delivery/channel/` → 后端 API |
+| `L4 → L1` | 打包清单 | `core/delivery/channel/khyquant/pyproject.toml`、根 `MANIFEST.in` |
 | `L2 → L4`，**仅限纯 re-export 壳** | 整个文件就一句 `module.exports = require('…/khyquant/…')` | 历史存量见 §2.1；实时数量以守卫为准 |
-| 横切 → 任意层 | 路径引用 | `scripts/`、`works/ship/` 按路径操作各层 |
+| 横切 → 任意层 | 路径引用 | `core/scripts/`、`core/works/ship/` 按路径操作各层 |
 
 **禁止边**（守卫 `cross-layer-require` 盯的就是这些）：
 
-- **`L0` 与任何层**：内核独立，与 Node 栈无运行时耦合。`runtime/boot/kernel/` 里的构建辅助不算跨层依赖。
+- **`L0` 与任何层**：内核独立，与 Node 栈无运行时耦合。`core/runtime/boot/kernel/` 里的构建辅助不算跨层依赖。
 - **`L3 → L4`、`L4 → L3`**：两个前端之间不得互相 import。
 - **`L2 → L3`**：后端不得反向 import 前端源码（打包脚本按路径复制产物不算）。
 - **`L2 → L4` 的非壳引用**：带逻辑的跨目录 import 一律禁止，只有上表那种一行别名壳被容忍。
-- **任何层 → `L5` / `L6`**：`delivery/extension/` 是叶子，只被 `scripts/` 与运行时发现契约触达。核**不静态 import 拓展**，只按 `[DESIGN-TOOL-002]` 的契约发现并激活它们（路径 + `require` 拓展自己声明的入口，不是对拓展目录的静态依赖）；反向的 `拓展 → L2` 也只走注入的 `ctx`，不走深层相对路径。
+- **任何层 → `L5` / `L6`**：`core/delivery/extension/` 是叶子，只被 `core/scripts/` 与运行时发现契约触达。核**不静态 import 拓展**，只按 `[DESIGN-TOOL-002]` 的契约发现并激活它们（路径 + `require` 拓展自己声明的入口，不是对拓展目录的静态依赖）；反向的 `拓展 → L2` 也只走注入的 `ctx`，不走深层相对路径。
 - **跨 workspace 的深层相对路径**：形如 `require('../../../<别的包>/src/...')` 一律禁止，应走 workspace 包名。
 
 ### 2.1 迁移前实测存量（历史基线）
@@ -204,7 +204,7 @@ require('../../services/session/sessionForestService')
 //   真身在 services/backend/src/services/session/（应为 ../services/…）
 ```
 
-**现状处理**：三类都记入 `scripts/ci/repo-layout-baseline.json`，**只允许下降不允许上升**。全量清单用 `npm run check:layout -- --list=unresolved-require`（或 `--list=cross-layer-require`）打印。真修是独立一轮工作，不在本规范的引入范围内。
+**现状处理**：三类都记入 `core/scripts/ci/repo-layout-baseline.json`，**只允许下降不允许上升**。全量清单用 `npm run check:layout -- --list=unresolved-require`（或 `--list=cross-layer-require`）打印。真修是独立一轮工作，不在本规范的引入范围内。
 
 ---
 
@@ -259,7 +259,7 @@ docs/
 
 ## 四、板块（module）轴 —— L2 内部的功能切分
 
-`works/ship/modules/modules.json` 定义了一套与目录层级**正交**的板块划分，用于把 L2 单体切成可独立打包的可执行体：
+`core/works/ship/modules/modules.json` 定义了一套与目录层级**正交**的板块划分，用于把 L2 单体切成可独立打包的可执行体：
 
 | 板块 id | 名称 | 覆盖 |
 | --- | --- | --- |
@@ -268,7 +268,7 @@ docs/
 | `khy-quant` | 量化交易工具 | `backtest`/`data`/`insights`/`market`/`pool`/`receipts`/`training` + `backtestEngine`/`akshareDataService`/`modelTrainingService` |
 | `khy-server` | Web 管理后台 | Express 路由、管理面板、数据库模型 |
 
-**要求**：在 `runtime/node/backend/src/cli/handlers/` 或 `runtime/node/backend/src/services/` 下新增文件时，同步登记到对应板块的 `handlers` / `services` 数组。漏登记的后果是模块化构建产物缺功能，而全量构建正常——**不会在开发期暴露**。
+**要求**：在 `terminal/src/cli/handlers/` 或 `core/runtime/node/backend/src/services/` 下新增文件时，同步登记到对应板块的 `handlers` / `services` 数组。漏登记的后果是模块化构建产物缺功能，而全量构建正常——**不会在开发期暴露**。
 
 板块与层级的关系：板块是 L2 内部的**纵向切片**，层级是**横向分层**。一个板块只存在于 L2；跨层的东西（比如 khyquant 的 Python 侧）不属于任何板块。
 
@@ -286,9 +286,9 @@ D1–D5 是 L0–L6 的**聚合**，不是另起炉灶，因此本轴**不移动
 
 | 域 | 名称 | 生命周期判据 | 落点（登记表 roots） |
 | --- | --- | --- | --- |
-| D1 | 运行时内核 | 平台作为操作系统跑起来 | `runtime/boot/kernel` `runtime/substrate/platform` `runtime/node/backend/bin` `runtime/node/backend/src/cli` `runtime/node/backend/src/routes` `runtime/node/backend/src/services` |
-| D2 | 业务上下文 | 一块可独立演进的业务 | `runtime/node/backend/src/services/domain` |
-| D3 | 共享底座 | 被 ≥30 处依赖的复用设施 | `runtime/node/backend/src/utils` `runtime/node/backend/src/constants` |
+| D1 | 运行时内核 | 平台作为操作系统跑起来 | `core/runtime/boot/kernel` `core/runtime/substrate/platform` `terminal/bin` `terminal/src/cli` `core/runtime/node/backend/src/routes` `core/runtime/node/backend/src/services` |
+| D2 | 业务上下文 | 一块可独立演进的业务 | `core/runtime/node/backend/src/services/domain` |
+| D3 | 共享底座 | 被 ≥30 处依赖的复用设施 | `core/runtime/node/backend/src/utils` `core/runtime/node/backend/src/constants` |
 | D4 | 交付与接入 | 面向最终用户的产物与接入面 | `apps` `delivery` `entries` |
 | D5 | 工程与档案 | 只在开发/记录期被触达 | `scripts` `docs` `.github` `deploy` `patches` |
 
@@ -319,24 +319,24 @@ D1–D5 是 L0–L6 的**聚合**，不是另起炉灶，因此本轴**不移动
 
 | 域 | 含义 | 落地脚本 |
 | --- | --- | --- |
-| `check:` | CI 守卫，会亮红灯 | `scripts/ci/*` |
-| `docs:` | 文档站构建与体检 | `scripts/docs/*` |
-| `test:` | 测试 | `scripts/tests/*`、各 workspace |
-| `gate:` | 发布门 | `scripts/release/*` |
-| `restore:` | 源码恢复流程 | `scripts/restore/*` |
-| `portable:` | 便携版构建打包 | `scripts/portable/*` |
-| `maintainer:` | 维护映射表相关 | `scripts/ci/print-maintainer-map.js` |
-| `maintenance:` | 生成类维护动作 | `scripts/maintenance/*` |
+| `check:` | CI 守卫，会亮红灯 | `core/scripts/ci/*` |
+| `docs:` | 文档站构建与体检 | `core/scripts/docs/*` |
+| `test:` | 测试 | `core/scripts/tests/*`、各 workspace |
+| `gate:` | 发布门 | `core/scripts/release/*` |
+| `restore:` | 源码恢复流程 | `core/scripts/restore/*` |
+| `portable:` | 便携版构建打包 | `core/scripts/portable/*` |
+| `maintainer:` | 维护映射表相关 | `core/scripts/ci/print-maintainer-map.js` |
+| `maintenance:` | 生成类维护动作 | `core/scripts/maintenance/*` |
 | `bench:` | 性能基准 | 以根 `package.json` 的已定义入口为准 |
-| `hooks:` / `verify:` | 安装与自检 | `scripts/install/*`、`scripts/lib/*` |
+| `hooks:` / `verify:` | 安装与自检 | `core/scripts/install/*`、`core/scripts/lib/*` |
 
 ### 5.1 两条硬规则
 
-1. **每个入口必须指向一个已存在的脚本文件。** 引入本规范时实测：文档与 CI 共引用 174 个 `npm run` 目标，其中 145 个在任何 `package.json` 里都不存在——27 个 `scripts/ci/*`、9 个 `scripts/docs/*`、18 个 `scripts/restore/*` 全部不可发现、不可执行，`[OPS-MAN-169]` 那份「做完的定义」验收清单整份跑不通。守卫规则 `dangling-task` 就是为此而设。
+1. **每个入口必须指向一个已存在的脚本文件。** 引入本规范时实测：文档与 CI 共引用 174 个 `npm run` 目标，其中 145 个在任何 `package.json` 里都不存在——27 个 `core/scripts/ci/*`、9 个 `core/scripts/docs/*`、18 个 `core/scripts/restore/*` 全部不可发现、不可执行，`[OPS-MAN-169]` 那份「做完的定义」验收清单整份跑不通。守卫规则 `dangling-task` 就是为此而设。
 
 2. **不为单个测试文件建入口。** 「跑某一个测试」用 `npm run test:one -- <path>`，不再为每个场景登记一个 `test:<场景名>`。此前积累了约 100 个这类目标（`test:ocr-*`、`test:vision-*`、`test:restore-*`、`test:maintainer-*`），全部有名无实。
 
-**补齐后的现状（2026-08-15）**：根 `package.json` 现有约 90 条 curated 入口，`dangling-task` 从 145 降至 **119**；余下 119 个里约 95 个是第 2 条刻意不提供的 `test:<单场景>`，其余是旧名（`restore-plan` → `restore:plan`、`triage` → `maintainer:triage`、`gen-triage-doc` → `maintenance:triage-doc` 等）与**至今无实现**的目标（`maintenance:generate` 等）。两类都只登记进基线、**不伪造入口**。`check:quality-gates` 已由 `scripts/quality-gate/index.js` 实现，不再属于缺失入口。旧名→新名对照表见 `[OPS-MAN-174] 任务入口总表` 第九节。
+**补齐后的现状（2026-08-15）**：根 `package.json` 现有约 90 条 curated 入口，`dangling-task` 从 145 降至 **119**；余下 119 个里约 95 个是第 2 条刻意不提供的 `test:<单场景>`，其余是旧名（`restore-plan` → `restore:plan`、`triage` → `maintainer:triage`、`gen-triage-doc` → `maintenance:triage-doc` 等）与**至今无实现**的目标（`maintenance:generate` 等）。两类都只登记进基线、**不伪造入口**。`check:quality-gates` 已由 `core/scripts/quality-gate/index.js` 实现，不再属于缺失入口。旧名→新名对照表见 `[OPS-MAN-174] 任务入口总表` 第九节。
 
 完整入口清单见 `[OPS-MAN-174] 任务入口总表`。
 
@@ -355,14 +355,14 @@ D1–D5 是 L0–L6 的**聚合**，不是另起炉灶，因此本轴**不移动
           ⚠ `_` 前缀写法已于 2026-09-16 废止，见 §3.1 单轴裁定
 
 2. 是工程任务脚本吗？
-   └ 是 → scripts/<域>/，并在根 package.json 登记 <域>:<动作> 入口
+   └ 是 → core/scripts/<域>/，并在根 package.json 登记 <域>:<动作> 入口
 
 3. 是运行时代码吗？
-   └ 内核 → runtime/boot/kernel/
-     Python 启动/共享 → runtime/substrate/platform/
-     Node 业务逻辑 → runtime/node/（板块清单见 works/ship/modules/modules.json）
-     平台桌面宿主 → apps/     用户产品/渠道 → delivery/channel/
-     内置拓展 → delivery/extension/     具体扩展工具 → delivery/extension/tools/
+   └ 内核 → core/runtime/boot/kernel/
+     Python 启动/共享 → core/runtime/substrate/platform/
+     Node 业务逻辑 → core/runtime/node/（板块清单见 core/works/ship/modules/modules.json）
+     平台桌面宿主 → apps/     用户产品/渠道 → core/delivery/channel/
+     内置拓展 → core/delivery/extension/     具体扩展工具 → core/delivery/extension/tools/
 
 4. 想新建一个顶层目录？
    └ 先改本文第一节 + check-repo-layout.js 的层级清单，否则守卫 layer-registry 会拦住
@@ -376,10 +376,10 @@ D1–D5 是 L0–L6 的**聚合**，不是另起炉灶，因此本轴**不移动
 npm run check:layout                                    # 本规范的强制执行者
 npm run check:layout -- --list=unresolved-require        # 打印某条发现的全量清单
 npm run check:layout -- --update-baseline                # 修完一批后下调基线（绝不上调）
-node --test scripts/tests/check-repo-layout.test.js
+node --test core/scripts/tests/check-repo-layout.test.js
 ```
 
-`scripts/ci/check-repo-layout.js` 的十条规则：
+`core/scripts/ci/check-repo-layout.js` 的十条规则：
 
 | id | 规则 | 级别 |
 | --- | --- | --- |
@@ -391,16 +391,16 @@ node --test scripts/tests/check-repo-layout.test.js
 | `cross-layer-require` | 跨 workspace 的深层相对 `require`（纯 re-export 壳豁免） | warning + 基线 |
 | `unresolved-require` | 深层相对 `require` 指向磁盘上不存在的路径 | warning + 基线 |
 | `docs-index-complete` | 阶段目录里的文档须出现在主索引 `docs/00_INDEX_文档索引.md`（CP-3） | warning + 基线 |
-| `extension-contract` | `delivery/extension/` 下每个目录须有合规 `khy.extension.json`（真源 `[DESIGN-TOOL-002]` §3） | warning + 基线 |
+| `extension-contract` | `core/delivery/extension/` 下每个目录须有合规 `khy.extension.json`（真源 `[DESIGN-TOOL-002]` §3） | warning + 基线 |
 | `extension-id-hardcode` | 核代码里硬编码拓展 id（`[DESIGN-TOOL-002]` §1.3 第四条） | warning + 基线（基线 0） |
-| `extension-path-drift` | `delivery/extension/` 内相对 require 与 `__dirname` 爬根算术指向不存在位置 | warning + 基线（基线 0） |
+| `extension-path-drift` | `core/delivery/extension/` 内相对 require 与 `__dirname` 爬根算术指向不存在位置 | warning + 基线（基线 0） |
 | `domain-direction` | 跨域禁止边：`d3-purity` 与 `no-reach-into-archive`（本文四b，判据 `DOMAIN-DEPS.json`） | warning + 基线 |
 
 `docs-index-first` 只管「每个目录有没有就近索引」，管不到「主入口漏没漏链」——后者是 `docs-index-complete`。
 该规则对 `02_CONCEPTS_概念入门/` 与 `09_STORY_修仙学AI/` **豁免**：这两个小白向目录的可达性由
-`scripts/docs/check_beginner_docs.js`（禁孤儿页/禁死链/禁死胡同）保证，比主索引点名更强；主索引只链其目录入口。
+`core/scripts/docs/check_beginner_docs.js`（禁孤儿页/禁死链/禁死胡同）保证，比主索引点名更强；主索引只链其目录入口。
 
-八条 warning 规则用 `scripts/ci/repo-layout-baseline.json` 记录已知违规数，**只降不升**（与仓库既有的 `frontend-size-baseline.json`、duplication 基线同一套路）。超过基线即自动升为 error。
+八条 warning 规则用 `core/scripts/ci/repo-layout-baseline.json` 记录已知违规数，**只降不升**（与仓库既有的 `frontend-size-baseline.json`、duplication 基线同一套路）。超过基线即自动升为 error。
 
 本守卫**刻意全仓扫描**，不接受 `--changed`：层级是仓库的全局属性，只看改动集会漏掉「别人搬走了索引文件」这类破坏。
 
@@ -418,7 +418,7 @@ git grep -I -o -h --untracked -E 'npm run [a-zA-Z0-9:_-]+' | sort -u
 
 > ⚠ 修判据而不是改写作习惯，依据公理 A4「误报比漏报更贵」：此前的做法是在规范里要求
 > 「占位符一律写 `npm run <目标>`」，把判据缺陷转嫁成文档作者的记忆负担，
-> 而且治不了根 —— **测试夹具里的假命令名**（`scripts/tests/buildDepsCleanup.test.js`
+> 而且治不了根 —— **测试夹具里的假命令名**（`core/scripts/tests/buildDepsCleanup.test.js`
 > 的 `npm run x`、`check-agent-docs.js` 的 `npm run does-not-exist`）依然会持续贡献误报。
 > 本次收窄后 dangling 从 98 降到 88（-10），基线同步下调。
 
@@ -431,7 +431,7 @@ git grep -I -o -h --untracked -E 'npm run [a-zA-Z0-9:_-]+' | sort -u
 **CI 接线**：`.github/workflows/pr-gate.yml` 的 `Check repo layout` 步骤跑
 
 ```bash
-node scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
+node core/scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
 ```
 
 四条 error 级规则阻断合并（`root-junk` 本身就是 error，另三条由上面的 `--promote` 点名）；八条 warning 级规则由基线棘轮把关（超基线自动升 error）。因为守卫不接受 `--changed`，该步骤**不需要** `GIT_BASE_REF` 环境变量，与相邻的 `check-change-safety` / `check-agent-rules` 步骤不同。维护归属登记在 `docs/14_维护者/registry/维护映射表.json` 的 `repo-layout` area（`verify` 字段即上面两条命令）。
@@ -444,8 +444,8 @@ node scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,l
 
 | 域根 | 承接 | 说明 |
 |---|---|---|
-| `delivery/` | D4 交付与接入域 | 方案 P 物理化第一批：extensions → delivery/extension（139 件 git mv 全 rename）。apps/software 后续批次随 P2/P3 归入。判据真源 DOMAIN-DEPS.json `_physicalization`（D4=delivery，唯一例外 .github）。 |
-| `runtime/` | D1 运行时域 | 方案 P 物理化：substrate 并入 runtime/substrate（P-D 裁决）；akshare_scripts → runtime/node/backend（附录A 指定目标）。kernel/platform/services 的归入在 P1–P5 后续批。 |
+| `core/delivery/` | D4 交付与接入域 | 方案 P 物理化第一批：extensions → core/delivery/extension（139 件 git mv 全 rename）。apps/software 后续批次随 P2/P3 归入。判据真源 DOMAIN-DEPS.json `_physicalization`（D4=delivery，唯一例外 .github）。 |
+| `runtime/` | D1 运行时域 | 方案 P 物理化：substrate 并入 core/runtime/substrate（P-D 裁决）；akshare_scripts → core/runtime/node/backend（附录A 指定目标）。kernel/platform/services 的归入在 P1–P5 后续批。 |
 
 ## 关联
 

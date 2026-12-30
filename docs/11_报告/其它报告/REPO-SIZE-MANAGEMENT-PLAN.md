@@ -25,7 +25,7 @@
 | `dist/` | 0.65 GB | ✗ 已忽略 | 构建输出 |
 | `apps/khy-mobile` | 0.73 GB | 部分 | 移动端项目 |
 | `dist-electron/` | 0.32 GB | ✗ 已忽略 | Electron 构建输出 |
-| `apps/khyos-desktop` | 0.37 GB | 部分 | 桌面端项目 |
+| `desktop` | 0.37 GB | 部分 | 桌面端项目 |
 | `services/` | 0.18 GB | ✓ 追踪 | 后端服务源码 |
 | `apps/khy-os-client-app/.dart_tool/` | 325 MB | ✗ 已忽略 | Dart 工具缓存 |
 | `lib/` | 0.12 GB | ✓ 追踪 | 共享库 |
@@ -182,13 +182,13 @@ git push origin --force --tags  # 必须！
 
 #### 3.1.1 自动清理脚本
 
-创建 `scripts/maintenance/clean-workdir.sh`：
+创建 `core/scripts/maintenance/clean-workdir.sh`：
 
 ```bash
 #!/bin/bash
 # khy-os 工作目录清理脚本
-# 用法: bash scripts/maintenance/clean-workdir.sh
-# 注意: 项目已有 scripts/maintenance/clean.js（白名单制），本脚本是补充
+# 用法: bash core/scripts/maintenance/clean-workdir.sh
+# 注意: 项目已有 core/scripts/maintenance/clean.js（白名单制），本脚本是补充
 
 set -e
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -203,7 +203,7 @@ rm -rf "$REPO_ROOT/apps/khy-os-client-app/.dart_tool/"
 echo "  [2/9] 清理 dist/ 和 dist-electron/"
 rm -rf "$REPO_ROOT/dist/"
 rm -rf "$REPO_ROOT/dist-electron/"
-rm -rf "$REPO_ROOT/apps/khyos-desktop/dist-electron/"
+rm -rf "$REPO_ROOT/desktop/dist-electron/"
 
 # 3. 清理 node_modules（可选，需 pnpm install 重建）
 # echo "  [3/9] 清理 node_modules/"
@@ -249,7 +249,7 @@ echo "  全量:     corepack pnpm install --frozen-lockfile"
 
 #### 3.1.2 补全 clean.js 的 Flutter 目录
 
-项目已有 `scripts/maintenance/clean.js`（白名单制，默认干跑），但 **TARGETS 表漏了 Flutter 目录**——3.05 GB 的 `apps/khy-os-client-app/build/` 和 325 MB 的 `.dart_tool/` 都不在清理列表中。
+项目已有 `core/scripts/maintenance/clean.js`（白名单制，默认干跑），但 **TARGETS 表漏了 Flutter 目录**——3.05 GB 的 `apps/khy-os-client-app/build/` 和 325 MB 的 `.dart_tool/` 都不在清理列表中。
 
 需在 `clean.js` 的 `TARGETS` 数组中补充以下条目：
 
@@ -274,7 +274,7 @@ echo "  全量:     corepack pnpm install --frozen-lockfile"
   rebuild: 'pnpm run electron:dev 或 electron-builder',
 },
 {
-  rel: 'apps/khyos-desktop/dist-electron',
+  rel: 'desktop/dist-electron',
   group: 'build',
   what: '桌面端 Electron 构建输出',
   rebuild: 'pnpm run electron:dev',
@@ -397,7 +397,7 @@ git sparse-checkout set services docs scripts kernel
 git checkout main
 
 # 角色推荐路径：
-# 后端开发者: services/ docs/ scripts/ kernel/ platform/
+# 后端开发者: services/ docs/ core/scripts/ kernel/ platform/
 # 前端开发者: apps/ docs/ extensions/ electron/
 # 全栈开发者: git sparse-checkout disable
 ```
@@ -465,7 +465,7 @@ jobs:
 - `docs/` - 文档（1,035 文件）
 - `software/` - 软件资源（455 文件）
 - `apps/` - 前端应用（413 文件）
-- `scripts/` - 脚本（265 文件）
+- `core/scripts/` - 脚本（265 文件）
 - `kernel/` - 内核模块（204 文件）
 - `platform/` - 平台模块（168 文件）
 
@@ -479,7 +479,7 @@ jobs:
 
 ```bash
 #!/bin/bash
-# scripts/maintenance/size-report.sh
+# core/scripts/maintenance/size-report.sh
 echo "=== khy-os 体积报告 ==="
 echo "日期: $(date)"
 echo ""
@@ -526,7 +526,7 @@ git rev-list --objects --all \
 - 超过 10MB 的文件需团队评审
 
 ### 定期清理
-- 每周运行 `pnpm run clean:apply`（或 `bash scripts/maintenance/clean-workdir.sh`）
+- 每周运行 `pnpm run clean:apply`（或 `bash core/scripts/maintenance/clean-workdir.sh`）
 - 每月运行 `git gc --aggressive`
 
 ### 按需安装依赖（统一 pnpm）

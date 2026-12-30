@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: RELIABILITY-PROTOCOL.md -->
 <title>khy-os 长任务可靠性协议 (Reliability Protocol) · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -88,7 +89,7 @@ failed       dead_letter（终态，重试耗尽）</code></pre>
 <pre><code class="language-javascript"><span class="hljs-keyword">try</span> { store.<span class="hljs-title function_">markFailed</span>(taskId, ...); } <span class="hljs-keyword">catch</span> { <span class="hljs-comment">/* already terminal */</span> }
 <span class="hljs-keyword">try</span> { store.<span class="hljs-title function_">heartbeatTask</span>(...); } <span class="hljs-keyword">catch</span> { <span class="hljs-comment">/* best-effort */</span> }</code></pre>
 <h3 id="2-5-实现参考">2.5 实现参考<a class="anchor" href="#2-5-实现参考" aria-label="锚点">#</a></h3>
-<ul><li><code>services/backend/src/tasks/largeTaskRuntimeStore.js</code> — 状态机定义</li><li><code>services/backend/scripts/task-runner.js</code> — detached runner + heartbeat</li></ul>
+<ul><li><code>services/backend/src/tasks/largeTaskRuntimeStore.js</code> — 状态机定义</li><li><code>services/backend/core/scripts/task-runner.js</code> — detached runner + heartbeat</li></ul>
 <hr>
 <h2 id="3-watchdog-空闲超时">3. Watchdog 空闲超时<a class="anchor" href="#3-watchdog-空闲超时" aria-label="锚点">#</a></h2>
 <h3 id="3-1-原理">3.1 原理<a class="anchor" href="#3-1-原理" aria-label="锚点">#</a></h3>
@@ -270,7 +271,7 @@ KHY_TOOL_ABORT_SIGNAL=off → 不传 abortSignal（逐字节回退）</code></pr
   <span class="hljs-attr">retryable</span>: <span class="hljs-literal">false</span>
 }</code></pre>
 <h3 id="7-4-实现参考">7.4 实现参考<a class="anchor" href="#7-4-实现参考" aria-label="锚点">#</a></h3>
-<ul><li><code>services/backend/src/services/toolCalling.js:1256</code> — emitWrapper fail-soft</li><li><code>services/backend/src/services/receiptService.js:291-294</code> — 写入失败 non-critical</li><li><code>services/backend/scripts/task-runner.js:34-36</code> — heartbeat fail-soft</li></ul>
+<ul><li><code>services/backend/src/services/toolCalling.js:1256</code> — emitWrapper fail-soft</li><li><code>services/backend/src/services/receiptService.js:291-294</code> — 写入失败 non-critical</li><li><code>services/backend/core/scripts/task-runner.js:34-36</code> — heartbeat fail-soft</li></ul>
 <hr>
 <h2 id="8-内存与资源保护">8. 内存与资源保护<a class="anchor" href="#8-内存与资源保护" aria-label="锚点">#</a></h2>
 <h3 id="8-1-内存监控">8.1 内存监控<a class="anchor" href="#8-1-内存监控" aria-label="锚点">#</a></h3>
@@ -314,20 +315,20 @@ KHY_TOOL_ABORT_SIGNAL=off → 不传 abortSignal（逐字节回退）</code></pr
   <span class="hljs-attr">title</span>: <span class="hljs-string">&#x27;可靠性契约校验(状态机/Watchdog/Receipt/AbortSignal)&#x27;</span>,
   <span class="hljs-attr">tier</span>: <span class="hljs-string">&#x27;must&#x27;</span>,
   <span class="hljs-attr">kind</span>: <span class="hljs-string">&#x27;deterministic&#x27;</span>,
-  <span class="hljs-attr">command</span>: <span class="hljs-string">&#x27;node scripts/ci/validate-reliability.js&#x27;</span>,
+  <span class="hljs-attr">command</span>: <span class="hljs-string">&#x27;node core/scripts/ci/validate-reliability.js&#x27;</span>,
 }</code></pre>
 <h3 id="10-2-校验项">10.2 校验项<a class="anchor" href="#10-2-校验项" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>校验</th><th>规则</th></tr></thead><tbody><tr><td>状态机合法性</td><td>所有状态转换在 <code>STATUS_TRANSITIONS</code> 中合法</td></tr><tr><td>Watchdog 覆盖率</td><td>所有 <code>execSync</code>/<code>spawn</code>/长时间异步调用有超时保护</td></tr><tr><td>Receipt 闭合</td><td>无无限期 open 的 Receipt（测试环境）</td></tr><tr><td>AbortSignal 传播</td><td>ESC 中断链路中每个异步边界检查 <code>signal.aborted</code></td></tr><tr><td>重试分类</td><td>不可重试错误不进入重试循环</td></tr></tbody></table>
 <h3 id="10-3-实现参考">10.3 实现参考<a class="anchor" href="#10-3-实现参考" aria-label="锚点">#</a></h3>
-<ul><li><code>scripts/ci/validate-reliability.js</code> — 可靠性契约校验执行器</li><li><code>scripts/release/lib/releaseGateStages.js</code> — 门禁阶段定义</li></ul>
+<ul><li><code>core/scripts/ci/validate-reliability.js</code> — 可靠性契约校验执行器</li><li><code>core/scripts/release/lib/releaseGateStages.js</code> — 门禁阶段定义</li></ul>
 <hr>
 <h2 id="附录-a-可靠性模式速查">附录 A：可靠性模式速查<a class="anchor" href="#附录-a-可靠性模式速查" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>场景</th><th>模式</th><th>关键代码</th></tr></thead><tbody><tr><td>长时间无输出</td><td>Watchdog + touch</td><td><code>resourceGuard.startWatchdog()</code></td></tr><tr><td>用户按 ESC</td><td>AbortController + signal</td><td><code>controller.abort()</code> → <code>signal.aborted</code></td></tr><tr><td>网络请求</td><td>retryWithBackoff + 退避</td><td><code>retryWithBackoff(fn, { attempts: 3 })</code></td></tr><tr><td>任务崩溃恢复</td><td>Durable store + heartbeat</td><td><code>largeTaskRuntimeStore</code> + 15s heartbeat</td></tr><tr><td>工具链可追溯</td><td>Receipt 轨迹</td><td><code>receiptService.startReceipt/finalizeReceipt</code></td></tr><tr><td>无限循环保护</td><td>迭代上限 + Watchdog</td><td><code>loopMaxIterations</code> + <code>idleTimeoutMs</code></td></tr><tr><td>内存泄漏防护</td><td>GC 监控 + 模块卸载</td><td><code>resourceGuard.checkMemoryPressure()</code></td></tr><tr><td>审计不可丢失</td><td>fail-soft + 多级 fallback</td><td>try/catch 逐层降级</td></tr></tbody></table>
 <h2 id="附录-b-关联文档">附录 B：关联文档<a class="anchor" href="#附录-b-关联文档" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>文件</th><th>关系</th></tr></thead><tbody><tr><td><code>COMMUNICATION-PROTOCOL.md</code>（规划中，尚未创建）</td><td>互补：消息传输协议</td></tr><tr><td><code>FILE-FORMAT-PROTOCOL.md</code></td><td>互补：文件存储格式</td></tr><tr><td><code>scripts/ci/validate-reliability.js</code></td><td>实现：可靠性校验执行器</td></tr><tr><td><code>scripts/release/lib/releaseGateStages.js</code></td><td>集成：可靠性门禁阶段</td></tr></tbody></table>
+<table><thead><tr><th>文件</th><th>关系</th></tr></thead><tbody><tr><td><code>COMMUNICATION-PROTOCOL.md</code>（规划中，尚未创建）</td><td>互补：消息传输协议</td></tr><tr><td><code>FILE-FORMAT-PROTOCOL.md</code></td><td>互补：文件存储格式</td></tr><tr><td><code>core/scripts/ci/validate-reliability.js</code></td><td>实现：可靠性校验执行器</td></tr><tr><td><code>core/scripts/release/lib/releaseGateStages.js</code></td><td>集成：可靠性门禁阶段</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/PROCESS-102-下一步最该做什么决策标准.html"><div class="dir">← 上一篇</div><div class="ttl">[PROCESS-102] 下一步最该做什么决策标准</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-API/[DESIGN-API-001] API 设计规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-API-001] API 设计规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

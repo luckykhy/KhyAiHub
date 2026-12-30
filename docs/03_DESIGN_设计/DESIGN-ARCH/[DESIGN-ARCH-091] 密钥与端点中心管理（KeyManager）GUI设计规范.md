@@ -48,7 +48,7 @@
 | `providerPresets.js` / `serviceDefaults.js` | 同上 | 公共端点目录（零硬编码真源） | 端点预设下拉框数据源 |
 | `dataHome.js` | 同上 | 便携 dataHome 解析（`<root>/.khy`、`KHY_DATA_HOME`） | GUI 落盘位置遵循它 |
 | `configGuard.js` | 同上 | JSON 原子写 + `.bak` 自愈 | GUI 写盘必须同语义 |
-| 桌面壳 | `apps/khyos-desktop/` | Electron44+React19；`SettingsPage.tsx` 的 `providers` 组是空 stub；i18n 已有 `settings.modelProvider.*` 5070 条真源 | **GUI 宿主** |
+| 桌面壳 | `desktop/` | Electron44+React19；`SettingsPage.tsx` 的 `providers` 组是空 stub；i18n 已有 `settings.modelProvider.*` 5070 条真源 | **GUI 宿主** |
 | `proxyServer.js` + `protocolConverter` | `services/backend/src/services/gateway/` | **本地双协议反向代理**：`POST /v1/chat/completions`（OpenAI 线）+ `POST /v1/messages`（Anthropic 线）+ `GET /v1/models` 聚合 + 协议互转 + failover/熔断；鉴权走 `proxy_server_auth.json`（relay token），实际端口写 `proxy_server_runtime.json`（动态发现，零硬编码） | **Mode B 激活基建**（见 §8b） |
 | `openclawAdapter` / `cozeAdapter` | `services/backend/src/services/domain/network/externalApps/` | openclaw（`~/.openclaw/openclaw.json` + `.env` 密钥旁路）、coze-studio（项目级 YAML 模板）**adapter 已存在但未入 ccSwitch APPS 表** | 二期接入矩阵 |
 | `qoderProxyModels.js` + `ensureBuiltinQoder` | `services/backend/src/services/gateway/` | qodercli 采用 **qoder-proxy 模式**：本地反代同时暴露 OpenAI+Anthropic 线；khy opt-in（`KHY_QODER_PROXY`）时向池注册 `qoder` / `qoder-anthropic` 哨兵条目 | qodercli 激活走 proxy 模式 |
@@ -61,7 +61,7 @@
 ### 4.1 进程与模块布局（新增文件）
 
 ```
-apps/khyos-desktop/
+desktop/
 ├── src/main/
 │   ├── keyManager/
 │   │   ├── keyStore.ts      # 纯逻辑：三 JSON 的 CRUD + 原子写 + .bak 自愈 + 脱敏
@@ -108,7 +108,7 @@ KeyManager 写 api_keys.json（原子写 + .bak）
 
 ### 4.3 后端服务解析策略（便携安全）
 
-`apps/khyos-desktop` 不在 pnpm workspace 内，打包态不能假设 `services/backend` 在相对位置。解析顺序（全部失败 → 降级「内置 writer 模式」，功能不减，只是不共享 adapter 代码）：
+`desktop` 不在 pnpm workspace 内，打包态不能假设 `services/backend` 在相对位置。解析顺序（全部失败 → 降级「内置 writer 模式」，功能不减，只是不共享 adapter 代码）：
 
 1. `KHY_BACKEND_SERVICES` env（显式指定 `services/backend/src/services` 绝对路径）
 2. 便携根探测：`KHYQUANT_PORTABLE_ROOT` / `KHY_PORTABLE_ROOT` → `<root>\khy-os\services\backend\src\services`
@@ -125,7 +125,7 @@ KeyManager 写 api_keys.json（原子写 + .bak）
 - 三个入口：① 主窗**自绘窗口菜单**（TitleBar 下拉）→ `密钥与端点管理`，加速键 `Ctrl+Shift+K`；② 设置页 `providers` 组（替换现 stub 的「设置项将在后续 Phase 完善」）；③ **独立启动** `npm run dev -- --key-manager`（只开此窗，不建主窗）；便携侧可加 `bin\khy-keymanager.cmd` 快捷方式。
   > **入口① 载体订正（2026-09-26）**：原文写「主窗菜单 `工具 → 密钥与端点管理`」，指的是**原生应用菜单**。
   > 但主窗是无边框 + 自绘标题栏形态，主进程 `main/index.ts` 已 `Menu.setApplicationMenu(null)` 摘掉原生菜单；
-  > 承载原生菜单的 `apps/khyos-desktop/src/main/menu.ts` 从未被任何文件引入（静态 + 动态搜索零 importer），
+  > 承载原生菜单的 `desktop/src/main/menu.ts` 从未被任何文件引入（静态 + 动态搜索零 importer），
   > 于是入口① 长期名存实亡（独立窗口除入口③ 的 `--key-manager` 启动外无路可入）。
   > 该文件已按 `[DESIGN-ARCH-125]` §5.2 step 4「删除或引入 `main/menu.ts`，二选一，不留悬空件」取**删除**分支
   > （§6 陷阱 #7 另明确禁止把原生菜单装回，会与无边框 + 自绘标题栏冲突），入口① 随之迁入活层：
@@ -303,7 +303,7 @@ T3 Agent 矩阵页每行一个 **模式开关**，两种模式：
 
 ## 10. 测试规范（先计划后实现）
 
-### 10.1 单元（`apps/khyos-desktop/tests/`，node:test，与现有 `desktopUiContract.test.cjs` 同风格）
+### 10.1 单元（`desktop/tests/`，node:test，与现有 `desktopUiContract.test.cjs` 同风格）
 
 | 文件 | 用例 |
 |---|---|

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DEPLOY-MAN-012] pip发布后-github发布手册.md -->
 <title>pip 发布后:外网机 pip install → 还原真实源码 → 推送 GitHub · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -43,7 +44,7 @@
 
 <span class="hljs-comment"># 正常发布(任选)</span>
 python -m build &amp;&amp; twine check dist/* &amp;&amp; twine upload dist/*
-<span class="hljs-comment">#   或:bash scripts/release/publish-dual.sh 0.1.95</span>
+<span class="hljs-comment">#   或:bash core/scripts/release/publish-dual.sh 0.1.95</span>
 
 <span class="hljs-comment"># 自检:构建出的 wheel 里应包含 _source/snapshot.json</span>
 unzip -l dist/khy_os-0.1.94-py3-none-any.whl | grep _source/
@@ -140,7 +141,7 @@ khy dev-setup          <span class="hljs-comment"># 补 Python dev 工具 + 检�
 <ol><li><strong>以为推上去带历史</strong>:pip 链路是 <code>git archive</code> 快照,<strong>没有历史</strong>,只有一个 commit。要历史走 §5。</li><li><strong><code>khy restore</code> 报「未找到快照」</strong>:包太旧没内嵌快照 → 用 §3.2 <code>khy publish origin-code</code> 或 §3.3 解 sdist。</li><li><strong>push 报鉴权失败</strong>:HTTPS push 要先 <code>gh auth login</code> 或配 credential helper;别把 PAT 明文写进 remote URL。</li><li><strong>push 被拒(non-fast-forward)</strong>:GitHub 上已有历史而你推快照 → 想清楚再 <code>--force-with-lease</code>,别盲目强推。</li><li><strong>还原目录没有 <code>node_modules</code> 跑不起来</strong>:纯净规则使然,<code>khy postinstall &amp;&amp; khy dev-setup</code> 自愈(§6)。</li><li><strong>版本对不上</strong>:<code>pip install</code> 时显式钉版本 <code>khy-os==X.Y.Z</code>,和内网发布版本一致;<code>khy --version</code> 复核。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-011] pip-docker-打包部署.html"><div class="dir">← 上一篇</div><div class="ttl">pip 安装后完整部署与推送指南</div></a><a class="next" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-013] pypi-发布手册-0.1.17-0.1.18.html"><div class="dir">下一篇 →</div><div class="ttl">PyPI 发布手册（0.1.17 补丁 + 0.1.18 多平台）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

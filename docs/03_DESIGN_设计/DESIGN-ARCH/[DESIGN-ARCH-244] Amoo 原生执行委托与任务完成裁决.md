@@ -83,6 +83,8 @@ Amoo destination
 - 明确失败为 `failed`。
 
 本阶段不新增 `TaskPhase.partial`；未确认完成统一映射 `TaskPhase.unknown` 并给出明确文案。
+动态持续执行见 `[DESIGN-ARCH-241]` §11：执行层不设固定步数上限，只按完成信号与运行健康
+停止；持续执行不降低工件、工具证据、unknown 或失败判据，也不能把未完成变成完成。
 
 ## 7. 安全边界
 

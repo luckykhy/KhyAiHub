@@ -10,10 +10,10 @@
 
 | # | 病灶 | 位置 | 后果 |
 |---|---|---|---|
-| 1 | 就绪信号（控制面 bind + runtime 写入）是启动链**最后一步** | `scripts/ai-manage-daemon.js:1083-1094` | CLI 只能在整条链走完后才看到 daemon |
+| 1 | 就绪信号（控制面 bind + runtime 写入）是启动链**最后一步** | `core/scripts/ai-manage-daemon.js:1083-1094` | CLI 只能在整条链走完后才看到 daemon |
 | 2 | 各阶段上界之和 206s > CLI 预算 180s | §1.3 对账 vs `cli/handlers/gatewayManageDaemon.js:36-39` | 即使无任何故障也会假阴性 |
-| 3 | GC 自杀循环在 runtime 写入**之后**才启动 | `scripts/ai-manage-daemon.js:1096`（GC 内自杀判定 :851-861） | 卡在 :1088 之前的 daemon 无限存活，占端口毒化后续 run |
-| 4 | `startup-timeout` 标签名不副实 | `scripts/ai-manage-daemon.js:852` | 实为「启动宽限内零会话」，误导排障方向 |
+| 3 | GC 自杀循环在 runtime 写入**之后**才启动 | `core/scripts/ai-manage-daemon.js:1096`（GC 内自杀判定 :851-861） | 卡在 :1088 之前的 daemon 无限存活，占端口毒化后续 run |
+| 4 | `startup-timeout` 标签名不副实 | `core/scripts/ai-manage-daemon.js:852` | 实为「启动宽限内零会话」，误导排障方向 |
 | 5 | daemon 日志行无时间戳 | 全文件裸 `console.log` | 多轮时间线只能靠猜（本案排障实测受害） |
 | 6 | MCP 自动连接失败无整段墙钟上限 | `services/aiManagementServer.js:3572`（connectAll 内部 30s/server，非整段） | 日志里「连接 deepseek-eyes...」挂 150s+ 无下文，把排障引向假方向 |
 
@@ -33,11 +33,11 @@
 
 | 事实 | 依据 |
 |---|---|
-| 启动链顺序：web 后端 → API `start()` → workflow-worker → 前端 → **控制面 bind** → **runtime 写入** → **GC 启动** | `scripts/ai-manage-daemon.js:964-1096`（关键 :989/:1005/:1013/:1035/:1083/:1088/:1096） |
+| 启动链顺序：web 后端 → API `start()` → workflow-worker → 前端 → **控制面 bind** → **runtime 写入** → **GC 启动** | `core/scripts/ai-manage-daemon.js:964-1096`（关键 :989/:1005/:1013/:1035/:1083/:1088/:1096） |
 | web 后端等待上界 120s（实测冷启 2.6s~45s+） | `:536` `WEB_BACKEND_WAIT_MS = 120_000`，注释 :534 |
 | vite 等待上界 30s | `:88` `DEFAULT_FRONTEND_WAIT_MS`，`waitPortOpen :345` |
 | 复用探测有界（900ms×(1+20端口)×2探针） | `services/aiFrontendLocator.js:36-37, 277-297` |
-| `terminatePid` 有界（3s+4s+1.5s）；`safeKill` 5s 硬界 | `scripts/ai-manage-daemon.js:288-308`、`tools/platformUtils.js:1087-1091`（execSync timeout 5000） |
+| `terminatePid` 有界（3s+4s+1.5s）；`safeKill` 5s 硬界 | `core/scripts/ai-manage-daemon.js:288-308`、`tools/platformUtils.js:1087-1091`（execSync timeout 5000） |
 | CLI 就绪判据 = runtime 文件 + pid 活 + 控制面 `/status` ok，预算 `max(20000, env‖180000)` | `cli/handlers/gatewayManageDaemon.js:36-39, 497-516, 1434` |
 | CLI 失败分支打印通用「失败或超时」+ 日志尾 5 行 | `:1436-1461` |
 | 预检查遇到 pid 死亡会 reap 前端 + 清 runtime | `:1319-1324`（`_reapManagedFrontend :168-193` 会树杀仍占端口的残留前端） |
@@ -136,10 +136,10 @@ _waitAiManageRuntimeReady（现 :497-516）改造：
 
 | 期 | 内容 | 落点 | 回滚方式 |
 |---|---|---|---|
-| P1a | 早期控制面 + runtime（带 phase）+ 启动看门狗 | `scripts/ai-manage-daemon.js` 单文件 | 删新增段即回原形；runtime 新增字段向后兼容（旧 CLI 读到多余字段无感） |
+| P1a | 早期控制面 + runtime（带 phase）+ 启动看门狗 | `core/scripts/ai-manage-daemon.js` 单文件 | 删新增段即回原形；runtime 新增字段向后兼容（旧 CLI 读到多余字段无感） |
 | P1b | CLI 阶段感知等待 + 预检查 phase 分支 + 失败信息带阶段 | `cli/handlers/gatewayManageDaemon.js` 单文件 | 等待循环回退为现轮询体（旧 daemon 无 phase 字段时按 ready 处理，两版可共存） |
 | P2 | MCP 整段 45s 硬墙钟 | `services/aiManagementServer.js` 一处 race 包装 | 删包装 |
-| P3 | 时间戳包装 + 人读文案 | `scripts/ai-manage-daemon.js` + `aiManagementServer.js` MCP 两行 | 删包装 |
+| P3 | 时间戳包装 + 人读文案 | `core/scripts/ai-manage-daemon.js` + `aiManagementServer.js` MCP 两行 | 删包装 |
 
 P1a 与 P1b 顺序不可颠倒：先有 phase 字段，CLI 的 phase 分支才有数据。P2/P3 与 P1 无依赖可并行。
 
@@ -206,4 +206,4 @@ khy chat            # 观察进度行逐段出现；人为制造 MCP 慢（或�
 | 日期 | 变更 |
 |---|---|
 | 2026-09-30 | 初版。勘误声明：初诊时曾把「MCP await 挡在启动关键路径」列为根因，读 `aiManagementServer.js:3445-3454` 后证伪（`_deferredInit` fire-and-forget，`resolve()` 先行）——根因修正为「就绪信号后置 + 预算越界 + 僵尸无看门狗」三件套 |
-| 2026-09-30 | **实施记录**：P1a/P1b/P2/P3 全部落地。落点：`scripts/ai-manage-daemon.js`（早期 `beginStartupPhase()` 控制面绑定 + `phase`/`phaseDetail`/`phaseSince` 随每次 `writeRuntime` 广播 + 独立 300s 看门狗 `_evalStartupWatchdog` + `_log` 时间戳包装 + GC 文案正名）；`cli/handlers/gatewayManageDaemon.js`（`_waitAiManageRuntimeReady` 阶段感知重写 + `_precheckRuntimeAction` 预检查选择器 + `_printAiManageStartupFailure` 失败信息带阶段 + starting 会话收养分支不 reap/不 clear）；`services/aiManagementServer.js`（MCP 自动连接 `Promise.race` 整段 45s 硬墙钟 + 超时终结行 + 进度行时间戳）。与提案的字面偏差（均不改变行为设计）：① daemon 的 `phaseDetail` 存**阶段名**（`web-backend`/`api`/`frontend`），`(Ns)` 秒数由 CLI 依据新增的 `phaseSince` 字段计算——与 §3.2 CLI 渲染 `frontend(12s)` 一致；② `runtime` 新增 `phaseSince` 字段（提案未列，进度秒数所需，向后兼容）；③ §7 断言 6 的测试落在纯决策函数 `_precheckRuntimeAction` 层（handleGatewayManage 级端到端 mock 成本过高，该函数即预检查的分支选择器）；④ 控制面提前绑定后，早期 runtime 写入携带模块加载时刻的 `startupAt`，ready 后照旧重置——GC 行为不变。测试基线：新增 `tests/aiManageDaemonEarlyReadiness.test.js`（4 用例）与 `tests/cli/handlers/gatewayManageWaitPhase.test.js`（4 用例）`node --test` 落地即绿；回归锚点 `aiManageDaemonFrontendReuse` 6/6、`gatewayManageDaemonLeaf` 4/4 保持；三个改动文件 `node --check` 通过。端到端人工验收（`khy chat` 观察进度行）待用户下次实际启动时观察 |
+| 2026-09-30 | **实施记录**：P1a/P1b/P2/P3 全部落地。落点：`core/scripts/ai-manage-daemon.js`（早期 `beginStartupPhase()` 控制面绑定 + `phase`/`phaseDetail`/`phaseSince` 随每次 `writeRuntime` 广播 + 独立 300s 看门狗 `_evalStartupWatchdog` + `_log` 时间戳包装 + GC 文案正名）；`cli/handlers/gatewayManageDaemon.js`（`_waitAiManageRuntimeReady` 阶段感知重写 + `_precheckRuntimeAction` 预检查选择器 + `_printAiManageStartupFailure` 失败信息带阶段 + starting 会话收养分支不 reap/不 clear）；`services/aiManagementServer.js`（MCP 自动连接 `Promise.race` 整段 45s 硬墙钟 + 超时终结行 + 进度行时间戳）。与提案的字面偏差（均不改变行为设计）：① daemon 的 `phaseDetail` 存**阶段名**（`web-backend`/`api`/`frontend`），`(Ns)` 秒数由 CLI 依据新增的 `phaseSince` 字段计算——与 §3.2 CLI 渲染 `frontend(12s)` 一致；② `runtime` 新增 `phaseSince` 字段（提案未列，进度秒数所需，向后兼容）；③ §7 断言 6 的测试落在纯决策函数 `_precheckRuntimeAction` 层（handleGatewayManage 级端到端 mock 成本过高，该函数即预检查的分支选择器）；④ 控制面提前绑定后，早期 runtime 写入携带模块加载时刻的 `startupAt`，ready 后照旧重置——GC 行为不变。测试基线：新增 `tests/aiManageDaemonEarlyReadiness.test.js`（4 用例）与 `tests/cli/handlers/gatewayManageWaitPhase.test.js`（4 用例）`node --test` 落地即绿；回归锚点 `aiManageDaemonFrontendReuse` 6/6、`gatewayManageDaemonLeaf` 4/4 保持；三个改动文件 `node --check` 通过。端到端人工验收（`khy chat` 观察进度行）待用户下次实际启动时观察 |

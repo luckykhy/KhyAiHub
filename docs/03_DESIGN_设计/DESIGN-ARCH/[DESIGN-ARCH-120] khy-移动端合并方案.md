@@ -6,7 +6,7 @@
 >
 > **与 `[DESIGN-ARCH-117]` 的分工**：ARCH-117 登记「有哪些端、声明状态如何」；
 > 本文件决定「`mobile` 与 `mobile-legacy` 这两个端之间怎么并、谁是幸存者、死的那一半怎么清理」。
-> 改端矩阵仍回 ARCH-117 与仓库根 `entries/entries.json`；改合并动作先改本文件。
+> 改端矩阵仍回 ARCH-117 与仓库根 `core/entries/entries.json`；改合并动作先改本文件。
 >
 > **依据**：产物落盘与「只隔离不删除」依据 `[DESIGN-LAY-003]`（`LAYOUT-004`）；
 > 构建产物坐标依据 `[DESIGN-LAY-004]`（`LAYOUT-005`）；端点禁止字面量依据工程规则 1
@@ -26,7 +26,7 @@
 | 源码 | **已丢失**（仅剩 `dist/` 编译产物） | 在库 |
 | `dist/` 内容 | `software/khyquant/frontend` 的**编译副本**，不是 companion 自己的代码 | 不适用 |
 | `entries.json` 声明 | `mobile-legacy`，`declaredStatus: broken`，标记命中 **0/4** | `mobile`，`declaredStatus: ready` |
-| 构建入口 | `platform/khy_platform/android_build.py`（Capacitor 管线，找不到工程） | `npm run android:release` → `scripts/release/build-android.ps1`（可产出签名 APK+AAB） |
+| 构建入口 | `platform/khy_platform/android_build.py`（Capacitor 管线，找不到工程） | `npm run android:release` → `core/scripts/release/build-android.ps1`（可产出签名 APK+AAB） |
 
 `[DESIGN-ARCH-117]` §七.1 已经给出裁决方向：**改指 `apps/khy-os-client-app`，或补齐工程**。
 本方案取前者，因为补齐一条 0 源码的 Capacitor 管线等价于重写一个已经被 Flutter 端替代的应用，
@@ -202,16 +202,16 @@ note 指向 `flutter devices` 与 `npm run android:release`。
 
 | 类别 | 位置 | 处理 |
 |---|---|---|
-| 脚本硬引用 | `scripts/ci/check-dependency-size.js` | 删 `apps/khy-mobile/package.json` 条目 |
-| | `scripts/ci/check-f2e-wiring.js` | 删 MOBILE checkRestDirection 块，方向数 4→3 |
-| | `scripts/frontend/fix-var-declarations.js` | 删 `apps/khy-mobile/src` 目录项 |
-| | `scripts/frontend/cleanup-console.js` | 同上 |
-| | `scripts/frontend/fix-hardcoded-colors.js` | 同上 |
-| | `scripts/lib/buildArtifactGuard.js` | android-build 规则 scope 改指 `apps/khy-os-client-app/android/`（规则泛化，不丢覆盖） |
-| | `scripts/maintenance/clean.js` | 删 `apps/khy-mobile/android/app/build` 条目 |
-| | `scripts/tests/buildArtifactGuard.test.js` | 测试路径改指 `apps/khy-os-client-app/android/`，删 `.npmkeep` 专测 |
+| 脚本硬引用 | `core/scripts/ci/check-dependency-size.js` | 删 `apps/khy-mobile/package.json` 条目 |
+| | `core/scripts/ci/check-f2e-wiring.js` | 删 MOBILE checkRestDirection 块，方向数 4→3 |
+| | `core/scripts/frontend/fix-var-declarations.js` | 删 `apps/khy-mobile/src` 目录项 |
+| | `core/scripts/frontend/cleanup-console.js` | 同上 |
+| | `core/scripts/frontend/fix-hardcoded-colors.js` | 同上 |
+| | `core/scripts/lib/buildArtifactGuard.js` | android-build 规则 scope 改指 `apps/khy-os-client-app/android/`（规则泛化，不丢覆盖） |
+| | `core/scripts/maintenance/clean.js` | 删 `apps/khy-mobile/android/app/build` 条目 |
+| | `core/scripts/tests/buildArtifactGuard.test.js` | 测试路径改指 `apps/khy-os-client-app/android/`，删 `.npmkeep` 专测 |
 | 产物登记 | `docs/10_规范/registry/BUILD-OUTPUTS.json` | 删 4 条 `khy-mobile-*` |
-| 端登记表 | `entries/entries.json` | 删 `mobile-legacy` 条目 |
+| 端登记表 | `core/entries/entries.json` | 删 `mobile-legacy` 条目 |
 | 文档 | `[DESIGN-ARCH-117]` §一/§七 | 标注收口，保留历史现状记录 |
 | | `README.md` / `.ai/MAP.md` | 删 khy-mobile 引用 |
 | | `[DEPLOY-MAN-018]` | 顶部加 repurpose banner（见下） |
@@ -243,10 +243,10 @@ note 指向 `flutter devices` 与 `npm run android:release`。
 | Jest `mobilePairingContract.test.js` | **11 全过** |
 | Jest `crossLauncher.unit` + `crossPlatform.auth` + 契约 | **52 全过（3 suite）** |
 | `node services/backend/bin/khy.js entry probe --json` | `mobile` ready；`mobile-legacy` 仍 `broken`（如实） |
-| `node scripts/ci/check-repo-layout.js` | `docs-index-complete: 0`，0 error |
-| `node scripts/ci/check-build-root.js` | 2 条 error 属存量 advisory，不阻断 |
-| `node scripts/ci/check-version-sync.js` | 三轨道全过 |
-| `node scripts/ci/check-agent-rules.js`（本次 5 个 JS 文件） | 0 违规 |
+| `node core/scripts/ci/check-repo-layout.js` | `docs-index-complete: 0`，0 error |
+| `node core/scripts/ci/check-build-root.js` | 2 条 error 属存量 advisory，不阻断 |
+| `node core/scripts/ci/check-version-sync.js` | 三轨道全过 |
+| `node core/scripts/ci/check-agent-rules.js`（本次 5 个 JS 文件） | 0 违规 |
 
 **跨语言端到端**（最强证据，非移植近似）：用真实 CLI 模块产出载荷，喂给真实 Dart 解析器：
 
@@ -307,10 +307,10 @@ cd services/backend && node node_modules/jest/bin/jest.js \
 node services/backend/bin/khy.js entry probe --json
 
 # 本次改到的仓库门
-node scripts/ci/check-repo-layout.js
-node scripts/ci/check-build-root.js
-node scripts/ci/check-version-sync.js
-node scripts/ci/check-agent-rules.js \
+node core/scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-build-root.js
+node core/scripts/ci/check-version-sync.js
+node core/scripts/ci/check-agent-rules.js \
   services/backend/src/services/crossPlatform/crossLauncher.js \
   services/backend/src/cli/handlers/crossPlatform.js \
   services/backend/src/constants/serviceDefaults.js

@@ -46,7 +46,7 @@
 
 | # | 维度 | 原判 | 实测判定 | 证据（khyaihub 侧） |
 |---|---|---|---|---|
-| 1 | 双形态界面 | 星瑶更完整 | **误判** | khy 三形态：TUI（`cli/` 192+ 文件）+ Electron 桌面（`apps/khyos-desktop`）+ Web 管理 UI；星瑶为 TUI + pywebview GUI 双形态 |
+| 1 | 双形态界面 | 星瑶更完整 | **误判** | khy 三形态：TUI（`cli/` 192+ 文件）+ Electron 桌面（`desktop`）+ Web 管理 UI；星瑶为 TUI + pywebview GUI 双形态 |
 | 2 | 终端体验 | 星瑶领先 | **部分误判** | 主题 8 套（`themeRegistry.js:210`）、Markdown 双渲染器（`markdownRenderer.js:823/892`）、思考流（`repl/thinkingRender.js:45`）、@挂载（`atMentionInject.js:97`）、Tab 补全（`router.js:3429`）全在；**真缺口仅 tokens/s**（`turnStats.js:104` 只拼 elapsed/toolCount/tokens） |
 | 3 | 工具数量 | 星瑶 94 占优 | **误判-反向** | khy 默认注册 **198** 个（`tools/index.js:133-271` 三阶段自动发现，实测 `TOTAL=198`）；工具面经 `effectiveToolSurface.js:142-147` 提取 |
 | 4 | 多模型网关 | khy 领先 | 确认 | 16 适配器级联 + 熔断 + 人民币计价（`aiGateway.js`），星瑶无对等物 |
@@ -66,7 +66,7 @@
 | 18 | 文档体系 | khy 领先 | 确认 | 1,083 篇编号轴 01–19 |
 | 19 | 部署分发 | khy 领先 | 确认 | PyPI + npm + Docker + portable |
 | 20 | 社区影响 | 星瑶领先 | **真差距-非代码** | 0 vs 49 star。运营项，归 T-028 种子用户相邻面，不进技术方案 |
-| 21 | License | 星瑶领先 | **需人拍板** | 本仓无 LICENSE 文本载体；`runtime/node/backend/package.json:91` 声明 `LicenseRef-Source-Available` 无文本；`docs/08_MGMT_项目管理/00_INDEX` 「已知缺口」已登记（B-S4.1 未闭合）。**文本须由项目所有者撰写，AI 不代笔** |
+| 21 | License | 星瑶领先 | **需人拍板** | 本仓无 LICENSE 文本载体；`core/runtime/node/backend/package.json:91` 声明 `LicenseRef-Source-Available` 无文本；`docs/08_MGMT_项目管理/00_INDEX` 「已知缺口」已登记（B-S4.1 未闭合）。**文本须由项目所有者撰写，AI 不代笔** |
 | 22 | 版本管理 | 星瑶领先 | **部分真缺口** | 有 tag 但断更：9 个 tag 最新 `v1.1.15`，`pyproject.toml` 已 1.3.0；星瑶 38 tag 跟随到 v1.4.4。缺的是「tag 跟随版本」的纪律执行，不是体系 |
 
 **统计**：原判「星瑶领先/更完整」14 行 → 完全误判 5 行（1/3/6/9/14）、部分误判 5 行（2/7/8/10/11）、
@@ -191,8 +191,8 @@ recall 契约缺一半的原因就在这里；② 无「召回压缩前历史」
    文本载体）降级，不取 verbatim/vendored/fork
 5. 借鉴方式：idea —— 两条结论均可一句话抽象，本仓从零实现
 6. 落点与现有实现对比：
-   a. 落点：runtime/node/backend/src/services/cronScheduler.js（后端 canonical）与
-      apps/khyos-desktop/src/main/automationStore.ts（桌面 canonical），两侧同构扩展
+   a. 落点：core/runtime/node/backend/src/services/cronScheduler.js（后端 canonical）与
+      desktop/src/main/automationStore.ts（桌面 canonical），两侧同构扩展
    b. 四步检索：① 符号检索 catch-up/backfill/missedWindow 全仓零命中，确认无既有补跑；
       ② 现有去重逻辑（:361-373 / :470-474）是补跑的天然挂点，不新建调度器；
       ③ 模式注册表 Strategy 既有；④ 层级 L2 services + 桌面 main
@@ -371,7 +371,7 @@ LICENSE 文本（所有者撰写）+ tag 纪律（人执行推送）。**本方�
 | 竞品情报图谱（12 项目全景） | [MGMT-RPT-016]（本轮建议追加星瑶行，见 §十） |
 | 上下文压缩的数学建模公开设计 | [DESIGN-MATH-005]（X-07 的模板样板） |
 | 版本同步与发布触发纪律 | [DESIGN-SEMVER-002]（tag 断更归 X-06b） |
-| 能力自评三级清单（防「未宣称即未实现」误判的常设查阅点） | `works/record/ai/CAPABILITY-CLAIMS.md`（2026-11-30 随本文建；AGENTS.md 须知第 6 条有指针） |
+| 能力自评三级清单（防「未宣称即未实现」误判的常设查阅点） | `core/works/record/ai/CAPABILITY-CLAIMS.md`（2026-11-30 随本文建；AGENTS.md 须知第 6 条有指针） |
 
 **一条边界**：本文每项落地**不替代任务面**。X-01/X-02/X-03/X-04/X-05 均无既有任务覆盖，
 按 011 §五 边界「先立任务再动手」；X-06 是人的决定，不立 AI 任务。
@@ -387,7 +387,7 @@ LICENSE 文本（所有者撰写）+ tag 纪律（人执行推送）。**本方�
 | 新机制落地阶段（PROCESS-008） | X-02 补跑默认关 + flagRegistry 登记 + S1 观察者起步；升阶看样本量不看时间 |
 | 版本（PROCESS-005 R-1） | 本文档仅文档改动 → **不 bump**；不推 tag、不推送（PROCESS-001） |
 | 结构锁 | 新文件落在既有目录内（`docs/08_MGMT_项目管理/MGMT-PLAN/`），根目录零新增 |
-| 工程规则四红线 | 任何落地跑 `node scripts/ci/check-agent-rules.js --changed`；X-05 注意规则 2.1（状态行简洁） |
+| 工程规则四红线 | 任何落地跑 `node core/scripts/ci/check-agent-rules.js --changed`；X-05 注意规则 2.1（状态行简洁） |
 | 软著（PROCESS-010） | 本文不触及界面标题/产品名/版本串；若 X-07 总册将来进登记材料候选，按 C-E 九问过一遍 |
 
 ---
@@ -401,12 +401,12 @@ findstr /s /n /c:"KHY_FSM_ENABLED" runtime\node\backend\src\utils\flagRegistry\i
 findstr /s /n /c:"memoryCompressor" runtime\node\backend\src\*.js             # 仅注释=零调用方
 git tag                                                                       # 9 个，最新 v1.1.15
 node -e "console.log(require('fs').readFileSync('pyproject.toml','utf8').match(/version\s*=\s*.([0-9.]+)/)[1])"  # 1.3.0
-node scripts/ci/check-delivery-baseline.js --json                            # 棘轮四线读数
+node core/scripts/ci/check-delivery-baseline.js --json                            # 棘轮四线读数
 
 # 落地后（每项）
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-repo-layout.js
-node scripts/ci/check-proposal-index.js
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-proposal-index.js
 ```
 
 **索引同步建议**（随本文发布执行）：① `docs/08_MGMT_项目管理/MGMT-PLAN/00_INDEX_MGMT-PLAN-总目录.md`
@@ -450,7 +450,7 @@ node scripts/ci/check-proposal-index.js
 
 | 文件 | 作用 |
 |---|---|
-| `works/record/ai/CAPABILITY-CLAIMS.md` | 能力自评三级清单：22 维纠正记录 + 五件套速查 + 「名义具备生产未接线」登记处 + 可复跑实测基线。**回答「本仓有没有 X」之前先查它** |
+| `core/works/record/ai/CAPABILITY-CLAIMS.md` | 能力自评三级清单：22 维纠正记录 + 五件套速查 + 「名义具备生产未接线」登记处 + 可复跑实测基线。**回答「本仓有没有 X」之前先查它** |
 | `AGENTS.md`「AI 助手须知」第 6 条 | 指针进每次会话全文注入的 compat 层——误判发生的地方就是执行面 |
 
 判据范式取自 `docs/10_规范/registry/CAPABILITY-VOCAB.json`（「实测，不是愿望」）。

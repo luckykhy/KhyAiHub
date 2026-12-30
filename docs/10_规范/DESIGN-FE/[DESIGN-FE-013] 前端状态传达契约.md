@@ -113,7 +113,7 @@ const loadingStatusText = computed(() =>
 本轮实跑（完整命令与输出见 §6）：
 
 ```
-$ node scripts/ci/check-agent-rules.js delivery/web/ai-frontend/src
+$ node core/scripts/ci/check-agent-rules.js core/delivery/web/ai-frontend/src
 Summary: 0 error(s), 2 warning(s) across 198 file(s) scanned.
 ```
 
@@ -128,7 +128,7 @@ Summary: 0 error(s), 2 warning(s) across 198 file(s) scanned.
 
 所以真实缺口是两条，且**必须按顺序修**（见 §6.1）：
 
-1. **词表只覆盖 6 个 token**（`scripts/ci/check-agent-rules.js:146-153`）：
+1. **词表只覆盖 6 个 token**（`core/scripts/ci/check-agent-rules.js:146-153`）：
    `正在工作 / 处理中 / 尝试连接 / loading / processing / connecting`。
    AGENTS.md 规则 2 正文列的「加载中」「请稍候」等**不在表内**。
 2. **纯文本节点不在判定面上**。放宽 `STATUS_CONTEXT_HINTS` 会扩大覆盖，
@@ -348,7 +348,7 @@ E-2 会让 AIChat 的模型面板在失败时**从「暂无可用模型」变红
 **本规则是本文唯一一条「不改后端就等于没做」的规则。** 事实：
 
 ```js
-// runtime/node/backend/src/bridge/aiChatConsumer.js:133-141
+// core/runtime/node/backend/src/bridge/aiChatConsumer.js:133-141
 } else if (t === 'tool_result') {
   const success =
     typeof chunk.success === 'boolean'
@@ -367,7 +367,7 @@ E-2 会让 AIChat 的模型面板在失败时**从「暂无可用模型」变红
 **而另一条通道口径相反**：
 
 ```js
-// runtime/node/backend/src/cli/aiRequestParsers.js:403-415
+// terminal/src/cli/aiRequestParsers.js:403-415
 let normalizedSuccess;
 if (typeof chunk.success === 'boolean')      normalizedSuccess = chunk.success;
 else if (typeof chunk.isError === 'boolean')  normalizedSuccess = !chunk.isError;
@@ -578,7 +578,7 @@ export function describeLoadError(err, subject, fix) {
 `AIChat.vue:1839` 的上传走 `authedFetch` 默认 **固定墙钟 30s**（`authedFetch.js:19`
 `DEFAULT_TIMEOUT = Number(import.meta.env.VITE_AI_HTTP_TIMEOUT_MS) || 30000`），
 经 `authedFetch.js:17` 的 `import { createAuthHeaders, fetchWithTimeout } from '@khy/ui-shared'`
-引入 `runtime/substrate/platform/packages/ui-shared/src/http/fetchWithTimeout.js:22-28`
+引入 `core/runtime/substrate/platform/packages/ui-shared/src/http/fetchWithTimeout.js:22-28`
 （**注意：不在 `src/api/` 下，照错路径找会落空**）。
 超时抛 `new DOMException('timeout', 'AbortError')`，被 `AIChat.vue:1877-1879` 原样取 `err.message` 展示——
 用户看到的就是「timeout」三个字母。
@@ -709,10 +709,10 @@ leaving httpPending stuck at +1」）。
 1. `ui-shared/board/*` 的状态色改引 `--khy-success/-warning/-danger`，**且必须带 fallback**：
    `var(--khy-success, #059669)`。
    **不能照字面只写 `var(--khy-success)`**——`ui-shared` 是 pnpm workspace 共享包
-   （`delivery/web/ai-frontend/node_modules/@khy/ui-shared` → `runtime/substrate/platform/packages/ui-shared`），
-   而 **khyquant 自己定义了不同的值**：`delivery/channel/khyquant/frontend/src/styles/theme.css:12`
+   （`core/delivery/web/ai-frontend/node_modules/@khy/ui-shared` → `core/runtime/substrate/platform/packages/ui-shared`），
+   而 **khyquant 自己定义了不同的值**：`core/delivery/channel/khyquant/frontend/src/styles/theme.css:12`
    `--khy-success: #52c41a`。在共享包里写死 ai-frontend 的品牌色，等于让 ui-shared 从「中性层」退化成「某端主题层」。
-   （爆炸半径有限：`grep -rn "ui-shared/board\|TaskBoard\|TaskCard" delivery/channel/khyquant/frontend/src`
+   （爆炸半径有限：`grep -rn "ui-shared/board\|TaskBoard\|TaskCard" core/delivery/channel/khyquant/frontend/src`
    零命中，khyquant 不引用看板组件。）
 2. 在 `newapi-theme.css` 补 `--el-color-*-light-9` 的重映射，使 EP 组件与 khy 组件共用同一组值。
 3. 任何 `fg/bg` 配对必须实算对比度，亮暗各自达标（`[DESIGN-FE-012]` §3.2 规则③）。
@@ -753,8 +753,8 @@ leaving httpPending stuck at +1」）。
 
 | 检查 | 命令 | 输出 |
 |------|------|------|
-| 规则 1/2/3/4 静态体检 | `node scripts/ci/check-agent-rules.js delivery/web/ai-frontend/src` | `Summary: 0 error(s), 2 warning(s) across 198 file(s) scanned.` — 两条 warning 是 `useWxBinding.js:264`（`status: 'connecting'`）与 `KhyOsDesktop.vue:40`（模板 `v-if="connecting…"`，被 `STATUS_CONTEXT_HINTS` 第 7 条命中） |
-| 美学守卫 | `node scripts/ci/check-aesthetics.js` | `[aesthetics] checked=59 findings=43 exit=0`。按端分计数：**`surfaces.web=null` 12 条 / `surfaces.tui=null` 31 条**，其余 0 条 |
+| 规则 1/2/3/4 静态体检 | `node core/scripts/ci/check-agent-rules.js core/delivery/web/ai-frontend/src` | `Summary: 0 error(s), 2 warning(s) across 198 file(s) scanned.` — 两条 warning 是 `useWxBinding.js:264`（`status: 'connecting'`）与 `KhyOsDesktop.vue:40`（模板 `v-if="connecting…"`，被 `STATUS_CONTEXT_HINTS` 第 7 条命中） |
+| 美学守卫 | `node core/scripts/ci/check-aesthetics.js` | `[aesthetics] checked=59 findings=43 exit=0`。按端分计数：**`surfaces.web=null` 12 条 / `surfaces.tui=null` 31 条**，其余 0 条 |
 | 前端测试 | `npm run test:frontend`（= `vitest run`） | **未能原样执行（未跑）**。本机 pnpm store 残缺：`failed to load config from vite.config.js` → `Cannot find package '@vitejs+plugin-vue@5.2.4…node_modules/vite/index.js'`。**本轮未跑通任何 vitest 断言** |
 | WCAG 对比度复算 | — | **未跑**。§5.1 的 1.00:1 / 14.71:1 沿用初稿，本轮只核了色值来源（`newapi-theme.css:253` `#161b22`、`:259` `#161b26`、`:94-96` 三色） |
 
@@ -787,7 +787,7 @@ leaving httpPending stuck at +1」）。
 
 | 文档 | 现写 | 事实 |
 |------|------|------|
-| `[DESIGN-FE-012]:144`、`:412`、`:459`、§6 第 6 行 | 「`check-aesthetics.js` 尚未落地（当前不存在）」、「CI 强制依赖 check-aesthetics.js（待落地）」 | **文件存在，239 行，在 CI 跑**，`node scripts/ci/check-aesthetics.js` → `[aesthetics] checked=59 findings=43 exit=0`。而 `grep -niE "contrast\|ratio\|luminance" scripts/ci/check-aesthetics.js` 只命中 `:133-134` 的 rationale 非空检查，**没有任何对比度计算**——文档说没做的事做了，文档说有做的事没做，**两头都错** |
+| `[DESIGN-FE-012]:144`、`:412`、`:459`、§6 第 6 行 | 「`check-aesthetics.js` 尚未落地（当前不存在）」、「CI 强制依赖 check-aesthetics.js（待落地）」 | **文件存在，239 行，在 CI 跑**，`node core/scripts/ci/check-aesthetics.js` → `[aesthetics] checked=59 findings=43 exit=0`。而 `grep -niE "contrast\|ratio\|luminance" core/scripts/ci/check-aesthetics.js` 只命中 `:133-134` 的 rationale 非空检查，**没有任何对比度计算**——文档说没做的事做了，文档说有做的事没做，**两头都错** |
 | `[DESIGN-FE-001]:90` / `:303`(G5)、`[DESIGN-FE-003]:51` | 「间距与字号目前没有 token（实测 `--khy-space-*`、`--khy-text-*` 不存在）」 | `newapi-theme.css:108-117` 已定义 `--khy-space-1..16` 共 10 档、`:128-131` 定义 `--khy-text-xs..2xl` 共 6 档。真实缺口是**消费率**：`grep -rn "khy-space-" --include="*.vue" src` = **0 处**。把缺口改述为「令牌已存在，0 组件消费，收敛方向是组件间距改走令牌」 |
 | `[DESIGN-FE-004]:47` / `:226-231`、`[DESIGN-FE-012]:283` | 「`.mt-8` = `margin-top: var(--khy-space-2)`」「工具类映射到 `--khy-space-*`」 | `newapi-theme.css` 里 18 处 `--khy-space-` **全是定义与 self 引用**，无任何 `.mt-8` 之类工具类。FE-004 六层模型的 Utilities 层在代码中不存在，而文档把它当既有层描述——**错误还被 FE-012 §3.4 转抄复制传播**。标注为「目标态，仓内未落地」 |
 
@@ -803,7 +803,7 @@ leaving httpPending stuck at +1」）。
 | `classifyKhyError.mjs:13` 是 `PERMISSION_DENIED` | `:13` **正确**（`:11` 是 `MODULE_NOT_FOUND`，`:13` 才是 `PERMISSION_DENIED`） |
 | `router/index.js:602-609` 含 `router.replace('/500')` | 块是 `:602-610`，`router.replace` 在 `:610` |
 | `MAX_RESTARTART_ATTEMPTS` | **拼写不存在**。真名 `MAX_RESTART_ATTEMPTS`，定义 `useDaemonHealth.js:21`，引用 `:54` |
-| `src/api/fetchWithTimeout.js` | **该路径不存在**。实现在 `runtime/substrate/platform/packages/ui-shared/src/http/fetchWithTimeout.js`，经 `authedFetch.js:17` 引入 |
+| `src/api/fetchWithTimeout.js` | **该路径不存在**。实现在 `core/runtime/substrate/platform/packages/ui-shared/src/http/fetchWithTimeout.js`，经 `authedFetch.js:17` 引入 |
 | `grep 'running'` 只命中 4 处 | 非测试文件命中 **6** 处（多 `useDaemonHealth.js:60`、`aiChatEventUtils.js:243`），但**结论（无 orphan 清理）成立** |
 | 「三处视图用『刷新本页』」 | `grep -rn "刷新本页" src/` 只有 **1 处**：`UserHome.vue:487`（文案来源，非 alert 渲染块 `:28-35/:71-78`） |
 | aesthetics 43 条「全部是 web」 | web 12 / tui 31 |
@@ -815,7 +815,7 @@ leaving httpPending stuck at +1」）。
 | # | 缺口 | 落点 | 收敛方向 |
 |---|------|------|---------|
 | G-1 | 11 处 `catch {}` 丢弃错误对象 | `AccountPool.vue:547/:578` 等 | 接 `err` + 三维模板（规则 X-1） |
-| G-2 | `check-agent-rules.js` 词表与正文不符；**且枚举/i18n 豁免未实现**，与放宽扫描面构成先后依赖 | `scripts/ci/check-agent-rules.js:146-153` / `:169-178` / `:586-603` | 先补豁免，再补词表，最后放宽上下文 |
+| G-2 | `check-agent-rules.js` 词表与正文不符；**且枚举/i18n 豁免未实现**，与放宽扫描面构成先后依赖 | `core/scripts/ci/check-agent-rules.js:146-153` / `:169-178` / `:586-603` | 先补豁免，再补词表，最后放宽上下文 |
 | G-3 | `a11yContract.test.js` 有一条无断言的假守卫 | `:150-170` | 补断言或删除 |
 | G-4 | `designTokenCompliance` 基线 999；**且「实测值」本轮无法复现**（vitest 未跑通） | `:140` | 实测 + 明确余量；先修本机 store |
 | G-5 | `check-aesthetics.js` 43 条全为 null 误报（web 12 / tui 31） | `:183-186` | null 分流为 info |
@@ -827,7 +827,7 @@ leaving httpPending stuck at +1」）。
 | G-11 | 动效令牌 `--khy-duration-*`/`--khy-easing-*` 定义了 0 处使用，全是字面时长 | `newapi-theme.css:523/:501-512` | 替换字面量；`khy-fade-in` 与卡片 hover 位移纳入现有 reduced-motion 块 |
 | G-12 | `UserHome.vue:487` 的修复建议写「刷新本页」，但页面上没有刷新按钮 | `UserHome.vue:487`（文案来源） | 页头 actions 槽加统一「刷新」按钮 |
 | G-13 | 三个品牌组件各用一套尺寸档；`KhyIcon` 的 `small` 拼写静默回落到 md | `KhyIcon.vue:34/:93`、`KhyAvatar.vue:4/:19`、`KhyLogo.vue:8` | 共享 sm/md/lg；size 加白名单校验 |
-| G-14 | **后端 `success` 兜底**：`aiChatConsumer.js:140` 的 `: true` 使前端 R-1 的 `unknown` 分支永不进入 | `runtime/node/backend/src/bridge/aiChatConsumer.js:133-141` | 改为「缺失时不广播该字段」；**必须先于前端 R-1 落地**，见 R-1 的顺序约束 |
+| G-14 | **后端 `success` 兜底**：`aiChatConsumer.js:140` 的 `: true` 使前端 R-1 的 `unknown` 分支永不进入 | `core/runtime/node/backend/src/bridge/aiChatConsumer.js:133-141` | 改为「缺失时不广播该字段」；**必须先于前端 R-1 落地**，见 R-1 的顺序约束 |
 | G-15 | **两条通道 `success` 语义分歧**：`aiChatConsumer.js:134`（缺失→true）vs `aiRequestParsers.js:403-415`（缺失→省略） | 同上两处 | 统一为「缺失即省略」，前端才有 unknown 可判 |
 | G-16 | R-4 落地会打红既有测试 | `src/views/aiChatEventUtils.toolEvents.test.js:229/:238/:249` | 同一提交内同步改这三条断言；该文件混双 runner，只有 vitest 跑得到 |
 | G-17 | X-2 的兜底表无 404 条目时侥幸不挂 `loadError.test.js:29`，但无保障 | `src/api/loadError.test.js:29` | `FIX_BY_STATUS` 为每个已有分支保留可达路径；新增条目须同步查该测试 |

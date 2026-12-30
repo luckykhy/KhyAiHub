@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-DOC-004] 文档实现状态标注规范.md -->
 <title>[DESIGN-DOC-004] 文档实现状态标注规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,11 +30,11 @@
 <p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
 <blockquote><p><strong>标记依据</strong>：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。</p></blockquote>
 <h1 id="design-doc-004-文档实现状态标注规范">[DESIGN-DOC-004] 文档实现状态标注规范<a class="anchor" href="#design-doc-004-文档实现状态标注规范" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>规则 ID</strong>：<code>DOCS-005</code>　<strong>域</strong>：DOCS　<strong>门档</strong>：pr　<strong>优先级</strong>：P1<br><strong>执行面</strong>：<code>scripts/ci/check-doc-drift.js</code>（S1 观察者，恒 exit 0）<br><strong>本文是语义真源</strong>；机器可读的机制登记在 <code>docs/10_规范/registry/RULES-REGISTRY.json</code><br>与 <code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>。</p></blockquote>
+<blockquote><p><strong>规则 ID</strong>：<code>DOCS-005</code>　<strong>域</strong>：DOCS　<strong>门档</strong>：pr　<strong>优先级</strong>：P1<br><strong>执行面</strong>：<code>core/scripts/ci/check-doc-drift.js</code>（S1 观察者，恒 exit 0）<br><strong>本文是语义真源</strong>；机器可读的机制登记在 <code>docs/10_规范/registry/RULES-REGISTRY.json</code><br>与 <code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>。</p></blockquote>
 <!-- RULES-REGISTRY: DOCS-005 -->
 <hr>
 <h2 id="一-要解决的问题-仓库里没有任何东西能回答-谁先谁后">一、要解决的问题：仓库里没有任何东西能回答「谁先谁后」<a class="anchor" href="#一-要解决的问题-仓库里没有任何东西能回答-谁先谁后" aria-label="锚点">#</a></h2>
-<p>本仓 991 份文档里只有 <strong>127 份</strong>带 <code>&lt;!-- IMPL-STATUS: ... --&gt;</code> 标记，<br>而<strong>没有任何脚本消费该标记</strong>（grep 全 <code>scripts/</code> 零命中）。也就是说<br>「这份设计落码了没有」从来只是一句人工约定，没有任何东西会因它说错而报警。</p>
+<p>本仓 991 份文档里只有 <strong>127 份</strong>带 <code>&lt;!-- IMPL-STATUS: ... --&gt;</code> 标记，<br>而<strong>没有任何脚本消费该标记</strong>（grep 全 <code>core/scripts/</code> 零命中）。也就是说<br>「这份设计落码了没有」从来只是一句人工约定，没有任何东西会因它说错而报警。</p>
 <p>它已经说错了，且不是个别：</p>
 <table><thead><tr><th>文档</th><th>标记</th><th>实情</th></tr></thead><tbody><tr><td><code>[DESIGN-ARCH-131]</code></td><td>首行 <code>done</code></td><td>同一文件第 4 行写「设计提案（未落地）」，第 597 行写「本文档为设计提案，未落地任何代码」；三棵代码树 grep 0 命中</td></tr><tr><td><code>[DESIGN-ARCH-030]</code></td><td><code>done</code></td><td>整套实现（<code>self_healer.js</code>、<code>build.sh</code>、16 例测试、<code>ProgressRenderer</code>）已从仓库消失</td></tr><tr><td><code>[DESIGN-ARCH-001]~[049]</code></td><td>42 篇中 35 篇 <code>done</code></td><td>该标记与实际漂移严重脱节，把 <code>done</code> 当可信信号会踩上面几条</td></tr></tbody></table>
 <p><strong>判据不是「有没有用 AI」，是「标记与代码是否一致」。</strong> 本规范只解决这一件事。</p>
@@ -51,7 +52,7 @@
 <p>范围内未标注者单列 <code>impl-status-missing-in-scope</code>——<strong>缺标记不是错，是账未清</strong>，<br>故不并入漂移 finding，只作为待补清单暴露。</p>
 <hr>
 <h2 id="三-判据-锚定路径存在性-信号-a">三、判据：锚定路径存在性（信号 A）<a class="anchor" href="#三-判据-锚定路径存在性-信号-a" aria-label="锚点">#</a></h2>
-<p>从文档反引号里抽出<strong>根锚定</strong>路径，逐条判其在仓库中是否存在。<br>搬迁过路径的，先过 2026-10-05 方案 P 的 7 组前缀映射，再退到同名兜底<br>（只在 <code>scripts/</code> <code>entries/</code> <code>works/</code> 子树内找，且必须<strong>唯一命中</strong>）。</p>
+<p>从文档反引号里抽出<strong>根锚定</strong>路径，逐条判其在仓库中是否存在。<br>搬迁过路径的，先过 2026-10-05 方案 P 的 7 组前缀映射，再退到同名兜底<br>（只在 <code>core/scripts/</code> <code>core/entries/</code> <code>works/</code> 子树内找，且必须<strong>唯一命中</strong>）。</p>
 <p><strong>实测（2026-10-18 首轮）</strong>：991 份 md、352 条候选路径，映射后仍缺失 <strong>61 条</strong>；<br>其中标 <code>done</code> 的 <strong>54 条</strong>、标 <code>todo</code> 的 <strong>7 条</strong>。<br><code>done</code> 与 <code>todo</code> 的这个不对称就是它有区分力的证据——<br>若两者相当，则标记不携带信息，本守卫无意义。</p>
 <h3 id="3-0-三个状态值">3.0 三个状态值<a class="anchor" href="#3-0-三个状态值" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>状态</th><th>含义</th><th>路径缺失是否算漂移</th></tr></thead><tbody><tr><td><code>done</code></td><td>设计已落码，正文所列实现路径应当存在</td><td><strong>算</strong> —— 这正是本守卫抓的东西</td></tr><tr><td><code>todo</code></td><td>尚未落码（调研 / 提案 / 规划）</td><td>不算：写尚不存在的路径是规划本身</td></tr><tr><td><code>superseded</code></td><td>曾落码，实现已不在仓库；文档保留为设计记录</td><td>不算，但单列 <code>impl-status-superseded-historical</code> 供审计追溯</td></tr></tbody></table>
@@ -61,11 +62,11 @@
 <h3 id="3-2-三条必须写在代码里的判据细节">3.2 三条必须写在代码里的判据细节<a class="anchor" href="#3-2-三条必须写在代码里的判据细节" aria-label="锚点">#</a></h3>
 <p>它们各自都造成过<strong>假阴性</strong>，即漏掉本守卫最该抓的那类漂移，<br>且都是靠拿已确证的样本反查才发现的：</p>
 <ol><li><strong>搬迁映射必须落到真实存在的文件</strong>，不能只判前缀目录存在。</li></ol>
-<p>否则 <code>packaging/self-heal/build.sh</code> 会因 <code>packaging/</code> 已整体搬到 <code>works/ship/</code><br>   而被判为「已搬迁、存在」，而那份实现其实<strong>在搬迁中丢了</strong>。</p>
+<p>否则 <code>packaging/self-heal/build.sh</code> 会因 <code>packaging/</code> 已整体搬到 <code>core/works/ship/</code><br>   而被判为「已搬迁、存在」，而那份实现其实<strong>在搬迁中丢了</strong>。</p>
 <ol><li><strong>锚定判定必须在搬迁映射之后</strong>，不能放在前面。</li></ol>
 <p><code>packaging/</code> 早已不在仓库根，先锚定会把它当相对片段直接丢掉。</p>
-<ol><li><strong>同名兜底必须覆盖 <code>runtime/</code> <code>delivery/</code> <code>apps/</code></strong>，不能只搜</li></ol>
-<p><code>scripts/</code> <code>entries/</code> <code>works/</code>。domain 化把 <code>src/services/X.js</code> 拆到了<br>   <code>src/services/domain/&lt;域&gt;/X.js</code>——实测 10 条（<code>budgetExecutor.js</code>、<br>   <code>distiller.js</code>、<code>sidebarRail.js</code>、<code>ccMcpBridge.js</code> 等）正是这样被误判成<br>   「实现消失」，而它们的实现其实都在。</p>
+<ol><li><strong>同名兜底必须覆盖 <code>runtime/</code> <code>core/delivery/</code> <code>apps/</code></strong>，不能只搜</li></ol>
+<p><code>core/scripts/</code> <code>core/entries/</code> <code>works/</code>。domain 化把 <code>src/services/X.js</code> 拆到了<br>   <code>src/services/domain/&lt;域&gt;/X.js</code>——实测 10 条（<code>budgetExecutor.js</code>、<br>   <code>distiller.js</code>、<code>sidebarRail.js</code>、<code>ccMcpBridge.js</code> 等）正是这样被误判成<br>   「实现消失」，而它们的实现其实都在。</p>
 <p>第三条同时把守卫的运行时间从 14s 降到 &lt;1s（一次扫描建索引，供全批复用）。</p>
 <hr>
 <h2 id="四-为什么不用-git-时间戳判先后">四、为什么不用 git 时间戳判先后<a class="anchor" href="#四-为什么不用-git-时间戳判先后" aria-label="锚点">#</a></h2>
@@ -82,7 +83,7 @@
 <h2 id="五-落地阶段与升阶">五、落地阶段与升阶<a class="anchor" href="#五-落地阶段与升阶" aria-label="锚点">#</a></h2>
 <p><code>STAGE = 'S1'</code>：<strong>观察者，只记录不阻断，恒 exit 0</strong>。<br>这是 <code>[DESIGN-PROCESS-002]</code>（<code>PROCESS-006</code>）四阶段制的第一阶，<br><strong>不得直接进门禁档</strong>（PP-1）。</p>
 <p><strong>升阶是人的决定，不是脚本的决定。</strong> 一次只升一阶（PP-6），须同时改三处：</p>
-<table><thead><tr><th>#</th><th>位置</th></tr></thead><tbody><tr><td>1</td><td><code>scripts/ci/check-doc-drift.js</code> 的 <code>STAGE</code> 常量</td></tr><tr><td>2</td><td><code>RULES-REGISTRY.json</code> 中 <code>DOCS-005</code> 的 <code>severity</code></td></tr><tr><td>3</td><td><code>FEATURE-OWNERSHIP.json</code> 中 <code>doc-drift-guard</code> 的 <code>stage</code></td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>位置</th></tr></thead><tbody><tr><td>1</td><td><code>core/scripts/ci/check-doc-drift.js</code> 的 <code>STAGE</code> 常量</td></tr><tr><td>2</td><td><code>RULES-REGISTRY.json</code> 中 <code>DOCS-005</code> 的 <code>severity</code></td></tr><tr><td>3</td><td><code>FEATURE-OWNERSHIP.json</code> 中 <code>doc-drift-guard</code> 的 <code>stage</code></td></tr></tbody></table>
 <p>毕业看<strong>样本量不看时间</strong>：S1→S2 需 ≥200 条样本且无解释不了的样本；<br>S2→S3 需 ≥50 条提示后误报率 &lt;10%；S3→S4 需 ≥20 次真实拦截且豁免率 &lt;20%。</p>
 <blockquote><p>⚠ <strong><code>severity</code> 必须显式写 <code>advisory</code></strong>。<code>check-rollout-stage.js:197</code> 的 PP-3<br>会<strong>复算</strong> ruleguard 的 <code>gateStrength()</code>，未声明 severity 时 P1 会<strong>派生</strong>成<br>blocking 而报 error。「没写 severity」与「写了 advisory」字面完全不同、效果可能一样。</p></blockquote>
 <p><strong>S1 期间请勿据本守卫批量改文档</strong>：它有约 10% 已知误报（§3.1），<br>且 864 份无标记文档完全不在其视野内。它的用途是<strong>给出候选清单供人工判断</strong>，<br>不是自动裁决。</p>
@@ -94,7 +95,7 @@ npm run check:doc-drift:list     <span class="hljs-comment"># 全量「标 done 
 <hr>
 <h2 id="七-首轮收口结果-2026-10-18">七、首轮收口结果（2026-10-18）<a class="anchor" href="#七-首轮收口结果-2026-10-18" aria-label="锚点">#</a></h2>
 <p>首轮 61 条缺失按「能不能机械修」分四类，逐类处置：</p>
-<table><thead><tr><th>类</th><th>条数</th><th>处置</th><th>依据</th></tr></thead><tbody><tr><td>误报：命名模板 / <code>node_modules</code></td><td>7</td><td>改守卫排除</td><td><code>&lt;域&gt;.js</code> 是占位写法，判它存在永远为假</td></tr><tr><td>路径已迁，仓内唯一同名</td><td>6</td><td>改文档指向真身</td><td><code>archDebtScan.js</code> → <code>runtime/node/backend/scripts/</code> 等</td></tr><tr><td>domain 化后路径变更</td><td>10</td><td>改守卫同名兜底覆盖面</td><td>实现其实都在 <code>domain/&lt;域&gt;/</code> 下</td></tr><tr><td>实现确实不在仓库</td><td>38</td><td>据实改标记 + 写明原因</td><td>见下</td></tr></tbody></table>
+<table><thead><tr><th>类</th><th>条数</th><th>处置</th><th>依据</th></tr></thead><tbody><tr><td>误报：命名模板 / <code>node_modules</code></td><td>7</td><td>改守卫排除</td><td><code>&lt;域&gt;.js</code> 是占位写法，判它存在永远为假</td></tr><tr><td>路径已迁，仓内唯一同名</td><td>6</td><td>改文档指向真身</td><td><code>archDebtScan.js</code> → <code>core/scripts/</code> 等</td></tr><tr><td>domain 化后路径变更</td><td>10</td><td>改守卫同名兜底覆盖面</td><td>实现其实都在 <code>domain/&lt;域&gt;/</code> 下</td></tr><tr><td>实现确实不在仓库</td><td>38</td><td>据实改标记 + 写明原因</td><td>见下</td></tr></tbody></table>
 <p>最后一类又分两种，<strong>改法不同</strong>：</p>
 <ul><li><strong><code>todo</code>（2 份）</strong>：文档自述就是「调研 / 提案 / 借鉴清单 / 未实施任何代码改动」，</li></ul>
 <p>原 <code>done</code> 是误标 → 改 <code>todo</code>。</p>
@@ -121,7 +122,7 @@ npm run check:doc-drift:list     <span class="hljs-comment"># 全量「标 done 
 <p>复核中还修掉一个<strong>自我实现的假否定</strong>：批量补标时我写的「标记依据」行本身<br>含「调研 / 提案 / 规划」等词，分类器把自己的说明读成了文档的自述，<br>使 2 份本该升标的文档被误判。修法是分类前先剥掉该行——<br>任何自动化判据读自己的输出，都必须先隔离。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-003] README 内容规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-DOC-003] README 内容规范</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-005] 文档可执行主张校验规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-DOC-005] 文档可执行主张校验规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

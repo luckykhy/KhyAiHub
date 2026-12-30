@@ -6,14 +6,14 @@
  *
  *   node _产物/build-root-demo.js --all                    # 12 场景矩阵
  *   node _产物/build-root-demo.js --scenario=scatter-new   # 单场景
- *   node _产物/build-root-demo.js --files="A:entries/x,B:apps/y/dist"
+ *   node _产物/build-root-demo.js --files="A:core/entries/x,B:apps/y/dist"
  *   node _产物/build-root-demo.js --scan                   # 真实仓库（只读）
  *   node _产物/build-root-demo.js --audit-clean            # clean.js 登记表体检
  *
  * ## 它为什么存在
  *
  * 规则文档里的每条断言都要有实测输出。判定逻辑本身是**生产代码**
- * （`scripts/lib/buildRootGuard.js`，与 `scripts/ci/check-build-root.js` 共用），
+ * （`core/scripts/lib/buildRootGuard.js`，与 `core/scripts/ci/check-build-root.js` 共用），
  * 本文件只提供**夹具**（fixture）与矩阵驱动 —— 刻意不复制判定逻辑，
  * 否则「原型绿、守卫红」时你分不清是规则错了还是原型写歪了。
  *
@@ -29,7 +29,7 @@
 
 const path = require('path');
 
-const guard = require('../../../scripts/lib/buildRootGuard');
+const guard = require('../../../core/scripts/lib/buildRootGuard');
 
 const BUILD_ROOT = guard.BUILD_ROOT;
 
@@ -39,15 +39,15 @@ const BUILD_ROOT = guard.BUILD_ROOT;
 const FIXTURE_REGISTRY = {
   meta: { root: BUILD_ROOT, version: '1.0.0', parasiticBudget: 6 },
   outputs: [
-    { id: 'ai-frontend', path: 'entries/ai-frontend', rebuild: 'npm run build --prefix apps/ai-frontend', inBuildAll: true, status: 'active' },
-    { id: 'backend-dist', path: 'entries/backend', rebuild: 'node packaging/build/esbuild-modules.js', inBuildAll: true, status: 'active' },
-    { id: 'electron', path: 'entries/electron', rebuild: 'electron-builder', inBuildAll: true, status: 'active' },
-    { id: 'flutter-android', path: 'entries/flutter-android', rebuild: 'flutter build apk', inBuildAll: true, status: 'active' },
-    { id: 'pip', path: 'entries/pip', rebuild: 'python -m build --outdir entries/pip', inBuildAll: true, status: 'active' },
+    { id: 'ai-frontend', path: 'core/entries/ai-frontend', rebuild: 'npm run build --prefix apps/ai-frontend', inBuildAll: true, status: 'active' },
+    { id: 'backend-dist', path: 'core/entries/backend', rebuild: 'node packaging/build/esbuild-modules.js', inBuildAll: true, status: 'active' },
+    { id: 'electron', path: 'core/entries/electron', rebuild: 'electron-builder', inBuildAll: true, status: 'active' },
+    { id: 'flutter-android', path: 'core/entries/flutter-android', rebuild: 'flutter build apk', inBuildAll: true, status: 'active' },
+    { id: 'pip', path: 'core/entries/pip', rebuild: 'python -m build --outdir core/entries/pip', inBuildAll: true, status: 'active' },
     { id: 'moonbit', path: 'kernel/moonbit/_build', rebuild: 'moon build', parasitic: true, hook: 'moon build（工具强制路径）', sunset: '2027-06-30', legacyPath: 'kernel/moonbit/_build' },
     { id: 'frontend-vendor', path: 'apps/ai-frontend/public/vendor', rebuild: 'sync-md-vendor.mjs', parasitic: true, hook: 'predev/prebuild', sunset: '2026-12-31', legacyPath: 'apps/ai-frontend/public/vendor' },
     { id: 'md-vendor', path: 'extensions/tools/khy-markdown/vendor', rebuild: 'ensure-vendor.mjs', parasitic: true, hook: 'prepack', sunset: '2026-12-31', legacyPath: 'extensions/tools/khy-markdown/vendor' },
-    { id: 'ai-frontend-dist-legacy', path: 'entries/ai-frontend', legacyPath: 'apps/ai-frontend/dist', rebuild: 'npm run build --prefix apps/ai-frontend', inBuildAll: true, status: 'migrating', sunset: '2026-10-31' },
+    { id: 'ai-frontend-dist-legacy', path: 'core/entries/ai-frontend', legacyPath: 'apps/ai-frontend/dist', rebuild: 'npm run build --prefix apps/ai-frontend', inBuildAll: true, status: 'migrating', sunset: '2026-10-31' },
   ],
 };
 
@@ -63,28 +63,28 @@ const SCENARIOS = {
   // ★ 应放行：全部落产物根、全部已登记、寄生都在有效期内。
   clean: {
     label: 'clean（应放行）',
-    paths: ['entries/ai-frontend', 'entries/backend', 'entries/electron', 'entries/flutter-android', 'entries/pip', 'kernel/moonbit/_build', 'apps/ai-frontend/public/vendor', 'extensions/tools/khy-markdown/vendor'],
+    paths: ['core/entries/ai-frontend', 'core/entries/backend', 'core/entries/electron', 'core/entries/flutter-android', 'core/entries/pip', 'kernel/moonbit/_build', 'apps/ai-frontend/public/vendor', 'extensions/tools/khy-markdown/vendor'],
     registry: FIXTURE_REGISTRY,
     today: '2026-09-16',
   },
   // 新产物又落在源码树里 —— 规则要拦的正是这个。
   'scatter-new': {
     label: 'scatter-new（新增散落产物）',
-    paths: ['entries/ai-frontend', 'apps/provider-hub/dist', 'services/backend/dist'],
+    paths: ['core/entries/ai-frontend', 'apps/provider-hub/dist', 'services/backend/dist'],
     registry: FIXTURE_REGISTRY,
     today: '2026-09-16',
   },
   // 产物根下自创子目录、未登记。
   unregistered: {
     label: 'unregistered（产物根下未登记）',
-    paths: ['entries/ai-frontend', 'entries/someone-made-this-up'],
+    paths: ['core/entries/ai-frontend', 'core/entries/someone-made-this-up'],
     registry: FIXTURE_REGISTRY,
     today: '2026-09-16',
   },
   // 产物根下套太深。
   'depth-exceeded': {
     label: 'depth-exceeded（产物根下嵌套过深）',
-    paths: ['entries/ai-frontend/dist/assets/inner'],
+    paths: ['core/entries/ai-frontend/dist/assets/inner'],
     registry: FIXTURE_REGISTRY,
     today: '2026-09-16',
   },
@@ -119,10 +119,10 @@ const SCENARIOS = {
   // 登记表自身：缺 rebuild —— 不可重建就不许进产物根。
   'registry-missing-rebuild': {
     label: 'registry-missing-rebuild（登记表缺重建命令）',
-    paths: ['entries/broken'],
+    paths: ['core/entries/broken'],
     registry: {
       meta: { root: BUILD_ROOT, parasiticBudget: 6 },
-      outputs: [{ id: 'broken', path: 'entries/broken', inBuildAll: true, status: 'active' }],
+      outputs: [{ id: 'broken', path: 'core/entries/broken', inBuildAll: true, status: 'active' }],
     },
     today: '2026-09-16',
   },
@@ -132,7 +132,7 @@ const SCENARIOS = {
     paths: [],
     registry: {
       meta: { root: BUILD_ROOT, parasiticBudget: 6 },
-      outputs: [{ id: 'x', path: 'entries/x', rebuild: 'echo x', status: 'active' }],
+      outputs: [{ id: 'x', path: 'core/entries/x', rebuild: 'echo x', status: 'active' }],
     },
     today: '2026-09-16',
   },
@@ -205,7 +205,7 @@ function main() {
       findings: scanned.findings,
     });
   } else if (wantScan || wantAudit) {
-    const cli = require('../../../scripts/ci/check-build-root.js');
+    const cli = require('../../../core/scripts/ci/check-build-root.js');
     const disk = cli.scanDisk();
     if (wantAudit) {
       const a = cli.auditCleanRegistry();

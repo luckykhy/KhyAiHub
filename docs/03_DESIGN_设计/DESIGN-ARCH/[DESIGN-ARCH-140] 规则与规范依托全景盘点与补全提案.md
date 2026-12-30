@@ -6,7 +6,7 @@
 > **状态**：提案（待评审拍板）
 > **范围**：全仓 91 条登记规则 + 80 个检查器的「依托」现状盘点与缺口补全 —— 回答「每条规则凭什么被执行」
 > **上游依赖**：`[DESIGN-ARCH-111]`（ruleguard 绑定层，门成员资格从登记表派生）、`[DESIGN-MEM-007]` §3.F（四层依托模型的首次提出，本文将其泛化为全仓标准）、`npm run rules:coverage` / `rules:manifest`（本文全部数字的来源）
-> **数据时点**：2026-09-23 14:28，`node scripts/ruleguard/index.js coverage`（exit=0）与 `manifest` 实测输出
+> **数据时点**：2026-09-23 14:28，`node core/scripts/ruleguard/index.js coverage`（exit=0）与 `manifest` 实测输出
 
 ---
 
@@ -111,7 +111,7 @@ carrier = 行为已由运行时代码承载，缺的是**行为被测试钉住**
 
 ## 7. 验收方式
 
-- 全部数字可复现：`node scripts/ruleguard/index.js coverage` / `manifest`（登记表：`docs/10_规范/registry/rules-registry.json`）。
+- 全部数字可复现：`node core/scripts/ruleguard/index.js coverage` / `manifest`（登记表：`docs/10_规范/registry/rules-registry.json`）。
 - 终态目标：enforced 79→约 87（A 类 4 条升级 + C 类补登数）、manual 8→2（MEMORY-001 挂接后 partial、MEMORY-004/PROCESS-001 豁免留册）、carrier 4 全部带 E3 测试、盲区 38→0、零接线检查器 11→0。
 - 每期不动既有 79 条 enforced 规则的任何行为；`check:rules` / `rules:coverage` 全程 exit=0。
 
@@ -120,7 +120,7 @@ carrier = 行为已由运行时代码承载，缺的是**行为被测试钉住**
 | # | 项 | 状态 |
 |---|---|---|
 | 1 | PROCESS-001 的 P0+manual 组合为何通过 coverage 的 P0 红线（manual 豁免通道在哪个判定分支） | **未核** —— S1 裁决前置，需读 ruleguard coverage 判定源码 |
-| 2 | `check-wiring.js` 的扫描范围为何未拦住 11+31 个孤儿检查器（是范围不含 `services/backend/scripts/`，还是已有豁免台账） | **未核** —— D 类处置前置 |
+| 2 | `check-wiring.js` 的扫描范围为何未拦住 11+31 个孤儿检查器（是范围不含 `services/backend/core/scripts/`，还是已有豁免台账） | **未核** —— D 类处置前置 |
 | 3 | `check-rule-scaffold.js` 现有断言面与 PROCESS-101 constraint 的重合度（决定补登即生效还是需先扩断言） | **未核** —— S1 动作前置 |
 | 4 | AGENT-001 合同测试所需的行为拍照（AgentTool 现行为基线） | **未核** —— S2 动作前置 |
 

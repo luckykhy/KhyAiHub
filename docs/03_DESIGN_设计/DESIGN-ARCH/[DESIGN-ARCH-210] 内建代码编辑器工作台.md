@@ -147,7 +147,7 @@ loader 接线随之从 `renderer/main.tsx` 移出，改由两个 lazy 入口各�
 
 ## 6. M2：统一写通道收口（已落地 2026-11-11）
 
-新增 `runtime/node/backend/src/services/fileWriteService.js`：
+新增 `core/runtime/node/backend/src/services/fileWriteService.js`：
 
 ```
 write({ filePath, content, baseMtimeMs?, createIfMissing=false,
@@ -268,15 +268,15 @@ hunk 切分是纯函数 `shared/editorDiff.ts`：
 `main/index.ts`（host 消息分支 + 关窗取消）、`preload/editor.ts` 与
 `editorApi.ts`（两条调用 + 两个事件）、`EditorWorkbench.tsx`（拉取 / 订阅 / 决定）。
 
-反证：`runtime/node/backend/src/services/fileWriteService.test.js` 覆盖
+反证：`core/runtime/node/backend/src/services/fileWriteService.test.js` 覆盖
 「闸门拒绝不落盘」「闸门抛错 = 拒绝」「`verdict.content` 替换落盘内容」
-「批准期间磁盘被改 → conflict」四态；`apps/khyos-desktop/tests/editorPendingGate.test.mjs`
+「批准期间磁盘被改 → conflict」四态；`desktop/tests/editorPendingGate.test.mjs`
 覆盖闸门状态机五条：「人保存与未打开不拦 / 拒绝收束 / 逐块接受 / 同文件重复拒绝 /
 关窗全取消」。
 
 ## 8. M1 实施记录
 
-新增（主进程，`apps/khyos-desktop/src/main/editor/`）：
+新增（主进程，`desktop/src/main/editor/`）：
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
@@ -330,13 +330,13 @@ hunk 切分是纯函数 `shared/editorDiff.ts`：
 ## 10. 验证
 
 ```bash
-cd apps/khyos-desktop && node scripts/typecheck-baseline.cjs
+cd desktop && node core/scripts/typecheck-baseline.cjs
 node --experimental-strip-types --test tests/keymapContract.test.mjs tests/editorContract.test.mjs tests/editorDiff.test.mjs
 node --test tests/desktopUiContract.test.cjs
-cd ../.. && node --test runtime/node/backend/src/services/fileWriteService.test.js
-node --test runtime/node/backend/src/services/fileWriteSinkTools.test.js
-node scripts/ci/check-core-layers.js
-node scripts/ci/check-agent-rules.js --changed
+cd ../.. && node --test core/runtime/node/backend/src/services/fileWriteService.test.js
+node --test core/runtime/node/backend/src/services/fileWriteSinkTools.test.js
+node core/scripts/ci/check-core-layers.js
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 M1 手工路径：`npm run dev` → `Ctrl+Shift+E` → 文件树打开 3 个文件 → 改一个不保存 →

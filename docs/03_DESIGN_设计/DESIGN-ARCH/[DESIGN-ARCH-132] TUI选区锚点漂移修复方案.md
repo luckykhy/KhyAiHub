@@ -258,7 +258,7 @@ T1 松手  → extractText(lines, sel)               ← 内部先 relocate 再 
 > —— 旧距离代理抓不到后两个。详见 `docs/05_TEST_测试/tests-debt/DEBT.md` §十一的登记。
 
 > ⚠ **刻意不新增 `KHY_SELECT_FP` env** —— 依据是本项目的棘轮守卫（已实测）：
-> `scripts/ci/check-tui-gates.js` 的 `MAX_GATES = 237`，注释写明「**only moves DOWN**」，
+> `core/scripts/ci/check-tui-gates.js` 的 `MAX_GATES = 237`，注释写明「**only moves DOWN**」，
 > 且 `:28-30` 记载 2026-09-18 曾为 `KHY_SELECT*` 一族破例 +8。再开一个新门会**撞棘轮**，
 > 而 `services/backend/src/cli/tui/utils/selectGates.js:18` 又明写「三个子开关……**别合并**」
 > ⇒ 往 `selectGates` 里加第四个门也会与该叶子的设计意图冲突。
@@ -428,7 +428,7 @@ npm run check:changed          # 改动面清单
 已在 `tests/DEBT.md` 新增 **§十一** 登记本探针（分类 `@bug`，含根因 / 处置状态 /
 复现命令 / 截止日 ≈2026-12-23）。
 
-> ⚠ **`check-debt-ledger.js` 管的不是这份册子** —— 它读的是 `scripts/ci/debt-ledger.json`
+> ⚠ **`check-debt-ledger.js` 管的不是这份册子** —— 它读的是 `core/scripts/ci/debt-ledger.json`
 > （门禁债务台账，管 `measured → target` 单调改善）。不要混淆，改 `DEBT.md` 不需要动它。
 
 **为什么不用 `{ todo: true }` 或把文件挪出 `tests/`**：

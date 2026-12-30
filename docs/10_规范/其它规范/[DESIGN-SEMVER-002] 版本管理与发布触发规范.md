@@ -19,7 +19,7 @@
 > **依据**：多轨道真源与 G1/G2/G3 分组依据 `CLAUDE.md` §一 R3（`PROCESS-002`）；
 > 版本格式与递增语义依据 `[DESIGN-SEMVER-001]`；
 > 分支与推送纪律依据 `CLAUDE.md` §一 R1（`PROCESS-001`，P0，**本规则不得放宽它**）；
-> 发布流水线依据 `scripts/release/publish-dual.sh` 与 `.github/workflows/dual-channel-release.yml`；
+> 发布流水线依据 `core/scripts/release/publish-dual.sh` 与 `.github/workflows/dual-channel-release.yml`；
 > 镜像同步依据 `.github/workflows/sync-gitee.yml`。
 
 ---
@@ -40,7 +40,7 @@
 
 ## 二、规则正文（`PROCESS-005`）
 
-> 以下五节即规则条款。**P1；门档 `pr`；守卫 `scripts/ci/check-release-triggers.js`（新增）。**
+> 以下五节即规则条款。**P1；门档 `pr`；守卫 `core/scripts/ci/check-release-triggers.js`（新增）。**
 
 ### 2.1 R-1 何时需要更新版本号（bump 触发）
 
@@ -81,7 +81,7 @@
 | **CHANGELOG 必须同步**：自动 bump 时由 `changelog-new.js` 插入 stub 段 | 否则 `changelog-new --check` 立刻红；stub 段需人工补一句话摘要 |
 | **v 前缀仍只属于 tag**：T4 只动版本字段，永远写纯数字 | R-2 不变；「切换为 v1」是打 tag，不是改字段格式 |
 
-执行面：`node scripts/release/version-mode.js bump`（开发态）/ `release <X.Y.Z>`（进发布态）
+执行面：`node core/scripts/release/version-mode.js bump`（开发态）/ `release <X.Y.Z>`（进发布态）
 / `back`（回开发态）/ `status`（看当前态）。
 
 > **这条是规则修订，不是新开一门。** 它只在一处放宽了 R-1（开发态下允许为
@@ -99,7 +99,7 @@
 ✗ 1.1.15-rc.1 / 1.1.15+build.7   （本仓发布轨道不支持）
 ```
 
-> 该约定**与守卫同源**：`scripts/ci/check-version-sync.js` 的 `isSemver()` 拒绝 `abc` /
+> 该约定**与守卫同源**：`core/scripts/ci/check-version-sync.js` 的 `isSemver()` 拒绝 `abc` /
 > `v1.0` / `1.0..`。规则不得比守卫更宽（否则守卫绿而规则红），也不得更窄到拦下守卫放行的合法值。
 
 **递增**（`MAJOR.MINOR.PATCH`，逐位独立，不得跳位）：
@@ -121,7 +121,7 @@ AI **必须主动询问**：给出判据（命中了 T1 还是 T2）、影响面
 | **PATCH**（开发态批次 bump） | AI 可自行 | T4 已预授权；纯数字、语义中立，猜错代价只是号跳快一格 |
 | **MINOR / MAJOR** | **必须人点头** | 二者携带对外语义——MINOR 宣称"有新功能"，MAJOR 宣称"有破坏性变更"。AI 猜错的代价不是号难看，而是**版本号对用户说谎**：把内部重构宣成功能新增，或把破坏性变更藏进 MINOR |
 
-**执行面**：`node scripts/release/version-mode.js bump --minor|--major --approved-by <人>`。
+**执行面**：`node core/scripts/release/version-mode.js bump --minor|--major --approved-by <人>`。
 缺 `--approved-by` 时脚本**直接拒绝执行**并在错误信息里说明为什么——把「AI 该问人」
 从一条文档约定变成工具层的硬闸（与 `check-commit-message.js` 拦 AI 署名同一思路：
 判据放在会执行的地方，不放在人的记忆里）。
@@ -147,7 +147,7 @@ services/backend/package.json       # khy --version 上报值
 写死即被守卫判失败）。
 
 **CHANGELOG 必须同步**：`CHANGELOG.md` 顶部版本段必须等于 `pyproject.toml` 的
-`[project].version`，由 `node scripts/release/changelog-new.js --check` 强制。
+`[project].version`，由 `node core/scripts/release/changelog-new.js --check` 强制。
 **顺序是先写 CHANGELOG 段、再 bump 版本号**（`--check` 以 pyproject 为锚，反向操作会先红）。
 
 ### 2.3 R-3 何时以及如何推送 GitHub / Gitee
@@ -168,7 +168,7 @@ services/backend/package.json       # khy --version 上报值
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：24 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # 1) 版本收口：CHANGELOG 段 + bump G1 三源
-node scripts/release/changelog-new.js 1.2.0
+node core/scripts/release/changelog-new.js 1.2.0
 # 编辑三处版本号 → 见 2.2 的落点
 
 # 2) 本地自检（必须全绿，否则第 3 步会制造一个坏 tag）
@@ -198,9 +198,9 @@ git push origin v1.2.0
 
 **四条`触发即阻断`的硬条件（任一不满足，发布链路必须失败而不是静默跳过）**：
 
-1. `node scripts/ci/check-version-sync.js` **exit 0** —— 9 个真源组内一致；
-2. `node scripts/release/changelog-new.js --check` **exit 0** —— 顶部版本段 == `pyproject.toml`；
-3. `node scripts/release/release-gate.js` **exit 0** —— `tier=must` 全 PASS；
+1. `node core/scripts/ci/check-version-sync.js` **exit 0** —— 9 个真源组内一致；
+2. `node core/scripts/release/changelog-new.js --check` **exit 0** —— 顶部版本段 == `pyproject.toml`；
+3. `node core/scripts/release/release-gate.js` **exit 0** —— `tier=must` 全 PASS；
 4. tag 与 `pyproject.toml` **版本号相等**（`GITHUB_REF#refs/tags/v` 去 `v` 后比对）。
 
 > 这四条**必须写在 `jobs.release.steps` 里并默认阻断**。
@@ -209,7 +209,7 @@ git push origin v1.2.0
 
 ### 2.5 R-5 守卫与反例（本规则的执行面）
 
-**新增守卫 `scripts/ci/check-release-triggers.js`**，在 `pr` 档执行，校验：
+**新增守卫 `core/scripts/ci/check-release-triggers.js`**，在 `pr` 档执行，校验：
 
 | 检查 | 判级 | 反例（必须判红） |
 |---|---|---|
@@ -255,8 +255,8 @@ git push origin v1.2.0
 
 1. **登记表**：`docs/10_规范/registry/RULES-REGISTRY.json` 新增 `PROCESS-005` 条目
    （`nature` / `grants` / `benefit` 三字段必备；`gate: "pr"`；
-   `exec.script: "scripts/ci/check-release-triggers.js"`；同步 `meta.ruleCount` 71 → 72）；
-2. **守卫**：新建 `scripts/ci/check-release-triggers.js`（零外部依赖、确定性、可离线、
+   `exec.script: "core/scripts/ci/check-release-triggers.js"`；同步 `meta.ruleCount` 71 → 72）；
+2. **守卫**：新建 `core/scripts/ci/check-release-triggers.js`（零外部依赖、确定性、可离线、
    只读不改业务；产物落 `.khyos/`），并在 `package.json` 加别名 `check:release-triggers`；
 3. **门引用**：`check-wiring.js` 要求检查器必须被某个门引用 ——
    在 `.github/workflows/pr-gate.yml` 增加对应 step（与既有的 check 排在一起）。
@@ -264,14 +264,14 @@ git push origin v1.2.0
 **验收命令**：
 
 ```bash
-node scripts/ci/check-rules-registry.js   # TOOLING-007 双向可达
-node scripts/ci/check-gov-rules.js        # GOV-TOOL-006 字段齐全
-node scripts/ci/check-wiring.js           # 反孤儿
+node core/scripts/ci/check-rules-registry.js   # TOOLING-007 双向可达
+node core/scripts/ci/check-gov-rules.js        # GOV-TOOL-006 字段齐全
+node core/scripts/ci/check-wiring.js           # 反孤儿
 npm run docs:rules-cards                  # 由登记表渲染规则卡（禁止手改）
 ```
 
 > **前置确认（依据 `MEMORY` §七.11）**：接线前先跑
-> `git ls-files --error-unmatch scripts/ci/check-release-triggers.js`。
+> `git ls-files --error-unmatch core/scripts/ci/check-release-triggers.js`。
 > 查不到 = CI 检出里根本没有这个执行器 → **接线即「执行器不存在」**。
 > 必须先把守卫文件纳入版本控制，再改 workflow。
 
@@ -297,7 +297,7 @@ npm run docs:rules-cards                  # 由登记表渲染规则卡（禁止
 |---|---|---|
 | 1 标记 | 本文件（含 `<!-- RULES-REGISTRY: PROCESS-005 -->`） | ✓ 双向可达（TOOLING-007 通过） |
 | 2 登记表 | `docs/10_规范/registry/RULES-REGISTRY.json` 新增 `PROCESS-005` | ✓ `meta.ruleCount` 71 → **72**，与 `rules.length` 一致 |
-| 2 守卫 | `scripts/ci/check-release-triggers.js`（零外部依赖，手写 YAML 结构扫描） | ✓ 全仓 0 error / 0 warning |
+| 2 守卫 | `core/scripts/ci/check-release-triggers.js`（零外部依赖，手写 YAML 结构扫描） | ✓ 全仓 0 error / 0 warning |
 | 2 别名 | `package.json` 新增 `check:release-triggers` | ✓ `check-wiring` 通过（74 个检查器全接线） |
 | 3 门 | `.github/workflows/pr-gate.yml` 新增 `Check release triggers` | ✓ 不再报「零接线」 |
 
@@ -313,7 +313,7 @@ npm run docs:rules-cards                  # 由登记表渲染规则卡（禁止
 | `concurrency-true` | 1 error | `hard-condition-exempt-ok` | 放行（**有理由**的豁免） |
 | `concurrency-missing` | 1 error | `concurrency-ok` | 放行（组名任意） |
 
-**单测**：`scripts/tests/check-release-triggers.test.js`，28 个用例全绿。
+**单测**：`core/scripts/tests/check-release-triggers.test.js`，28 个用例全绿。
 除场景断言外，另含**真 workflow 定点变异**用例（对真 `.yml` 做一处替换后调纯函数），
 用于挡住「场景全绿但真文件判错」的偏差。
 
@@ -324,6 +324,6 @@ npm run docs:rules-cards                  # 由登记表渲染规则卡（禁止
 > ② 真 workflow 是 **CRLF** 行尾，变异正则必须写 `\r?\n`，否则变异静默不生效。
 > ③ `main()` 必须由 `require.main === module` 守卫，否则单测 `require()` 会顺带跑一次全仓扫描。
 >
-> **一处刻意不改的现状**：`--json` 之后仍会追加 `Summary: ...` 行（`scripts/ci/` 的既有约定，
+> **一处刻意不改的现状**：`--json` 之后仍会追加 `Summary: ...` 行（`core/scripts/ci/` 的既有约定，
 > `check-agent-docs.js` 等同样如此）。测试里剥掉尾部行再 `JSON.parse`，
 > **不为迎合测试去改守卫** —— 那会造成与其余检查器不一致（公理 A4：修判据而非改仓库）。

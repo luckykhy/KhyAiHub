@@ -3,7 +3,7 @@
 > 状态：APK 内置模式已实现并在真机验证；PC 适配器保留为兼容回退  
 > 日期：2026-12-01  
 > 适用：KhyAiHub PC / ZCode / Amoo 手机端  
-> 相关脚本：`scripts/amoo-agentbus-openai.cjs`、`scripts/configure-zcode-amoo-provider.cjs`
+> 相关脚本：`core/scripts/amoo-agentbus-openai.cjs`、`core/scripts/configure-zcode-amoo-provider.cjs`
 >
 > **2026-12-02 补充**：APK 内 `AmooOpenAiServer` 正在改为运行时本机令牌，并作为 Khyaihub 内置 `Amoo · 本机助手` 提供商的 loopback 后端；MITM 双后端与 Apex 内迁见 [IMPL-DOC-004]([IMPL-DOC-004]%20Amoo%20MITM%20单%20APK%20实施记录.md) 与 [DESIGN-ARCH-237](../../03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-237]%20Amoo%20MITM%20单%20APK%20双后端与%20Apex%20内迁.md)。
 
@@ -57,7 +57,7 @@ Amoo 原生模型
 
 ### 3.1 OpenAI 兼容服务
 
-文件：`scripts/amoo-agentbus-openai.cjs`
+文件：`core/scripts/amoo-agentbus-openai.cjs`
 
 提供的接口：
 
@@ -71,7 +71,7 @@ Amoo 原生模型
 
 ### 3.2 AgentBus 协议
 
-文件：`scripts/amoo-agentbus-openai.cjs`
+文件：`core/scripts/amoo-agentbus-openai.cjs`
 
 传输：
 
@@ -215,7 +215,7 @@ npm run amoo:proxy
 npm run openclaw:proxy
 ```
 
-当前两个命令都指向 `scripts/amoo-agentbus-openai.cjs`。
+当前两个命令都指向 `core/scripts/amoo-agentbus-openai.cjs`。
 
 设备 serial 变化时，必须同步修改 `KHY_PHONE_BRIDGE_SERIAL`。
 
@@ -283,13 +283,13 @@ npm run openclaw:proxy
 证据：
 
 ```text
-works/evidence/amoo-token-pairing-20261201/07-real-amoo-native/result.json
+core/works/evidence/amoo-token-pairing-20261201/07-real-amoo-native/result.json
 ```
 
 单元测试：
 
 ```powershell
-node --test scripts/tests/amoo-agentbus-openai.test.cjs
+node --test core/scripts/tests/amoo-agentbus-openai.test.cjs
 ```
 
 ## 9. APK 内置模式（2026-12-01，已真机验证）
@@ -348,7 +348,7 @@ PC 兼容适配器仍保留，并修复了鉴权缺口：缺失或错误 Authori
 证据：
 
 ```text
-works/evidence/amoo-apk-local-socket-20261201/result.json
+core/works/evidence/amoo-apk-local-socket-20261201/result.json
 ```
 
 当前 APK 独立路径：
@@ -397,7 +397,7 @@ APK 的 `/pair/token` 使用本机 8899 的 `/v1/models` 作为 token 校验端�
 文件落地与保活已移到现有扩展：
 
 ```text
-delivery/extension/bridges/khy-amoon-bridge/
+core/delivery/extension/bridges/khy-amoon-bridge/
 ```
 
 扩展每 15 秒：
@@ -443,7 +443,7 @@ Windows 登录自启由扩展 Startup-folder `.cmd` 提供，不使用注册表 
 证据：
 
 ```text
-works/evidence/amoo-apk-local-socket-20261201/result.json
+core/works/evidence/amoo-apk-local-socket-20261201/result.json
 ```
 
 ## 13. 流式输出与文件落地（2026-12-02）
@@ -608,8 +608,8 @@ ZCode 里 `amoo-api/openclaw/default` 发消息后长时间无响应（ttft `out
 
 已就位（无需再手工拉起）：
 
-- `khy-amoon-bridge` daemon 已安装 Windows 登录自启（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\khy-amoon-bridge.cmd`，由 `delivery/extension/bridges/khy-amoon-bridge/scripts/autostart.ps1 install` 管理）。
-- daemon 的 `amoo_local` tick 负责：确保 `adb forward tcp:8899 tcp:8899`、健康检查、REVIVE、artifact 拉取、ZCode provider 修复（见 `delivery/extension/bridges/khy-amoon-bridge/lib/amoo-local.js`）。
+- `khy-amoon-bridge` daemon 已安装 Windows 登录自启（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\khy-amoon-bridge.cmd`，由 `core/delivery/extension/bridges/khy-amoon-bridge/scripts/autostart.ps1 install` 管理）。
+- daemon 的 `amoo_local` tick 负责：确保 `adb forward tcp:8899 tcp:8899`、健康检查、REVIVE、artifact 拉取、ZCode provider 修复（见 `core/delivery/extension/bridges/khy-amoon-bridge/lib/amoo-local.js`）。
 - 手机侧 `BridgeService` + `AmooOpenAiServer.ensureRunning()` 负责 8899 监听存活。
 
 不能自动恢复（设计如此）：
@@ -621,6 +621,6 @@ ZCode 里 `amoo-api/openclaw/default` 发消息后长时间无响应（ttft `out
 
 1. 看 8899 forward：`adb forward --list` 应包含 `tcp:8899 tcp:8899`。
 2. 看手机服务：`adb shell "cat /sdcard/bridge-amoobridge/status.json"` 关注 `amoo_native.healthy/state/listener_error/last_error`。
-3. 看 PC daemon：`node delivery/extension/bridges/khy-amoon-bridge/bin/cli.js status --json`（或 `scripts/autostart.ps1 status`），确认 `amoo_local.healthy`。
+3. 看 PC daemon：`node core/delivery/extension/bridges/khy-amoon-bridge/bin/cli.js status --json`（或 `core/scripts/autostart.ps1 status`），确认 `amoo_local.healthy`。
 4. 探接口：用 provider 的 Bearer 打 `GET http://127.0.0.1:8899/v1/models`。连接失败=forward/服务问题；401 `invalid_token`=token 轮换；200 但聊天卡住=看 AgentBus 云端状态（`chat/upstream/bff unavailable` 时 `/v1/models` 仍可能 200，见第 15 节）。
 5. token 轮换时：仅在本机自有 debug 设备上走 JDWP 读取当前 token，更新 `~/.zcode/v2/provider_config.json` 的两个 amoo provider（先备份），再用 `/v1/models` + 最小 chat 验证。不要把 token 写入日志/提交/记忆正文。

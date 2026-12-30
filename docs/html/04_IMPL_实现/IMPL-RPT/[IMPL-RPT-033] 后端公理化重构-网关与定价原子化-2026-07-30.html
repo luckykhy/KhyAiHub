@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-033] 后端公理化重构-网关与定价原子化-2026-07-30.md -->
 <title>[IMPL-RPT-033] 后端公理化重构：网关依赖与定价原子化 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -47,7 +48,7 @@
 <h3 id="2-6-token-用量路径-portable-aware">2.6 token 用量路径 portable-aware<a class="anchor" href="#2-6-token-用量路径-portable-aware" aria-label="锚点">#</a></h3>
 <ul><li><code>tokenUsageService.js</code> 的用量文件解析改为惰性双层：<code>_usageFile()</code> 优先经 <code>utils/dataHome.getAppHome()</code> 解析到应用数据家目录下的 <code>token_usage.json</code>（便携部署时数据留在安装目录内）；<code>dataHome</code> 不可用时回退 <code>_legacyUsageFile()</code>（<code>~/.khyquant/token_usage.json</code>，legacy 位置）。</li></ul>
 <h2 id="三-行为不变性与回归保障">三、行为不变性与回归保障<a class="anchor" href="#三-行为不变性与回归保障" aria-label="锚点">#</a></h2>
-<ul><li><strong>导出面恒等</strong>：<code>tokenUsageService.js</code> 的 21 个导出键（<code>recordUsage</code> … <code>TOKEN_PRICING</code>、<code>USD_TO_CNY</code>、<code>_fmtTokenCount</code>）逐一保持不变；<code>TOKEN_PRICING</code> / <code>USD_TO_CNY</code> 与叶子内常量为同一对象身份。</li><li><strong>调用点逐字节等价</strong>：<code>_parseMs</code> / <code>normalizeModelId*</code> 的所有消费方以同名本地绑定接入单一真源，调用处代码零改动。</li><li><strong>fail-fast 仅覆盖既有静默故障域</strong>：依赖注入齐备时 <code>generate()</code> 行为零变化；OCR 告诫链路（覆盖率/截断/语言/旋转/分辨率）的三个网关注入点行为保持不变。</li><li><strong>新增 4 个测试文件</strong>：<ul><li><code>services/backend/tests/gateway/envParse.test.js</code></li><li><code>services/backend/tests/gateway/modelIdParse.test.js</code></li><li><code>services/backend/tests/gateway/aiGatewayGenerateMethodDepsFailFast.test.js</code></li><li><code>services/backend/tests/services/tokenPricing.test.js</code></li></ul></li><li><strong>回归基线</strong>：整体 Jest 失败套件名集合零新增（基线 133 → 本轮后 131，只减不增）；<code>scripts/check-agent-rules.js</code> 对触及文件零新增 error；三维评审（正确性/一致性/可维护性）结论 0 blocker / 0 major / 1 minor。</li></ul>
+<ul><li><strong>导出面恒等</strong>：<code>tokenUsageService.js</code> 的 21 个导出键（<code>recordUsage</code> … <code>TOKEN_PRICING</code>、<code>USD_TO_CNY</code>、<code>_fmtTokenCount</code>）逐一保持不变；<code>TOKEN_PRICING</code> / <code>USD_TO_CNY</code> 与叶子内常量为同一对象身份。</li><li><strong>调用点逐字节等价</strong>：<code>_parseMs</code> / <code>normalizeModelId*</code> 的所有消费方以同名本地绑定接入单一真源，调用处代码零改动。</li><li><strong>fail-fast 仅覆盖既有静默故障域</strong>：依赖注入齐备时 <code>generate()</code> 行为零变化；OCR 告诫链路（覆盖率/截断/语言/旋转/分辨率）的三个网关注入点行为保持不变。</li><li><strong>新增 4 个测试文件</strong>：<ul><li><code>services/backend/tests/gateway/envParse.test.js</code></li><li><code>services/backend/tests/gateway/modelIdParse.test.js</code></li><li><code>services/backend/tests/gateway/aiGatewayGenerateMethodDepsFailFast.test.js</code></li><li><code>services/backend/tests/services/tokenPricing.test.js</code></li></ul></li><li><strong>回归基线</strong>：整体 Jest 失败套件名集合零新增（基线 133 → 本轮后 131，只减不增）；<code>core/scripts/check-agent-rules.js</code> 对触及文件零新增 error；三维评审（正确性/一致性/可维护性）结论 0 blocker / 0 major / 1 minor。</li></ul>
 <h2 id="四-变更文件表">四、变更文件表<a class="anchor" href="#四-变更文件表" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>文件</th><th>改动摘要</th></tr></thead><tbody><tr><td><code>services/backend/src/services/gateway/_envParse.js</code></td><td>新增：<code>_parseMs</code> 单一真源（纯函数原子层）；文件头登记不收敛变体</td></tr><tr><td><code>services/backend/src/services/gateway/_modelIdParse.js</code></td><td>新增：<code>normalizeModelIdTrimQuotes</code> / <code>normalizeModelIdCompact</code> 两变体并列导出</td></tr><tr><td><code>services/backend/src/services/tokenPricing.js</code></td><td>新增：纯定价数学叶（<code>TOKEN_PRICING</code> / <code>USD_TO_CNY</code> / <code>resolveProviderPricing</code> / <code>calculateCost</code> / <code>estimateCost</code> / <code>sumRecordsCost</code> / <code>estimateTokens</code>）</td></tr><tr><td><code>services/backend/src/services/tokenUsageService.js</code></td><td>定价数学薄委托 <code>tokenPricing</code>；<code>_usageFile()</code> portable-aware（<code>getAppHome()</code> 优先、legacy home 回退）；21 导出键不变</td></tr><tr><td><code>services/backend/src/services/gateway/aiGatewayGenerateMethod.js</code></td><td><code>DEP_GROUPS</code> 五分组 + <code>setAiGatewayGenerateMethodDeps</code> fail-fast 校验；兼容旧扁平桩；移除遗留注入项 <code>extractImageOcrTexts</code></td></tr><tr><td><code>services/backend/src/services/gateway/aiGateway.js</code></td><td>生产注入点改为分组形态传入（绑定值逐项一致）</td></tr><tr><td><code>services/backend/src/services/gateway/proxyServer.js</code></td><td>删除 4 个零引用死函数（<code>reservoirGetDegraded</code> / <code>withFallbackMeta</code> / <code>extractOpenAIContent</code> / <code>sanitizeIpHeaders</code>）</td></tr><tr><td><code>services/backend/src/services/gateway/adapters/relayApiAdapter.js</code></td><td><code>_parseMs</code> 改为同名 require 绑定 <code>_envParse</code></td></tr><tr><td><code>services/backend/src/services/gateway/modelDiscovery.js</code> · <code>adapters/_ideTokenMixin.js</code> · <code>cli/handlers/proxy.js</code></td><td><code>normalizeModelId</code> 改为同名 require 绑定 <code>_modelIdParse</code> 对应变体</td></tr><tr><td><code>services/backend/tests/gateway/envParse.test.js</code> 等 4 个测试</td><td>新增：原子层 / 定价叶 / fail-fast setter 的单测覆盖</td></tr></tbody></table>
 <h2 id="五-验收与守卫">五、验收与守卫<a class="anchor" href="#五-验收与守卫" aria-label="锚点">#</a></h2>
@@ -58,7 +59,7 @@
   tests/gateway/aiGatewayGenerateMethodDepsFailFast.test.js \
   tests/services/tokenPricing.test.js</code></pre>
 <p>守卫脚本（仓库根）：</p>
-<pre><code class="language-bash">node scripts/check-agent-rules.js \
+<pre><code class="language-bash">node core/scripts/check-agent-rules.js \
   services/backend/src/services/gateway/_envParse.js \
   services/backend/src/services/gateway/_modelIdParse.js \
   services/backend/src/services/tokenPricing.js \
@@ -69,7 +70,7 @@
 <ul><li>上述 4 个新测试套件全部通过；整体回归失败套件名集合相对基线只减不增（133 → 131）。</li><li><code>check-agent-rules</code> 对触及文件 0 新增 error。</li><li>任何后续向 <code>generate()</code> 新增宿主依赖时，必须同步登记进 <code>DEP_GROUPS</code> 对应分组（该表即 setter 契约的单一真源），否则 fail-fast 校验不会保护它。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-032] 有学习价值的Bug汇编-UX漂移与half-wired.html"><div class="dir">← 上一篇</div><div class="ttl">[IMPL-RPT-032] 有学习价值的 Bug 汇编：UX 漂移与 half-wired 一类</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-040] CC-zip1 命令对齐账本.html"><div class="dir">下一篇 →</div><div class="ttl">[IMPL-RPT-040] CC-zip(1) 命令对齐账本(claude-code-main (1).zip)</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

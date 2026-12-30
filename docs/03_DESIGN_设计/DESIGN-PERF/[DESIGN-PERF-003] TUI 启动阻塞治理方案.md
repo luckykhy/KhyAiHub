@@ -370,7 +370,7 @@ spawnSync                                          @ node:internal/child_process
 
 - **净新增 `KHY_*` 门控 = 0**。依据 `[DESIGN-ARCH-102]` H7 与 `[DESIGN-ARCH-115]` §7。
 - 现状更严峻：实测 `npm run check:tui-gates` = **FAIL，226 unique KHY_\* tokens（上限 220）**。本方案**不得使其上升**。
-- 复用 `[DESIGN-ARCH-111]` 的 `scripts/ruleguard/` 绑定层：新规则只需改 `RULES-REGISTRY.json`（补 `gate` + `exec` + `paths`），门自动纳入——**不在 YAML / `&&` 链里硬编码**。
+- 复用 `[DESIGN-ARCH-111]` 的 `core/scripts/ruleguard/` 绑定层：新规则只需改 `RULES-REGISTRY.json`（补 `gate` + `exec` + `paths`），门自动纳入——**不在 YAML / `&&` 链里硬编码**。
 
 **落地阶段**：按 `PROCESS-008` / `[DESIGN-PROCESS-002]` §2，新拦截型机制**必须从 S1「观察者」起步**（只记录、不拦截、执行器恒 exit 0），毕业看样本量不看时间（≥200 条相关事件且无解释不了的样本）。**且阶段是门的属性**：升档只改执行器的 `STAGE` 常量与登记表 `severity`，不改判定逻辑。
 
@@ -414,7 +414,7 @@ spawnSync                                          @ node:internal/child_process
 2. **归因判据（可靠）**：`node --cpu-prof` + `_产物/tui-startup-probe-profile.js --chains <函数名>`，断言目标函数**不在**自耗时榜首。
 3. **端到端（参考，方差大）**：`_产物/tui-startup-probe-e2e.js` 取多次的**区间**，不取单点。
 4. **A/B 判据（验证任何「前移/预热」类改动的唯一正确方式）**：必须**交错跑**（A,B,A,B…），且**以「首帧绝对时间」为准**——只看「挂载后到首帧的间隔」会被「挂载已被推迟」骗过（§6.0 ① 的教训）。
-5. **门不上升**：`npm run check:tui-gates`（**不得高于 226**）、`npm run check:node-syntax`、`node scripts/ci/check-agent-rules.js <改动文件>`、`npm run --workspace services/backend test:tui`（**须 46/46 套件全绿**——本轮正是这条拦下了 L1b）。
+5. **门不上升**：`npm run check:tui-gates`（**不得高于 226**）、`npm run check:node-syntax`、`node core/scripts/ci/check-agent-rules.js <改动文件>`、`npm run --workspace services/backend test:tui`（**须 46/46 套件全绿**——本轮正是这条拦下了 L1b）。
 
 ---
 

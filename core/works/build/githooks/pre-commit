@@ -1,0 +1,221 @@
+#!/bin/bash
+# works/build/githooks/pre-commit
+# 
+# Git pre-commit hook
+# 检查：
+# 1. 无 tmp-* 临时文件
+# 2. 无大文件（>10MB）
+# 3. 无敏感信息
+# 4. 规则执行器 commit 快档（[DESIGN-ARCH-111]：只跑支持 --changed 的执行器）
+# 5. Commit message 格式正确
+
+set -e
+
+# 获取仓库根目录
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "🔍 Pre-commit 检查...\n"
+
+# 0.5 未跟踪临时物自愈：tmp 命名文件 / 游离 junction 自动隔离进 T4 housekeeping
+#     （只处理未跟踪项；已跟踪/已暂存项留给下面第 1 步拦截，避免偷改用户暂存区）
+if [ -f "$ROOT/core/scripts/ci/check-litter.js" ]; then
+  node "$ROOT/core/scripts/ci/check-litter.js" --fix >/dev/null 2>&1 || true
+fi
+
+# 1. 检查是否有 tmp-* 文件（全仓任意深度；合法轨迹文件无 tmp 命名，误报为 0）
+echo "📋 检查临时文件..."
+TEMP_FILES=$(git diff --cached --name-only | grep -E '(^|/)(\.?tmp[-_.]|tmp-|_tmp)|(^|/)[^/]+\.tmp$' || true)
+if [ -n "$TEMP_FILES" ]; then
+  echo "❌ 错误：检测到临时文件（暂存区）："
+  echo "$TEMP_FILES"
+  echo ""
+  echo "临时物不得入库；请移到 works/data/khy/T4-transient/tmp/housekeeping/ 并留 manifest："
+  echo "  git reset HEAD <file>"
+  echo "  node core/scripts/ci/check-litter.js --fix"
+  exit 1
+fi
+echo "  ✅ 无临时文件\n"
+
+# 2. 检查是否有大文件（>10MB）
+echo "📏 检查大文件..."
+LARGE_FILES=""
+# ⚠ 必须用 `-z` + `while IFS= read -r -d ''`，不能用 `for file in $(...)`：
+# 本仓大量文件名含空格与方括号（如 `docs/10_规范/DESIGN-LAY/[DESIGN-LAY-004] build-root-demo.js`），
+# 词分割会把一个路径切成多个 token → `[ -f "$file" ]` 恒假 → 整个大文件检查静默失效。
+# ⚠ 只查新增（--diff-filter=A）：这条规则的意图是「不许把大文件引入仓库」，
+# 不是「不许改既有大文件」。既有跟踪的构建产物（如 works/ship/npm/bundled/runtime/khy/bundle.mjs，
+# bc43302f 入库时 16.8MB）每次被 touch 都重算全量 diff 的话，任何维护性提交都会被
+# 自己人拦下——2026-11-20 实测踩中：bundle.mjs 随 delivery 收敛更新到 18.9MB，
+# 全量口径直接把提交卡死。新增口径下它的下次引入仍会被拦，防护不减弱。
+while IFS= read -r -d '' file; do
+  if [ -f "$file" ]; then
+    # 跨平台获取文件大小
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+      SIZE=$(stat -f%z "$file" 2>/dev/null || echo 0)
+    else
+      SIZE=$(stat -c%s "$file" 2>/dev/null || echo 0)
+    fi
+    case "$SIZE" in
+      '' | *[!0-9]*) SIZE=0 ;;
+    esac
+
+    if [ "$SIZE" -gt 10485760 ]; then
+      # 用 shell 整数算术而非 `bc`：本机 Git Bash 没有 bc（`command -v bc` 为空），
+      # 原来那句会静默产出空串并往 stderr 喷 `bc: command not found`。
+      LARGE_FILES="${LARGE_FILES}${file} ($((SIZE / 1048576))MB)\n"
+    fi
+  fi
+done < <(git diff --cached --name-only -z --diff-filter=A)
+
+if [ -n "$LARGE_FILES" ]; then
+  echo "❌ 错误：检测到大文件（>10MB）："
+  echo -e "$LARGE_FILES"
+  echo "请使用 Git LFS 或移至外部存储"
+  exit 1
+fi
+echo "  ✅ 无大文件\n"
+
+# 3. 检查是否有敏感信息（真源：scripts/ci/check-staged-secrets.js）
+#    形态集合与豁免策略都在那个检查器里：它读 scripts/release/hygiene-allowlist.json
+#    的「文件 + 完整值」豁免，并用 \b 词边界避免把 task-template-hint-injection
+#    这类标识符判成密钥形态。原来这里是一段裸 grep，既不读白名单也无词边界，
+#    导致测试夹具与白名单自身被误拦。
+echo "🔒 检查敏感信息..."
+if ! node "$ROOT/core/scripts/ci/check-staged-secrets.js"; then
+  echo ""
+  echo "请确保密钥未被提交："
+  echo "  git reset HEAD <file>"
+  echo "  将密钥移至 .env 文件"
+  exit 1
+fi
+echo "  ✅ 无敏感信息\n"
+
+# 3.1 高置信密钥形态内容扫描（真源：scripts/ci/check-secrets-staged.js）
+#     第 3 步只认 sk-/AKIA/ghp_/PRIVATE KEY 四类，且按「文件 + 完整值」豁免；两份
+#     .env.tmp.<时间戳> 里的 64 位 hex JWT_SECRET 就是这么漏过去的。本机 gitleaks /
+#     secretlint 都不可用（不在 PATH，也不在 node_modules），故用仓内离线零依赖的
+#     内容扫描补齐：64 位 hex / sk- / qual 长 token / ghp_ / github_pat_ / AKIA /
+#     PRIVATE KEY 块 / 赋值型长随机串；按形态豁免 *.example / *.md / 锁文件 / 测试。
+echo "🔑 高置信密钥形态扫描..."
+if ! node "$ROOT/core/scripts/ci/check-secrets-staged.js"; then
+  echo ""
+  echo "命中高置信密钥形态，值已打码。真实密钥请移入 .env（已 gitignore），不要提交。"
+  exit 1
+fi
+echo "  ✅ 无高置信密钥形态\n"
+
+# 4. 规则执行器 commit 快档（[DESIGN-ARCH-111]）
+#    门成员资格从 docs/10_规范/RULES-REGISTRY.json 派生，不在此硬编码。
+#    commit 档只跑 gate=commit 且声明了 --changed 的执行器（秒级），
+#    全仓库检查留给 PR 门（npm run rules:gate）。
+#    违规留痕在 .khy/ruleguard/violations.jsonl；抑制用
+#    `// khy-allow-<RULE-ID>: 理由`，必须带理由且只作用于所在行。
+echo "📐 规则检查（commit 快档）..."
+# check-change-safety 的基线限定：默认 HEAD 即「只统计本次暂存内容」
+# （git diff HEAD...HEAD 为空，执行器 fall through 到 --cached 分支）。
+# 若需按远端基线统计全部未提交改动，设 KHY_RULEGUARD_BASE=origin/main。
+export GIT_BASE_REF="${KHY_RULEGUARD_BASE:-HEAD}"
+if ! node "$ROOT/core/scripts/ruleguard/index.js" run --mode commit --no-ledger; then
+  echo ""
+  echo "❌ 规则检查未通过。修复后重新提交，或先查看："
+  echo "  npm run rules:manifest   # 看每条规则的执行器与归类"
+  echo "  npm run rules:apply -- <文件路径>   # 看某文件适用哪些规则"
+  exit 1
+fi
+echo "  ✅ commit 快档通过\n"
+
+# 4.2 软著就绪（PROCESS-010 / [DESIGN-IP-001]）
+#      这条规则声明了 gate=pr，所以**不会**被上面的 commit 快档带上；
+#      但「不得把 AI 列为作者」是唯一必须**在提交时**就挡住的判据 ——
+#      AI 署名一旦进了历史就是既成事实（本仓已有 88 条，不改写历史），
+#      事后任何 PR 门都只能记录、不能挽回。
+#      所以这里单独调用执行器，且**按其 STAGE 常量决定是否拦截**：
+#      当前 STAGE=S1（观察者），执行器恒 exit 0 —— 本段只做可见回执，不阻断。
+#      升到 S3 后执行器自己有非零退出码，预提交自动开始拦截（无需改本文件）。
+#      ⚠ 不要在这里硬编码判据：判据真源是 docs/10_规范/registry/COPYRIGHT.json
+#      与执行器的 STAGE 常量，改本文件只会让两者各说各话。
+echo "📜 软著就绪检查（PROCESS-010，S1 观察者档）..."
+if ! node "$ROOT/core/scripts/ci/check-copyright-readiness.js" --changed; then
+  echo ""
+  echo "❌ 软著就绪检查未通过（当前为 S3+ 阶段，已开始拦截）。修复："
+  echo "  npm run check:copyright:explain   # 看每条判据与修复方向"
+  echo "  最常见的情况：提交信息里有 Co-Authored-By: <AI> 一行 —— 删掉即可，代码不用动"
+  exit 1
+fi
+echo "  ✅ 软著就绪回执完成\n"
+
+# 4.5 GitHub Actions 工作流体检
+#      只检查本次改动的工作流文件。挡的是「push 之后才发现整个 workflow
+#      废掉」这类问题：step name 里的裸冒号、pinn 版本漂移、Windows 路径等。
+#      这些在本地静态可查，没必要花一轮 CI 才发现。
+if git diff --cached --name-only | grep -qE '^\.github/workflows/.*\.ya?ml$'; then
+  echo "🔧 检查 GitHub Actions 工作流..."
+  if ! node "$ROOT/core/scripts/ci/check-workflow-sanity.js" --changed; then
+    echo ""
+    echo "❌ 工作流体检未通过。全部检查：npm run check:workflow-sanity:all"
+    exit 1
+  fi
+fi
+
+# 4.6 版本递增批准闸 —— **已搬到 commit-msg**（2026-11-23）
+#
+# 原因（与 5. commit message 同型，2026-09-24 那次搬迁的漏网之鱼）：
+#   git 对 pre-commit 的契约是「在**取得**提交信息**之前**」运行
+#   （githooks(5)："invoked before obtaining the proposed commit log message"），
+#   所以本钩子执行时 `.git/COMMIT_EDITMSG` 里装的还是**上一次**的提交信息。
+#   而 check-version-bump-approval.js 的批准判据是「提交正文含
+#   `version-bump-approved-by: <批准人>`」，在 pre-commit 里它因此**永远读不到
+#   本次的标记**，双向失效：
+#     ① fail-closed：人已批准的合法 MINOR/MAJOR bump 被永久拦死
+#        （2026-11-23 实测：1.2.2 → 1.3.0 经 qiqiaoban 批准仍被拒）；
+#     ② fail-open：未批准的 bump 只要**上一条**提交信息凑巧带过合法标记即可蒙混。
+#
+#   commit-msg 由 git 把**本次**消息文件路径作为 $1 传入，是唯一能校验
+#   「真正要写进历史的那条消息」的位置。判据本身（暂存区+工作区 vs HEAD 的
+#   MINOR/MAJOR 移动）不变，只是换到了会执行的地方。
+#
+# 工具无关性保持不变：另一个 AI 或人直接手改 pyproject.toml 时，
+# version-mode.js 的 --approved-by 闸仍拦不住，靠的就是这道闸。
+
+# 4.7 目录结构锁（S1 观察者档，恒 exit 0，**不阻断提交**）
+#     判据 = docs/10_规范/registry/STRUCTURE-LOCK.json 的清单快照 diff：
+#     新增/消失的已登记条目即 finding（kind: structure-drift）。
+#     豁免：.git；生成物目录（build/dist/node_modules 与 BUILD-OUTPUTS.json 登记的
+#     entries/ 产物路径）；根级点目录中按 .gitignore 判为机器本地的工具家。
+#     --changed 只比对暂存区改动面，故未暂存的新根条目不在此报警。
+#     阶段权威在执行器的 GUARD_STAGE 常量（当前 S1）——与 4.2 同型：本步只做醒目
+#     提示；升到 S3 后执行器自己会非零退出，本文件无需改动。
+#     ⚠ 不要在这里改成 exit 1：PROCESS-008 PP-3 禁止 S1/S2 阻断，升阶是人的决定
+#     （改执行器常量 + 登记表，不改钩子）。
+echo "🔒 结构锁检查（S1 观察者档，不阻断）..."
+STRUCT_OUT="$(node "$ROOT/core/scripts/ci/check-structure-lock.js" --changed || true)"
+echo "$STRUCT_OUT"
+if echo "$STRUCT_OUT" | grep -q "structure-lock-drift-count=0"; then
+  echo "  ✅ 无结构漂移\n"
+elif echo "$STRUCT_OUT" | grep -q "structure-lock-drift-count=[1-9]"; then
+  echo ""
+  echo "⚠️⚠️  未授权的结构变更（structure-drift）⚠️⚠️"
+  echo "     确认后请更新 docs/10_规范/registry/STRUCTURE-LOCK.json（version+1）"
+  echo "     并在提交信息加：structure-lock-approved-by: <批准人>"
+  echo "     S1 观察者档：本次不阻断提交。"
+else
+  echo ""
+  echo "⚠️  结构锁执行器未回报读数（基线缺失或执行异常）——本次未做比对，不阻断。"
+  echo "     修复：node core/scripts/ci/check-structure-lock.js --write-snapshot"
+fi
+
+# 5. commit message 格式 —— **已移出本钩子**（2026-09-24）
+#
+#    原实现校验 `$ROOT/.git/COMMIT_EDITMSG`，但 git 的 pre-commit 契约是
+#    「在取得提交信息**之前**」运行：此时该文件里是**上一次**的提交信息，
+#    首次提交时它甚至还不存在。实测对照（两提交实验）：
+#      第 2 次提交时 pre-commit 读到 `feat(alpha): 第一次提交`
+#     ⇒ 既会假阳性阻塞（上一条消息不合规 → 本条被拦），
+#       又从未校验真正要进历史的那条消息（AI 署名硬拦截等于 fail-open）。
+#
+#    校验已移至 `works/build/githooks/commit-msg` —— 那里 git 会把本次消息文件路径作为 $1
+#    传入，是唯一正确的位置。判据真源仍是 `scripts/ci/check-commit-message.js`。
+#    ⚠ 不要在 pre-commit 里重新加回消息校验：位置错了，写得再对也是错的。
+
+echo "✅ Pre-commit 检查通过\n"

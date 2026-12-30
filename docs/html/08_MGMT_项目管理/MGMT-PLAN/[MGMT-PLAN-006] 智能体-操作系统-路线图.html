@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-PLAN-006] 智能体-操作系统-路线图.md -->
 <title>Khy OS Agentic OS 实施路线图 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -105,7 +106,7 @@
 <h3 id="7-2-moonbit-插件-sdk">7.2 MoonBit 插件 SDK<a class="anchor" href="#7-2-moonbit-插件-sdk" aria-label="锚点">#</a></h3>
 <ul><li><strong>位置</strong>: <code>packages/moonbit-plugin-sdk/</code></li><li><strong>实现</strong>: MoonBit 语言编写的插件标准接口</li><li><strong>接口</strong>: <code>init()</code>, <code>execute(input: Bytes) -&gt; Bytes</code>, <code>metadata() -&gt; PluginMeta</code></li><li><strong>构建</strong>: <code>moon build --target wasm</code> → 产物 &lt; 100KB</li><li><strong>示例插件</strong>:<ul><li>技术指标计算（MA/RSI/MACD，纯 WASM，零依赖）</li><li>Schema 压缩器（阶段四的 Tokenless 可选用 MoonBit 实现极致性能版）</li><li>自定义策略评分器</li></ul></li></ul>
 <h3 id="7-3-unikernel-部署模式">7.3 Unikernel 部署模式<a class="anchor" href="#7-3-unikernel-部署模式" aria-label="锚点">#</a></h3>
-<ul><li><strong>位置</strong>: <code>scripts/unikernel/</code></li><li><strong>实现</strong>: 将核心 API 网关编译为 MoonBit WASM → 跑在 Firecracker 微虚拟机上</li><li><strong>目标</strong>: 冷启动 &lt; 5ms，镜像 &lt; 500KB</li><li><strong>适用</strong>: 无状态 API 网关节点、Serverless 策略执行器、边缘行情转发节点</li></ul>
+<ul><li><strong>位置</strong>: <code>core/scripts/unikernel/</code></li><li><strong>实现</strong>: 将核心 API 网关编译为 MoonBit WASM → 跑在 Firecracker 微虚拟机上</li><li><strong>目标</strong>: 冷启动 &lt; 5ms，镜像 &lt; 500KB</li><li><strong>适用</strong>: 无状态 API 网关节点、Serverless 策略执行器、边缘行情转发节点</li></ul>
 <h3 id="7-4-组件化-os-架构">7.4 组件化 OS 架构<a class="anchor" href="#7-4-组件化-os-架构" aria-label="锚点">#</a></h3>
 <ul><li><strong>架构</strong>:</li></ul>
 <pre><code>┌──────────────────────────────────────────────────────┐
@@ -128,7 +129,7 @@
 <h2 id="阶段八-os-发行版集成-预计-4-周">阶段八：OS 发行版集成（预计 4 周）<a class="anchor" href="#阶段八-os-发行版集成-预计-4-周" aria-label="锚点">#</a></h2>
 <p>打包为可安装的操作系统层。</p>
 <h3 id="8-1-rpm-deb-打包">8.1 RPM/DEB 打包<a class="anchor" href="#8-1-rpm-deb-打包" aria-label="锚点">#</a></h3>
-<ul><li><strong>位置</strong>: <code>scripts/packaging/</code></li><li><strong>产物</strong>: <code>khy-quant-os</code>, <code>khy-copilot-shell</code>, <code>khy-agent-sec</code>, <code>khy-agentsight</code>, <code>khy-tokenless</code>, <code>khy-os-skills</code>, <code>khy-ws-ckpt</code>, <code>khy-wasm-runtime</code></li><li><strong>依赖</strong>: Node.js 20+, Python 3.10+, 可选 Rust runtime</li></ul>
+<ul><li><strong>位置</strong>: <code>core/scripts/packaging/</code></li><li><strong>产物</strong>: <code>khy-quant-os</code>, <code>khy-copilot-shell</code>, <code>khy-agent-sec</code>, <code>khy-agentsight</code>, <code>khy-tokenless</code>, <code>khy-os-skills</code>, <code>khy-ws-ckpt</code>, <code>khy-wasm-runtime</code></li><li><strong>依赖</strong>: Node.js 20+, Python 3.10+, 可选 Rust runtime</li></ul>
 <h3 id="8-2-系统服务化">8.2 系统服务化<a class="anchor" href="#8-2-系统服务化" aria-label="锚点">#</a></h3>
 <ul><li><strong>实现</strong>: systemd unit files</li><li><strong>服务</strong>: khy-backend, khy-agentsight-daemon, khy-ws-ckpt-daemon</li><li><strong>配置</strong>: <code>/etc/khyquant/</code> 统一配置目录</li></ul>
 <h3 id="8-3-iso-ova-镜像-内核级">8.3 ISO/OVA 镜像（内核级）<a class="anchor" href="#8-3-iso-ova-镜像-内核级" aria-label="锚点">#</a></h3>
@@ -182,7 +183,7 @@ packages/
 │   │   ├── lib.mbt            # 插件标准接口
 │   │   └── examples/
 │   └── moon.pkg.json
-scripts/
+core/scripts/
 ├── packaging/                  # [新] 系统打包
 │   ├── rpm/
 │   ├── deb/
@@ -192,7 +193,7 @@ scripts/
     └── build-unikernel.sh</code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-005] 自主生产计划-r2-2026-05-24.html"><div class="dir">← 上一篇</div><div class="ttl">KHY 自主生产能力提升计划 (Round 2)</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-007] Khy-OS远景演进路线图-2026-06-12.html"><div class="dir">下一篇 →</div><div class="ttl">《Khy-OS 远景演进路线图 — 从当前基线到「开机即进 Khy-OS」》</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

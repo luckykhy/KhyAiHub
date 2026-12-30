@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-OTHER-002] 事后分析-终端崩溃-2026-05-09.md -->
 <title>事后分析：ISO 构建破坏宿主终端 (2026-05-09) · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,7 +30,7 @@
 <p>&lt;!-- 文档分类: MGMT-OTHER-002 | 阶段: 项目管理 | 原路径: docs/事后分析-终端崩溃-2026-05-09.md --&gt;</p>
 <h1 id="事后分析-iso-构建破坏宿主终端-2026-05-09">事后分析：ISO 构建破坏宿主终端 (2026-05-09)<a class="anchor" href="#事后分析-iso-构建破坏宿主终端-2026-05-09" aria-label="锚点">#</a></h1>
 <h2 id="事故摘要">事故摘要<a class="anchor" href="#事故摘要" aria-label="锚点">#</a></h2>
-<p>在首次对 <code>extensions/scripts/khy-alpine-iso/build-khy-os-iso.sh</code> 进行真实环境测试时，<br>构建过程被多次中断（通过 <code>kill</code> / 任务停止）。<br>每次中断都会留下仍处于激活状态的 bind-mount，而清理流程中的 <code>rm -rf</code><br>经由这条仍然生效的 bind-mount 摧毁了宿主机的设备节点，导致<br>Linux 终端无法使用。</p>
+<p>在首次对 <code>extensions/core/scripts/khy-alpine-iso/build-khy-os-iso.sh</code> 进行真实环境测试时，<br>构建过程被多次中断（通过 <code>kill</code> / 任务停止）。<br>每次中断都会留下仍处于激活状态的 bind-mount，而清理流程中的 <code>rm -rf</code><br>经由这条仍然生效的 bind-mount 摧毁了宿主机的设备节点，导致<br>Linux 终端无法使用。</p>
 <h2 id="时间线">时间线<a class="anchor" href="#时间线" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>Time</th><th>Event</th></tr></thead><tbody><tr><td>11:17</td><td>启动首次 ISO 构建；因 DNS 故障被终止</td></tr><tr><td>11:17</td><td><code>/dev</code> 仍处于 bind-mount 状态时执行了 <code>rm -rf /tmp/khy-os-rootfs.*</code> → <strong><code>/dev/null</code> 被摧毁</strong>（变成了一个普通文件）</td></tr><tr><td>11:49</td><td>用户报告：&quot;Failed to open PTY: No such file or directory&quot;</td></tr><tr><td>11:53</td><td>通过 <code>mknod /dev/null c 1 3; chmod 666 /dev/null</code> 恢复 <code>/dev/null</code></td></tr><tr><td>11:54</td><td>启动第二次构建；<code>mount -t devpts devpts …/dev/pts</code> 以 <code>ptmxmode=000</code> <strong>覆盖了宿主机的 <code>/dev/pts</code></strong></td></tr><tr><td>11:54</td><td>用户报告：&quot;Text was empty (or contained only whitespace)&quot;</td></tr><tr><td>11:56</td><td>以正确选项重新挂载宿主机 <code>/dev/pts</code>；GNOME Terminal 配置文件中 <code>use-custom-command=true</code> 但命令为空；重置为 <code>false</code></td></tr><tr><td>11:58</td><td>终端完全恢复</td></tr></tbody></table>
 <h2 id="根因分析">根因分析<a class="anchor" href="#根因分析" aria-label="锚点">#</a></h2>
@@ -91,7 +92,7 @@ dconf write /org/gnome/terminal/legacy/profiles:/:b1dcc9dd-5262-4d8d-a863-c897e6
 <p>稳健应对部分完成的状态。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-OTHER/[MGMT-OTHER-001] RESTORE_WINDOWS.html"><div class="dir">← 上一篇</div><div class="ttl">还原后重建指南（Windows / Linux 通用）</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-OTHER/[MGMT-OTHER-003] 索引.html"><div class="dir">下一篇 →</div><div class="ttl">文档索引</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -190,11 +190,11 @@ limit = min(显式参数 ?? ∞, 动态预算 ?? ∞, per-tool 静态值 ?? DEFA
 
 | 动作 | 落点 | 判据 |
 |---|---|---|
-| 新增执行器 | `scripts/ci/check-read-discipline.js`（**必须在 `scripts/ci/` 下**，ruleguard 只跑该目录） | 顶部 `const STAGE = 'S1';`，单点 `if (STAGE === 'S1' \|\| STAGE === 'S2') return 0;` |
+| 新增执行器 | `core/scripts/ci/check-read-discipline.js`（**必须在 `core/scripts/ci/` 下**，ruleguard 只跑该目录） | 顶部 `const STAGE = 'S1';`，单点 `if (STAGE === 'S1' \|\| STAGE === 'S2') return 0;` |
 | 登记机制 | `FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms[]` | `stage/stageSince/previousStage/executorStage{file,constant,note}/samples{observed,target,note}/rollback/blockedBy` |
 | 挂执行器 | `RULES-REGISTRY.json` 的 `PROCESS-007` | `gate: "manual" → "commit"`（**不可写 `advisory`**——`gate=advisory` 在任何门档都不执行）、`severity: "advisory"`、`exec: {script, args, findings, anchors, carriers}` |
 | 更新 `exception` | `RULES-REGISTRY.json:2772` | 现文「无机械守卫」在挂上执行器后**即失效**，须改写 |
-| npm 别名 | `package.json` 加 `check:read-discipline` | `check:wiring` 要求 `scripts/ci/` 下检查器被至少一个门面引用 |
+| npm 别名 | `package.json` 加 `check:read-discipline` | `check:wiring` 要求 `core/scripts/ci/` 下检查器被至少一个门面引用 |
 | 重生成规则卡 | `npm run docs:rules-cards` | 规则卡是构建产物，禁手改；`check:rules` 会比对 |
 
 **执行器的 findings（S1 只记录，不阻断）**——它检查的是**接线完整性**，不是行为：
@@ -216,7 +216,7 @@ limit = min(显式参数 ?? ∞, 动态预算 ?? ∞, per-tool 静态值 ?? DEFA
 | 不做 | 原因 |
 |---|---|
 | **不新建规则 ID** | 见 §2 归属决策：会产生两份同义真源 |
-| **不新增 env 门** | `scripts/ci/check-tui-gates.js` 的 `MAX_GATES = 237` 是**只降不升**棘轮；`utils/selectGates.js:18` 明写「只有当开关对应一种真实的用户可见权衡时才值得加门」。回滚能力用「可选参数缺省 = 旧行为」实现 |
+| **不新增 env 门** | `core/scripts/ci/check-tui-gates.js` 的 `MAX_GATES = 237` 是**只降不升**棘轮；`utils/selectGates.js:18` 明写「只有当开关对应一种真实的用户可见权衡时才值得加门」。回滚能力用「可选参数缺省 = 旧行为」实现 |
 | **不改 `PROCESS-007` 的 `ssot`**（仍为 `CLAUDE.md`） | 只在 B4/B5 正文补「运行时同样适用」一句，保持单一语义真源 |
 | **S1 不阻断** | `PROCESS-008` PP-3 是红线：S1/S2 必须旁路记录 |
 | **不重复处理「压缩不接续」/压缩阈值** | `[DESIGN-ARCH-135]` 一二期已落地（§1.6） |
@@ -258,7 +258,7 @@ node --test services/backend/tests/hooks/prePromptScopeInjector.test.js
 node --test services/backend/tests/services/contextCompressorRetention.test.js
 
 # 接线完整性守卫（S1 只记录）
-node scripts/ci/check-read-discipline.js
+node core/scripts/ci/check-read-discipline.js
 ```
 
 **必须钉住的两条语义**（照 `[DESIGN-ARCH-135]` 的方法论）：

@@ -6,7 +6,7 @@
 | 适用范围 | 判定 khy **自身**作为编码 agent,是否真的能像 Claude Code 一样实现 vibe-coding 与 spec-coding。任何声称「khy 已达成对齐」的结论**必须**用本标准量化后方可成立 |
 | 强制级别 | 铁律(未过本标准双闸即**严禁**对外宣称「已对齐 cc」) |
 | 触发关键词 | vibe-coding / spec-coding / 能力对齐 / parity / 验收标准 / 什么时候算达成 |
-| 上位 / 参考 | [MGMT-STD-001](%5BMGMT-STD-001%5D%20项目文档结构与索引铁律规范.md)、[MGMT-STD-005](%5BMGMT-STD-005%5D%20Khyos工作方法论-证据搜集与计划落地铁律.md);测量工具 = `services/backend/scripts/parityScorecard.js` |
+| 上位 / 参考 | [MGMT-STD-001](%5BMGMT-STD-001%5D%20项目文档结构与索引铁律规范.md)、[MGMT-STD-005](%5BMGMT-STD-005%5D%20Khyos工作方法论-证据搜集与计划落地铁律.md);测量工具 = `services/backend/core/scripts/parityScorecard.js` |
 | 状态 | 定稿 |
 
 ---
@@ -81,7 +81,7 @@
 
 ## 3. Gate A —— 结构就绪度评分卡
 
-**测量工具**:`services/backend/scripts/parityScorecard.js`(只读、fail-soft、`--json` 机器消费)。每个维度**只**锚定仓库里可验证的真实机制,分数由脚本静态计算,**可复现**。
+**测量工具**:`services/backend/core/scripts/parityScorecard.js`(只读、fail-soft、`--json` 机器消费)。每个维度**只**锚定仓库里可验证的真实机制,分数由脚本静态计算,**可复现**。
 
 ### 3.1 维度、指标、阈值与锚点
 
@@ -126,7 +126,7 @@
 ### 3.3 当前基线(本标准定稿时实测)
 
 ```
-$ node services/backend/scripts/parityScorecard.js
+$ node services/backend/core/scripts/parityScorecard.js
 VIBE 域: 14.0/14 (100.0%)   SPEC 域: 12.0/12 (100.0%)
 总  分: 27.0/27 (100.0%) · 阈值 90.0%   →   Gate A 判定: PASS
 ```
@@ -189,7 +189,7 @@ Gate A/B 证明 khy **在当前测试模型下**具备能力并达标,但不保�
 
 **核心理念**:把 khy 看作「严格执行器」——不要求模型「聪明」,而是框架给出足够细粒度、可验证的步骤,模型只需「照做」。
 
-**测量工具**:`services/backend/scripts/gateCScorecard.js`(只读、`--json` 机器消费)。评分维度覆盖任务模板覆盖度、步骤细粒度、验证完整性、失败处理、确定性机制。
+**测量工具**:`services/backend/core/scripts/gateCScorecard.js`(只读、`--json` 机器消费)。评分维度覆盖任务模板覆盖度、步骤细粒度、验证完整性、失败处理、确定性机制。
 
 ### 5.1 Gate C 七项维度与阈值
 
@@ -208,7 +208,7 @@ Gate A/B 证明 khy **在当前测试模型下**具备能力并达标,但不保�
 ### 5.2 当前基线(本标准定稿时实测)
 
 ```
-$ node services/backend/scripts/gateCScorecard.js
+$ node services/backend/core/scripts/gateCScorecard.js
 Gate C: Model Independence & Execution Determinism
 ──────────────────────────────────────────────────
 C1  Task template coverage          3.0/3  (4 templates)
@@ -289,7 +289,7 @@ Total: 15.0/16 (93.8%)  Threshold: 70.0%  →  PASS
 ```
 khy 版本:__________   评测日期:__________   gate 阈值:______
 
-Gate A(node scripts/parityScorecard.js):
+Gate A(node core/scripts/parityScorecard.js):
   VIBE __/14 (__%)   SPEC __/12 (__%)   总 __/27 (__%)   判定:______
   短板维度(<满分):__________________________________
 
@@ -298,7 +298,7 @@ Gate B(golden-task 基准,任务集版本:______):
   GB3 runtime 证据 __%(≥90) ☐     GB4 需求覆盖 __%(≥90) ☐
   GB5 红线漏报 __(=0) ☐
 
-Gate C(node scripts/gateCScorecard.js):
+Gate C(node core/scripts/gateCScorecard.js):
   总分 __/16 (__%)   阈值≥70%   判定:______
   短板维度(<满分):__________________________________
 
@@ -336,7 +336,7 @@ Gate C(node scripts/gateCScorecard.js):
 - khy 通用工作方法论(证据→计划→落地):见 [MGMT-STD-005]。
 - 曼孚外部交付陪练方法论(作业端为 cc):见 [MGMT-STD-004]。
 - 测量工具源码:
-  - `services/backend/scripts/parityScorecard.js`(Gate A 结构就绪度评分卡)
-  - `services/backend/scripts/gateCScorecard.js`(Gate C 模型独立性评分卡)
-  - `services/backend/scripts/gateBRunner.js`(Gate B 基准执行框架)
+  - `services/backend/core/scripts/parityScorecard.js`(Gate A 结构就绪度评分卡)
+  - `services/backend/core/scripts/gateCScorecard.js`(Gate C 模型独立性评分卡)
+  - `services/backend/core/scripts/gateBRunner.js`(Gate B 基准执行框架)
 - 任务模板实现:`services/backend/src/services/taskTemplates.js`

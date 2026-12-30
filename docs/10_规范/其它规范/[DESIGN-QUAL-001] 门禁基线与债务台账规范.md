@@ -9,8 +9,8 @@
 > 都写 10800，最大容忍 12000，而实测分别是 2145 与 8707，容忍度是实际的 5.6 倍与 1.4 倍）；
 > ② `check-repo-layout` 存量 5 类违规（合计 148 处）而 baseline 全为 `0`，门永远红。
 > 红着的门等于没有门。
-> **强制手段**：`npm run check:debt-ledger`（`scripts/ci/check-debt-ledger.js`）
-> **真源数据**：`scripts/ci/debt-ledger.json`
+> **强制手段**：`npm run check:debt-ledger`（`core/scripts/ci/check-debt-ledger.js`）
+> **真源数据**：`core/scripts/ci/debt-ledger.json`
 > **相关文档**：`[DESIGN-COMP-001]` 代码复杂度规范、`[DESIGN-LAY-005]` 仓库层级板块规范、
 > `[DESIGN-GOV-001]` 治理总纲
 
@@ -42,13 +42,13 @@
 ### QUAL-2 —— 基线只降不升；上升必须走台账
 
 `--update-baseline` 只允许**下调**。任何上调都必须：
-1. 在 `scripts/ci/debt-ledger.json` 中新增/更新对应条目；
+1. 在 `core/scripts/ci/debt-ledger.json` 中新增/更新对应条目；
 2. 条目标明 `owner` / `dueBy` / `plan`；
 3. 在 PR 描述里给出「为什么不能在新代码里直接满足标准」的理由。
 
 ### QUAL-3 —— 每一类债务都必须有责任人、期限与分期目标
 
-债务台账（`scripts/ci/debt-ledger.json`）是**唯一的债务登记处**。
+债务台账（`core/scripts/ci/debt-ledger.json`）是**唯一的债务登记处**。
 **每一类门禁指标都必须有一条台账条目** —— 由守卫强制（见 §4），
 这样「新增一类可豁免指标」这个动作本身就自动携带了责任人与期限，
 不可能悄悄新增一个没人管的指标。
@@ -90,7 +90,7 @@
 | G1 | `services/backend/src/cli/tui/ink-components/App.js` | 10 | 指向 `src/services/{conversation,session,redpass,workspace}/*` —— 这些**目录不存在**，属搬迁后路径未跟改 |
 | G2 | `services/backend/src/services/domain/**` | 4 | 写成 `src/services/package.json` —— 应为 `services/backend/package.json`，**`../` 多算一级** |
 | G3 | `services/backend/src/services/domain/**` | 2 | 写成 `services/backend/src/services/domain/tools/AgentTool` —— 应为 `src/tools/AgentTool`，**目录层级搞错** |
-| G4 | `services/backend/src/services/domain/maintenance/selfRepair/primitives.js` | 2 | 写成 `services/backend/scripts/lib/*` —— 应为**仓库根** `scripts/lib/*` |
+| G4 | `services/backend/src/services/domain/maintenance/selfRepair/primitives.js` | 2 | 写成 `services/backend/core/scripts/lib/*` —— 应为**仓库根** `core/scripts/lib/*` |
 | G5 | `cli/handlers/provider.js` / `cli/replSession.js` | 3 | 单点错算，逐个核对 |
 
 **G2 是最高性价比的靶子**：4 处同一错误模式，改完即消 4 处，且模式清晰到可写守卫防复发。
@@ -125,7 +125,7 @@
 ```json
 {
   "id": "layout.unresolved-require",
-  "guard": "scripts/ci/check-repo-layout.js",
+  "guard": "core/scripts/ci/check-repo-layout.js",
   "metric": "unresolved-require",
   "measured": 21,
   "measuredAt": "2026-09-15",

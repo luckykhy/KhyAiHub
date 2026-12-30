@@ -1,7 +1,7 @@
 # [DESIGN-ARCH-170] 桌面端 X 报错功能接线与指路真实性方案
 
 > **状态**：提案（待评审）
-> **范围**：`apps/khyos-desktop`（renderer + main，零 host 改动，零新增 IPC）
+> **范围**：`desktop`（renderer + main，零 host 改动，零新增 IPC）
 > **上游依赖**：无
 > **调研指针**：[DESIGN-ARCH-125]（同域前置：命令面板诚实化与快捷键统一登记）；[DESIGN-ARCH-142]（更新机制，本提案不涉）
 > **模板合规**：按 [DESIGN-SOURCING-001] §3 B-P2 体例逐字段填写；本提案为纯本仓缺陷修复，无外部借鉴，七字段据实声明不适用（先例：[DESIGN-ARCH-149] §2）
@@ -50,10 +50,10 @@ const root = process.env.KHY_OS_DIR
   : path.resolve(__dirname, '..', '..', '..')   // ← 从 out/main 上跳三级
 ```
 
-实测（node -e 复算）：`path.resolve('D:/Portable/khy-os/apps/khyos-desktop/out/main','..','..','..')` = **`D:\Portable\khy-os\apps`**。
+实测（node -e 复算）：`path.resolve('D:/Portable/khy-os/desktop/out/main','..','..','..')` = **`D:\Portable\khy-os\apps`**。
 随后 `nodeRequire(path.join(root, 'services', 'backend', 'src', 'constants', 'serviceDefaults.js'))` 拼出 `apps/services/...` —— 不存在，require 必 ENOENT → catch → `{ ok: false, error }`（`main/index.ts:1314-1316`）。
 
-对照组：host 侧有**正确**的发现顺序 `host/index.ts:41-45`（`KHY_OS_DIR → cwd/../..`，注释自述「apps/khyos-desktop 相对仓库根」）。main 没复用它，自写了一个少跳一级的版本 —— **第二真源**。
+对照组：host 侧有**正确**的发现顺序 `host/index.ts:41-45`（`KHY_OS_DIR → cwd/../..`，注释自述「desktop 相对仓库根」）。main 没复用它，自写了一个少跳一级的版本 —— **第二真源**。
 
 ### 1.3 病灶 2b：渲染层吞掉 main 返回的真实错误
 
@@ -97,7 +97,7 @@ const openUrl = async (url?: string) => {
 |---|---|---|
 | 1 | 借鉴对象 | **不适用** —— 无外部项目、无版本/commit。 |
 | 2 | 借鉴内容 | **不适用** —— 不引入任何外部结论/结构/行为/测试。 |
-| 3 | 解决的问题 | 本仓 `apps/khyos-desktop` 既有断链：设置入口缺失（§1.1）、root 回退错误（§1.2）、错误吞噬（§1.3）、URL 派生第二真源（§1.4）。均指向现有 file:line。 |
+| 3 | 解决的问题 | 本仓 `desktop` 既有断链：设置入口缺失（§1.1）、root 回退错误（§1.2）、错误吞噬（§1.3）、URL 派生第二真源（§1.4）。均指向现有 file:line。 |
 | 4 | 许可证与代码性质 | **不适用** —— 不引入任何外部代码/二进制/资源。 |
 | 5 | 借鉴方式 | **不适用**。 |
 | 6 | 落点与现有实现对比 | 落点全部为**既有文件**：`GeneralSettings.tsx` / `main/index.ts` / `TitleBar.tsx`。搜索过 `desktopEditor`（全 src，4 命中）、`brandingLinks`（src，5 命中）、`autoUpdater|checkForUpdates`（main，仅 1 条注释命中）——确认无并行实现可收敛之外的新增面；既有第二真源（URL 手写派生）本身被本提案**删除**、收敛到 serviceDefaults 导出常量。 |
@@ -138,7 +138,7 @@ const openUrl = async (url?: string) => {
 ipcMain.handle('app:brandingLinks', async () => {
   try {
     // 与 host/index.ts resolveKhyOsDir 同语义：env 优先，回退以 app 包根
-    // （package.json 所在 = apps/khyos-desktop）上跳两级到仓库根。
+    // （package.json 所在 = desktop）上跳两级到仓库根。
     // 不用 __dirname 数跳级 —— out/ 深度随构建形态漂移（本次病灶即由此而来）。
     const root = process.env.KHY_OS_DIR
       ? path.resolve(process.env.KHY_OS_DIR)
@@ -241,13 +241,13 @@ ipcMain.handle('app:brandingLinks', async () => {
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：文中无根锚定路径主张，无从判定是否落码；保守标 todo 待人工复核。
 # D6（preload↔main 两侧一致）+ D9（品牌文本）——本次零新增 IPC，应原样绿
-node --test apps/khyos-desktop/tests/desktopUiContract.test.cjs
+node --test desktop/tests/desktopUiContract.test.cjs
 
 # 设计令牌门禁——新字段全走 CSS 变量，零新增 finding
-node scripts/ci/check-frontend-design-tokens.js
+node core/scripts/ci/check-frontend-design-tokens.js
 
 # tsc 前后对照：只认「错误数不新增」，基线数字以当日实测为准（历史 33 条，不写死）
-node apps/khyos-desktop/node_modules/typescript/bin/tsc -p apps/khyos-desktop/tsconfig.json --noEmit
+node desktop/node_modules/typescript/bin/tsc -p desktop/tsconfig.json --noEmit
 ```
 
 手工验收脚本：
@@ -263,9 +263,9 @@ node apps/khyos-desktop/node_modules/typescript/bin/tsc -p apps/khyos-desktop/ts
 
 ## 8. 待核实项
 
-1. **★ `app.getAppPath()` 在本仓 dev 与生产构建下的实际值**（决定 §3.2 锚点写法）。预期 `apps/khyos-desktop`；实施时以探针输出为准，若不符则回退 `process.cwd()` 与 host 同基准。**此项只影响写法，不影响方案成立**（两处锚点语义均为「包根上跳两级」）。
+1. **★ `app.getAppPath()` 在本仓 dev 与生产构建下的实际值**（决定 §3.2 锚点写法）。预期 `desktop`；实施时以探针输出为准，若不符则回退 `process.cwd()` 与 host 同基准。**此项只影响写法，不影响方案成立**（两处锚点语义均为「包根上跳两级」）。
 2. **`settings:set` 对 `desktopEditor` 的键校验**：`settingsStore.ts:85` 已有默认值 ⇒ 大概率无白名单拦截；实施时核 `settings:set` handler 确认，若有白名单需同步登记。
-3. **CI 对 `apps/khyos-desktop/tests/` 的选择范围**：按 6.3 纪律，实施前核 `.github/workflows/pr-gate.yml`；如需新增 UI 行为断言，用 `node:test` 显式 `require` 写、前置条件不满足时显式 skip，杜绝 jest 风格全局。
+3. **CI 对 `desktop/tests/` 的选择范围**：按 6.3 纪律，实施前核 `.github/workflows/pr-gate.yml`；如需新增 UI 行为断言，用 `node:test` 显式 `require` 写、前置条件不满足时显式 skip，杜绝 jest 风格全局。
 4. **i18n 同义键**：实施前在 `zh-CN.json` 搜「编辑器命令」同义键，有则复用，无则维持内联（§5）。
 
 ---

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-052] khy-启动性能修复报告-2026-09-14.md -->
 <title>khy 启动性能修复报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -63,7 +64,7 @@
 <h2 id="四-改动清单">四、改动清单<a class="anchor" href="#四-改动清单" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>文件</th><th>改动</th></tr></thead><tbody><tr><td><code>services/backend/src/bootstrap/init.js</code></td><td>DB 体检从微任务改为宏任务定时器（真正延后）</td></tr><tr><td><code>services/backend/src/services/dbHealthService.js</code></td><td>新增 <code>_dedupeByRealPath()</code> 并在 <code>_discoverDatabases()</code> 接入；导出供测试</td></tr><tr><td><code>services/backend/bin/khy.js</code></td><td><code>chcp</code> 派生增加 <code>KHY_CONSOLE_CP</code> 握手跳过</td></tr><tr><td><code>platform/khy_platform/cli.py</code></td><td>控制台编码设置成功后导出 <code>KHY_CONSOLE_CP=65001</code></td></tr><tr><td><code>services/backend/tests/services/dbHealth.dedupeDatabases.test.js</code></td><td>新增（node:test，5 例：别名合并 / 不同库不丢 / 同路径合并 / 解析失败保守保留 ×2）</td></tr></tbody></table>
 <p><strong>验证</strong>：</p>
-<ul><li><code>node --test</code> 三个 dbHealth 套件 <strong>30/30 通过</strong></li><li><code>node --check</code> 全部改动文件通过；<code>python -m py_compile cli.py</code> 通过</li><li><code>scripts/ci/check-flag-registry.js</code> 通过</li><li>实跑确认延后体检确实在 +2.5s 执行、审计正常落盘，且只查 2 个库</li><li><code>khy --help</code> 中文渲染正常，无乱码</li></ul>
+<ul><li><code>node --test</code> 三个 dbHealth 套件 <strong>30/30 通过</strong></li><li><code>node --check</code> 全部改动文件通过；<code>python -m py_compile cli.py</code> 通过</li><li><code>core/scripts/ci/check-flag-registry.js</code> 通过</li><li>实跑确认延后体检确实在 +2.5s 执行、审计正常落盘，且只查 2 个库</li><li><code>khy --help</code> 中文渲染正常，无乱码</li></ul>
 <hr>
 <h2 id="五-仍未解决-后续建议">五、仍未解决 / 后续建议<a class="anchor" href="#五-仍未解决-后续建议" aria-label="锚点">#</a></h2>
 <ol><li><strong>延后体检在 +2.5s 仍会阻塞事件循环约 0.9s</strong>。<code>better-sqlite3</code> 是同步的，<code>quick_check</code> 无法分片。</li></ol>
@@ -79,7 +80,7 @@
 <p>避免与待发布条目冲突，留给发布流程处理。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-051] 工具注册表自愈层规范.html"><div class="dir">← 上一篇</div><div class="ttl">[IMPL-RPT-045] 工具注册表自愈层规范</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-053] TUI-输出回显与滚轮修复-验收报告-2026-09-16.html"><div class="dir">下一篇 →</div><div class="ttl">TUI「输出回显不可见」+「滚轮回溯历史」修复 · 验收报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

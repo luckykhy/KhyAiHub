@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-006] ai-gateway-适配器协议架构.md -->
 <title>AI Gateway 适配器协议架构 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -171,7 +172,7 @@ _errorClassifiers.js           错误分类 (_responseBuilder 引用)</code></pr
 <ol><li><strong>组合优于继承</strong> — 适配器通过组合共享模块获得协议能力，不通过类继承。每个适配器保持独立的 <code>module.exports = { detect, generate, getStatus }</code> 模式。</li><li><strong>协议归协议，传输归传输</strong> — 管线只负责消息格式和响应解析，HTTP/SDK/CLI 等传输逻辑留在适配器内部。</li><li><strong>渐进增强</strong> — 管线不是强制的。不使用管线的适配器（如 kiro 的 CW 路径）可以继续直接操作协议格式。</li><li><strong>协议选择可覆盖</strong> — 自动选择是建议性的，适配器的 <code>resolveProtocol()</code> 有最终决定权。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-005] agentfs-智能体文件系统.html"><div class="dir">← 上一篇</div><div class="ttl">AgentFS — 智能体文件系统</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-007] m1-微内核-ipc-moonbit.html"><div class="dir">下一篇 →</div><div class="ttl">M1 微内核 + IPC + MoonBit 接口草案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

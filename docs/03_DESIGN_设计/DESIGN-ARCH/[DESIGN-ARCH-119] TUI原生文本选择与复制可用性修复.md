@@ -772,7 +772,7 @@ v1 把 `?1007h`（备屏滚动 → 合成 `↑/↓`）当作唯一出路。v2 �
 
 ## 八、落地清单（三层，一次提交只做一层）
 
-> **注意**：本方案不新增 `scripts/ci/` 检查器、不改 `RULES-REGISTRY.json`、不改
+> **注意**：本方案不新增 `core/scripts/ci/` 检查器、不改 `RULES-REGISTRY.json`、不改
 > `package.json`、不动门档。改动集落在 `services/backend/src/cli/tui/` + 测试 + 文档。
 
 ### 步骤 1 —— 判据收窄（✓ 已完成）

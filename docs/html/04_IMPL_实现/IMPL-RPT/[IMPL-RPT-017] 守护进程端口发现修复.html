@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-017] 守护进程端口发现修复.md -->
 <title>守护进程端口发现机制 — 设计文档与学习指南 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -32,7 +33,7 @@
 <hr>
 <h2 id="1-问题背景">1. 问题背景<a class="anchor" href="#1-问题背景" aria-label="锚点">#</a></h2>
 <p>KHY OS 的 AI 管理系统有 <strong>两条独立的 daemon 启动路径</strong>，它们都会调用 <code>aiManagementServer.start()</code> 并默认绑定 <strong>9090</strong> 端口：</p>
-<table><thead><tr><th>启动路径</th><th>入口文件</th><th>触发方式</th></tr></thead><tbody><tr><td>路径 A</td><td><code>backend/scripts/ai-manage-daemon.js</code></td><td><code>khy gateway manage start</code></td></tr><tr><td>路径 B</td><td><code>backend/src/services/daemonEntry.js</code></td><td><code>daemonManager.daemonStart()</code></td></tr></tbody></table>
+<table><thead><tr><th>启动路径</th><th>入口文件</th><th>触发方式</th></tr></thead><tbody><tr><td>路径 A</td><td><code>backend/core/scripts/ai-manage-daemon.js</code></td><td><code>khy gateway manage start</code></td></tr><tr><td>路径 B</td><td><code>backend/src/services/daemonEntry.js</code></td><td><code>daemonManager.daemonStart()</code></td></tr></tbody></table>
 <h3 id="为什么会冲突">为什么会冲突<a class="anchor" href="#为什么会冲突" aria-label="锚点">#</a></h3>
 <p><code>aiManagementServer.start()</code> 内置了端口自增重试逻辑（最多 +10）：</p>
 <pre><code>9090 被占用 → 尝试 9091 → 9092 → ... → 9099</code></pre>
@@ -237,7 +238,7 @@ node node_modules/.bin/jest --testPathPattern=<span class="hljs-string">&quot;(g
 <p>适用场景：<strong>本地开发环境、单机部署、CLI 工具链</strong> — 正好是 KHY OS 的核心使用场景。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-016] 剪贴板粘贴修复.html"><div class="dir">← 上一篇</div><div class="ttl">剪贴板粘贴修复</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-018] 管理前端自动可用修复-2026-05-31.html"><div class="dir">下一篇 →</div><div class="ttl">管理前端自动可用修复</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

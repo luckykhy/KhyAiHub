@@ -2,7 +2,7 @@
 # [DESIGN-ARCH-171] 未接入后端判定与接线守卫真实性方案
 
 > **状态**：提案（待评审）
-> **范围**：`scripts/ci/check-f2e-wiring.js`（判据重写）+ `scripts/ci/wiring-exemptions.json`（豁免处置）+ `apps/khyos-desktop`（判定面扩大，零改动）+ `docs`（判定口径沉淀）
+> **范围**：`core/scripts/ci/check-f2e-wiring.js`（判据重写）+ `core/scripts/ci/wiring-exemptions.json`（豁免处置）+ `desktop`（判定面扩大，零改动）+ `docs`（判定口径沉淀）
 > **上游依赖**：无
 > **调研指针**：[DESIGN-ARCH-060]（接线契约与编排总图：CLI/service 层审计基线）；[DESIGN-ARCH-166]（静默失效四类病因；本提案是其「能力存在但入口不调」在**桌面 IPC 面**的实例化）；[DESIGN-ARCH-170]（桌面端 X 报错：已修 4 条用户可见报错，本提案不重复）；[DESIGN-ARCH-091]（KeyManager GUI 规范：§6 IPC 契约真源）；[DESIGN-ARCH-125]（命令面板诚实化：诚实红线同族）
 > **模板合规**：按 [DESIGN-SOURCING-001] §3 B-P2 体例逐字段填写；本提案为纯本仓缺陷修复与守卫判据重写，无外部借鉴，七字段据实声明不适用（先例：[DESIGN-ARCH-149] §2、[DESIGN-ARCH-170] §2）
@@ -29,7 +29,7 @@
 ### 1.1 实测基线：25 个 gap
 
 ```bash
-$ node scripts/ci/check-f2e-wiring.js
+$ node core/scripts/ci/check-f2e-wiring.js
 Front-end ↔ Back-end Wiring Audit (3 directions)
 =================================================
   Backend served namespaces: 78
@@ -38,7 +38,7 @@ Front-end ↔ Back-end Wiring Audit (3 directions)
   DESKTOP (IPC + endpoint source): 25 gap(s)  (131 items)
 
   gaps (25):
-  ✗ [ipc-orphan-invoke] .invoke(keys:list) has no ipcMain.handle(keys:list)   [khyos-desktop (new) apps/khyos-desktop/src/preload/index.ts:176]
+  ✗ [ipc-orphan-invoke] .invoke(keys:list) has no ipcMain.handle(keys:list)   [khyos-desktop (new) desktop/src/preload/index.ts:176]
   … （共 25 条，全部形如 `[ipc-orphan-invoke]`，全部指向 preload/index.ts:176-212）
 ```
 
@@ -50,13 +50,13 @@ Front-end ↔ Back-end Wiring Audit (3 directions)
 
 | 层 | 文件 | 行 | 状态 |
 |---|---|---|---|
-| ① preload 暴露 | `apps/khyos-desktop/src/preload/index.ts` | `:176` `keysList: () => ipcRenderer.invoke('keys:list')` | ✅ |
-| ② main 注册 handler | `apps/khyos-desktop/src/main/keyManager/ipc.ts` | `:51` `ipc.handle('keys:list', async () => ok(await listPool()))` | ✅ |
-| ③ 注册被调用 | `apps/khyos-desktop/src/main/index.ts` | `:1362` `registerKeyManagerIpc(ipcMain)`（在 `app.whenReady()` 内） | ✅ |
-| ④ renderer 调用方 | `apps/khyos-desktop/src/renderer/components/keymanager/KeyManagerPage.tsx` | `:184` `const r = await api.keysList()` | ✅ |
-| ⑤ 后端服务实现 | `apps/khyos-desktop/src/main/keyManager/keyStore.ts` | 28.9 KB，`listPool` 等 20+ 导出 | ✅ |
+| ① preload 暴露 | `desktop/src/preload/index.ts` | `:176` `keysList: () => ipcRenderer.invoke('keys:list')` | ✅ |
+| ② main 注册 handler | `desktop/src/main/keyManager/ipc.ts` | `:51` `ipc.handle('keys:list', async () => ok(await listPool()))` | ✅ |
+| ③ 注册被调用 | `desktop/src/main/index.ts` | `:1362` `registerKeyManagerIpc(ipcMain)`（在 `app.whenReady()` 内） | ✅ |
+| ④ renderer 调用方 | `desktop/src/renderer/components/keymanager/KeyManagerPage.tsx` | `:184` `const r = await api.keysList()` | ✅ |
+| ⑤ 后端服务实现 | `desktop/src/main/keyManager/keyStore.ts` | 28.9 KB，`listPool` 等 20+ 导出 | ✅ |
 
-**25 个通道全部具备上述五层**。关键文件清单（`apps/khyos-desktop/src/main/keyManager/`）：
+**25 个通道全部具备上述五层**。关键文件清单（`desktop/src/main/keyManager/`）：
 
 | 文件 | 体积 | 职责 |
 |---|---|---|
@@ -70,7 +70,7 @@ renderer 侧调用点（`KeyManagerPage.tsx`，47 KB）：`:184` `keysList()`、
 
 ### 1.3 假阳性根因：正则只认 `ipcMain` 字面量
 
-`scripts/ci/check-f2e-wiring.js:243`：
+`core/scripts/ci/check-f2e-wiring.js:243`：
 
 ```js
 const RE_HANDLE = /ipcMain\.handle\(\s*(['"`])([^'"`]+)\1/;
@@ -89,26 +89,26 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
 
 | 模式 | 命中 | 说明 |
 |---|---|---|
-| `grep -rn "ipcMain\.handle(" apps/khyos-desktop/src/` | **71** | 审计器能看见的面 |
-| `grep -rnE "(^\|[^a-zA-Z])ipc\.handle\(" apps/khyos-desktop/src/` | **25** | 审计器看不见的面 |
-| 后者所在文件 | `apps/khyos-desktop/src/main/keyManager/ipc.ts`（唯一） | — |
+| `grep -rn "ipcMain\.handle(" desktop/src/` | **71** | 审计器能看见的面 |
+| `grep -rnE "(^\|[^a-zA-Z])ipc\.handle\(" desktop/src/` | **25** | 审计器看不见的面 |
+| 后者所在文件 | `desktop/src/main/keyManager/ipc.ts`（唯一） | — |
 
 **25 = 25，一一对应**，误差为零。
 
 ### 1.4 独立交叉验证：真实孤儿数 = 0
 
-用不依赖 `ipcMain` 字面量的穷尽扫描（握手面取「任意 `<ident>.handle('ch'`」）在 `apps/khyos-desktop/src` + `electron/` 上重跑同一逻辑：
+用不依赖 `ipcMain` 字面量的穷尽扫描（握手面取「任意 `<ident>.handle('ch'`」）在 `desktop/src` + `electron/` 上重跑同一逻辑：
 
 | 口径 | 孤儿 invoke | 悬空 handle |
 |---|---|---|
 | `check-f2e-wiring.js`（`ipcMain` 字面量） | **25** | — |
 | 独立穷尽扫描（任意 ident） | **0** | 1 |
 
-唯一悬空 handle：`host:status`（`apps/khyos-desktop/src/main/index.ts:1027`，返回 `{running, pid}`）——main 单侧定义，preload 未暴露、renderer 无调用。**信息量极小（host 状态已在别处体现），属死代码级，非用户痛点。**
+唯一悬空 handle：`host:status`（`desktop/src/main/index.ts:1027`，返回 `{running, pid}`）——main 单侧定义，preload 未暴露、renderer 无调用。**信息量极小（host 状态已在别处体现），属死代码级，非用户痛点。**
 
 ### 1.5 更贵的事实：它同时**漏报**真实缺口
 
-用户能亲眼看到的「未接入」文案，全仓扫描（`apps/khyos-desktop/src/renderer/`）：
+用户能亲眼看到的「未接入」文案，全仓扫描（`desktop/src/renderer/`）：
 
 | # | 位置 | 用户看到 | 真实性质 | 该检查器报了吗 |
 |---|---|---|---|---|
@@ -126,7 +126,7 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
 
 ### 1.6 为什么没人发现：它被豁免了
 
-`scripts/ci/wiring-exemptions.json:15-19`：
+`core/scripts/ci/wiring-exemptions.json:15-19`：
 
 ```json
 {
@@ -136,9 +136,9 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
 }
 ```
 
-豁免机制由 `scripts/ci/check-wiring.js`（TOOLING-005 反孤儿守卫）定义（`:17-18`）：
+豁免机制由 `core/scripts/ci/check-wiring.js`（TOOLING-005 反孤儿守卫）定义（`:17-18`）：
 
-> 每个 `scripts/ci` 检查器必须被 ≥1 门引用，**或在 wiring-exemptions.json 登记 reason + 到期日**。
+> 每个 `core/scripts/ci` 检查器必须被 ≥1 门引用，**或在 wiring-exemptions.json 登记 reason + 到期日**。
 
 **这里的理由与事实不符**：`check-f2e-wiring.js` 是**纯静态正则扫描**，无 playwright、无浏览器依赖，本地已跑通（1.1 的输出即本机产出）。真正不能接线的原因是**它会误报 25 项**——而豁免表**没写这个理由**。
 
@@ -160,9 +160,9 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
 
 ### 1.8 实施结果（2026-10-01 已落地 A1/A2/A3）
 
-> 本节记录**已执行**的改动与实测数据。落地范围仅 `scripts/ci/check-f2e-wiring.js` 一个文件。
+> 本节记录**已执行**的改动与实测数据。落地范围仅 `core/scripts/ci/check-f2e-wiring.js` 一个文件。
 
-**A1（判据放宽）+ A2（动态注册降级）已落地**，`scripts/ci/check-f2e-wiring.js:243` 起：
+**A1（判据放宽）+ A2（动态注册降级）已落地**，`core/scripts/ci/check-f2e-wiring.js:243` 起：
 
 ```js
 // 握手面识别：任意接收者上的 .handle('ch'，不限定变量名。
@@ -199,7 +199,7 @@ const RE_HANDLE_DYNAMIC = /\.handle\(\s*(?!\s*['"`])[A-Za-z_$[]/;
      · host:status
 ```
 
-`host:status`（`apps/khyos-desktop/src/main/index.ts:1027`）是唯一项，与独立穷尽扫描（§1.4）结论一致。
+`host:status`（`desktop/src/main/index.ts:1027`）是唯一项，与独立穷尽扫描（§1.4）结论一致。
 
 **反向断言实测**（打断一条 handler）：
 
@@ -215,7 +215,7 @@ WIRING GAPS FOUND across DESKTOP (IPC + endpoint source)
 
 ### 1.9 运行态验证：25 个通道真的注册了（非仅源码可读）
 
-守卫判绿只说明**源码字符串对上了**，不等于**运行时真的挂上**。为此新增 `apps/khyos-desktop/tests/wiringRuntime.test.mjs`，与静态审计互为独立口径：
+守卫判绿只说明**源码字符串对上了**，不等于**运行时真的挂上**。为此新增 `desktop/tests/wiringRuntime.test.mjs`，与静态审计互为独立口径：
 
 | 测试 | 判据 | 结果 |
 |---|---|---|
@@ -268,10 +268,10 @@ WIRING GAPS FOUND across DESKTOP (IPC + endpoint source)
 |---|---|---|
 | 1 | 借鉴对象 | **不适用** —— 无外部项目、无版本/commit。 |
 | 2 | 借鉴内容 | **不适用** —— 不引入任何外部结论/结构/行为/测试。 |
-| 3 | 解决的问题 | 本仓 `scripts/ci/check-f2e-wiring.js` 的 DESKTOP 方向判据失效：误报 25 项（§1.3）、漏报真实缺口（§1.5）、因误报被豁免而无人运行（§1.6）。全部指向现有 file:line。 |
+| 3 | 解决的问题 | 本仓 `core/scripts/ci/check-f2e-wiring.js` 的 DESKTOP 方向判据失效：误报 25 项（§1.3）、漏报真实缺口（§1.5）、因误报被豁免而无人运行（§1.6）。全部指向现有 file:line。 |
 | 4 | 许可证与代码性质 | **不适用** —— 不引入任何外部代码/二进制/资源。 |
 | 5 | 借鉴方式 | **不适用**。 |
-| 6 | 落点与现有实现对比 | 落点全部为**既有文件**：`scripts/ci/check-f2e-wiring.js`（改判据）、`scripts/ci/wiring-exemptions.json`（改豁免）、`package.json`（加 `check:*` 别名）。搜索过 `check-f2e-wiring` / `wiring-exemptions` / `ipc-orphan`（全仓）——除本提案点名的三处外无并行实现；**不新增检查器**（撞 `wiring-exemptions` 的收敛方向）、**不新增规则 ID**（登记表已 95/95 满）、**不新增 `KHY_*` 门控**（`check-tui-gates.js` 已超限 236>227）。 |
+| 6 | 落点与现有实现对比 | 落点全部为**既有文件**：`core/scripts/ci/check-f2e-wiring.js`（改判据）、`core/scripts/ci/wiring-exemptions.json`（改豁免）、`package.json`（加 `check:*` 别名）。搜索过 `check-f2e-wiring` / `wiring-exemptions` / `ipc-orphan`（全仓）——除本提案点名的三处外无并行实现；**不新增检查器**（撞 `wiring-exemptions` 的收敛方向）、**不新增规则 ID**（登记表已 95/95 满）、**不新增 `KHY_*` 门控**（`check-tui-gates.js` 已超限 236>227）。 |
 | 7 | 验收方式 | 见 §7。 |
 
 豁免依据：零借鉴 ⇒ B-P2 本就不触发（第 1 字段为借鉴对象，据实为「不适用」）。
@@ -285,7 +285,7 @@ WIRING GAPS FOUND across DESKTOP (IPC + endpoint source)
 | 既有件 | 它管什么 | 本提案管什么 | 交叠处 |
 |---|---|---|---|
 | `[DESIGN-ARCH-060]` §四 | **CLI/service 层**孤儿叶子（fs 扫 165 叶子 × 29226 文件 require 引用），基线「0 个事故性孤儿」 | **桌面 IPC 层**通道配对 | **无交叠**：060 `:91` 判据是 `require` 引用，与 IPC 无关。060 **不覆盖桌面面**，本提案填的正是这个真空。 |
-| `[DESIGN-ARCH-166]` | 静默失效**四例具体个案**（fd 打穿 / EISDIR / 虚高 / 无界文件） | 守卫**判据本身**失效 | **无交叠**：166 治运行时行为，本提案治静态检查器。166 §6 `:365` 明言「不新增 `scripts/ci/` 检查器」，本提案**遵此**（只改既有）。 |
+| `[DESIGN-ARCH-166]` | 静默失效**四例具体个案**（fd 打穿 / EISDIR / 虚高 / 无界文件） | 守卫**判据本身**失效 | **无交叠**：166 治运行时行为，本提案治静态检查器。166 §6 `:365` 明言「不新增 `core/scripts/ci/` 检查器」，本提案**遵此**（只改既有）。 |
 | `[DESIGN-ARCH-170]` | 桌面 4 条**用户可见报错**的 P1 三处接线（§1.5 的 #1/#2/#3） | **判定与守卫**：这些缺口为何无人发现 | **有意交叠、方向互补**：170 修「那三条报错」，本提案修「报这三条的机制缺位」。170 完成 ≠ 本提案完成，反之亦然。 |
 | `[DESIGN-ARCH-091]` | KeyManager **IPC 契约真源**（§6 通道清单） | 该契约的**实现是否被守卫正确识别** | **无交叠**：091 是设计真源，本提案是守卫。091 §3 `:54` 已自述「90% 是接线，不是发明」——本提案正是让守卫**如实反映**这一点。 |
 | `[DESIGN-ARCH-125]` | 命令面板「不渲染点不动的命令」 | IPC 层「不误报调不到的通道」 | **同族、不同面**：125 治 UI 渲染诚实，本提案治守卫判定诚实。 |
@@ -337,7 +337,7 @@ const RE_HANDLE_CALL = /(?:\b[A-Za-z_$][\w$]*)\.handle\(\s*(['"`])([^'"`]+)\1/;
 | TUI matched | 1103 | 1103 | ✅ 不变 |
 | 退出码 | 1 | **0** | — |
 
-修法：把原正则替换为 `/(?:\b[A-Za-z_$][\w$]*)\.handle\(\s*(['"`])([^'"`]+)\1/`，在 `scripts/ci/` 下建同名探针副本实跑（不覆盖原件），跑完后删除。**四项预测全部命中，其它方向零误伤。**
+修法：把原正则替换为 `/(?:\b[A-Za-z_$][\w$]*)\.handle\(\s*(['"`])([^'"`]+)\1/`，在 `core/scripts/ci/` 下建同名探针副本实跑（不覆盖原件），跑完后删除。**四项预测全部命中，其它方向零误伤。**
 
 ### A2. 未被识别的注册形态：降级为 warning，不判 error
 
@@ -406,28 +406,28 @@ A1 的正则改动在 `checkDesktop()` 内，但 `RE_HANDLE` 是**模块级共�
 
 ```bash
 # ① 主判据：A1 落地后 DESKTOP gap 为 0，matched 为 131
-node scripts/ci/check-f2e-wiring.js
+node core/scripts/ci/check-f2e-wiring.js
 #   期望：DESKTOP (IPC + endpoint source): OK  (131 items)  /  exit 0
 #   实测（2026-10-01 A1 落地后）：OK (131 items)，exit 0
 
 # ② 回归护栏：WEB / TUI 数字不变
-node scripts/ci/check-f2e-wiring.js --verbose | grep -E "matched \("
+node core/scripts/ci/check-f2e-wiring.js --verbose | grep -E "matched \("
 #   实测：matched (51) / matched (1103) / matched (131)
 
 # ③ 旁证：25 个通道的实现确实存在
-grep -c "ipc.handle(" apps/khyos-desktop/src/main/keyManager/ipc.ts
+grep -c "ipc.handle(" desktop/src/main/keyManager/ipc.ts
 #   实测：25
 
 # ④ 运行态验证（不依赖任何静态正则）
-cd apps/khyos-desktop && node --experimental-strip-types --test tests/wiringRuntime.test.mjs
+cd desktop && node --experimental-strip-types --test tests/wiringRuntime.test.mjs
 #   实测：7/7 pass（含 7 个只读通道真调用返回 {ok:true,data}）
 
 # ⑤ 治理侧：豁免表处置后的自洽性
-node scripts/ci/check-wiring.js
+node core/scripts/ci/check-wiring.js
 #   实测（未处置豁免时）：通过，99 检查器 / 豁免 11 项
 
 # ⑥ 完整桌面端测试套件（已接入 package.json test 脚本）
-cd apps/khyos-desktop && npm test
+cd desktop && npm test
 #   实测：85/85 pass（51 + 34）
 ```
 
@@ -456,7 +456,7 @@ exit=1
 
 ### 7.2 按钮响应契约测试（新增，已接入 test 脚本）
 
-`apps/khyos-desktop/tests/wiringRuntime.test.mjs` 后两条断言覆盖「按钮有没有反应」：
+`desktop/tests/wiringRuntime.test.mjs` 后两条断言覆盖「按钮有没有反应」：
 
 | 断言 | 判据 | 反向断言敏感度（实测） |
 |---|---|---|
@@ -479,10 +479,10 @@ exit=1
 
 1. **★ `ipcMain.handle` 之外还有哪些注册形态**：本次已确认 `ipc.handle`（25 处，唯一文件）。A2 的动态注册处理是否必要，取决于全仓是否真有 `ipc.handle(varName)` 形态。实施前：
    ```bash
-   grep -rnE "\.handle\(\s*[A-Za-z_$]" apps/khyos-desktop/src/ electron/
+   grep -rnE "\.handle\(\s*[A-Za-z_$]" desktop/src/ electron/
    ```
    有命中 ⇒ A2 必须做；零命中 ⇒ A2 可省（保留为 warning 的**未来**防线）。
-   **2026-10-01 初测**：`grep -rnE "(^|[^a-zA-Z])ipc\.handle\(" apps/khyos-desktop/src/` 的 25 处**全部是字符串字面量**（如 `ipc.handle('keys:list', …)`），**未发现变量形态**。⇒ **A2 定性为"未来防线"**，非本次必需；但保留它，因为 A1 放宽正则后**新写法仍可能绕过**（如 `ipc.handle(CH)`）。
+   **2026-10-01 初测**：`grep -rnE "(^|[^a-zA-Z])ipc\.handle\(" desktop/src/` 的 25 处**全部是字符串字面量**（如 `ipc.handle('keys:list', …)`），**未发现变量形态**。⇒ **A2 定性为"未来防线"**，非本次必需；但保留它，因为 A1 放宽正则后**新写法仍可能绕过**（如 `ipc.handle(CH)`）。
 
 2. **`host:status` 的处置**：A3 报出后，是接前端（谁用？）、还是删（§1.4 判为死代码级）？**需人裁决**——本提案只让守卫**看见**它。
 
@@ -500,12 +500,12 @@ exit=1
 
 | 步骤 | 文件 | 改动 | 状态 |
 |---|---|---|---|
-| 1 | `scripts/ci/check-f2e-wiring.js` | A1 正则放宽为任意标识符 | ✅ 已落地 |
-| 2 | `scripts/ci/check-f2e-wiring.js` | A2 动态注册存在时降级 warning | ✅ 已落地 |
-| 3 | `scripts/ci/check-f2e-wiring.js` | A3 悬空能力 advisory 打印 | ✅ 已落地 |
+| 1 | `core/scripts/ci/check-f2e-wiring.js` | A1 正则放宽为任意标识符 | ✅ 已落地 |
+| 2 | `core/scripts/ci/check-f2e-wiring.js` | A2 动态注册存在时降级 warning | ✅ 已落地 |
+| 3 | `core/scripts/ci/check-f2e-wiring.js` | A3 悬空能力 advisory 打印 | ✅ 已落地 |
 | 4 | 反向断言核验 | 改名 handler 验证守卫在看 | ✅ 已跑（§7.1） |
-| 5 | `apps/khyos-desktop/tests/wiringRuntime.test.mjs` | **新增**：运行态注册 + 真调用 + 按钮响应契约 | ✅ 已落地 |
-| 6 | `apps/khyos-desktop/package.json` | 新测试接入 `test` 脚本 | ✅ 已落地 |
+| 5 | `desktop/tests/wiringRuntime.test.mjs` | **新增**：运行态注册 + 真调用 + 按钮响应契约 | ✅ 已落地 |
+| 6 | `desktop/package.json` | 新测试接入 `test` 脚本 | ✅ 已落地 |
 
 **P1 结果**：`DESKTOP gap 0`，`matched 131`，退出码 `0`；桌面端测试套件 85/85 全绿。
 
@@ -552,21 +552,21 @@ exit=1
 cd /d/Portable/khy-os
 
 # ① 主判据（A1 落地后）：应为 OK (131 items)，exit 0
-node scripts/ci/check-f2e-wiring.js | tail -6
+node core/scripts/ci/check-f2e-wiring.js | tail -6
 
 # ② 证明 25 个 handler 都在（一行命令）
-grep -c "ipc.handle(" apps/khyos-desktop/src/main/keyManager/ipc.ts     # → 25
+grep -c "ipc.handle(" desktop/src/main/keyManager/ipc.ts     # → 25
 
 # ③ 证明"正则收窄"曾是主因（25 = 25）
-grep -rn "ipcMain\.handle(" apps/khyos-desktop/src/ | wc -l              # → 71
-grep -rnE "(^|[^a-zA-Z])ipc\.handle\(" apps/khyos-desktop/src/ | wc -l   # → 25
+grep -rn "ipcMain\.handle(" desktop/src/ | wc -l              # → 71
+grep -rnE "(^|[^a-zA-Z])ipc\.handle\(" desktop/src/ | wc -l   # → 25
 
 # ④ 运行态：25 个通道真的注册 + 真调用返回数据
-cd apps/khyos-desktop && node --experimental-strip-types --test tests/wiringRuntime.test.mjs
+cd desktop && node --experimental-strip-types --test tests/wiringRuntime.test.mjs
 #   → # pass 7 / # fail 0
 
 # ⑤ 证明它曾被豁免、且豁免理由与事实不符（纯静态扫描却称"缺浏览器环境"）
-grep -A3 "check-f2e-wiring" scripts/ci/wiring-exemptions.json
+grep -A3 "check-f2e-wiring" core/scripts/ci/wiring-exemptions.json
 
 # ⑥ 反向断言：打断一条 handler，守卫必须报红（证明它在工作，不是恒绿）
 #   将 ipc.ts 任一 ipc.handle('X', …) 临时改名 → 重跑 ① 应报 1 gap；改回即复绿
@@ -591,9 +591,9 @@ grep -A3 "check-f2e-wiring" scripts/ci/wiring-exemptions.json
 - 2026-10-01 v1：初稿。25 假阳性根因定位（§1.3，正则收窄）；四层贯通五证据（§1.2）；漏报面实证（§1.5）；豁免理由与事实不符（§1.6）；修法 A1–A5；新增公理 P5（守卫诚实性）；反向断言判据（§7）。
 - 2026-10-01 v1.1：**补入实跑证据**。A1 探针副本实测（gap 25→0、matched 106→131、WEB/TUI 零误伤、退出码 1→0）；反向断言实测；§8-1 动态注册形态初测结论。全部锚点 7 处已逐字复核。
 - 2026-10-01 v2：**P1 正式落地**（§1.8 / §1.9 / §1.10 / §9）。
-  - `scripts/ci/check-f2e-wiring.js`：A1 正则放宽 + A2 动态注册降级 warning + A3 悬空能力 advisory，三改落地；实测 `OK (131 items)`、exit 0。
-  - **新增** `apps/khyos-desktop/tests/wiringRuntime.test.mjs`（7 条）：运行态真注册（25/25）、无重复、handler 类型、**7 个只读通道真调用返回 `{ok:true,data}`**、每个 `api.xxx()` 调用点消费返回值（结构判据）、失败回流 + 成功反馈出口。
-  - `apps/khyos-desktop/package.json`：新测试接入 `test` 脚本；桌面端套件 **85/85 全绿**。
+  - `core/scripts/ci/check-f2e-wiring.js`：A1 正则放宽 + A2 动态注册降级 warning + A3 悬空能力 advisory，三改落地；实测 `OK (131 items)`、exit 0。
+  - **新增** `desktop/tests/wiringRuntime.test.mjs`（7 条）：运行态真注册（25/25）、无重复、handler 类型、**7 个只读通道真调用返回 `{ok:true,data}`**、每个 `api.xxx()` 调用点消费返回值（结构判据）、失败回流 + 成功反馈出口。
+  - `desktop/package.json`：新测试接入 `test` 脚本；桌面端套件 **85/85 全绿**。
   - **按钮响应验证结论**：`KeyManagerPage.tsx` 全部 9 类交互均消费返回值、错误有明确出口、成功有可观测反馈 —— 无"点了没反应"的装饰按钮。
   - **反向断言矩阵**：结构判据对「加裸 await」「否定判定改 if(true)」「移除成功反馈」三类变异全部报红；「移除 `setMsg` 文案」类变异由 `tsc`（TS2552）兜底，故刻意不用脆弱的文案断言（§7.2 职责边界）。
   - **待你裁决**：§5-A5 豁免三选项；`host:status` 悬空能力处置（§8-2）。

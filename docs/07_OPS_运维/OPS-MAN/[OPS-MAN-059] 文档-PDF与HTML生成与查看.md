@@ -17,7 +17,7 @@
 | 我想做的 | 用哪个 | 产物 |
 | --- | --- | --- |
 | **随手读某个 `.md`**（阅读 / 小改） | `extensions/tools/khy-markdown`（右键或命令打开） | 浏览器里实时预览，不落文件 |
-| **把 `docs/` 文档生成漂亮 HTML / PDF** | `scripts/docs/md-to-pdf.js` | 自带样式的 `.html` + 打印版 `.pdf` |
+| **把 `docs/` 文档生成漂亮 HTML / PDF** | `core/scripts/docs/md-to-pdf.js` | 自带样式的 `.html` + 打印版 `.pdf` |
 | **让 AI 排版一篇论文 / 报告（Word）** | `renderDocument` 工具（REPL 内） | `.docx`（**注意：不产 PDF/HTML**，见 §4） |
 
 > 记住这条分界：**读文档 → khyosMarkdown；发布/归档文档 → md-to-pdf.js；写正式 Word → renderDocument。**
@@ -64,7 +64,7 @@
 
 ## 1. 生成 HTML + PDF（最常用）
 
-真源脚本：`scripts/docs/md-to-pdf.js`。**零新增依赖**——复用仓库已内置的 `markdown-it`
+真源脚本：`core/scripts/docs/md-to-pdf.js`。**零新增依赖**——复用仓库已内置的 `markdown-it`
 （`extensions/bridges/khy-trae-bridge/node_modules/markdown-it`）解析 markdown，用系统的 **google-chrome
 `--print-to-pdf`** 把生成的 HTML 打成 PDF。中文靠 Noto Sans/Serif CJK 渲染。
 
@@ -104,7 +104,7 @@
 
 ```bash
 # 在仓库根目录执行
-node scripts/docs/md-to-pdf.js "docs/07_OPS_运维/OPS-MAN/[OPS-MAN-037] pip安装后-完整还原与全功能开启指南.md"
+node core/scripts/docs/md-to-pdf.js "docs/07_OPS_运维/OPS-MAN/[OPS-MAN-037] pip安装后-完整还原与全功能开启指南.md"
 ```
 
 默认在**源文件旁边**写出同名 `.html` 与 `.pdf`，并打印实际写出的路径。
@@ -123,10 +123,10 @@ node scripts/docs/md-to-pdf.js "docs/07_OPS_运维/OPS-MAN/[OPS-MAN-037] pip安�
 
 ```bash
 # 多个文件各自出一份
-node scripts/docs/md-to-pdf.js a.md b.md c.md --out-dir /tmp/docs-out
+node core/scripts/docs/md-to-pdf.js a.md b.md c.md --out-dir /tmp/docs-out
 
 # 合成一本（自动在每篇之间分页；目录汇总所有小节）
-node scripts/docs/md-to-pdf.js --combined "运维手册合订本" 运维手册合订 \
+node core/scripts/docs/md-to-pdf.js --combined "运维手册合订本" 运维手册合订 \
   "docs/07_OPS_运维/[OPS-MAN-037] ....md" \
   "docs/07_OPS_运维/[OPS-MAN-032] ....md"
 ```
@@ -141,13 +141,13 @@ PDF 这一步依赖 headless Chrome。缺它时脚本会**明确报错**（不�
 2. **指到你已有的 chrome**：设环境变量 `KHY_DOCS_CHROME`（或 `CHROME_PATH`）指向浏览器可执行文件。
    ```bash
    export KHY_DOCS_CHROME="/usr/bin/chromium"
-   node scripts/docs/md-to-pdf.js "docs/....md"
+   node core/scripts/docs/md-to-pdf.js "docs/....md"
    ```
    探测顺序：`KHY_DOCS_CHROME` → `CHROME_PATH` → `google-chrome-stable` → `google-chrome`
    → `chromium` → `chromium-browser` → macOS 的 `Google Chrome.app`。
 3. **只出 HTML，自己手动转 PDF**：
    ```bash
-   node scripts/docs/md-to-pdf.js "docs/....md" --html-only
+   node core/scripts/docs/md-to-pdf.js "docs/....md" --html-only
    ```
    然后在任意浏览器打开该 `.html` → `Ctrl/Cmd + P` → 目标选「**另存为 PDF**」。
    生成的 HTML **内置了打印样式**（`@media print` / `@page A4`：隐藏浮动目录、A4 页边距、
@@ -165,7 +165,7 @@ PDF 这一步依赖 headless Chrome。缺它时脚本会**明确报错**（不�
 把两篇各出一份独立 HTML/PDF，再合成一本合订本：
 
 ```bash
-node scripts/docs/md-to-pdf.js --preset onboarding
+node core/scripts/docs/md-to-pdf.js --preset onboarding
 ```
 
 产物（写在 `docs/07_OPS_运维/` 下）：
@@ -186,7 +186,7 @@ REPL 里的 `renderDocument`（别名 `typeset_document` / `render_docx` 等）�
 它**不产 PDF / HTML** —— 若要 PDF，请用 Word/WPS/LibreOffice 打开 `.docx` 后另存为 PDF。
 
 - 设计动机与实现见 [IMPL-RPT-023]（内容与样式分离）、[DESIGN-ARCH-023]（排版规范）。
-- 真源：`runtime/node/backend/src/tools/renderDocument.js` + `src/templates/docstyles/*.json`。
+- 真源：`core/runtime/node/backend/src/tools/renderDocument.js` + `src/templates/docstyles/*.json`。
 
 所以：**文档站点用的漂亮 HTML/PDF → §1 的 `md-to-pdf.js`；AI 写 Word 论文 → `renderDocument`。** 两条路各司其职。
 

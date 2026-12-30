@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 功能提示词-03-外部Agent资产管理.md -->
 <title>功能提示词 03 — 外部 Agent 资产管理层 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -28,7 +29,7 @@
       <article class="doc-body">
 <h1 id="功能提示词-03-外部-agent-资产管理层">功能提示词 03 — 外部 Agent 资产管理层<a class="anchor" href="#功能提示词-03-外部-agent-资产管理层" aria-label="锚点">#</a></h1>
 <blockquote><p>用途:把这一整份内容贴给任何一个有仓库读写权限的 AI 助手,它就能独立把「再接一家外部<br>agent 工具」这件事做完做对。本文件是<strong>提示词</strong>,不是设计文档——落地实现见<br><code>services/backend/src/services/agentAssets/</code>,契约测试见同层 <code>__tests__/agentAssets.*.test.js</code>。</p>
-<p>放置说明:本文件原计划放在仓库根 <code>prompts/feature/</code>,但根目录是<strong>封闭白名单</strong><br>(<code>scripts/ci/check-repo-layout.js</code> 的 <code>layer-registry</code> 规则会硬失败),故收进<br>已注册的 <code>docs/17_AI协作预设包/给AI看/</code>——AI 面向的协作预设本来就归这里。</p></blockquote>
+<p>放置说明:本文件原计划放在仓库根 <code>prompts/feature/</code>,但根目录是<strong>封闭白名单</strong><br>(<code>core/scripts/ci/check-repo-layout.js</code> 的 <code>layer-registry</code> 规则会硬失败),故收进<br>已注册的 <code>docs/17_AI协作预设包/给AI看/</code>——AI 面向的协作预设本来就归这里。</p></blockquote>
 <hr>
 <h2 id="一-这一层解决什么问题">一、这一层解决什么问题<a class="anchor" href="#一-这一层解决什么问题" aria-label="锚点">#</a></h2>
 <p>用户在 A 工具里沉淀的<strong>记忆 / 工具 / 技能</strong>,换到 B 工具等于清零:每一家都用私有目录 +<br>私有格式存这三类资产,彼此不认。本层给出<strong>厂商无关的中间表示(IR)</strong>与<strong>统一适配器契约</strong>,<br>让 khy 能跨工具发现、读取、写入、同步这三类资产;khy 自己也只是同一契约上的一个适配器。</p>
@@ -101,7 +102,7 @@
 <p>如果代码事实与本文件的描述冲突,<strong>以代码为准</strong>,并在你的最终报告里明确指出冲突点,<br>顺手把本文件改对。提示词写错了不修,下一个 AI 还会照着错的做一遍。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/17_AI协作预设包/给AI看/错误自查手册.html"><div class="dir">← 上一篇</div><div class="ttl">错误自查手册 · 发给 AI，让它逐条对照</div></a><a class="next" href="../../../../docs/html/17_AI协作预设包/给AI看/交付体积-我们不做什么.html"><div class="dir">下一篇 →</div><div class="ttl">交付体积 · 我们不做什么（依赖范围排除清单）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

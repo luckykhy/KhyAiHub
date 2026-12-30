@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-002] kiro-连接修复-2026-06-05.md -->
 <title>Kiro 连接修复（CW SDK 缺失 + 级联 404） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -116,7 +117,7 @@ node --check services/ai-backend/src/services/gateway/adapters/traeAdapter.js
 <ul><li><code>services/backend/package.json</code> — 声明 CW SDK 依赖</li><li><code>platform/khy_platform/_bootstrap.py</code> — <code>KIRO_CW_SDK_MARKER_FILE</code> / <code>_has_cw_sdk</code> / <code>_maybe_repair_kiro_cw_sdk</code> / <code>_run_npm_streaming</code> + 两条接入路径</li><li><code>services/backend/src/services/gateway/adapters/_cwStreamParser.js</code> — 惰性加载点（错误信息来源，未改逻辑）</li><li><code>multiFreeService.js</code> / <code>apiKeyPool.js</code> / <code>cli/handlers/gateway.js</code> / <code>adapters/traeAdapter.js</code> / <code>adapters/relayApiAdapter.js</code> — 移除 OpenAI 风格 <code>api.trae.ai</code></li><li><code>services/ai-backend/src/services/gateway/adapters/traeAdapter.js</code> — Docker-only 微服务同步消除硬编码 <code>api.trae.ai</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-001] executeCode-进程级真隔离-2026-06-10.html"><div class="dir">← 上一篇</div><div class="ttl">executeCode 进程级真隔离修复</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-003] tui-inquirer闪退修复-2026-06-05.html"><div class="dir">下一篇 →</div><div class="ttl">TUI inquirer 闪退修复 + 默认解禁 (2026-06-05)</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

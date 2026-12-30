@@ -877,7 +877,7 @@ M10、M12、A11、T4、T5、T8、S9
 | flag 治理 | `isServeEnabled` 走 flagRegistry（`mcpServerProtocol.js:29-46`） | `KHY_TOOL_LOOP_MAX_ITERATIONS` 直读 env |
 | 数据版本化 | `boulderState.js` 有完整迁移链 | HTTP API 无版本前缀 |
 
-**建议**：仓库已有 `services/backend/scripts/archDebtScan.js` 做分层/巨石/循环依赖守卫。上述不一致**大多可静态检测**，建议扩展该守卫（或新增同类扫描器）覆盖：
+**建议**：仓库已有 `services/backend/core/scripts/archDebtScan.js` 做分层/巨石/循环依赖守卫。上述不一致**大多可静态检测**，建议扩展该守卫（或新增同类扫描器）覆盖：
 1. 未挂鉴权的路由（对比路由注册表与 auth 中间件表）
 2. `execSync` / `exec` 中出现模板字符串拼接
 3. `catch` 块中 `resolve({status:0})` 类静默降级

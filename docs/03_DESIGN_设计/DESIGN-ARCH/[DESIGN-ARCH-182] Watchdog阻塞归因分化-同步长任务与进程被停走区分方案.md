@@ -16,7 +16,7 @@
 文案却断言了归因。方案 = 用 `process.cpuUsage()` 窗口增量 + `os.freemem()`
 做**零 spawn 归因**，按归因分化文案与处置，环境性停滞不再背「死循环嫌疑」。
 
-| 环节 | 位置（`runtime/node/backend/src/services/`） | 问题 |
+| 环节 | 位置（`core/runtime/node/backend/src/services/`） | 问题 |
 |---|---|---|
 | 检测 | `sessionWatchdog.js:616-627` | drift = 计时器晚到的时长；同步阻塞 / 换页停走 / 休眠三种原因**不可区分** |
 | 文案 | `sessionWatchdog.js:519` | 硬编码「同步长任务或死循环嫌疑」——把三种可能说成一种 |
@@ -78,7 +78,7 @@
 
 **B-P1 豁免判定**：对已登记能力域的行为修正（bugfix），**零新增配置键**
 （阈值走常量 + opts 注入，不开 `KHY_*` 门 —— 门预算 `MAX_GATES=227` 已顶格，
-`scripts/ci/check-tui-gates.js:41`）⇒ 豁免成立，且本表已按体例逐字段填齐。
+`core/scripts/ci/check-tui-gates.js:41`）⇒ 豁免成立，且本表已按体例逐字段填齐。
 
 ---
 
@@ -169,8 +169,8 @@ watchdog **不 require** `runtimeResourceProbe`（两个职责不耦合）；
 | V2 | 归因用例 | 新增 node:test 文件（`tests/services/stallAttribution.test.js`）：`cpuDeltaUs≈0` → `external`；`≈drift×单核` → `sync`；中间 → `unknown`；畸形入参 fail-soft | ✓ 实测 10/10（§13.2） |
 | V3 | 接线用例 | 注入假 `cpuUsage` 序列驱动 watchdog 的 stall 路径，断言 external 文案不含「死循环嫌疑」、sync 文案保留原语义 | ✓ 实测 7/7（`sessionWatchdogAttribution.test.js`） |
 | V4 | 负对照 | 把 `SYNC_CPU_RATIO` 改成 1.1 ⇒ sync 用例必须红；还原后逐字节一致 | ✓ 实测 3/3 捕获（§13.2 V4） |
-| V5 | 门禁 | `npm run check:changed` 绿；`scripts/ci/check-leaf-contract.js` 对新叶子 PASS；`check-tui-gates` 零新增门（本地该脚本因旧路径 ENOENT 不可核，属已知伤情，以「不新增 `KHY_*` token」自查代替） | ✓ 叶子契约 PASS；`KHY_` token 集合 HEAD 5 = 工作区 5（§13.2 V5）。⚠ `check:changed` 本轮**未跑**，理由见 §13.2 V8 |
-| V6 | CI 纪律 | `runtime/node/backend/tests/**` 会被 `test:node` glob 扫到 ⇒ 新用例一律 `require('node:test')`、落地即绿 |
+| V5 | 门禁 | `npm run check:changed` 绿；`core/scripts/ci/check-leaf-contract.js` 对新叶子 PASS；`check-tui-gates` 零新增门（本地该脚本因旧路径 ENOENT 不可核，属已知伤情，以「不新增 `KHY_*` token」自查代替） | ✓ 叶子契约 PASS；`KHY_` token 集合 HEAD 5 = 工作区 5（§13.2 V5）。⚠ `check:changed` 本轮**未跑**，理由见 §13.2 V8 |
+| V6 | CI 纪律 | `core/runtime/node/backend/tests/**` 会被 `test:node` glob 扫到 ⇒ 新用例一律 `require('node:test')`、落地即绿 |
 
 真实环境复核（非阻断）：用户机器空闲 10%，复现条件现成 —— 落地后下次
 383s 级停滞再现时，文案应变为 external 归因并指向释放系统内存。
@@ -202,10 +202,10 @@ watchdog **不 require** `runtimeResourceProbe`（两个职责不耦合）；
 
 | 文件 | 动作 | 要点 |
 |---|---|---|
-| `runtime/node/backend/src/services/stallAttribution.js` | **新增** | 纯叶子：`classifyStall()` / `stallNoticeLine()` / `KINDS` / 两个阈值常量。零 `require`、零 env、零 IO、绝不抛 |
-| `runtime/node/backend/src/services/sessionWatchdog.js` | 改 | ①beat 基线记 `process.cpuUsage()`，drift 时算 `cpuDeltaUs` + `os.freemem()`；②`recordStall(driftMs, attribution)` 三分支文案；③burst 合并行带 `_burstAttribution()` 归因摘要；④`ledger.stallByKind` + `stats().stalls.byKind`；⑤`onHang` 增 `attribution` / `cpuRatio`；⑥三个注入面 `opts.cpuUsage` / `opts.freemem` / `opts.totalmem`；⑦头部文档 + JSDoc 补归因契约 |
-| `runtime/node/backend/tests/services/stallAttribution.test.js` | **新增**（node:test，10 条） | 三分类、阈值含边界、无比率 ⇒ unknown、入参不改、fail-soft、三种文案 |
-| `runtime/node/backend/tests/services/sessionWatchdogAttribution.test.js` | **新增**（node:test，7 条） | 走真 `installSessionWatchdog`：sync / external / 静默不 suppression / 混合 burst / 探针抛错 / 探针返 null / stats 闭合 |
+| `core/runtime/node/backend/src/services/stallAttribution.js` | **新增** | 纯叶子：`classifyStall()` / `stallNoticeLine()` / `KINDS` / 两个阈值常量。零 `require`、零 env、零 IO、绝不抛 |
+| `core/runtime/node/backend/src/services/sessionWatchdog.js` | 改 | ①beat 基线记 `process.cpuUsage()`，drift 时算 `cpuDeltaUs` + `os.freemem()`；②`recordStall(driftMs, attribution)` 三分支文案；③burst 合并行带 `_burstAttribution()` 归因摘要；④`ledger.stallByKind` + `stats().stalls.byKind`；⑤`onHang` 增 `attribution` / `cpuRatio`；⑥三个注入面 `opts.cpuUsage` / `opts.freemem` / `opts.totalmem`；⑦头部文档 + JSDoc 补归因契约 |
+| `core/runtime/node/backend/tests/services/stallAttribution.test.js` | **新增**（node:test，10 条） | 三分类、阈值含边界、无比率 ⇒ unknown、入参不改、fail-soft、三种文案 |
+| `core/runtime/node/backend/tests/services/sessionWatchdogAttribution.test.js` | **新增**（node:test，7 条） | 走真 `installSessionWatchdog`：sync / external / 静默不 suppression / 混合 burst / 探针抛错 / 探针返 null / stats 闭合 |
 
 **安装点零改动**：`replSession.js:870` 与 `tui/app.js:95` 都没碰（归因全在模块内部完成）。
 

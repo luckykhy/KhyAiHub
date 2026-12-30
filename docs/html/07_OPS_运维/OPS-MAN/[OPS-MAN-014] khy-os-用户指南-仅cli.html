@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-014] khy-os-用户指南-仅cli.md -->
 <title>KHY OS 使用说明（CLI 精简版） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,11 +25,13 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>07_OPS_运维<span class="sep">›</span>OPS-MAN<span class="sep">›</span>KHY OS 使用说明（CLI 精简版）</div>
       <header class="hero reveal"><h1>KHY OS 使用说明（CLI 精简版）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-使用说明-cli-精简版">KHY OS 使用说明（CLI 精简版）</a></li><li class="lvl-2"><a href="#1-命令入口">1. 命令入口</a></li><li class="lvl-2"><a href="#2-安装与升级">2. 安装与升级</a></li><li class="lvl-3"><a href="#2-1-新安装">2.1 新安装</a></li><li class="lvl-3"><a href="#2-2-升级">2.2 升级</a></li><li class="lvl-3"><a href="#2-3-可选依赖">2.3 可选依赖</a></li><li class="lvl-3"><a href="#2-4-docker-部署安装-详细">2.4 Docker 部署安装（详细）</a></li><li class="lvl-2"><a href="#3-首次启动">3. 首次启动</a></li><li class="lvl-2"><a href="#4-常用-cli-命令">4. 常用 CLI 命令</a></li><li class="lvl-3"><a href="#4-1-基础检查">4.1 基础检查</a></li><li class="lvl-3"><a href="#4-2-数据库相关">4.2 数据库相关</a></li><li class="lvl-3"><a href="#4-3-模型相关">4.3 模型相关</a></li><li class="lvl-3"><a href="#4-4-进入交互">4.4 进入交互</a></li><li class="lvl-3"><a href="#4-5-指令文件优先级">4.5 指令文件优先级</a></li><li class="lvl-2"><a href="#5-典型使用流程">5. 典型使用流程</a></li><li class="lvl-3"><a href="#5-1-新机器上手">5.1 新机器上手</a></li><li class="lvl-3"><a href="#5-2-日常使用">5.2 日常使用</a></li><li class="lvl-2"><a href="#6-常见问题">6. 常见问题</a></li><li class="lvl-3"><a href="#6-1-提示-the-system-cannot-find-the-path-specified">6.1 提示 `The system cannot find the path specified.`</a></li><li class="lvl-3"><a href="#6-2-首次启动出现-seed-警告">6.2 首次启动出现 seed 警告</a></li><li class="lvl-3"><a href="#6-3-如何确认版本已经升级">6.3 如何确认版本已经升级</a></li><li class="lvl-2"><a href="#7-关键路径-只读参考">7. 关键路径（只读参考）</a></li><li class="lvl-2"><a href="#8-git-发布-公开仓库">8. Git 发布（公开仓库）</a></li><li class="lvl-2"><a href="#9-相关文档">9. 相关文档</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-使用说明-cli-精简版">KHY OS 使用说明（CLI 精简版）</a></li><li class="lvl-2"><a href="#用-khy-能干什么">用 khy 能干什么</a></li><li class="lvl-2"><a href="#1-命令入口">1. 命令入口</a></li><li class="lvl-2"><a href="#2-安装与升级">2. 安装与升级</a></li><li class="lvl-3"><a href="#2-1-新安装">2.1 新安装</a></li><li class="lvl-3"><a href="#2-2-升级">2.2 升级</a></li><li class="lvl-3"><a href="#2-3-可选依赖">2.3 可选依赖</a></li><li class="lvl-3"><a href="#2-4-docker-部署安装-详细">2.4 Docker 部署安装（详细）</a></li><li class="lvl-2"><a href="#3-首次启动">3. 首次启动</a></li><li class="lvl-2"><a href="#4-常用-cli-命令">4. 常用 CLI 命令</a></li><li class="lvl-3"><a href="#4-1-基础检查">4.1 基础检查</a></li><li class="lvl-3"><a href="#4-2-数据库相关">4.2 数据库相关</a></li><li class="lvl-3"><a href="#4-3-模型相关">4.3 模型相关</a></li><li class="lvl-3"><a href="#4-4-进入交互">4.4 进入交互</a></li><li class="lvl-3"><a href="#4-5-指令文件优先级">4.5 指令文件优先级</a></li><li class="lvl-2"><a href="#5-典型使用流程">5. 典型使用流程</a></li><li class="lvl-3"><a href="#5-1-新机器上手">5.1 新机器上手</a></li><li class="lvl-3"><a href="#5-2-日常使用">5.2 日常使用</a></li><li class="lvl-2"><a href="#6-常见问题">6. 常见问题</a></li><li class="lvl-3"><a href="#6-1-提示-the-system-cannot-find-the-path-specified">6.1 提示 `The system cannot find the path specified.`</a></li><li class="lvl-3"><a href="#6-2-首次启动出现-seed-警告">6.2 首次启动出现 seed 警告</a></li><li class="lvl-3"><a href="#6-3-如何确认版本已经升级">6.3 如何确认版本已经升级</a></li><li class="lvl-2"><a href="#7-关键路径-只读参考">7. 关键路径（只读参考）</a></li><li class="lvl-2"><a href="#8-git-发布-公开仓库">8. Git 发布（公开仓库）</a></li><li class="lvl-2"><a href="#9-相关文档">9. 相关文档</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- 文档分类: OPS-MAN-014 | 阶段: 运维 | 原路径: docs/指南/khy-os-用户指南-仅cli.md --&gt;</p>
 <h1 id="khy-os-使用说明-cli-精简版">KHY OS 使用说明（CLI 精简版）<a class="anchor" href="#khy-os-使用说明-cli-精简版" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>姊妹篇边界</strong>：本文是 <strong>CLI 精简版</strong>（只讲 <code>khy</code> 安装、CLI 常用功能、基础排障）。<br>需要管理页、网关等完整运维内容请用 [<code>[OPS-MAN-015]</code> khy-os-用户指南（完整版）]([OPS-MAN-015] khy-os-用户指南.md)。<br>二者<strong>不是重复</strong>：实测行级重合 27.4%、差异 273 行，完整版多出管理页与网关章节，故<strong>保留两篇不合并</strong>。</p></blockquote>
+<blockquote><p><strong>入口在 README「快速开始（一页通）」</strong>——本文是 CLI 精简版（安装 + 常用功能 + 基础排障）。<br>需要管理页、网关等完整运维内容用 [<code>[OPS-MAN-015]</code> 完整版]([OPS-MAN-015] khy-os-用户指南.md)。</p></blockquote>
+<h2 id="用-khy-能干什么">用 khy 能干什么<a class="anchor" href="#用-khy-能干什么" aria-label="锚点">#</a></h2>
+<p>终端里的 khy 就是你的 AI 助手入口：自然语言下指令，它调用工具改文件、跑命令、总结代码；多家 AI 订阅统一接入，哪家便宜用哪家、哪家挂了自动换。配一个密钥就能开聊。</p>
 <p>本文档只介绍 <code>khy</code> 的安装、CLI 常用功能与基础排障。</p>
 <p>适用范围：</p>
 <ul><li>个人使用</li><li>对外分发</li><li>培训/上手说明</li></ul>
@@ -183,7 +186,7 @@ git push origin-public vX.Y.Z-public</code></pre>
 <ul><li>完整版使用文档：<code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.md</code></li><li>Docker 部署与导出指南：<code>docs/06_DEPLOY_部署/[DEPLOY-MAN-011] pip-docker-打包部署.md</code></li><li>开发文档：<code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.md</code></li><li>测试文档：<code>docs/05_TEST_测试/TEST-RPT/[TEST-RPT-002] khy-os-测试指南.md</code></li><li>学习文档：<code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-011] khy-os-学习指南.md</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.html"><div class="dir">← 上一篇</div><div class="ttl">KHY OS 开发文档（中文）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.html"><div class="dir">下一篇 →</div><div class="ttl">KHY OS 使用说明（完整版）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -91,7 +91,7 @@ v0.1.82 之前，KHY 存在多处无限制追加日志和归档的问题。典�
 | `KHY_FOOTPRINT_NOTICE` | 开 | 设 `0` 只算不提示 |
 | `KHY_LIFECYCLE_RUNTIMEFOOTPRINTNOTICE` | 开 | 设 `off` 整条关掉（轻量模式的滚动 + 自检） |
 
-真源在 `runtime/node/backend/src/constants/serviceDefaults.js` 的 `AUDIT` / `LOGS` / `RUNTIME_FOOTPRINT` 三张冻结表。
+真源在 `core/runtime/node/backend/src/constants/serviceDefaults.js` 的 `AUDIT` / `LOGS` / `RUNTIME_FOOTPRINT` 三张冻结表。
 
 ---
 

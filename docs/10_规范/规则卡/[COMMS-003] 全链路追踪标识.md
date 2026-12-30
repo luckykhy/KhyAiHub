@@ -12,10 +12,10 @@ benefit: "并发同名工具调用不会串结果；一次失败可从 HTTP requ
 exception: 无
 version: "1.0.0 (2026-09-15)"
 status: active
-ssot: "docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md §2 / scripts/ci/check-gov-rules.js checkAcpProtocolCompliance"
+ssot: "docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md §2 / core/scripts/ci/check-gov-rules.js checkAcpProtocolCompliance"
 formerly: GOV-ACP-003
 owner: protocol-team
-enforcement: "scripts/ci/check-gov-rules.js checkAcpProtocolCompliance"
+enforcement: "core/scripts/ci/check-gov-rules.js checkAcpProtocolCompliance"
 ---
 
 # [COMMS-003] 全链路追踪标识
@@ -25,8 +25,8 @@ enforcement: "scripts/ci/check-gov-rules.js checkAcpProtocolCompliance"
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md §2 / scripts/ci/check-gov-rules.js checkAcpProtocolCompliance。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md §2 / core/scripts/ci/check-gov-rules.js checkAcpProtocolCompliance。
 
 ## 约束
 

@@ -3,16 +3,21 @@
 
 在 **Windows、macOS 和 Linux** 上安装并运行 KHY-OS 的完整指南。
 
-## pip 安装后，先读哪篇？
+## Khy-OS 是什么，帮你解决什么
 
-| 你的情况 | 读这篇 |
-| --- | --- |
-| 第一次安装，想要一条龙逐步操作 | **本文** [OPS-MAN-027] 快速开始（← 你在这里） |
-| 0 基础，想要「装完 → 配 AI → 日常 → 进阶 → 高手」成长阶梯 | [OPS-MAN-043] 从 0 到高手 |
-| 装完想知道「能干什么」，功能逐项清单 | [OPS-MAN-023] 完整功能清单 |
-| 按「我想要某种体验」反查该配什么 | [OPS-MAN-024] 按需配置体验 |
-| 还原可读源码树 / 构建自研内核 ISO，开启全部能力 | [OPS-MAN-037] 完整还原与全功能 |
-| 只想确认运行 / 构建环境要求 | [OPS-MAN-028] 环境要求 |
+一句话：**把你手里零散的多家 AI 订阅收进一个终端，统一调用、统一计费、随时使唤。**
+
+| 你的痛点 | Khy-OS 的解法 |
+|---|---|
+| Claude、Codex、Cursor、国内模型各开各的，额度浪费 | 一个 CLI 接入多家订阅，熔断与故障转移自动兜底 |
+| 不知道这个月 AI 花了多少钱 | 用量按人民币计价，一目了然 |
+| 出门在外，想让 agent 帮忙干活 | 微信、手机上随时使唤，活干完回来汇报 |
+| 英文命令记不住、报错看不懂 | 中文与拼音命令、中文错误消息 |
+
+装好之后你得到的是一个**常驻终端里的 AI 助手**：自然语言下指令，它调用工具、改文件、跑命令，把活干完再向你汇报。下面这份指南带你从「装好」走到「日常能用」。
+
+> **入口在 README「快速开始（一页通）」**——装好、体检、配 AI、开聊四步走完即用。
+> 本文是它的 Windows 逐步展开版；其余按需深入见 README 第 5 节。
 
 > **命令前缀图例**（全文统一）：
 > - `$` / `PS>` = 在**系统终端**（Linux/macOS 的 shell、Windows 的 PowerShell）里直接运行。
@@ -28,7 +33,7 @@
 > ```
 >
 > 环境要求（硬性）：**Node.js ≥ 20**（后端 engines 约束；若本机没装，首次运行会自动下载便携版 Node，可用 `KHY_AUTO_INSTALL_NODE=0` 关闭）、**Python ≥ 3.8**（pip 安装门槛，`pyproject.toml` `requires-python`）。
-> 当前稳定版以 `khy --version` 为准（本文撰写时为 `0.1.140`）。
+> 当前稳定版以 `khy --version` 为准（本文撰写时为 `1.3.3`）。
 
 ---
 
@@ -72,7 +77,7 @@ M2. 首次运行、AI 配置与日常使用（macOS）
 
 ### Node.js（>= 20）
 
-> khy 后端基于 Ink 6 的 TUI，**要求 Node.js ≥ 20**（这是 `runtime/node/backend/package.json` 的硬性 engines 约束）。
+> khy 后端基于 Ink 6 的 TUI，**要求 Node.js ≥ 20**（这是 `core/runtime/node/backend/package.json` 的硬性 engines 约束）。
 
 1. 从 https://nodejs.org/ 下载（推荐 LTS 版本，确保 ≥ 20）
 2. 运行安装程序，勾选 "Add to PATH"
@@ -1106,4 +1111,4 @@ khy plugin link ./khy-myplugin  # 链入后即可在 khy 里调用你的命令
 
 > 注意区分：上面是**写插件**（作者工具链）。网关侧还有一个 `khy plugin gateway`（请求/响应拦截器链，`pluginChain`），那是**运行期网关**概念，和写插件不是一回事。
 
-实现定位：`runtime/node/backend/src/cli/handlers/plugin-dev.js`；SDK 在 `platform/packages/plugin-sdk/`。
+实现定位：`terminal/src/cli/handlers/plugin-dev.js`；SDK 在 `platform/packages/plugin-sdk/`。

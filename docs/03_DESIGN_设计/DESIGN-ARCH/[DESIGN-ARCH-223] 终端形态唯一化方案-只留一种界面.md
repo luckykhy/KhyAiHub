@@ -146,18 +146,18 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 
 | 文件 | 次数 | 性质 |
 |---|---|---|
-| `runtime/node/backend/bin/khy.js` | 2 | 日志级别门控（`:1661`）+ 注释 |
-| `runtime/node/backend/src/cli/replSession.js` | 7 | 核心判定 + 降级路径 |
-| `runtime/node/backend/src/cli/tui/ink-components/App.js` | 2 | 提示文案 |
-| `runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs` | 6 | **构建产物** |
-| `entries/executables/modules/khy/bundle.mjs` | 6 | **构建产物** |
-| `works/ship/npm/bundled/runtime/khy/bundle.mjs` | 6 | **构建产物**（**原文档漏了这份**） |
-| `entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs` | 6 | **构建产物**（**原文档漏了这份**） |
+| `terminal/bin/khy.js` | 2 | 日志级别门控（`:1661`）+ 注释 |
+| `terminal/src/cli/replSession.js` | 7 | 核心判定 + 降级路径 |
+| `terminal/src/cli/tui/ink-components/App.js` | 2 | 提示文案 |
+| `core/runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs` | 6 | **构建产物** |
+| `core/entries/executables/modules/khy/bundle.mjs` | 6 | **构建产物** |
+| `core/works/ship/npm/bundled/runtime/khy/bundle.mjs` | 6 | **构建产物**（**原文档漏了这份**） |
+| `core/entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs` | 6 | **构建产物**（**原文档漏了这份**） |
 
 **三条必须一起记的实测事实**：
 
 1. **这 4 份 bundle 已被 `.gitignore` 吞掉，默认 grep / ripgrep 一个都搜不到**（本轮用默认 Grep 工具扫全仓得 37 个命中文件，其中 0 个是 bundle；必须显式指定路径才数得出上面 4 行）。
-2. **4 份已互相不同步**：其中 3 份 MD5 相同（`439EC73971BACBAF8CDB13D84A8FD31F`，19,632,705 字节），`works/ship/npm/bundled/…` 是另一份（`AD04ECE84F60096C73209EAD6C5D1D96`，19,819,013 字节）——至少已分叉。
+2. **4 份已互相不同步**：其中 3 份 MD5 相同（`439EC73971BACBAF8CDB13D84A8FD31F`，19,632,705 字节），`core/works/ship/npm/bundled/…` 是另一份（`AD04ECE84F60096C73209EAD6C5D1D96`，19,819,013 字节）——至少已分叉。
 3. **无测试文件依赖该 env**（字面成立，订正 C-3）：但漏了两件事 ——
    ① `replTestHarness.js:439` 传的是 `fullTui: false`（走的是 `options` 而非 env，**测的就是经典 FakeReadline REPL**），共 5 套测试经它起步（`repl.tierA.fallbackMenu` / `repl.tasks.interaction` / `repl.intentAssuranceDebug` / `repl.inputFrameResize` / `__diag`）；
    ② `replSession.js:474` 是**「env 或 options」两项或**（`process.env.KHY_FULL_TUI === '0' || options.fullTui === false`）⇒ **删 env 必须同时处置 `options.fullTui` 入口**，否则这 5 套测试的经典路径直接失效。
@@ -187,8 +187,8 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 
 | # | 分歧 | 实证 |
 |---|---|---|
-| F1 | `entries/README.md:56-66` 列 **9 个端**（含已删的 desktop-legacy / mobile-legacy），`entries.json` 只有 **7 条** | 读盘确认 |
-| F2 | `entries.json:79` 写 npm 落点 `packaging/npm/bin/khy.js`，该路径**不存在**；真源是 `works/ship/npm/bin/khy.js` | 读盘确认 |
+| F1 | `core/entries/README.md:56-66` 列 **9 个端**（含已删的 desktop-legacy / mobile-legacy），`entries.json` 只有 **7 条** | 读盘确认 |
+| F2 | `entries.json:79` 写 npm 落点 `packaging/npm/bin/khy.js`，该路径**不存在**；真源是 `core/works/ship/npm/bin/khy.js` | 读盘确认 |
 | F3 | `khy-standalone.cmd`（仓库根，同样直连 `bin/khy.js`）**未登记**进端矩阵 | 读盘确认 |
 | F4 | `[DESIGN-ARCH-221]` 规划的 7 份 `khy.terminal.json` 实测 **0 份**，端矩阵重构仍是纸面 | 读盘确认 |
 | F5 | `[DESIGN-ARCH-110]:125-131` 画成两条互斥分支，与代码一致，但**漏了第三形态** | 读盘确认 |
@@ -206,7 +206,7 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 | # | 原表述 | 订正后的事实 | 位置 |
 |---|---|---|---|
 | C-1 | Ink TUI 判定式在 `replSession.js:474-475` 与 `:898` | `:474-475` 是 **const 定义**（`tuiOptOut` / `tuiRequested`）；合取式 `tuiRequested && process.stdout.isTTY` 真位置是**三处**：`:483`（bootFrame）、`:507`（bootWindow）、`:898`（TUI 分支头） | §2.1 |
-| C-2 | `KHY_FULL_TUI` 全仓仅 5 个文件、2 个 bundle | 源码 3 个 + **磁盘 4 个 bundle**（漏了 `works/ship/npm/bundled/runtime/khy/bundle.mjs` 与 `entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs`）；4 份均被 `.gitignore` 吞、默认 grep 0 命中；且 4 份已不同步（3 份同 MD5，`works/ship/npm` 那份分叉） | §2.4 |
+| C-2 | `KHY_FULL_TUI` 全仓仅 5 个文件、2 个 bundle | 源码 3 个 + **磁盘 4 个 bundle**（漏了 `core/works/ship/npm/bundled/runtime/khy/bundle.mjs` 与 `core/entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs`）；4 份均被 `.gitignore` 吞、默认 grep 0 命中；且 4 份已不同步（3 份同 MD5，`core/works/ship/npm` 那份分叉） | §2.4 |
 | C-3 | 无测试文件依赖 `KHY_FULL_TUI` | 字面成立，但漏了：`replTestHarness.js:439` 传 `fullTui: false`（5 套测试经它起步，测的就是经典 FakeReadline REPL）；且 `:474` 是「env **或** options」两项或 ⇒ 删 env 必须同时处置 `options.fullTui` | §2.4 |
 | C-4 | CC 真接线仅 4 项 | **第 5 项是手机联动命令桥**：`CcApp.js:898-928` 真 `require('../router')` 并 `route()`（实现在 `ccPhoneLinkCommand.js:70`/`:78`），输出落 notice，桥失败时 `:909` 明确说未执行 | §2.2 |
 | C-5 | CC 独占资产只是外观 | **被推翻**。CC 独有交互：Ctrl+P 命令面板（`CcViewStack.CcCommandPalette`，分组+实时过滤+每视图状态缓存）、Ctrl+G 手机联动面板+命令桥、Ctrl+E 外部编辑器、Ctrl+T AgentTree 折叠开关。反向：AgentTree/transcript/vim/历史搜索 Legacy 都有，**不算独占**；CC 的 shell/voice 是**未接线死 prop** | §2.2 |
@@ -220,7 +220,7 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 | C-13 | 第 2 步 G2 排第一位、工作量「低」 | G2 工作量应从「低」降到「**接近零**」，判据本身要重写（见 C-9）；若保留 case 必须加 `subCommand` 白名单 | §4 第 2 步 |
 | C-14 | 删除面 = 3 源 + 2 bundle | 实际 **3 源 + 4 bundle**，且 bundle **本机重建不出来**（见 R-2） | §4 第 4 步 |
 | C-15 | F7「暂需经典模式」文案 2 处 | 实际 **3 处**：`App.js:3142`（菜单项名「其他高级配置（经典模式）」）、`:3153`、`:3687` 两条 notice | §2.6 F7 / §4 |
-| C-16 | A6 `grep -rn "经典模式" runtime/node/backend/src/` 归零 | 字面执行会把与唯一化无关的**中性注释**一起删，已知至少 9 处：`replSession.js:339`/`:925`、`startupBeats.js:7`、`handlers/ide.js:17`、`handlers/learn.js:22`、`handlers/plugin-dev.js:17`、`routerDispatchSlash.js:413`、`tuiCommandReports.js:12`、`nlConfigResolver.js:553`、`progressiveProgress.js:54` | §5 A6 |
+| C-16 | A6 `grep -rn "经典模式" core/runtime/node/backend/src/` 归零 | 字面执行会把与唯一化无关的**中性注释**一起删，已知至少 9 处：`replSession.js:339`/`:925`、`startupBeats.js:7`、`handlers/ide.js:17`、`handlers/learn.js:22`、`handlers/plugin-dev.js:17`、`routerDispatchSlash.js:413`、`tuiCommandReports.js:12`、`nlConfigResolver.js:553`、`progressiveProgress.js:54` | §5 A6 |
 | C-17 | 本文写「TUI 设计族（20 编号 / 21 文件）」 | **族计数无单一真源**：`[DESIGN-ARCH-122]` §1 五组成员表逐组点数为 **23 编号 / 24 文件**（`119` 同号双文件），`:5`、`[DESIGN-ARCH-102]:4`、`docs/00_INDEX_文档索引.md:200` 三处亦写 23/24；同族另有 15+ 份 `.md` 仍写「20 编号 / 21 文件」（`081:4`、`082:4`、`083:4`、`084:4`、`085:4`、`086:7`、`087:4`、`088:4`、`089:4`、`090:4`、`095:4`、`101:4`、`103:4`、`107:3`、`108:7`、`110:3`、`115:4`、`119`×2），`[DESIGN-ARCH-129]:6` 写「21 编号 / 22 文件」。⇒ 本文原值是陈旧值，按 122 §1 成员表取 23/24。**2026-11-22 已收口**：同族 19 份 `.md` 头部「隶属」行的「20 编号 / 21 文件」/`129` 的「21 编号 / 22 文件」已批量订正为 23/24（本文除外——本文这两处引用是漂移证据，刻意留档） | 文首「隶属」 |
 
 > **C-17 的一处与复核代理不符（按本次读盘为准）**：复核代理称「223 不在 122 §1/§2 任何组成员表中」。本次读盘见 223 **已在** `[DESIGN-ARCH-122]:24`（§1 组 1「设计规范与统一规则」）与 `:38`（§2 组 1 详情）中，故该条只取「族计数口径不统一」这一半。
@@ -230,7 +230,7 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 | # | 级别 | 内容 |
 |---|---|---|
 | **R-1** | **致命** | 删经典 REPL 会**静默破坏管道/CI 的第二条非 TTY 路径**：`replSession.js:1047-1048`，TUI 分支不进、one-shot（需 `options.oneShot && options.prompt`，`:1109`）也不命中时**直接落经典 REPL**，readline 建在 `:1585`。§1 ①「非 TTY 已被 one-shot 覆盖」只对 `khy ai "x"` 成立；`echo x \| khy`、CI 里不带 `-p` 的裸 `khy` **今天拿的就是经典 REPL**。删除前必须给这条路径定契约 |
-| **R-2** | 高 | **bundle 重建本机不可执行/未验证**：真源 `node works/ship/build/esbuild-modules.js --module khy --prod`；`works/record/ai/hq/BUGS.json:437-451`（BUG-023，`status: open`，2026-11-22）记录该链在 `picocolors` 解析处中止。需重建的是 **4 份不是 2 份**，且 4 份已互相不同步。⇒ 应列为**发布期动作**，正常栖息地是 `.github/workflows/dual-channel-release.yml:97`。<br>⚠ 本次读盘与复核代理有一处不符：根 `node_modules/esbuild`（0.25.12，含 `.bin`）与 `node_modules/picocolors` **均已在盘**（后者疑即 BUG-023 `suspect_area` 记录的「本地解锁」动作已执行），故当前证据只剩 BUGS.json 的 `open` 状态；**本代理未实跑构建验证**，不得据此宣称可重建 |
+| **R-2** | 高 | **bundle 重建本机不可执行/未验证**：真源 `node core/works/ship/build/esbuild-modules.js --module khy --prod`；`core/works/record/ai/hq/BUGS.json:437-451`（BUG-023，`status: open`，2026-11-22）记录该链在 `picocolors` 解析处中止。需重建的是 **4 份不是 2 份**，且 4 份已互相不同步。⇒ 应列为**发布期动作**，正常栖息地是 `.github/workflows/dual-channel-release.yml:97`。<br>⚠ 本次读盘与复核代理有一处不符：根 `node_modules/esbuild`（0.25.12，含 `.bin`）与 `node_modules/picocolors` **均已在盘**（后者疑即 BUG-023 `suspect_area` 记录的「本地解锁」动作已执行），故当前证据只剩 BUGS.json 的 `open` 状态；**本代理未实跑构建验证**，不得据此宣称可重建 |
 | **R-3** | 高 | A2 / A3 / A6 三条判据会**给假绿灯**（分别见 C-2 / C-11 / C-16） |
 | **R-4** | 高 | **G1 只删 case 不移植 = 主动制造 TUI 闪退**：`appHostHelpers.js:210-211` 无条件 `return '找回密码'`；改 `null` 后 `/forgot` 穿过 `App.js:3681-3692` 掉进 `route()`，而 `routerDispatchTail.js:1377-1392` 是裸 `require('inquirer')` + `inquirer.prompt`（未接 uiPrompt 桥），会掀翻 Ink 托管输入。好消息：`_recoverViaSecurityQuestion`（`bin/khy.js:1125`）全用 input/password/list，落在 `uiPrompt.js:69` `SUPPORTED_TYPES` 内且无 `:79` 的 `when`/`filter`/`transformer`，**可走 promptCompat 桥而不必重写表单组件** |
 | **R-5** | 中高 | **G3 工作量被低估**（C-10）。另：`handlers/gatewayConfigEditor.js:197` 才是真调 `inquirer` 的地方（**不在 App.js**），其 `when`/`filter` 类动态问题会触发 `uiPrompt.js:293` 整体回退到真 inquirer（兜底路径 `uiPrompt.js:283-298`） |
@@ -325,8 +325,8 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 
 | 动作 | 落点 |
 |---|---|
-| 修 F1 | `entries/README.md:56-66` 的 9 端表 → 与 `entries.json` 对齐的 7 端 |
-| 修 F2 | `entries.json:79` → `works/ship/npm/bin/khy.js` |
+| 修 F1 | `core/entries/README.md:56-66` 的 9 端表 → 与 `entries.json` 对齐的 7 端 |
+| 修 F2 | `entries.json:79` → `core/works/ship/npm/bin/khy.js` |
 | 修 F5 | `[DESIGN-ARCH-110]:125-131` 补第三形态分支 |
 | 修 F6 | `CLAUDE.md` §六 补「CC 当前为预览态（`ccMode.js:35-37` 恒 true）」 |
 | 修 F7 | 标注 `App.js:3142`（菜单项名）、`:3153`、`:3687` **共 3 处**「暂需经典模式」分流（订正 C-15） |
@@ -334,7 +334,7 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 | 登记 F3 | `khy-standalone.cmd` 补进端矩阵 `entryFiles` |
 | **本文落盘 + 两级索引登记** | **✅ 已完成（2026-11-22）**：`docs/03_DESIGN_设计/DESIGN-ARCH/00_INDEX_DESIGN-ARCH-总目录.md:237` 与 `docs/00_INDEX_文档索引.md:202` 均已收录本文。**不得新增第三种索引格式** |
 
-**验证**：`node scripts/ci/check-repo-layout.js`；`npm run docs:verify`。
+**验证**：`node core/scripts/ci/check-repo-layout.js`；`npm run docs:verify`。
 
 ### 第 2 步：补齐缺口（唯一化的真实工作量，顺序已按实测重排）
 
@@ -368,7 +368,7 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 
 ### 第 4 步：下线经典 REPL
 
-1. 删 `KHY_FULL_TUI=0` 分支（**3 个源文件 + 4 个 bundle**，订正 C-14）。⚠ bundle **本机重建不出来**，必须列为**发布期动作**（`works/ship/build/esbuild-modules.js --module khy --prod` 是真源，其正常栖息地是 `.github/workflows/dual-channel-release.yml:97`），见 §2.7 R-2。
+1. 删 `KHY_FULL_TUI=0` 分支（**3 个源文件 + 4 个 bundle**，订正 C-14）。⚠ bundle **本机重建不出来**，必须列为**发布期动作**（`core/works/ship/build/esbuild-modules.js --module khy --prod` 是真源，其正常栖息地是 `.github/workflows/dual-channel-release.yml:97`），见 §2.7 R-2。
 2. `replSession.js:1041-1043` 的降级提示改为**无界面错误输出**（说明原因 + 退出码 + 建议 `khy -p`）。
 3. 清 `App.js` 的「暂需经典模式」文案：**共 3 处**（订正 C-15）——`:3142`（菜单项名）、`:3153`、`:3687` 两条 notice。
 4. **保留**：TUI 自愈阶梯的重试逻辑（`replSession.js:963-1032`）不动。
@@ -388,15 +388,15 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 
 | # | 判据 | 怎么验 |
 |---|---|---|
-| A1 | 文档口径一致：无任何**端表格**说「有 9 个端」 | `grep -rn "desktop-legacy" entries/ docs/03_DESIGN_设计/DESIGN-ARCH/` **限定在端表格/端清单语境**归零。**判据已于 2026-11-22 收窄并留痕**：`entries.json:104` 的 statusNote 与 `entries/README.md:66-69` 是**已退役端的历史记录**，删掉会丢失「这两端曾存在并已退役」的信息，故刻意保留；因此全文 grep 归零不可达、也不应作为判据（`entries/README.md:66-69` 已把这条裁决写进端矩阵说明） |
+| A1 | 文档口径一致：无任何**端表格**说「有 9 个端」 | `grep -rn "desktop-legacy" core/entries/ docs/03_DESIGN_设计/DESIGN-ARCH/` **限定在端表格/端清单语境**归零。**判据已于 2026-11-22 收窄并留痕**：`entries.json:104` 的 statusNote 与 `core/entries/README.md:66-69` 是**已退役端的历史记录**，删掉会丢失「这两端曾存在并已退役」的信息，故刻意保留；因此全文 grep 归零不可达、也不应作为判据（`core/entries/README.md:66-69` 已把这条裁决写进端矩阵说明） |
 | A2 | **只剩一种界面** | `KHY_FULL_TUI` 在源码中 0 命中；`replSession.js` 无经典 REPL 分支。⚠ 判据须注明 **bundle 口径**：磁盘另有 4 份 bundle 各 6 处命中（构建产物，且被 `.gitignore` 吞掉、默认 grep 搜不到），见 §2.4 |
 | A3 | 无 TUI 无法提供的交互 | **三条复合判据**（订正 C-11）：① `tuiUnsupportedReason()` 恒 `null`；② `KHY_FULL_TUI` 在 `src/` 下 0 命中（含 bundle 口径说明）；③ TUI 可达 slash handler 内裸 `inquirer.prompt` 0 命中。**单断言①会给假绿灯** |
 | A4 | CC 不再是第二根组件 | `ink-components/` 下**无第二个根组件**；CC 侧代码量 < 1000 行。⚠ 原基数写「现 37 文件 / ~7640 行」是**错的**（订正 C-12）：按原口径实为 **35 文件 / 7459 行**；宽口径约 **42 文件 / 8300 行** |
 | A5 | 一次性路径不加载 Ink | 回归测试：`-p` 与一次性路径下 `inkRuntime.loadInk` 未被调用 |
-| A6 | 无残留分流文案 | ⚠ `grep -rn "经典模式" runtime/node/backend/src/` 归零**会误伤**（订正 C-16）：字面执行会把与唯一化无关的**中性注释**一起删。已知至少 9 处：`replSession.js:339`/`:925`、`startupBeats.js:7`、`handlers/ide.js:17`、`handlers/learn.js:22`、`handlers/plugin-dev.js:17`、`routerDispatchSlash.js:413`、`tuiCommandReports.js:12`、`nlConfigResolver.js:553`、`progressiveProgress.js:54`。⇒ 应改为**精确点名**只删 `App.js:3142`/`:3153`/`:3687` 三处用户可见分流 |
+| A6 | 无残留分流文案 | ⚠ `grep -rn "经典模式" core/runtime/node/backend/src/` 归零**会误伤**（订正 C-16）：字面执行会把与唯一化无关的**中性注释**一起删。已知至少 9 处：`replSession.js:339`/`:925`、`startupBeats.js:7`、`handlers/ide.js:17`、`handlers/learn.js:22`、`handlers/plugin-dev.js:17`、`routerDispatchSlash.js:413`、`tuiCommandReports.js:12`、`nlConfigResolver.js:553`、`progressiveProgress.js:54`。⇒ 应改为**精确点名**只删 `App.js:3142`/`:3153`/`:3687` 三处用户可见分流 |
 | A7 | 死门控清零 | `KHY_THREE_COLUMN` 退役或接线，文档同步。⚠ 删除需**显式废弃登记**（`App.js:7647-7649` 自述「planned but unwired code with design backing must not be silently deleted, this is reported, not removed」），见 §2.7 R-10 |
 | A8 | Legacy 零破坏 | `npm run check:tui-gates` 全绿 + Legacy 路径逐字节回归 |
-| A9 | 索引登记完整 | `node scripts/ci/check-repo-layout.js`（`docs-index-complete`）绿。⚠ 该判据是 **0 基线棘轮、无 warning 容忍**（基线 `repo-layout-baseline.json:22` = 0，超出即 error 即 exit 1），且判据是**精确文件名子串匹配**，只解 `%5B`/`%5D`/`%20`——写简写编号 `DESIGN-ARCH-223` **不匹配**；该规则只扫 `.md`，不查 HTML 孪生，见 §2.7 R-8 |
+| A9 | 索引登记完整 | `node core/scripts/ci/check-repo-layout.js`（`docs-index-complete`）绿。⚠ 该判据是 **0 基线棘轮、无 warning 容忍**（基线 `repo-layout-baseline.json:22` = 0，超出即 error 即 exit 1），且判据是**精确文件名子串匹配**，只解 `%5B`/`%5D`/`%20`——写简写编号 `DESIGN-ARCH-223` **不匹配**；该规则只扫 `.md`，不查 HTML 孪生，见 §2.7 R-8 |
 
 ---
 
@@ -443,7 +443,7 @@ bin/khy.js → src/cli/repl.js → src/cli/replSession.js:898
 `replSession.js` 新增模块级辅路（`readStdinFully` / `decideNonTtyStdinContract` / `resolveNonTtyStdinTimeoutMs` / `resolveNonTtyStdinMaxBytes` / `buildNonTtyStdinErrorMessage` / `exitWithStderrMessage`）与 `startRepl` 内一段接线块，插在 `readline.createInterface` **之前**——非 TTY 场景下 readline 永不被创建（全文件仍只有一处）。读到的 stdin 经**重绑 `options` 参数**落进下方一字未改的 `if (options.oneShot && options.prompt)` 分支，复用同一 renderer 与同一条 `return` 退出路径，零复制输出逻辑。
 两道防护：30s 停滞超时（`KHY_NON_TTY_STDIN_TIMEOUT_MS`，0=禁用，有进展就续期）**与** 1 MiB 字节上限（`KHY_NON_TTY_STDIN_MAX_BYTES`）——后者专防 `yes | khy ai` / `tail -f x | khy ai` 这类永不结束的上游（只有超时会一直续期、既不超时也不退出）。超限/超时都按同一条「stderr 报错 + 退出码 1」路径收尾，且**停止消费流**。
 「非 TTY」口径取 stdout 与 stdin **两端都非 TTY**（与 `bin/khy.js:1117 isInteractiveTerminal()` 同口径），故 `khy ai > log` 这类真人在终端打字、只重定向输出的场景仍落经典 REPL。
-测试：`runtime/node/backend/tests/nonTtyStdinContract.test.js`（node:test，31 例全绿）+ 存量 `oneShotPathsNoInk.test.js`（14 例）未回归。
+测试：`core/runtime/node/backend/tests/nonTtyStdinContract.test.js`（node:test，31 例全绿）+ 存量 `oneShotPathsNoInk.test.js`（14 例）未回归。
 门禁：`check-tui-gates` 227/242 exit 0；`check-repo-layout` 的 `docs-index-complete` 仍 0、`functional-unit` 277 < 基线 290、`entry-buffer` 2431 < 基线 2470。
 
 **已知遗留（本轮未修，如实记账）**：经新 stdin 通路进来的 **AI 失败**请求退出码是 0（one-shot 分支 `:1468-1472` 只 `printError` + `return`，而 `khy ai` 无参入口 `bin/khy.js:1905` 之后没有 `process.exit`），而同价的 `khy -p` 在 `result.errorType` 时 exit 2。这是 one-shot 分支的存量不对称，被本契约新暴露出来——管道/CI 里靠退出码判成败的脚本会误判成功。修它要动 `bin/khy.js:1894/:1859/:1905` 三处 `process.exit(0)`，属对外可见语义变更，**留待人裁**。

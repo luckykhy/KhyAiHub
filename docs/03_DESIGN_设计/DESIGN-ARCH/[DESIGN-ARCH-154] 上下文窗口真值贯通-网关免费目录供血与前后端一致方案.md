@@ -83,7 +83,7 @@
 
 **依据**：`[DESIGN-SOURCING-001]` §3 B-P2 管辖「借鉴外部」；本提案第 1 字段（借鉴对象）为空 ⇒ B-P2 本就不触发。按先例 `[DESIGN-ARCH-149]` §2 据实逐字段声明，不硬造借鉴关系。
 
-**零新增 env**：本提案不新增任何 `KHY_*` 键（回滚能力用可选参数与代码回撤承担），不触 `scripts/ci/check-tui-gates.js:32` 的 MAX_GATES=220 棘轮。
+**零新增 env**：本提案不新增任何 `KHY_*` 键（回滚能力用可选参数与代码回撤承担），不触 `core/scripts/ci/check-tui-gates.js:32` 的 MAX_GATES=220 棘轮。
 
 ---
 
@@ -183,8 +183,8 @@ node --test tests/constants/contextWindowDefaults.test.js          # 基线 4 pa
 node --test tests/services/freeModelChannels.test.js               # 基线 13 pass
 # 门禁
 npm run check:changed
-node scripts/ci/check-leaf-contract.js <被改叶子文件>               # 二期 Cc 组件若改动
-node scripts/ci/check-tui-gates.js                                 # counts 对比：零漂移（零新增 env 门）
+node core/scripts/ci/check-leaf-contract.js <被改叶子文件>               # 二期 Cc 组件若改动
+node core/scripts/ci/check-tui-gates.js                                 # counts 对比：零漂移（零新增 env 门）
 ```
 
 **实机验收（用户执行，前后端一致性判定）**：

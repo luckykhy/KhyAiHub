@@ -6,7 +6,7 @@
 > 规则 ID: `PROCESS-015`（治理总纲展示编号 `GOV-GIT-001`）
 > 关联: [DESIGN-GIT-001] Git 工作流规范 · [DESIGN-GIT-003] Git 自动化治理规范 ·
 > [DESIGN-GIT-004] 提交时机规范 · [OPS-MAN-009] github-分支保护基线
-> 守卫: `scripts/ci/check-git-hygiene.js`（S1 观察者，只告警恒 exit 0）
+> 守卫: `core/scripts/ci/check-git-hygiene.js`（S1 观察者，只告警恒 exit 0）
 
 ---
 
@@ -47,9 +47,9 @@
 ## 5. 校验方式
 
 ```powershell
-node scripts/ci/check-git-hygiene.js          # S1 观察者，只告警，恒 exit 0
-node scripts/ci/check-git-hygiene.js --json   # 机器可读
-node scripts/ci/check-git-hygiene.js --list   # 列出阈值与判据
+node core/scripts/ci/check-git-hygiene.js          # S1 观察者，只告警，恒 exit 0
+node core/scripts/ci/check-git-hygiene.js --json   # 机器可读
+node core/scripts/ci/check-git-hygiene.js --list   # 列出阈值与判据
 ```
 
 判据：分支数 > 12、已合并分支过期 > 7 天、prunable worktree、stash > 3 或最老 > 14 天、两个远端 URL 重复、`branch.<name>.remote` 指向不存在的远端、非 trunk 分支同 SHA 别名。

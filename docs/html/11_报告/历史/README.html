@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: README.md -->
 <title>docs/11报告/历史/ — 历史沿革与已归档产物 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -39,10 +40,10 @@ git show 6b567f0c:docs/11_报告/历史/stash_patch.txt
 git cat-file blob 26ab5af64a9e27f8197ff946c36e7edc8cbf6102</code></pre>
 <p>移出前已做无损校验：仓库内副本与 <code>git cat-file blob HEAD:</code> 输出<strong>逐字节相同</strong><br>（5,404,979 bytes，EOL 归一化后 sha256 均为<br><code>21e1cc9d2d4d902c</code>（前缀；全值 64 位十六进制，形态像密钥故不落盘，<br>用 <code>git hash-object</code> 或 <code>git cat-file blob</code> 自行复算比对））。<br>另在本机仓库外保留了同一份副本。</p>
 <h2 id="同批清理的近重复备份">同批清理的近重复备份<a class="anchor" href="#同批清理的近重复备份" aria-label="锚点">#</a></h2>
-<p><code>runtime/node/backend/src/services/gateway/</code> 下两个带日期的 <code>.bak-&lt;日期&gt;-fix</code> 文件<br>（<code>claudeAdapter.js.bak-20261009-fix</code> 120 KB、<code>aiGatewayGenerateMethod.js.bak-20261009-fix</code> 323 KB）<br>已于 2026-11-25 删除。删除前已 <code>git grep</code> 确认<strong>全仓无任何 require 引用</strong><br>（唯一提及是 <code>.gitignore:392</code> 的说明注释）；原文件均在版本控制内，<br><code>.gitignore:394</code> 的 <code>*.bak-*</code> 规则本就覆盖它们。备份只会让两份漂移，故删。</p>
+<p><code>core/runtime/node/backend/src/services/gateway/</code> 下两个带日期的 <code>.bak-&lt;日期&gt;-fix</code> 文件<br>（<code>claudeAdapter.js.bak-20261009-fix</code> 120 KB、<code>aiGatewayGenerateMethod.js.bak-20261009-fix</code> 323 KB）<br>已于 2026-11-25 删除。删除前已 <code>git grep</code> 确认<strong>全仓无任何 require 引用</strong><br>（唯一提及是 <code>.gitignore:392</code> 的说明注释）；原文件均在版本控制内，<br><code>.gitignore:394</code> 的 <code>*.bak-*</code> 规则本就覆盖它们。备份只会让两份漂移，故删。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/历史/2026-09-根目录补丁存档-归档记录.html"><div class="dir">← 上一篇</div><div class="ttl">2026-09 根目录补丁存档-归档记录</div></a><a class="next" href="../../../../docs/html/11_报告/其它报告/00_完成度报告.html"><div class="dir">下一篇 →</div><div class="ttl">概念入门文档站 — 完成度报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -1,0 +1,409 @@
+{
+  "generatedBy": "core/runtime/substrate/platform/packages/core/src/contracts/update-manifest.js",
+  "nowMs": 1798113600000,
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAmmOrE4uQRyXdGhcfCO8V7FFo9ADCg9zouh968pC79ns=\n-----END PUBLIC KEY-----\n",
+  "publicKeyRawBase64": "mmOrE4uQRyXdGhcfCO8V7FFo9ADCg9zouh968pC79ns=",
+  "otherPublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAgty0bpY0omtnY+VUGssIde3IXVQiEuueaJvaZ11/ymk=\n-----END PUBLIC KEY-----\n",
+  "otherPublicKeyRawBase64": "gty0bpY0omtnY+VUGssIde3IXVQiEuueaJvaZ11/ymk=",
+  "signatureHex": "f0c456ec8fea43273428b344132e0f0d2ed9e8b0bbc304bcf26fc06a2ebc57bd2d0033affdce172ed40683908a2c9d7888cfd96740f1bb19195b8c150fe06b00",
+  "signatureBase64": "8MRW7I/qQyc0KLNEEy4PDS7Z6LC7wwS88m/Aai68V70tADOv/c4XLtQGg5CKLJ14iM/ZZ0DxuxkZW4wVD+BrAA==",
+  "signingPayload": "{\"assets\":[{\"arch\":\"x64\",\"platform\":\"windows\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":1048576,\"url\":\"https://downloads.example.invalid/khy-os-1.2.0.exe\"},{\"arch\":\"arm64-v8a\",\"platform\":\"android\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":786432,\"url\":\"https://downloads.example.invalid/khy-os-1.2.0.apk\"}],\"channel\":\"stable\",\"keyId\":\"khy-test-key-1\",\"mandatory\":false,\"minVersion\":\"1.0.0\",\"notes\":\"新增统一更新清单与灰度发布，修复若干问题。\",\"releasedAt\":\"2026-12-20T00:00:00Z\",\"rollout\":{\"percent\":100,\"salt\":\"stable-salt\"},\"schema\":1,\"version\":\"1.2.0\"}",
+  "manifests": {
+    "valid": {
+      "schema": 1,
+      "version": "1.2.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-20T00:00:00Z",
+      "notes": "新增统一更新清单与灰度发布，修复若干问题。",
+      "minVersion": "1.0.0",
+      "mandatory": false,
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64",
+          "url": "https://downloads.example.invalid/khy-os-1.2.0.exe",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": 1048576
+        },
+        {
+          "platform": "android",
+          "arch": "arm64-v8a",
+          "url": "https://downloads.example.invalid/khy-os-1.2.0.apk",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "size": 786432
+        }
+      ],
+      "rollout": {
+        "percent": 100,
+        "salt": "stable-salt"
+      },
+      "keyId": "khy-test-key-1",
+      "signature": "f0c456ec8fea43273428b344132e0f0d2ed9e8b0bbc304bcf26fc06a2ebc57bd2d0033affdce172ed40683908a2c9d7888cfd96740f1bb19195b8c150fe06b00"
+    },
+    "mandatory": {
+      "schema": 1,
+      "version": "1.3.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-21T00:00:00Z",
+      "notes": "安全修复：必须更新。",
+      "minVersion": "1.0.0",
+      "mandatory": true,
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64",
+          "url": "https://downloads.example.invalid/khy-os-1.3.0.exe",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size": 2097152
+        }
+      ],
+      "rollout": {
+        "percent": 100,
+        "salt": "mandatory-salt"
+      },
+      "keyId": "khy-test-key-1",
+      "signature": "hWZgTn4xEl2BZ4fXbDbjXL5+IBRShh6bsA5bq+NQF+t+0RK5jelM+lf3xPFRWd9G5rn38+shyGk65EteGHNwAA=="
+    },
+    "gated": {
+      "schema": 1,
+      "version": "1.2.0",
+      "channel": "stable",
+      "releasedAt": "2026-12-19T00:00:00Z",
+      "notes": "灰度发布（50%）。",
+      "minVersion": "1.1.0",
+      "mandatory": false,
+      "assets": [
+        {
+          "platform": "android",
+          "arch": "arm64-v8a",
+          "url": "https://downloads.example.invalid/khy-os-1.2.0.apk",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "size": 786432
+        }
+      ],
+      "rollout": {
+        "percent": 50,
+        "salt": "rollout-salt-2026"
+      },
+      "keyId": "khy-test-key-1",
+      "signature": "b11ef570a7984e393702cc57ee1f3d49a07d7af7bafc91af2557e6d751dbd4d18b59b9d4bef9e573e86853383e2368c350bf535c1b66ec4ddac3beb66b99ab06"
+    },
+    "preview": {
+      "schema": 1,
+      "version": "1.3.0-rc1",
+      "channel": "preview",
+      "releasedAt": "2026-12-22T00:00:00Z",
+      "notes": "预览轨道。",
+      "mandatory": false,
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64",
+          "url": "https://downloads.example.invalid/khy-os-1.2.0.exe",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": 1048576
+        }
+      ],
+      "rollout": {
+        "percent": 100,
+        "salt": "preview-salt"
+      },
+      "keyId": "khy-test-key-1",
+      "signature": "919082710c967664e6594656a50df8decf423112ef88c2c27071324395c086eac384b7f6540c3f970a5f3705254a10562656190eba5def5c5876edf03959880c"
+    },
+    "future": {
+      "schema": 1,
+      "version": "1.4.0",
+      "channel": "stable",
+      "releasedAt": "2027-01-01T00:00:00Z",
+      "notes": "定时发布。",
+      "minVersion": "1.0.0",
+      "mandatory": false,
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64",
+          "url": "https://downloads.example.invalid/khy-os-1.2.0.exe",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": 1048576
+        }
+      ],
+      "rollout": {
+        "percent": 100,
+        "salt": "future-salt"
+      },
+      "keyId": "khy-test-key-1",
+      "signature": "a53194b1af8e541a054b84b293e676c1530659dc3895274b40032d9775ed1dee4967750ae011b6ab7e101d4d0bb2252bee66e2325b8828fc44677e49f5b1aa0a"
+    }
+  },
+  "rolloutVectors": [
+    {
+      "name": "low-bucket-included",
+      "salt": "rollout-salt-2026",
+      "deviceId": "device-low-0000",
+      "bucket": 14.267112570814788,
+      "percent": 50,
+      "eligible": true
+    },
+    {
+      "name": "high-bucket-excluded",
+      "salt": "rollout-salt-2026",
+      "deviceId": "device-high-0004",
+      "bucket": 98.77753555774689,
+      "percent": 50,
+      "eligible": false
+    },
+    {
+      "name": "percent-zero-excludes-all",
+      "salt": "rollout-salt-2026",
+      "deviceId": "device-low-0000",
+      "bucket": 14.267112570814788,
+      "percent": 0,
+      "eligible": false
+    },
+    {
+      "name": "percent-hundred-includes-all",
+      "salt": "rollout-salt-2026",
+      "deviceId": "device-high-0004",
+      "bucket": 98.77753555774689,
+      "percent": 100,
+      "eligible": true
+    },
+    {
+      "name": "strict-boundary-equal-is-excluded",
+      "salt": "rollout-salt-2026",
+      "deviceId": "device-low-0000",
+      "bucket": 14.267112570814788,
+      "percent": 14.267112570814788,
+      "eligible": false
+    },
+    {
+      "name": "just-above-bucket-included",
+      "salt": "rollout-salt-2026",
+      "deviceId": "device-low-0000",
+      "bucket": 14.267112570814788,
+      "percent": 14.267113570814788,
+      "eligible": true
+    }
+  ],
+  "semverVectors": [
+    {
+      "a": "1.2.3",
+      "b": "1.2.3",
+      "expected": 0
+    },
+    {
+      "a": "1.2.3",
+      "b": "1.2.4",
+      "expected": -1
+    },
+    {
+      "a": "1.3.0",
+      "b": "1.2.9",
+      "expected": 1
+    },
+    {
+      "a": "2.0.0",
+      "b": "1.9.9",
+      "expected": 1
+    },
+    {
+      "a": "1.2",
+      "b": "1.2.0",
+      "expected": 0
+    },
+    {
+      "a": "v1.2.3",
+      "b": "1.2.3",
+      "expected": 0
+    },
+    {
+      "a": "1.2.3-rc1",
+      "b": "1.2.3",
+      "expected": -1
+    },
+    {
+      "a": "1.2.3",
+      "b": "1.2.3-rc1",
+      "expected": 1
+    },
+    {
+      "a": "1.2.3-alpha.1",
+      "b": "1.2.3-alpha.beta",
+      "expected": -1
+    },
+    {
+      "a": "1.2.3-alpha.2",
+      "b": "1.2.3-alpha.1",
+      "expected": 1
+    },
+    {
+      "a": "1.2.3+build.1",
+      "b": "1.2.3+build.2",
+      "expected": 0
+    },
+    {
+      "a": "1.2.3-alpha",
+      "b": "1.2.3-alpha.1",
+      "expected": -1
+    }
+  ],
+  "decisionVectors": [
+    {
+      "name": "available",
+      "manifestKey": "valid",
+      "currentVersion": "1.1.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": true,
+      "reason": "update_available",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "up-to-date-equal",
+      "manifestKey": "valid",
+      "currentVersion": "1.2.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "up_to_date",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "up-to-date-newer",
+      "manifestKey": "valid",
+      "currentVersion": "1.3.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "up_to_date",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "channel-mismatch",
+      "manifestKey": "valid",
+      "currentVersion": "1.1.0",
+      "deviceId": "device-low-0000",
+      "channel": "preview",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "channel_mismatch",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "min-version-not-met",
+      "manifestKey": "gated",
+      "currentVersion": "1.0.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "min_version_not_met",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "rollout-available",
+      "manifestKey": "gated",
+      "currentVersion": "1.1.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": true,
+      "reason": "update_available",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "rollout-excluded",
+      "manifestKey": "gated",
+      "currentVersion": "1.1.0",
+      "deviceId": "device-high-0004",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "rollout_excluded",
+      "mandatory": false,
+      "rolloutEligible": false,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "invalid-current-version",
+      "manifestKey": "valid",
+      "currentVersion": "unknown",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "invalid_current_version",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "not-yet-released",
+      "manifestKey": "future",
+      "currentVersion": "1.1.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": false,
+      "reason": "not_yet_released",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "mandatory-still-manual",
+      "manifestKey": "mandatory",
+      "currentVersion": "1.1.0",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": true,
+      "reason": "update_available",
+      "mandatory": true,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "preview-channel-match",
+      "manifestKey": "preview",
+      "currentVersion": "1.2.0",
+      "deviceId": "device-low-0000",
+      "channel": "preview",
+      "nowMs": 1798113600000,
+      "offer": true,
+      "reason": "update_available",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    },
+    {
+      "name": "prerelease-is-older-than-release",
+      "manifestKey": "valid",
+      "currentVersion": "1.2.0-rc1",
+      "deviceId": "device-low-0000",
+      "channel": "stable",
+      "nowMs": 1798113600000,
+      "offer": true,
+      "reason": "update_available",
+      "mandatory": false,
+      "rolloutEligible": true,
+      "manualConfirmationRequired": true
+    }
+  ]
+}

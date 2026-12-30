@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-142] 用户数据安全更新与可选更新机制.md -->
 <title>[DESIGN-ARCH-142] 用户数据安全更新与可选更新机制 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -76,7 +77,7 @@
 <table><thead><tr><th>需求</th><th>现状</th><th>补全</th></tr></thead><tbody><tr><td>跳过当前版本</td><td>✓ 已有（<code>skip</code>，:814）</td><td>不动</td></tr><tr><td>本次稍后</td><td>✓ 已有（staged 保留，<code>khy update apply</code> 随时可装）</td><td>不动</td></tr><tr><td>永不自动检查</td><td>⚠ 只有 <code>KHY_SELF_UPDATE</code> 环境变量（:31-33）</td><td>新增 <code>khy update off/on</code>：把 <code>autoCheck: false</code> 写进既有 state 文件（updateCoordinator.js:48 <code>getStateFile</code>），prefetch.js:298 检查前先读它。<strong>不加新 env</strong>（见 §6 反模式 4）</td></tr></tbody></table>
 <hr>
 <h2 id="4-实施分期-每期独立可回滚">4. 实施分期（每期独立可回滚）<a class="anchor" href="#4-实施分期-每期独立可回滚" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>期</th><th>内容</th><th>落点</th><th>回滚方式</th></tr></thead><tbody><tr><td>P1a</td><td>MIGRATIONS 条目补 <code>touches</code> 字段 + <code>check-migration-touches.js</code> 检查器接线 PR 门</td><td>migrations.js、scripts/ci/</td><td>撤检查器接线一个文件</td></tr><tr><td>P1b</td><td><code>applyUpdate</code> 第 0 步快照 + 失败路径「先复数据、再回程序」</td><td>updateCoordinator.js</td><td>可选参数 <code>opts.snapshot</code> 缺省时保持现行为（逐字节），调用方一处接线</td></tr><tr><td>P2</td><td><code>runMigrations</code> 入口降级守卫警告</td><td>migrations.js</td><td>删守卫块即回到现状</td></tr><tr><td>P3</td><td><code>khy update off/on</code> + prefetch 尊重</td><td>updateCoordinator.js、prefetch.js、routerDispatchOps.js</td><td>撤 CLI 分支与 prefetch 一处判断</td></tr></tbody></table>
+<table><thead><tr><th>期</th><th>内容</th><th>落点</th><th>回滚方式</th></tr></thead><tbody><tr><td>P1a</td><td>MIGRATIONS 条目补 <code>touches</code> 字段 + <code>check-migration-touches.js</code> 检查器接线 PR 门</td><td>migrations.js、core/scripts/ci/</td><td>撤检查器接线一个文件</td></tr><tr><td>P1b</td><td><code>applyUpdate</code> 第 0 步快照 + 失败路径「先复数据、再回程序」</td><td>updateCoordinator.js</td><td>可选参数 <code>opts.snapshot</code> 缺省时保持现行为（逐字节），调用方一处接线</td></tr><tr><td>P2</td><td><code>runMigrations</code> 入口降级守卫警告</td><td>migrations.js</td><td>删守卫块即回到现状</td></tr><tr><td>P3</td><td><code>khy update off/on</code> + prefetch 尊重</td><td>updateCoordinator.js、prefetch.js、routerDispatchOps.js</td><td>撤 CLI 分支与 prefetch 一处判断</td></tr></tbody></table>
 <p>依赖关系：P1b 依赖 P1a（没 touches 清单就没有快照范围）；P2、P3 与 P1 相互独立。</p>
 <p><strong>CI 纪律</strong>（照 skill 实测结论）：新测试文件一律 <code>require('node:test')</code> 写，放 <code>services/backend/tests/**</code> 下落地即须绿——<code>deploy-staging.yml</code> 的 <code>test:node</code> 通配符会扫到它们（该文件 :97-104，实测 1288 个文件全量展开）。改 <code>updateCoordinator</code> 相关既有 jest 风格测试时<strong>只追加断言值更新，不重写 runner 风格</strong>（一文件双 runner 会双双扫到）。</p>
 <hr>
@@ -91,7 +92,7 @@
 &lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
 &gt; **标记依据**：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。
 <span class="hljs-comment"># P1a：迁移 touches 检查器</span>
-node scripts/ci/check-migration-touches.js   <span class="hljs-comment"># 存量 4 条补声明后 0 error</span>
+node core/scripts/ci/check-migration-touches.js   <span class="hljs-comment"># 存量 4 条补声明后 0 error</span>
 
 <span class="hljs-comment"># P1b：快照与回滚顺序（node:test，落地即绿）</span>
 node --<span class="hljs-built_in">test</span> services/backend/tests/update/dataSnapshot.test.js
@@ -117,7 +118,7 @@ node --<span class="hljs-built_in">test</span> services/backend/tests/update/   
 <ul><li>2026-09-23：初版提案。实证基于当日源码（updateCoordinator.js 1089 行全量结构扫描 + 关键段精读、migrations.js 全文、routerDispatchOps.js 更新分支、prefetch.js 调用点）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-141] 动态工作流-运行时自演化与节点热插拔方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-141] 动态工作流：运行时自演化、节点热插拔与公平调度方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-143] DSH插件生态接入评估与分层适配方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-143] DSH 插件生态接入评估与分层适配方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

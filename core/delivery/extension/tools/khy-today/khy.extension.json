@@ -1,0 +1,177 @@
+{
+  "id": "khy-today",
+  "name": "Khy Today",
+  "version": "1.0.0",
+  "description": "个人助理能力层：日历/待办/笔记/提醒，数据全在本地数据家",
+  "kind": "runtime",
+  "namespace": "today",
+  "engines": {
+    "khy": ">=1.1.0"
+  },
+  "main": "index.js",
+  "capabilities": [
+    "tools"
+  ],
+  "tools": [
+    {
+      "name": "CalendarList",
+      "description": "List calendar events within a date range. Defaults to today through 7 days ahead.",
+      "category": "calendar",
+      "risk": "low",
+      "isReadOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Filter to a single date (YYYY-MM-DD). Omit for today+7 range."
+          },
+          "daysAhead": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "Days from today when date is omitted (default 7)."
+          }
+        }
+      }
+    },
+    {
+      "name": "CalendarCreate",
+      "description": "Create a calendar event. Supports natural language time via the model or structured params.",
+      "category": "calendar",
+      "risk": "medium",
+      "isReadOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "description": "Event title" },
+          "date": { "type": "string", "description": "Date YYYY-MM-DD. Today if omitted." },
+          "startTime": { "type": "string", "description": "HH:mm 24h. Noon if omitted." },
+          "endTime": { "type": "string", "description": "HH:mm 24h. Defaults to startTime+1h." },
+          "location": { "type": "string", "description": "Optional location" }
+        }
+      }
+    },
+    {
+      "name": "TodoList",
+      "description": "List todos with optional status filter (pending/done/all).",
+      "category": "todo",
+      "risk": "low",
+      "isReadOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["pending", "done", "all"],
+            "description": "Filter by status (default pending)."
+          }
+        }
+      }
+    },
+    {
+      "name": "TodoCreate",
+      "description": "Create a todo item.",
+      "category": "todo",
+      "risk": "medium",
+      "isReadOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "description": "Todo text" },
+          "due": { "type": "string", "description": "Due date YYYY-MM-DD (optional)" }
+        }
+      }
+    },
+    {
+      "name": "NoteAppend",
+      "description": "Append a note to the daily journal. Notes are timestamped and searchable.",
+      "category": "note",
+      "risk": "medium",
+      "isReadOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "description": "Note text to append" }
+        }
+      }
+    },
+    {
+      "name": "ReminderCreate",
+      "description": "Create a reminder that fires at a given time. Stored locally; the cron scheduler picks it up.",
+      "category": "reminder",
+      "risk": "medium",
+      "isReadOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "description": "Reminder title" },
+          "triggerAt": { "type": "string", "description": "ISO datetime e.g. 2026-12-30T09:00:00+08:00" }
+        }
+      }
+    },
+    {
+      "name": "BriefGenerate",
+      "description": "Generate a morning or evening brief card: today's calendar + pending todos + today's notes.",
+      "category": "brief",
+      "risk": "low",
+      "isReadOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "period": { "type": "string", "enum": ["morning", "evening"], "description": "morning (default) or evening" }
+        }
+      }
+    },
+    {
+      "name": "FollowupAdd",
+      "description": "Add a followup item to track (e.g. '帮我跟进这件事').",
+      "category": "followup",
+      "risk": "medium",
+      "isReadOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "description": "Followup text" }
+        }
+      }
+    },
+    {
+      "name": "FollowupList",
+      "description": "List followup items with optional status filter (open/closed/all).",
+      "category": "followup",
+      "risk": "low",
+      "isReadOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["open", "closed", "all"], "description": "Filter by status (default open)" }
+        }
+      }
+    },
+    {
+      "name": "FollowupClose",
+      "description": "Close a followup item by id.",
+      "category": "followup",
+      "risk": "medium",
+      "isReadOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "description": "Followup id" }
+        }
+      }
+    }
+  ],
+  "permissions": {
+    "network": false,
+    "spawn": false,
+    "database": false
+  }
+}

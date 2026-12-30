@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RESEARCH-007] khy-os-规范合规审计报告-2026-09-15.md -->
 <title>khy-os 规范合规审计报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -375,7 +376,7 @@ no undefined: NO THROW (request object created)</code></pre>
 <h1 id="附录-a-仓库内标准不一致清单">附录 A：仓库内标准不一致清单<a class="anchor" href="#附录-a-仓库内标准不一致清单" aria-label="锚点">#</a></h1>
 <p>本次审计最有价值的发现之一：<strong>多处同类问题在仓库内存在&quot;做对了&quot;和&quot;做错了&quot;两个版本</strong>。这说明问题不在能力，而在<strong>治理与强制</strong>。</p>
 <table><thead><tr><th>维度</th><th>做对了</th><th>做错了</th></tr></thead><tbody><tr><td>MCP 能力声明</td><td>server 端诚实只声明 tools（<code>mcpServerProtocol.js:138</code>）</td><td>client 端虚报 + 声明错字段（<code>index.js:523-527</code>）</td></tr><tr><td>A2A 能力声明</td><td>—</td><td>声明 <code>streaming: true</code> 但零实现（<code>a2a/index.js:95</code>）</td></tr><tr><td>CORS</td><td>monolith 白名单（<code>server.js:325-342</code>）</td><td>gateway 默认 <code>*</code>（<code>proxyServer.js:1055</code>）</td></tr><tr><td>错误输出</td><td>全局中间件只回 stack in dev（<code>errorHandler.js:30-32</code>）</td><td>管理服务直出 <code>err.message</code>（<code>aiManagementServer.js:3373</code>）</td></tr><tr><td>命令执行</td><td>MCP stdio 用 <code>spawn</code> 无 shell（<code>mcp/index.js:450</code>）</td><td>扩展管理用 <code>execSync</code> 拼串（<code>extensionManager.js:101</code>）</td></tr><tr><td>契约校验</td><td>ACP 有 JSON Schema + 运行时校验（<code>acpTransport.js:20-46</code>）</td><td>MCP 结果层无校验；工具结果无校验</td></tr><tr><td>flag 治理</td><td><code>isServeEnabled</code> 走 flagRegistry（<code>mcpServerProtocol.js:29-46</code>）</td><td><code>KHY_TOOL_LOOP_MAX_ITERATIONS</code> 直读 env</td></tr><tr><td>数据版本化</td><td><code>boulderState.js</code> 有完整迁移链</td><td>HTTP API 无版本前缀</td></tr></tbody></table>
-<p><strong>建议</strong>：仓库已有 <code>services/backend/scripts/archDebtScan.js</code> 做分层/巨石/循环依赖守卫。上述不一致<strong>大多可静态检测</strong>，建议扩展该守卫（或新增同类扫描器）覆盖：</p>
+<p><strong>建议</strong>：仓库已有 <code>services/backend/core/scripts/archDebtScan.js</code> 做分层/巨石/循环依赖守卫。上述不一致<strong>大多可静态检测</strong>，建议扩展该守卫（或新增同类扫描器）覆盖：</p>
 <ol><li>未挂鉴权的路由（对比路由注册表与 auth 中间件表）</li><li><code>execSync</code> / <code>exec</code> 中出现模板字符串拼接</li><li><code>catch</code> 块中 <code>resolve({status:0})</code> 类静默降级</li><li>CORS <code>origin</code> 字面量 <code>'*'</code></li><li><code>sendError(res, 5xx, err.message)</code> 模式</li></ol>
 <hr>
 <h1 id="附录-b-审计方法与可复现性">附录 B：审计方法与可复现性<a class="anchor" href="#附录-b-审计方法与可复现性" aria-label="锚点">#</a></h1>
@@ -560,7 +561,7 @@ no undefined: NO THROW (request object created)</code></pre>
 <p>（读最后一次未完成 run → 从第 N 轮继续）属产品决策，未在本批实现。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-006] khy-os-规则合规检查报告-2026-09-15.html"><div class="dir">← 上一篇</div><div class="ttl">khy-os 规则合规检查报告</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-008] khy-os-不足诊断与自对抗式设计方案.html"><div class="dir">下一篇 →</div><div class="ttl">Khy-OS 不足诊断与自对抗式设计方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

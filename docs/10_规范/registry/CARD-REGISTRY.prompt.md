@@ -77,10 +77,10 @@ severity（三档）：ok / notice / error
 
 实测（2026-11-23）：
 
-- `buildCardPromptFragment` **零运行时消费方**：全树 grep 只命中 `src/cli/cardRegistry.js` 自身、`src/cli/cardRegistry.test.js`、`scripts/ci/check-card-registry.js`。
-- **不改 `src/constants/prompts.js`**（实测 3344 行，已超 arch-debt 基线 3252 达 92 行；任务书到手时记的 3057 行已漂移——本仓正被并发改写，行数以实测为准）：`scripts/ci/check-prompt-taxonomy.js` 的 **PTX-100** 会把任何未在 `constants/promptSectionTaxonomy.js` 的 `SECTIONS` 登记的 `_push('<slot>','<id>',…)` 判成 error；**PTX-060** 会因未登记 builder 报 error；**PTX-071** 管 boundary 两侧槽位顺序；**PTX-102** 管静态段的运行时依赖。加一行就要同轮改 taxonomy，超出本任务可改清单，故不加。
-- **不改 `src/services/promptAssemblyService.js`**：稳定前缀的失效由 `computeStablePrefixHash` 的 `_STABLE_COMPONENTS` 决定，片段若进前缀而不进哈希输入，改注册表不会 bust 缓存（陈旧片段）。且其实测 `getActiveSkillsCatalog` 在 `runtime/node` 全树无定义（`src/services/skills/index.js` 只 re-export 四个 domain 模块），该块恒被 try/catch 吞掉——这条链路本身是死的，不该往上挂。
-- **推荐（registry 驱动、零代码改动）**：`src/services/dynamicPromptAssembler.js` 消费的 `runtime/node/backend/config/models/style_templates.js` 的 `SECTION_CATALOG`。理由：config 驱动（存盘即生效）；按该模块自身文档只接**动态上下文**、绝不进稳定前缀（零缓存代价）；父门 `KHY_DYNAMIC_PROMPT` 默认关，关闭时 `appendix=''`、拼出的提示词逐字节等于今日（既有门，零新增 `KHY_*`）。代价如实记账：那是个模型适配门而非卡片门，语义不纯；且片段是常量却被每请求重算（成本可忽略）。
+- `buildCardPromptFragment` **零运行时消费方**：全树 grep 只命中 `src/cli/cardRegistry.js` 自身、`src/cli/cardRegistry.test.js`、`core/scripts/ci/check-card-registry.js`。
+- **不改 `src/constants/prompts.js`**（实测 3344 行，已超 arch-debt 基线 3252 达 92 行；任务书到手时记的 3057 行已漂移——本仓正被并发改写，行数以实测为准）：`core/scripts/ci/check-prompt-taxonomy.js` 的 **PTX-100** 会把任何未在 `constants/promptSectionTaxonomy.js` 的 `SECTIONS` 登记的 `_push('<slot>','<id>',…)` 判成 error；**PTX-060** 会因未登记 builder 报 error；**PTX-071** 管 boundary 两侧槽位顺序；**PTX-102** 管静态段的运行时依赖。加一行就要同轮改 taxonomy，超出本任务可改清单，故不加。
+- **不改 `src/services/promptAssemblyService.js`**：稳定前缀的失效由 `computeStablePrefixHash` 的 `_STABLE_COMPONENTS` 决定，片段若进前缀而不进哈希输入，改注册表不会 bust 缓存（陈旧片段）。且其实测 `getActiveSkillsCatalog` 在 `core/runtime/node` 全树无定义（`src/services/skills/index.js` 只 re-export 四个 domain 模块），该块恒被 try/catch 吞掉——这条链路本身是死的，不该往上挂。
+- **推荐（registry 驱动、零代码改动）**：`src/services/dynamicPromptAssembler.js` 消费的 `core/runtime/node/backend/config/models/style_templates.js` 的 `SECTION_CATALOG`。理由：config 驱动（存盘即生效）；按该模块自身文档只接**动态上下文**、绝不进稳定前缀（零缓存代价）；父门 `KHY_DYNAMIC_PROMPT` 默认关，关闭时 `appendix=''`、拼出的提示词逐字节等于今日（既有门，零新增 `KHY_*`）。代价如实记账：那是个模型适配门而非卡片门，语义不纯；且片段是常量却被每请求重算（成本可忽略）。
 - 备选：等 `prompts.js` 出现真正的「registry-driven section」机制再接线；届时需同轮改 `promptSectionTaxonomy.js`，超出 v1 清单，故 v1 只落本文件、不接线。
 
 ## Provenance

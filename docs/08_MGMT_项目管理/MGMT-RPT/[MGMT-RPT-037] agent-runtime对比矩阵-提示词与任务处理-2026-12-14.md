@@ -64,7 +64,7 @@
 
 | 维度 | khyaihub | opencode | Hermes Agent | pi | deepseek-harness | zcode |
 |---|---|---|---|---|---|---|
-| 零硬编码 / 端点守卫 | 有：`check-agent-rules.js`（RUNTIME-001） | 部分：`packages/desktop/scripts/guardrails.*` | 未见公开守卫 | 未见 | 有：`.oxlintrc` / `architecture-policy` 类检查（未见具体红线） | 有：`architecture-policy.yaml` + `dependency-graph.mmd` + `pnpm typecheck/lint` |
+| 零硬编码 / 端点守卫 | 有：`check-agent-rules.js`（RUNTIME-001） | 部分：`packages/desktop/core/scripts/guardrails.*` | 未见公开守卫 | 未见 | 有：`.oxlintrc` / `architecture-policy` 类检查（未见具体红线） | 有：`architecture-policy.yaml` + `dependency-graph.mmd` + `pnpm typecheck/lint` |
 | 状态透明（动作+目标+进度） | 有：RUNTIME-002，6 token 自动检 | 未见 | 未见 | 未见 | 未见 | 未见 |
 | 活动式超时（滑动，不硬 kill） | 有：RUNTIME-003，idle watchdog | 部分：`session/stop-tree.ts`；**未见**活动式口径 | 有：API/工具可中断，**未见**活动式口径 | 部分：abort 机制，**未见** idle 重置 | 有：timeout 在 `tools/execute` 瀑布，**未见**活动式口径 | 部分：`background-stall.ts` |
 | 新机制四阶段升阶（S1–S4） | 有：PROCESS-008，样本量毕业 | 未见 | 未见 | 未见 | 未见 | 未见 |

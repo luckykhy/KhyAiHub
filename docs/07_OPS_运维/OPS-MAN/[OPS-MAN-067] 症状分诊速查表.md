@@ -28,11 +28,11 @@ npm run maintainer:triage -- "slash command missing"
 - 要新增/修改一篇概念文档：命名用「[CONCEPT-NN] 什么是X.md」，保持房屋风格（callout/quiz/flip + mermaid 图），并在 00_INDEX_概念入门-总览.md 的 mermaid 与表格里补上交叉链接
 - 要新增/修改一章修仙故事：正文要有剧情 + mermaid 图 + 「## 凡人笔记」小白解读段 + 「【上一章｜下一章｜回总目录】」导航块，并在 00_INDEX_修仙学AI-总目录.md 登记
 - 改完文档先跑 npm run docs:check-beginner 做单人维护体检，再跑 npm run docs:build 与 npm run docs:verify 生成并校验 HTML
-- 要扩展体检规则：看 scripts/docs/check_beginner_docs.js 顶部的 HOW-TO-EXTEND 注释（新增 SECTIONS 条目或 checkSection 规则）
+- 要扩展体检规则：看 core/scripts/docs/check_beginner_docs.js 顶部的 HOW-TO-EXTEND 注释（新增 SECTIONS 条目或 checkSection 规则）
 
 **先读这些文件：**
-- `scripts/docs/check_beginner_docs.js`
-- `scripts/docs/check_beginner_docs.test.js`
+- `core/scripts/docs/check_beginner_docs.js`
+- `core/scripts/docs/check_beginner_docs.test.js`
 - `docs/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.md`
 - `docs/09_STORY_修仙学AI/00_INDEX_修仙学AI-总目录.md`
 
@@ -44,7 +44,7 @@ npm run maintainer:triage -- "slash command missing"
 
 ```bash
 npm run docs:check-beginner
-node --test scripts/docs/check_beginner_docs.test.js
+node --test core/scripts/docs/check_beginner_docs.test.js
 npm run docs:build
 npm run docs:verify
 ```
@@ -60,14 +60,14 @@ npm run docs:verify
 - first-run bootstrap fails
 
 **先读这些文件：**
-- `runtime/substrate/platform/khy_platform/cli.py`
-- `runtime/substrate/platform/khy_platform/_bootstrap.py`
-- `runtime/substrate/platform/khy_platform/__init__.py`
+- `core/runtime/substrate/platform/khy_platform/cli.py`
+- `core/runtime/substrate/platform/khy_platform/_bootstrap.py`
+- `core/runtime/substrate/platform/khy_platform/__init__.py`
 - `pyproject.toml`
-- `delivery/channel/khyquant/setup.py`
-- `delivery/channel/khyquant/MANIFEST.in`
-- `works/ship/npm/package.json`
-- `runtime/node/backend/package.json`
+- `core/delivery/channel/khyquant/setup.py`
+- `core/delivery/channel/khyquant/MANIFEST.in`
+- `core/works/ship/npm/package.json`
+- `core/runtime/node/backend/package.json`
 
 **参考文档：**
 - README.md
@@ -78,7 +78,7 @@ npm run docs:verify
 
 ```bash
 npm run check:manifest-sync
-bash scripts/release/build-and-audit-pip-purity.sh
+bash core/scripts/release/build-and-audit-pip-purity.sh
 ```
 
 ---
@@ -92,13 +92,13 @@ bash scripts/release/build-and-audit-pip-purity.sh
 - help text does not match behavior
 
 **先读这些文件：**
-- `runtime/node/backend/src/constants/commandSchema.js`
-- `runtime/node/backend/src/cli/aliases.js`
-- `runtime/node/backend/src/cli/router.js`
-- `runtime/node/backend/src/cli/repl.js`
-- `runtime/node/backend/src/cli/handlers`
-- `runtime/node/backend/tests/cli/router.test.js`
-- `runtime/node/backend/tests/cli/repl.tasks.interaction.test.js`
+- `core/runtime/node/backend/src/constants/commandSchema.js`
+- `terminal/src/cli/aliases.js`
+- `terminal/src/cli/router.js`
+- `terminal/src/cli/repl.js`
+- `terminal/src/cli/handlers`
+- `core/runtime/node/backend/tests/cli/router.test.js`
+- `core/runtime/node/backend/tests/cli/repl.tasks.interaction.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.md
@@ -107,8 +107,8 @@ bash scripts/release/build-and-audit-pip-purity.sh
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/cli/router.test.js runtime/node/backend/tests/cli/repl.tasks.interaction.test.js
-node -e "require('./runtime/node/backend/src/cli/router')"
+npm run test:one -- core/runtime/node/backend/tests/cli/router.test.js core/runtime/node/backend/tests/cli/repl.tasks.interaction.test.js
+node -e "require('./terminal/src/cli/router')"
 ```
 
 ---
@@ -121,13 +121,13 @@ node -e "require('./runtime/node/backend/src/cli/router')"
 - gateway debug-prompt output drifts
 
 **先读这些文件：**
-- `runtime/node/backend/src/constants/prompts.js`
-- `runtime/node/backend/src/services/khyUpgradeRuntime.js`
-- `runtime/node/backend/src/services/domain/memory/compact/prompt.js`
-- `runtime/node/backend/src/cli/handlers/gateway.js`
-- `runtime/node/backend/tests/promptOnDemandSections.test.js`
-- `runtime/node/backend/tests/promptLearningRules.test.js`
-- `runtime/node/backend/tests/gatewayDebugPrompt.test.js`
+- `core/runtime/node/backend/src/constants/prompts.js`
+- `core/runtime/node/backend/src/services/khyUpgradeRuntime.js`
+- `core/runtime/node/backend/src/services/domain/memory/compact/prompt.js`
+- `terminal/src/cli/handlers/gateway.js`
+- `core/runtime/node/backend/tests/promptOnDemandSections.test.js`
+- `core/runtime/node/backend/tests/promptLearningRules.test.js`
+- `core/runtime/node/backend/tests/gatewayDebugPrompt.test.js`
 
 **参考文档：**
 - docs/03_DESIGN_设计/DESIGN-OTHER/[DESIGN-OTHER-004] 特性访问-提示词胶囊-2026-06-01.md
@@ -137,9 +137,9 @@ node -e "require('./runtime/node/backend/src/cli/router')"
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/promptOnDemandSections.test.js
-node --test runtime/node/backend/tests/promptLearningRules.test.js
-npx jest runtime/node/backend/tests/gatewayDebugPrompt.test.js --runInBand
+node --test core/runtime/node/backend/tests/promptOnDemandSections.test.js
+node --test core/runtime/node/backend/tests/promptLearningRules.test.js
+npx jest core/runtime/node/backend/tests/gatewayDebugPrompt.test.js --runInBand
 ```
 
 ---
@@ -153,12 +153,12 @@ npx jest runtime/node/backend/tests/gatewayDebugPrompt.test.js --runInBand
 - request normalization is wrong
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/gateway/adapters`
-- `runtime/node/backend/src/services/gateway/proxyServer.js`
-- `runtime/node/backend/tests/aiGateway.stability.test.js`
-- `runtime/node/backend/tests/gateway/transportResilience.test.js`
-- `runtime/node/backend/tests/gatewayAdapters.stability.test.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/gateway/adapters`
+- `core/runtime/node/backend/src/services/gateway/proxyServer.js`
+- `core/runtime/node/backend/tests/aiGateway.stability.test.js`
+- `core/runtime/node/backend/tests/gateway/transportResilience.test.js`
+- `core/runtime/node/backend/tests/gatewayAdapters.stability.test.js`
 
 **参考文档：**
 - docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-020] 网关传输韧性修复-2026-05-29.md
@@ -167,8 +167,8 @@ npx jest runtime/node/backend/tests/gatewayDebugPrompt.test.js --runInBand
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/aiGateway.stability.test.js runtime/node/backend/tests/gateway/transportResilience.test.js runtime/node/backend/tests/gatewayAdapters.stability.test.js
-node -e "require('./runtime/node/backend/src/services/gateway/aiGateway')"
+npm run test:one -- core/runtime/node/backend/tests/aiGateway.stability.test.js core/runtime/node/backend/tests/gateway/transportResilience.test.js core/runtime/node/backend/tests/gatewayAdapters.stability.test.js
+node -e "require('./core/runtime/node/backend/src/services/gateway/aiGateway')"
 khy doctor
 ```
 
@@ -183,14 +183,14 @@ khy doctor
 - port drift appears after restart
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/daemonManager.js`
-- `runtime/node/backend/src/services/aiManagementServer.js`
-- `runtime/node/backend/src/services/gateway/proxyServer.js`
-- `runtime/node/backend/src/utils/proxyBaseUrl.js`
-- `runtime/node/backend/src/constants/serviceDefaults.js`
-- `runtime/node/backend/tests/daemonManager.runtimePort.test.js`
-- `runtime/node/backend/tests/gatewayManage.portDrift.integration.test.js`
-- `runtime/node/backend/tests/services/proxyBaseUrl.test.js`
+- `core/runtime/node/backend/src/services/daemonManager.js`
+- `core/runtime/node/backend/src/services/aiManagementServer.js`
+- `core/runtime/node/backend/src/services/gateway/proxyServer.js`
+- `core/runtime/node/backend/src/utils/proxyBaseUrl.js`
+- `core/runtime/node/backend/src/constants/serviceDefaults.js`
+- `core/runtime/node/backend/tests/daemonManager.runtimePort.test.js`
+- `core/runtime/node/backend/tests/gatewayManage.portDrift.integration.test.js`
+- `core/runtime/node/backend/tests/services/proxyBaseUrl.test.js`
 
 **参考文档：**
 - docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-017] 守护进程端口发现修复.md
@@ -199,7 +199,7 @@ khy doctor
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/daemonManager.runtimePort.test.js runtime/node/backend/tests/gatewayManage.portDrift.integration.test.js runtime/node/backend/tests/services/proxyBaseUrl.test.js runtime/node/backend/tests/services/serviceDefaults.test.js
+npm run test:one -- core/runtime/node/backend/tests/daemonManager.runtimePort.test.js core/runtime/node/backend/tests/gatewayManage.portDrift.integration.test.js core/runtime/node/backend/tests/services/proxyBaseUrl.test.js core/runtime/node/backend/tests/services/serviceDefaults.test.js
 khy doctor
 ```
 
@@ -213,14 +213,14 @@ khy doctor
 - admin API and AI UI drift
 
 **先读这些文件：**
-- `runtime/node/backend/src/routes/aiGatewayAdmin.js`
-- `runtime/node/ai-backend/src/routes/aiGatewayAdmin.js`
-- `delivery/channel/web/ai-frontend/src`
-- `delivery/channel/web/ai-frontend/package.json`
-- `delivery/channel/web/ai-frontend/vite.config.js`
-- `runtime/node/backend/src/cli/handlers/gateway.js`
-- `runtime/node/backend/tests/routes/aiGatewayAdmin.modelSlots.test.js`
-- `runtime/node/backend/tests/gatewayManage.apiDisplay.test.js`
+- `core/runtime/node/backend/src/routes/aiGatewayAdmin.js`
+- `core/runtime/node/ai-backend/src/routes/aiGatewayAdmin.js`
+- `web/ai-frontend/src`
+- `web/ai-frontend/package.json`
+- `web/ai-frontend/vite.config.js`
+- `terminal/src/cli/handlers/gateway.js`
+- `core/runtime/node/backend/tests/routes/aiGatewayAdmin.modelSlots.test.js`
+- `core/runtime/node/backend/tests/gatewayManage.apiDisplay.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-003] ai-管理-访问与登录.md
@@ -229,8 +229,8 @@ khy doctor
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/routes/aiGatewayAdmin.modelSlots.test.js runtime/node/backend/tests/gatewayManage.apiDisplay.test.js
-npm run build --prefix delivery/channel/web/ai-frontend
+npm run test:one -- core/runtime/node/backend/tests/routes/aiGatewayAdmin.modelSlots.test.js core/runtime/node/backend/tests/gatewayManage.apiDisplay.test.js
+npm run build --prefix web/ai-frontend
 ```
 
 ---
@@ -244,14 +244,14 @@ npm run build --prefix delivery/channel/web/ai-frontend
 - /api/ai/projects REST errors
 
 **先读这些文件：**
-- `runtime/substrate/platform/packages/shared/src/models/UserProject.js`
-- `runtime/substrate/platform/packages/shared/src/models/index.js`
-- `runtime/node/backend/src/services/projectStore.js`
-- `runtime/node/backend/src/services/aiManagementProjects.js`
-- `runtime/node/backend/src/services/aiManagementServer.js`
-- `runtime/substrate/platform/packages/shared/src/models/Conversation.js`
-- `runtime/node/backend/src/services/conversationStore.js`
-- `delivery/channel/web/ai-frontend/src/composables/useProjects.js`
+- `core/runtime/substrate/platform/packages/shared/src/models/UserProject.js`
+- `core/runtime/substrate/platform/packages/shared/src/models/index.js`
+- `core/runtime/node/backend/src/services/projectStore.js`
+- `core/runtime/node/backend/src/services/aiManagementProjects.js`
+- `core/runtime/node/backend/src/services/aiManagementServer.js`
+- `core/runtime/substrate/platform/packages/shared/src/models/Conversation.js`
+- `core/runtime/node/backend/src/services/conversationStore.js`
+- `web/ai-frontend/src/composables/useProjects.js`
 
 **参考文档：**
 - docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-026] khyos系统级服务调用审批网关规范.md
@@ -259,8 +259,8 @@ npm run build --prefix delivery/channel/web/ai-frontend
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/projectStore.test.js delivery/channel/web/ai-frontend/src/composables/useProjects.wiring.test.js
-npm run build --prefix delivery/channel/web/ai-frontend
+npm run test:one -- core/runtime/node/backend/tests/projectStore.test.js web/ai-frontend/src/composables/useProjects.wiring.test.js
+npm run build --prefix web/ai-frontend
 ```
 
 ---
@@ -273,11 +273,11 @@ npm run build --prefix delivery/channel/web/ai-frontend
 - verification workflow regressed
 
 **先读这些文件：**
-- `runtime/node/backend/src/cli/handlers/workspace.js`
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `runtime/node/backend/src/cli/handlers/verify.js`
-- `runtime/node/backend/tests/publish.sourceReleaseMode.test.js`
-- `runtime/node/backend/tests/publish.dbPreflight.test.js`
+- `terminal/src/cli/handlers/workspace.js`
+- `terminal/src/cli/handlers/publish.js`
+- `terminal/src/cli/handlers/verify.js`
+- `core/runtime/node/backend/tests/publish.sourceReleaseMode.test.js`
+- `core/runtime/node/backend/tests/publish.dbPreflight.test.js`
 
 **参考文档：**
 - docs/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-011] pip-docker-打包部署.md
@@ -286,7 +286,7 @@ npm run build --prefix delivery/channel/web/ai-frontend
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/publish.sourceReleaseMode.test.js runtime/node/backend/tests/publish.dbPreflight.test.js
+npm run test:one -- core/runtime/node/backend/tests/publish.sourceReleaseMode.test.js core/runtime/node/backend/tests/publish.dbPreflight.test.js
 ```
 
 ---
@@ -301,12 +301,12 @@ npm run test:one -- runtime/node/backend/tests/publish.sourceReleaseMode.test.js
 **先读这些文件：**
 - `AGENTS.md`
 - `.github/CONTRIBUTING.md`
-- `scripts/ci/check-agent-rules.js`
-- `scripts/ci/check-change-safety.js`
-- `delivery/extension/scripts/khy-installer/install-git-hooks.js`
-- `scripts/ci/check-version-sync.js`
-- `scripts/ci/check-node-syntax.js`
-- `scripts/ci/check-python-syntax.py`
+- `core/scripts/ci/check-agent-rules.js`
+- `core/scripts/ci/check-change-safety.js`
+- `core/delivery/extension/scripts/khy-installer/install-git-hooks.js`
+- `core/scripts/ci/check-version-sync.js`
+- `core/scripts/ci/check-node-syntax.js`
+- `core/scripts/ci/check-python-syntax.py`
 
 **参考文档：**
 - AGENTS.md
@@ -330,9 +330,9 @@ npm run check:quality-gates
 - release artifacts or the post-release check regressed
 
 **先读这些文件：**
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `scripts/release/build-and-audit-pip-purity.sh`
-- `scripts/ci/check-version-sync.js`
+- `terminal/src/cli/handlers/publish.js`
+- `core/scripts/release/build-and-audit-pip-purity.sh`
+- `core/scripts/ci/check-version-sync.js`
 
 **参考文档：**
 - docs/13_传承/KHY-OS-传承书.md
@@ -341,7 +341,7 @@ npm run check:quality-gates
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/publish.sourceReleaseMode.test.js runtime/node/backend/tests/publish.dbPreflight.test.js
+npm run test:one -- core/runtime/node/backend/tests/publish.sourceReleaseMode.test.js core/runtime/node/backend/tests/publish.dbPreflight.test.js
 npm run check:version-sync
 ```
 
@@ -357,14 +357,14 @@ npm run check:version-sync
 - the junk scan, repair, or probe section renders wrong
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/localBrainEnvOptimize.js`
-- `runtime/node/backend/src/services/envProbes.js`
-- `runtime/node/backend/src/services/envRepair.js`
-- `runtime/node/backend/src/services/envPlatform.js`
-- `runtime/node/backend/src/services/diskCleanup`
-- `runtime/node/backend/src/services/localBrainService.js`
-- `runtime/node/backend/src/cli/tui/hooks/useQueryBridge.js`
-- `runtime/node/backend/tests/services/localBrainEnvOptimize.test.js`
+- `core/runtime/node/backend/src/services/localBrainEnvOptimize.js`
+- `core/runtime/node/backend/src/services/envProbes.js`
+- `core/runtime/node/backend/src/services/envRepair.js`
+- `core/runtime/node/backend/src/services/envPlatform.js`
+- `core/runtime/node/backend/src/services/diskCleanup`
+- `core/runtime/node/backend/src/services/localBrainService.js`
+- `terminal/src/cli/tui/hooks/useQueryBridge.js`
+- `core/runtime/node/backend/tests/services/localBrainEnvOptimize.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-064] 打造最佳环境-如何扩展.md
@@ -373,7 +373,7 @@ npm run check:version-sync
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/localBrainEnvOptimize.test.js runtime/node/backend/tests/services/envProbes.test.js runtime/node/backend/tests/services/envRepair.test.js runtime/node/backend/tests/services/envPlatform.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/localBrainEnvOptimize.test.js core/runtime/node/backend/tests/services/envProbes.test.js core/runtime/node/backend/tests/services/envRepair.test.js core/runtime/node/backend/tests/services/envPlatform.test.js
 ```
 
 ---
@@ -387,8 +387,8 @@ npm run test:one -- runtime/node/backend/tests/services/localBrainEnvOptimize.te
 - the OPS-MAN-066 doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/docs/gen-evolution-prompts.js`
-- `scripts/tests/gen-evolution-prompts.test.js`
+- `core/scripts/docs/gen-evolution-prompts.js`
+- `core/scripts/tests/gen-evolution-prompts.test.js`
 - `docs/14_维护者/registry/维护映射表.json`
 
 **参考文档：**
@@ -397,7 +397,7 @@ npm run test:one -- runtime/node/backend/tests/services/localBrainEnvOptimize.te
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/gen-evolution-prompts.test.js
+npm run test:one -- core/scripts/tests/gen-evolution-prompts.test.js
 ```
 
 ---
@@ -411,9 +411,9 @@ npm run test:one -- scripts/tests/gen-evolution-prompts.test.js
 - the OPS-MAN-067 cheat sheet is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/maintainerTriage.js`
-- `delivery/extension/scripts/khy-diagnostics/triage.js`
-- `scripts/tests/maintainerTriage.test.js`
+- `core/scripts/lib/maintainerTriage.js`
+- `core/delivery/extension/scripts/khy-diagnostics/triage.js`
+- `core/scripts/tests/maintainerTriage.test.js`
 - `docs/14_维护者/registry/维护映射表.json`
 
 **参考文档：**
@@ -422,7 +422,7 @@ npm run test:one -- scripts/tests/gen-evolution-prompts.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/maintainerTriage.test.js
+npm run test:one -- core/scripts/tests/maintainerTriage.test.js
 ```
 
 ---
@@ -436,9 +436,9 @@ npm run test:one -- scripts/tests/maintainerTriage.test.js
 - the OPS-MAN-068 restore checklist is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreReadiness.js`
-- `scripts/restore/restore-check.js`
-- `scripts/tests/restoreReadiness.test.js`
+- `core/scripts/lib/restoreReadiness.js`
+- `core/scripts/restore/restore-check.js`
+- `core/scripts/tests/restoreReadiness.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-068] 离机还原自检清单.md
@@ -446,7 +446,7 @@ npm run test:one -- scripts/tests/maintainerTriage.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreReadiness.test.js
+npm run test:one -- core/scripts/tests/restoreReadiness.test.js
 ```
 
 ---
@@ -460,9 +460,9 @@ npm run test:one -- scripts/tests/restoreReadiness.test.js
 - the OPS-MAN-069 installed-copy checklist is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/installIntegrity.js`
-- `delivery/extension/scripts/khy-installer/verify-install.js`
-- `scripts/tests/installIntegrity.test.js`
+- `core/scripts/lib/installIntegrity.js`
+- `core/delivery/extension/scripts/khy-installer/verify-install.js`
+- `core/scripts/tests/installIntegrity.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-069] 已装副本完整性自检清单.md
@@ -470,7 +470,7 @@ npm run test:one -- scripts/tests/restoreReadiness.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/installIntegrity.test.js
+npm run test:one -- core/scripts/tests/installIntegrity.test.js
 ```
 
 ---
@@ -481,13 +481,13 @@ npm run test:one -- scripts/tests/installIntegrity.test.js
 - khyos installed and the bundle is complete, but the backend still fails to start and you suspect node_modules is missing or half-installed
 - you need to detect the splitbrain case: the .khy_quant_bootstrapped marker says hydration is done but node_modules was deleted
 - the @khy/shared workspace symlink is broken, or a critical runtime dependency is missing
-- a runtime dependency was renamed/removed and CRITICAL_PACKAGES must track runtime/node/backend package.json
+- a runtime dependency was renamed/removed and CRITICAL_PACKAGES must track core/runtime/node/backend package.json
 - the OPS-MAN-070 hydration checklist is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/hydrationHealth.js`
-- `delivery/extension/scripts/khy-diagnostics/hydration-doctor.js`
-- `scripts/tests/hydrationHealth.test.js`
+- `core/scripts/lib/hydrationHealth.js`
+- `core/delivery/extension/scripts/khy-diagnostics/hydration-doctor.js`
+- `core/scripts/tests/hydrationHealth.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-070] 首启依赖hydration自检清单.md
@@ -496,7 +496,7 @@ npm run test:one -- scripts/tests/installIntegrity.test.js
 
 ```bash
 npm run doctor:hydration
-npm run test:one -- scripts/tests/hydrationHealth.test.js
+npm run test:one -- core/scripts/tests/hydrationHealth.test.js
 ```
 
 ---
@@ -511,9 +511,9 @@ npm run test:one -- scripts/tests/hydrationHealth.test.js
 - the OPS-MAN-075 restore-plan doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/agentRestorePlan.js`
-- `scripts/restore/restore-plan.js`
-- `scripts/tests/agentRestorePlan.test.js`
+- `core/scripts/lib/agentRestorePlan.js`
+- `core/scripts/restore/restore-plan.js`
+- `core/scripts/tests/agentRestorePlan.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-075] Agent 还原方案合成器.md
@@ -521,7 +521,7 @@ npm run test:one -- scripts/tests/hydrationHealth.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/agentRestorePlan.test.js
+npm run test:one -- core/scripts/tests/agentRestorePlan.test.js
 ```
 
 ---
@@ -537,9 +537,9 @@ npm run test:one -- scripts/tests/agentRestorePlan.test.js
 - the OPS-MAN-076 conflict-detector doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreConflictDetector.js`
-- `scripts/restore/restore-conflicts.js`
-- `scripts/tests/restoreConflictDetector.test.js`
+- `core/scripts/lib/restoreConflictDetector.js`
+- `core/scripts/restore/restore-conflicts.js`
+- `core/scripts/tests/restoreConflictDetector.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-076] 三面镜子矛盾冲突检测.md
@@ -547,7 +547,7 @@ npm run test:one -- scripts/tests/agentRestorePlan.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreConflictDetector.test.js
+npm run test:one -- core/scripts/tests/restoreConflictDetector.test.js
 ```
 
 ---
@@ -563,9 +563,9 @@ npm run test:one -- scripts/tests/restoreConflictDetector.test.js
 - the OPS-MAN-079 conflict-resolver doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreConflictResolver.js`
-- `scripts/restore/restore-resolve.js`
-- `scripts/tests/restoreConflictResolver.test.js`
+- `core/scripts/lib/restoreConflictResolver.js`
+- `core/scripts/restore/restore-resolve.js`
+- `core/scripts/tests/restoreConflictResolver.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-079] 三面镜子矛盾冲突消解.md
@@ -573,7 +573,7 @@ npm run test:one -- scripts/tests/restoreConflictDetector.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreConflictResolver.test.js
+npm run test:one -- core/scripts/tests/restoreConflictResolver.test.js
 ```
 
 ---
@@ -587,10 +587,10 @@ npm run test:one -- scripts/tests/restoreConflictResolver.test.js
 - the channel-parity guard reports a channel that ships an entrypoint it never audits
 
 **先读这些文件：**
-- `scripts/lib/bundleLaunchContract.js`
-- `scripts/tests/bundleLaunchContract.test.js`
-- `scripts/release/pip_packaging_rules.py`
-- `works/ship/npm/scripts/audit-purity.js`
+- `core/scripts/lib/bundleLaunchContract.js`
+- `core/scripts/tests/bundleLaunchContract.test.js`
+- `core/scripts/release/pip_packaging_rules.py`
+- `core/works/ship/npm/scripts/audit-purity.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-073] 离机渠道启动入口契约自检清单.md
@@ -598,7 +598,7 @@ npm run test:one -- scripts/tests/restoreConflictResolver.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/bundleLaunchContract.test.js
+npm run test:one -- core/scripts/tests/bundleLaunchContract.test.js
 ```
 
 ---
@@ -616,14 +616,14 @@ npm run test:one -- scripts/tests/bundleLaunchContract.test.js
 - web proxy page says 'download mihomo' but never shows where to download it (download URL / dest path missing)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/network/proxy/proxyCoreConfigGen.js`
-- `runtime/node/backend/src/services/domain/network/proxy/proxyCoreManager.js`
-- `runtime/node/backend/src/services/proxyConfigService.js`
-- `runtime/node/backend/src/services/aiManagementProxyEgress.js`
-- `runtime/node/backend/src/services/aiManagementServer.js`
-- `delivery/channel/web/ai-frontend/src/composables/useProxies.js`
-- `delivery/channel/web/ai-frontend/src/views/ProxyManagement.vue`
-- `runtime/node/backend/tests/proxyCoreConfigGen.test.js`
+- `core/runtime/node/backend/src/services/domain/network/proxy/proxyCoreConfigGen.js`
+- `core/runtime/node/backend/src/services/domain/network/proxy/proxyCoreManager.js`
+- `core/runtime/node/backend/src/services/proxyConfigService.js`
+- `core/runtime/node/backend/src/services/aiManagementProxyEgress.js`
+- `core/runtime/node/backend/src/services/aiManagementServer.js`
+- `web/ai-frontend/src/composables/useProxies.js`
+- `web/ai-frontend/src/views/ProxyManagement.vue`
+- `core/runtime/node/backend/tests/proxyCoreConfigGen.test.js`
 
 **参考文档：**
 - docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-066] 前端代理出站桥-选节点实际路由与启用停用开关.md
@@ -631,8 +631,8 @@ npm run test:one -- scripts/tests/bundleLaunchContract.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/proxyCoreConfigGen.test.js runtime/node/backend/tests/proxyCoreManager.test.js runtime/node/backend/tests/proxyConfigService.egress.test.js runtime/node/backend/tests/aiManagementProxyEgress.wiring.test.js delivery/channel/web/ai-frontend/src/composables/useProxies.egress.wiring.test.js runtime/node/backend/tests/bootstrap/ensureProxyCoreEnv.test.js runtime/node/backend/tests/services/proxyCoreInstaller.test.js
-npm run build --prefix delivery/channel/web/ai-frontend
+npm run test:one -- core/runtime/node/backend/tests/proxyCoreConfigGen.test.js core/runtime/node/backend/tests/proxyCoreManager.test.js core/runtime/node/backend/tests/proxyConfigService.egress.test.js core/runtime/node/backend/tests/aiManagementProxyEgress.wiring.test.js web/ai-frontend/src/composables/useProxies.egress.wiring.test.js core/runtime/node/backend/tests/bootstrap/ensureProxyCoreEnv.test.js core/runtime/node/backend/tests/services/proxyCoreInstaller.test.js
+npm run build --prefix web/ai-frontend
 ```
 
 ---
@@ -640,14 +640,14 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### 斜杠命令菜单单一真源(经典REPL⇄TUI)  `slash-menu-ssot`
 
 **先读这些文件：**
-- `runtime/node/backend/src/cli/slashExtraCommands.js`
-- `runtime/node/backend/src/cli/resumeHint.js`
-- `runtime/node/backend/src/cli/replSession.js`
-- `runtime/node/backend/src/cli/tui/hooks/useCompletions.js`
-- `runtime/node/backend/src/cli/tui/app.js`
-- `runtime/node/backend/tests/slashExtraCommands.test.js`
-- `runtime/node/backend/tests/cli/resumeHint.test.js`
-- `runtime/node/backend/tests/cli/useCompletionsSlashExtras.test.js`
+- `terminal/src/cli/slashExtraCommands.js`
+- `terminal/src/cli/resumeHint.js`
+- `terminal/src/cli/replSession.js`
+- `terminal/src/cli/tui/hooks/useCompletions.js`
+- `terminal/src/cli/tui/app.js`
+- `core/runtime/node/backend/tests/slashExtraCommands.test.js`
+- `core/runtime/node/backend/tests/cli/resumeHint.test.js`
+- `core/runtime/node/backend/tests/cli/useCompletionsSlashExtras.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-011] khy-os-学习指南.md
@@ -658,9 +658,9 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### 前端响应信封解包单一真源(unwrap)  `frontend-response-envelope`
 
 **先读这些文件：**
-- `delivery/channel/web/ai-frontend/src/api/unwrap.js`
-- `delivery/channel/web/ai-frontend/src/api/unwrap.test.js`
-- `delivery/channel/web/ai-frontend/src/api/unwrap.wiring.test.js`
+- `web/ai-frontend/src/api/unwrap.js`
+- `web/ai-frontend/src/api/unwrap.test.js`
+- `web/ai-frontend/src/api/unwrap.wiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-003] ai-管理-访问与登录.md
@@ -670,13 +670,13 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### khy codex 凭据便捷管理(与 claude 一样启动)  `codex-adopt-env`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/adapters/codexEnvAdoptPolicy.js`
-- `runtime/node/backend/src/services/gateway/adapters/openaiRelayPresets.js`
-- `runtime/node/backend/src/cli/handlers/codexAdopt.js`
-- `runtime/node/backend/src/cli/router.js`
-- `runtime/node/backend/tests/services/gateway/codexEnvAdoptPolicy.test.js`
-- `runtime/node/backend/tests/services/gateway/openaiRelayPresets.test.js`
-- `runtime/node/backend/tests/cli/codexAdoptRouting.test.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/codexEnvAdoptPolicy.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/openaiRelayPresets.js`
+- `terminal/src/cli/handlers/codexAdopt.js`
+- `terminal/src/cli/router.js`
+- `core/runtime/node/backend/tests/services/gateway/codexEnvAdoptPolicy.test.js`
+- `core/runtime/node/backend/tests/services/gateway/openaiRelayPresets.test.js`
+- `core/runtime/node/backend/tests/cli/codexAdoptRouting.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.md
@@ -686,14 +686,14 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### AI 失败诊断质量(真实失败原因排序 + model_not_found 形状分诊/按模型冷却/存在性纠偏)  `failure-diagnostics`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/failureReasonRanking.js`
-- `runtime/node/backend/src/services/gateway/modelNotFoundRecovery.js`
-- `runtime/node/backend/src/services/gateway/modelNotFoundCooldownScope.js`
-- `runtime/node/backend/src/services/gateway/modelExistenceEvidence.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/tests/services/gateway/failureReasonRanking.test.js`
-- `runtime/node/backend/tests/services/gateway/modelNotFoundRecovery.test.js`
-- `runtime/node/backend/tests/services/gateway/modelNotFoundCooldownScope.test.js`
+- `core/runtime/node/backend/src/services/gateway/failureReasonRanking.js`
+- `core/runtime/node/backend/src/services/gateway/modelNotFoundRecovery.js`
+- `core/runtime/node/backend/src/services/gateway/modelNotFoundCooldownScope.js`
+- `core/runtime/node/backend/src/services/gateway/modelExistenceEvidence.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/tests/services/gateway/failureReasonRanking.test.js`
+- `core/runtime/node/backend/tests/services/gateway/modelNotFoundRecovery.test.js`
+- `core/runtime/node/backend/tests/services/gateway/modelNotFoundCooldownScope.test.js`
 
 **参考文档：**
 - docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-020] 网关传输韧性修复-2026-05-29.md
@@ -704,12 +704,12 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### 通配兜底守卫(裸模型盲落默认池打错端点的防护)  `wildcard-pool-guard`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/wildcardPoolGuard.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/gateway/wildcardPoolGuard.test.js`
-- `runtime/node/backend/tests/services/gateway/wildcardPoolGuard.wiring.test.js`
+- `core/runtime/node/backend/src/services/gateway/wildcardPoolGuard.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/gateway/wildcardPoolGuard.test.js`
+- `core/runtime/node/backend/tests/services/gateway/wildcardPoolGuard.wiring.test.js`
 
 **参考文档：**
 - docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-020] 网关传输韧性修复-2026-05-29.md
@@ -720,14 +720,14 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### 安装台账(khy 写进宿主 exe/CLI 后保证卸载干净的真源)  `install-ledger`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/maintenance/uninstall/installLedger.js`
-- `runtime/node/backend/src/services/domain/maintenance/uninstall/ledgerWriter.js`
-- `runtime/node/backend/src/cli/handlers/uninstall.js`
-- `runtime/node/backend/src/services/mdEditorRegister.js`
-- `runtime/node/backend/src/services/runtimeProvisioner.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/installLedger.test.js`
+- `core/runtime/node/backend/src/services/domain/maintenance/uninstall/installLedger.js`
+- `core/runtime/node/backend/src/services/domain/maintenance/uninstall/ledgerWriter.js`
+- `terminal/src/cli/handlers/uninstall.js`
+- `core/runtime/node/backend/src/services/mdEditorRegister.js`
+- `core/runtime/node/backend/src/services/runtimeProvisioner.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/installLedger.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-069] 已装副本完整性自检清单.md
@@ -738,14 +738,14 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### 卸载第三方应用(原生自带卸载器 T2 层——让 khy 卸别人的 exe/CLI 卸干净)  `native-uninstall`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/desktop/deviceApps/nativeUninstallPolicy.js`
-- `runtime/node/backend/src/services/domain/desktop/deviceApps/nativeUninstaller.js`
-- `runtime/node/backend/src/services/domain/desktop/deviceApps/uninstallRoute.js`
-- `runtime/node/backend/src/cli/handlers/device.js`
-- `runtime/node/backend/src/tools/DeviceAppsTool/index.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/deviceApps/nativeUninstallPolicy.test.js`
+- `core/runtime/node/backend/src/services/domain/desktop/deviceApps/nativeUninstallPolicy.js`
+- `core/runtime/node/backend/src/services/domain/desktop/deviceApps/nativeUninstaller.js`
+- `core/runtime/node/backend/src/services/domain/desktop/deviceApps/uninstallRoute.js`
+- `terminal/src/cli/handlers/device.js`
+- `core/runtime/node/backend/src/tools/DeviceAppsTool/index.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/deviceApps/nativeUninstallPolicy.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-071] 卸载第三方应用怎么保证卸干净-原生自带卸载器.md
@@ -756,14 +756,14 @@ npm run build --prefix delivery/channel/web/ai-frontend
 ### 持久目标连续多日运行不中断的底气自检(像 CC 那样连着跑几天、token 足够不中断)  `goal-endurance`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/goalEndurance.js`
-- `runtime/node/backend/src/services/unattendedAutoAnswer.js`
-- `runtime/node/backend/src/services/chatErrorGuard.js`
-- `runtime/node/backend/src/services/autoAnswerIntentGuard.js`
-- `runtime/node/backend/src/services/goalStopGate.js`
-- `runtime/node/backend/src/cli/handlers/goal.js`
-- `runtime/node/backend/tests/services/goalEndurance.test.js`
-- `runtime/node/backend/tests/services/goalEnduranceWiring.test.js`
+- `core/runtime/node/backend/src/services/goalEndurance.js`
+- `core/runtime/node/backend/src/services/unattendedAutoAnswer.js`
+- `core/runtime/node/backend/src/services/chatErrorGuard.js`
+- `core/runtime/node/backend/src/services/autoAnswerIntentGuard.js`
+- `core/runtime/node/backend/src/services/goalStopGate.js`
+- `terminal/src/cli/handlers/goal.js`
+- `core/runtime/node/backend/tests/services/goalEndurance.test.js`
+- `core/runtime/node/backend/tests/services/goalEnduranceWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-072] 目标连续多日运行不中断的底气自检.md
@@ -779,9 +779,9 @@ npm run build --prefix delivery/channel/web/ai-frontend
 - you need to add a new class of first-run crash → real-cause + fix mapping shown by bin/khy.js _emitFatal
 
 **先读这些文件：**
-- `runtime/node/backend/src/bootstrap/startupFailureExplain.js`
-- `runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js`
-- `runtime/node/backend/bin/khy.js`
+- `core/runtime/node/backend/src/bootstrap/startupFailureExplain.js`
+- `core/runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js`
+- `terminal/bin/khy.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-074] 首启崩溃真实原因加方法归因.md
@@ -789,7 +789,7 @@ npm run build --prefix delivery/channel/web/ai-frontend
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js
+npm run test:one -- core/runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js
 ```
 
 ---
@@ -803,11 +803,11 @@ npm run test:one -- runtime/node/backend/tests/bootstrap/startupFailureExplain.t
 - the md-editor first-run auto-registration (mdEditorRegister) spawns register-windows.ps1 and you need to know exactly which HKCU keys it writes
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/mdSuggestedAppsPlan.js`
-- `runtime/node/backend/tests/services/mdSuggestedAppsPlan.test.js`
-- `delivery/extension/tools/khy-markdown/register-windows.ps1`
-- `delivery/extension/tools/khy-markdown/unregister-windows.ps1`
-- `runtime/node/backend/src/services/mdEditorRegister.js`
+- `core/runtime/node/backend/src/services/mdSuggestedAppsPlan.js`
+- `core/runtime/node/backend/tests/services/mdSuggestedAppsPlan.test.js`
+- `core/delivery/extension/tools/khy-markdown/register-windows.ps1`
+- `core/delivery/extension/tools/khy-markdown/unregister-windows.ps1`
+- `core/runtime/node/backend/src/services/mdEditorRegister.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-077] Windows md 文件建议的应用注册.md
@@ -815,7 +815,7 @@ npm run test:one -- runtime/node/backend/tests/bootstrap/startupFailureExplain.t
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/mdSuggestedAppsPlan.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/mdSuggestedAppsPlan.test.js
 ```
 
 ---
@@ -826,12 +826,12 @@ npm run test:one -- runtime/node/backend/tests/services/mdSuggestedAppsPlan.test
 - a user on a fresh machine installed via pip/npm and `khy` fails to start or behaves oddly — they need one command telling them the root cause and exact fix
 - you want `khy doctor` to surface the shipped, human-facing off-machine-restore concerns: launch entry (bin/khy.js), server entry (server.js), dependency hydration (node_modules), khy-command reachability (PATH vs `python -m khy_platform`)
 - you add a new fresh-install concern and must keep the pure assessor / IO gatherer split (assessFreshInstall never does IO, gatherFreshInstallFacts is injectable)
-- this is the human-facing complement to the agent-facing restore-plan (agentRestorePlan) and the build-time mirrors (scripts/lib/restoreReadiness/installIntegrity/hydrationHealth)
+- this is the human-facing complement to the agent-facing restore-plan (agentRestorePlan) and the build-time mirrors (core/scripts/lib/restoreReadiness/installIntegrity/hydrationHealth)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/freshInstallDoctor.js`
-- `runtime/node/backend/tests/services/freshInstallDoctor.test.js`
-- `runtime/node/backend/src/cli/handlers/init.js`
+- `core/runtime/node/backend/src/services/freshInstallDoctor.js`
+- `core/runtime/node/backend/tests/services/freshInstallDoctor.test.js`
+- `terminal/src/cli/handlers/init.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-078] khy doctor 离机还原自检.md
@@ -839,7 +839,7 @@ npm run test:one -- runtime/node/backend/tests/services/mdSuggestedAppsPlan.test
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/freshInstallDoctor.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/freshInstallDoctor.test.js
 ```
 
 ---
@@ -853,10 +853,10 @@ npm run test:one -- runtime/node/backend/tests/services/freshInstallDoctor.test.
 - this is the extraction complement to the /recap command shell (handlers/recap.js, gate KHY_RECAP) and the deterministic base service sessionRecapService.js
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/sessionRecapCjk.js`
-- `runtime/node/backend/tests/services/sessionRecapCjk.test.js`
-- `runtime/node/backend/tests/services/sessionRecapService.cjk.test.js`
-- `runtime/node/backend/src/services/sessionRecapService.js`
+- `core/runtime/node/backend/src/services/sessionRecapCjk.js`
+- `core/runtime/node/backend/tests/services/sessionRecapCjk.test.js`
+- `core/runtime/node/backend/tests/services/sessionRecapService.cjk.test.js`
+- `core/runtime/node/backend/src/services/sessionRecapService.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-080] recap 的 CJK 化.md
@@ -864,7 +864,7 @@ npm run test:one -- runtime/node/backend/tests/services/freshInstallDoctor.test.
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/sessionRecapCjk.test.js runtime/node/backend/tests/services/sessionRecapService.cjk.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/sessionRecapCjk.test.js core/runtime/node/backend/tests/services/sessionRecapService.cjk.test.js
 ```
 
 ---
@@ -878,7 +878,7 @@ npm run test:one -- runtime/node/backend/tests/services/sessionRecapCjk.test.js 
 - the preflight is additive and gated KHY_NPM_NODE_PREFLIGHT default-on; gate off / any error / unparseable version byte-reverts bin/khy.js to the original unconditional spawnSync handoff (preflight must never be more fragile than the launch it protects)
 
 **先读这些文件：**
-- `works/ship/npm/bin/khy.js`
+- `core/works/ship/npm/bin/khy.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-081] npm 渠道 Node 版本预检.md
@@ -886,7 +886,7 @@ npm run test:one -- runtime/node/backend/tests/services/sessionRecapCjk.test.js 
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --check works/ship/npm/bin/khy.js
+node --check core/works/ship/npm/bin/khy.js
 ```
 
 ---
@@ -903,9 +903,9 @@ node --check works/ship/npm/bin/khy.js
 - the OPS-MAN-082 convergence doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreConvergenceVerifier.js`
-- `scripts/restore/restore-converge.js`
-- `scripts/tests/restoreConvergenceVerifier.test.js`
+- `core/scripts/lib/restoreConvergenceVerifier.js`
+- `core/scripts/restore/restore-converge.js`
+- `core/scripts/tests/restoreConvergenceVerifier.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-082] 三面镜子还原收敛与防循环.md
@@ -913,7 +913,7 @@ node --check works/ship/npm/bin/khy.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreConvergenceVerifier.test.js
+npm run test:one -- core/scripts/tests/restoreConvergenceVerifier.test.js
 ```
 
 ---
@@ -936,14 +936,14 @@ npm run test:one -- scripts/tests/restoreConvergenceVerifier.test.js
 - OPS-094 built roleToolScope as a PURE LEAF with a documented consume seam but LEFT IT UNWIRED (zero production consumers = dead code) because god-file + blast-radius were then blocked. OPS-097 WIRES IT LIVE: AgentTool.buildSubagentDenylist gains a 4th `role` param and folds mergeRoleScopeInto(ownDeny, role) in before the spawn-tool∪ceiling logic; _runStandaloneAgent passes role at the call site. The net gap this closes: when built-in agents are unavailable (SDK mode → agentDef=null) a read-only explore/verify subtask's write-tool strip vanishes — the role now re-derives [Edit/Write/NotebookEdit] independent of agentDef; also closes the `verify`-not-in-toolFilter live gap. Wrapped in try/catch (leaf-load failure degrades to ownDeny, never breaks spawning); 4th param omitted/gate-off → byte-equivalent to the pre-wire 3-arg call. arch:god is a READ-ONLY gate (--god-report returns 0) so editing the god-file does not turn it red
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js`
-- `runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js`
-- `runtime/node/backend/src/services/agenticHarnessService.js`
-- `runtime/node/backend/src/services/taskDecomposer.js`
-- `runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js`
-- `runtime/node/backend/tests/services/sequentialChainDecompose.test.js`
-- `runtime/node/backend/src/services/domain/state/orchestrator/roleToolScope.js`
-- `runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js`
+- `core/runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js`
+- `core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js`
+- `core/runtime/node/backend/src/services/agenticHarnessService.js`
+- `core/runtime/node/backend/src/services/taskDecomposer.js`
+- `core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js`
+- `core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js`
+- `core/runtime/node/backend/src/services/domain/state/orchestrator/roleToolScope.js`
+- `core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-083] 依赖感知波次调度.md
@@ -960,13 +960,13 @@ npm run test:one -- scripts/tests/restoreConvergenceVerifier.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
-npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js runtime/node/backend/tests/services/sequentialChainDecompose.test.js runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/orchestrator/dependencyWaveScheduler.test.js core/runtime/node/backend/tests/services/mergeResultsSkipDistinct.test.js core/runtime/node/backend/tests/services/sequentialChainDecompose.test.js core/runtime/node/backend/tests/services/orchestrator/roleToolScope.test.js core/runtime/node/backend/tests/services/orchestrator/mergeFileConflicts.test.js core/runtime/node/backend/tests/services/orchestrator/mergeEmptySuccess.test.js core/runtime/node/backend/tests/services/orchestrator/mergeRoleAttribution.test.js
 ```
 
 ---
@@ -983,9 +983,9 @@ npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyW
 - the OPS-MAN-084 autonomy-gate doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreAutonomyGate.js`
-- `scripts/restore/restore-authorize.js`
-- `scripts/tests/restoreAutonomyGate.test.js`
+- `core/scripts/lib/restoreAutonomyGate.js`
+- `core/scripts/restore/restore-authorize.js`
+- `core/scripts/tests/restoreAutonomyGate.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-084] 还原自驱授权门.md
@@ -993,7 +993,7 @@ npm run test:one -- runtime/node/backend/tests/services/orchestrator/dependencyW
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreAutonomyGate.test.js
+npm run test:one -- core/scripts/tests/restoreAutonomyGate.test.js
 ```
 
 ---
@@ -1010,9 +1010,9 @@ npm run test:one -- scripts/tests/restoreAutonomyGate.test.js
 - the OPS-MAN-085 recourse doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreRecoursePlan.js`
-- `scripts/restore/restore-recourse.js`
-- `scripts/tests/restoreRecoursePlan.test.js`
+- `core/scripts/lib/restoreRecoursePlan.js`
+- `core/scripts/restore/restore-recourse.js`
+- `core/scripts/tests/restoreRecoursePlan.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-085] 还原补救追索.md
@@ -1020,7 +1020,7 @@ npm run test:one -- scripts/tests/restoreAutonomyGate.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreRecoursePlan.test.js
+npm run test:one -- core/scripts/tests/restoreRecoursePlan.test.js
 ```
 
 ---
@@ -1036,9 +1036,9 @@ npm run test:one -- scripts/tests/restoreRecoursePlan.test.js
 - the OPS-MAN-086 trace-journal doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreTraceJournal.js`
-- `scripts/restore/restore-trace.js`
-- `scripts/tests/restoreTraceJournal.test.js`
+- `core/scripts/lib/restoreTraceJournal.js`
+- `core/scripts/restore/restore-trace.js`
+- `core/scripts/tests/restoreTraceJournal.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-086] 还原轨迹日志.md
@@ -1046,7 +1046,7 @@ npm run test:one -- scripts/tests/restoreRecoursePlan.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreTraceJournal.test.js
+npm run test:one -- core/scripts/tests/restoreTraceJournal.test.js
 ```
 
 ---
@@ -1062,9 +1062,9 @@ npm run test:one -- scripts/tests/restoreTraceJournal.test.js
 - the OPS-MAN-088 strategy-ledger doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreStrategyLedger.js`
-- `scripts/restore/restore-ledger.js`
-- `scripts/tests/restoreStrategyLedger.test.js`
+- `core/scripts/lib/restoreStrategyLedger.js`
+- `core/scripts/restore/restore-ledger.js`
+- `core/scripts/tests/restoreStrategyLedger.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-088] 还原策略台账.md
@@ -1072,7 +1072,7 @@ npm run test:one -- scripts/tests/restoreTraceJournal.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreStrategyLedger.test.js
+npm run test:one -- core/scripts/tests/restoreStrategyLedger.test.js
 ```
 
 ---
@@ -1085,13 +1085,13 @@ npm run test:one -- scripts/tests/restoreStrategyLedger.test.js
 - a learned-dead strategy must only be safeToSkip when every conflict it covers has a live (non-dead) alternative move; otherwise mustTryDespiteDead (never strand a conflict)
 - escalate is the human safety net and must NEVER be safeToSkip even if learned dead (learning must not swallow the hand-off-to-human exit)
 - honesty boundary: the applier only annotates, never deletes a move and never reorders the risk-ordered safety chain (reprobe->reconcile->trust-pessimistic->escalate)
-- you want the full end-to-end loop: gatherAssessments -> detect -> resolve -> ledger -> applyLearnedSkips via scripts/restore-apply.js
+- you want the full end-to-end loop: gatherAssessments -> detect -> resolve -> ledger -> applyLearnedSkips via core/scripts/restore-apply.js
 - the OPS-MAN-089 skip-applier doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreSkipApplier.js`
-- `scripts/restore/restore-apply.js`
-- `scripts/tests/restoreSkipApplier.test.js`
+- `core/scripts/lib/restoreSkipApplier.js`
+- `core/scripts/restore/restore-apply.js`
+- `core/scripts/tests/restoreSkipApplier.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-089] 还原学习应用器.md
@@ -1099,7 +1099,7 @@ npm run test:one -- scripts/tests/restoreStrategyLedger.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreSkipApplier.test.js
+npm run test:one -- core/scripts/tests/restoreSkipApplier.test.js
 ```
 
 ---
@@ -1113,13 +1113,13 @@ npm run test:one -- scripts/tests/restoreSkipApplier.test.js
 - it must RESPECT the skip-applier (010) learning: pick the first move NOT marked safeToSkip; mustTryDespiteDead steps still run (sole path / safety net)
 - honesty boundary: the navigator only READS existing verdict fields, never reorders/deletes/fabricates authorized; malformed/missing fields -> conservative UNKNOWN + human
 - a dangerous command in the chosen step is redacted and forces actor=human (inherits the whole-family _DANGER_TOKENS red line)
-- you want the single front door: node scripts/restore-navigate.js --json (a fresh-machine self-driving agent reads it to decide the next step)
+- you want the single front door: node core/scripts/restore-navigate.js --json (a fresh-machine self-driving agent reads it to decide the next step)
 - the OPS-MAN-090 navigator doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreNavigator.js`
-- `scripts/restore/restore-navigate.js`
-- `scripts/tests/restoreNavigator.test.js`
+- `core/scripts/lib/restoreNavigator.js`
+- `core/scripts/restore/restore-navigate.js`
+- `core/scripts/tests/restoreNavigator.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-090] 还原导航器.md
@@ -1127,7 +1127,7 @@ npm run test:one -- scripts/tests/restoreSkipApplier.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreNavigator.test.js
+npm run test:one -- core/scripts/tests/restoreNavigator.test.js
 ```
 
 ---
@@ -1136,7 +1136,7 @@ npm run test:one -- scripts/tests/restoreNavigator.test.js
 
 **什么时候来这里（症状触发词）：**
 - khy restore only checks tar exit code and prints 完整还原; it NEVER reconciles the snapshot header fileCount (git ls-tree -r blob count) against the files actually on disk -> silent under-extraction reads as complete
-- you need a post-restore completeness check a fresh-machine agent can run offline: node scripts/restore-verify-complete.js <dir> --json
+- you need a post-restore completeness check a fresh-machine agent can run offline: node core/scripts/restore-verify-complete.js <dir> --json
 - verdict tiers (conservative first): unverifiable (no reconcilable counts) -> corrupt (sha256/tar precheck failed) -> incomplete (actual<expected, the silent under-extraction) -> over-extracted (actual>expected, residue/drift) -> complete (counts match AND precheck passed)
 - honesty boundary: ok===true ONLY when status===complete; evidence-insufficient never defaults to complete (unverifiable)
 - count semantics: expected = snapshot fileCount; actual = recursive regular-file count of the restored dir (excludes .git and snapshot sidecars, no symlink follow) to match git archive layout
@@ -1144,9 +1144,9 @@ npm run test:one -- scripts/tests/restoreNavigator.test.js
 - the OPS-MAN-095 completeness doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreCompletenessVerifier.js`
-- `scripts/restore/restore-verify-complete.js`
-- `scripts/tests/restoreCompletenessVerifier.test.js`
+- `core/scripts/lib/restoreCompletenessVerifier.js`
+- `core/scripts/restore/restore-verify-complete.js`
+- `core/scripts/tests/restoreCompletenessVerifier.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-095] 还原解包完整性对账.md
@@ -1154,7 +1154,7 @@ npm run test:one -- scripts/tests/restoreNavigator.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreCompletenessVerifier.test.js
+npm run test:one -- core/scripts/tests/restoreCompletenessVerifier.test.js
 ```
 
 ---
@@ -1163,7 +1163,7 @@ npm run test:one -- scripts/tests/restoreCompletenessVerifier.test.js
 
 **什么时候来这里（症状触发词）：**
 - the restore/heal path validates crypto.algo but never the snapshot header format/formatVersion -> old restore code will blindly try to decrypt a newer-format snapshot
-- you need a pre-decryption format gate a fresh-machine agent can run offline: node scripts/restore-check-format.js <dir> --json
+- you need a pre-decryption format gate a fresh-machine agent can run offline: node core/scripts/restore-check-format.js <dir> --json
 - verdict tiers (conservative first): unverifiable (header missing / format non-string / formatVersion non-finite) -> alien (format!=='khy-source-snapshot') -> too-new (formatVersion>MAX, upgrade khy) -> too-old (formatVersion<MIN) -> supported (format known AND version within [MIN,MAX])
 - honesty boundary: ok===true ONLY when status===supported; unknown/alien/out-of-range never default to supported
 - this is a PRE-gate: it runs BEFORE completeness reconciliation (095), authorization (088), navigation (090) -- if the format is not understood, every later diagnostic is meaningless
@@ -1172,9 +1172,9 @@ npm run test:one -- scripts/tests/restoreCompletenessVerifier.test.js
 - the OPS-MAN-105 format-compat doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/snapshotFormatCompat.js`
-- `scripts/restore/restore-check-format.js`
-- `scripts/tests/snapshotFormatCompat.test.js`
+- `core/scripts/lib/snapshotFormatCompat.js`
+- `core/scripts/restore/restore-check-format.js`
+- `core/scripts/tests/snapshotFormatCompat.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-105] 还原快照格式兼容性对账.md
@@ -1182,25 +1182,25 @@ npm run test:one -- scripts/tests/restoreCompletenessVerifier.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/snapshotFormatCompat.test.js
+npm run test:one -- core/scripts/tests/snapshotFormatCompat.test.js
 ```
 
 ---
 
-### Restore Provenance Reconciler (consumes the DEAD snapshot header captureMode/includesUncommitted/dirty fields: makeSourceSnapshot stamps whether the git archive was a clean HEAD or a dirty working-tree capture, but the restore banner (runtime/node/backend/src/cli/handlers/publish.js) only prints gitCommit.slice(0,12) and NEVER reads captureMode/includesUncommitted -> a fresh-machine user reads 'commit 44a491fb07f3' and believes the restored source EQUALS that clean published commit, when it is actually that commit PLUS uncommitted deltas (dirty capture); this pure leaf + read-only CLI answers 'which exact git state does this restored source equal?' so nobody mistakes a dirty capture for the published commit)  `restore-provenance`
+### Restore Provenance Reconciler (consumes the DEAD snapshot header captureMode/includesUncommitted/dirty fields: makeSourceSnapshot stamps whether the git archive was a clean HEAD or a dirty working-tree capture, but the restore banner (terminal/src/cli/handlers/publish.js) only prints gitCommit.slice(0,12) and NEVER reads captureMode/includesUncommitted -> a fresh-machine user reads 'commit 44a491fb07f3' and believes the restored source EQUALS that clean published commit, when it is actually that commit PLUS uncommitted deltas (dirty capture); this pure leaf + read-only CLI answers 'which exact git state does this restored source equal?' so nobody mistakes a dirty capture for the published commit)  `restore-provenance`
 
 **什么时候来这里（症状触发词）：**
 - the restore banner prints the commit hash but never reveals the snapshot was a dirty working-tree capture -> user wrongly treats restored source as the clean published commit
-- run: node scripts/restore-provenance.js <dir> --json (exit 2 on any non-clean status so a self-driving agent does not assert 'this IS the published commit')
+- run: node core/scripts/restore-provenance.js <dir> --json (exit 2 on any non-clean status so a self-driving agent does not assert 'this IS the published commit')
 - verdict tiers (conservative first): unverifiable (header missing/non-object/array) -> no-provenance (no gitCommit) -> dirty (includesUncommitted===true OR dirty===true) -> clean (captureMode==='HEAD' OR includesUncommitted===false) -> indeterminate (commit present but no clean/dirty evidence)
 - honesty boundary: ok===true ONLY when status===clean; without POSITIVE clean evidence it NEVER claims 'this is that commit'; a dirty capture is a legitimate complete restore, it just does not equal a clean commit
 - captureMode='working-tree'+includesUncommitted=true is the SHIPPED reality today (0.1.190 snapshot) -> the real bundle correctly reports dirty, exit 2
 - the OPS-MAN-107 provenance doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreProvenance.js`
-- `scripts/restore/restore-provenance.js`
-- `scripts/tests/restoreProvenance.test.js`
+- `core/scripts/lib/restoreProvenance.js`
+- `core/scripts/restore/restore-provenance.js`
+- `core/scripts/tests/restoreProvenance.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-107] 还原来源可溯性对账.md
@@ -1208,7 +1208,7 @@ npm run test:one -- scripts/tests/snapshotFormatCompat.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreProvenance.test.js
+npm run test:one -- core/scripts/tests/restoreProvenance.test.js
 ```
 
 ---
@@ -1217,7 +1217,7 @@ npm run test:one -- scripts/tests/restoreProvenance.test.js
 
 **什么时候来这里（症状触发词）：**
 - the restore extractor hard-codes `tar -xzf` and never checks the snapshot's plaintextFormat/layout -> old khy will blindly try to gunzip a future tar.zst/zip archive
-- you need a PRE-extraction inner-archive gate a fresh-machine agent can run offline: node scripts/restore-check-archive.js <dir> --json
+- you need a PRE-extraction inner-archive gate a fresh-machine agent can run offline: node core/scripts/restore-check-archive.js <dir> --json
 - verdict tiers (conservative first): unverifiable (header missing/non-object/array, or plaintextFormat non-string) -> unsupported-format (plaintextFormat NOT in SUPPORTED_PLAINTEXT_FORMATS -> tar -xzf cannot handle, upgrade khy) -> unknown-layout (format extractable but layout present and NOT in SUPPORTED_LAYOUTS) -> supported (format supported AND layout absent-or-supported)
 - honesty boundary: ok===true ONLY when status===supported; layout ABSENT is a legitimate backward-compat case (older snapshots) and does NOT block, but layout PRESENT must be a recognized shape
 - ORTHOGONAL to siblings: 105 snapshotFormatCompat = OUTER envelope (format/formatVersion); 107 restoreProvenance = git origin (captureMode); 095 completeness = post-extraction file count; THIS 108 = INNER decrypted-archive shape (plaintextFormat/layout), sitting AFTER 105 (envelope understood) and BEFORE 095 (extraction complete)
@@ -1226,9 +1226,9 @@ npm run test:one -- scripts/tests/restoreProvenance.test.js
 - the OPS-MAN-108 archive-compat doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/archiveExtractCompat.js`
-- `scripts/restore/restore-check-archive.js`
-- `scripts/tests/archiveExtractCompat.test.js`
+- `core/scripts/lib/archiveExtractCompat.js`
+- `core/scripts/restore/restore-check-archive.js`
+- `core/scripts/tests/archiveExtractCompat.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-108] 还原归档形制可提取性对账.md
@@ -1236,7 +1236,7 @@ npm run test:one -- scripts/tests/restoreProvenance.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/archiveExtractCompat.test.js
+npm run test:one -- core/scripts/tests/archiveExtractCompat.test.js
 ```
 
 ---
@@ -1245,7 +1245,7 @@ npm run test:one -- scripts/tests/archiveExtractCompat.test.js
 
 **什么时候来这里（症状触发词）：**
 - decrypt validates crypto.algo but never crypto.kdf -> a future argon2 snapshot mis-derives via scrypt and reports a FAKE 'wrong secret' on a fresh machine
-- you need a PRE-decrypt crypto-suite gate a fresh-machine agent can run offline: node scripts/restore-check-crypto.js <dir> --json
+- you need a PRE-decrypt crypto-suite gate a fresh-machine agent can run offline: node core/scripts/restore-check-crypto.js <dir> --json
 - verdict tiers (conservative first): unverifiable (header/crypto missing/non-object/array, or algo non-string) -> unsupported-algo (algo NOT in SUPPORTED_ALGOS) -> unsupported-kdf (kdf present and NOT in SUPPORTED_KDFS -> the DEAD field: decrypt would blind-use scrypt and mislabel failure as 'wrong secret') -> incomplete-material (algo/kdf ok but salt/iv/authTag missing -> snapshot is malformed, NOT a wrong passphrase) -> supported
 - honesty boundary: ok===true ONLY when status===supported; kdf ABSENT is a legitimate backward-compat case (decrypt falls back to scrypt) but kdf PRESENT must be recognized
 - SECRET HYGIENE (red-line): the leaf/CLI NEVER read or return any key/passphrase/plaintext material; they only inspect algo/kdf strings and the PRESENCE (non-empty string) of salt/iv/authTag -- those values never leave the check, never hit disk, never enter output
@@ -1255,9 +1255,9 @@ npm run test:one -- scripts/tests/archiveExtractCompat.test.js
 - the OPS-MAN-110 crypto-suite doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/cryptoSuiteCompat.js`
-- `scripts/restore/restore-check-crypto.js`
-- `scripts/tests/cryptoSuiteCompat.test.js`
+- `core/scripts/lib/cryptoSuiteCompat.js`
+- `core/scripts/restore/restore-check-crypto.js`
+- `core/scripts/tests/cryptoSuiteCompat.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-110] 还原解密套件可执行性对账.md
@@ -1265,7 +1265,7 @@ npm run test:one -- scripts/tests/archiveExtractCompat.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/cryptoSuiteCompat.test.js
+npm run test:one -- core/scripts/tests/cryptoSuiteCompat.test.js
 ```
 
 ---
@@ -1273,7 +1273,7 @@ npm run test:one -- scripts/tests/cryptoSuiteCompat.test.js
 ### Restore Field Effect Probe / Jacobian Lens (turns the STATIC dead-field hunt into a DYNAMIC regression guard: prior rounds wired each snapshot-header field to a restore-family gate -- format/formatVersion(105), captureMode/includesUncommitted/dirty/gitCommit(107), plaintextFormat/layout(108), crypto.algo/crypto.kdf(110) -- but whether a field TRULY drives a gate was only ever confirmed by hand-grep, which a 'read-but-discarded' fake consumer fools; this pure leaf + read-only CLI does finite-difference perturbation: perturb each contract field, run the gate panel, measure the change in (status,ok), UNIONed over a corpus of ISOLATING contexts; a field whose Jacobian is ~0 across all contexts = behaviorally DEAD regardless of whether it is syntactically read; inspired by Anthropic 'Verbalizable Representations Form a Global Workspace in Language Models' -- averaging over contexts is what separates 'happened to be used' from 'load-bearing')  `restore-effect-probe`
 
 **什么时候来这里（症状触发词）：**
-- you refactored the restore pipeline and want to PROVE no header-field consumer silently regressed: node scripts/restore-effect-probe.js <dir> --json (exit 2 iff any contract field went dead)
+- you refactored the restore pipeline and want to PROVE no header-field consumer silently regressed: node core/scripts/restore-effect-probe.js <dir> --json (exit 2 iff any contract field went dead)
 - single-context probing is UNRELIABLE because restoreProvenance uses redundant OR signals (includesUncommitted===true || dirty===true; captureMode==='HEAD' || includesUncommitted===false) -> on the real header two dirty signals are both true so perturbing one leaves the verdict unchanged, MIS-flagging captureMode/includesUncommitted/dirty as dead
 - the fix is buildContextCorpus: real + clean-head (isolates captureMode) + clean-worktree (isolates includesUncommitted) + dirty-flag (isolates dirty); a field is load-bearing if it moves ANY gate in ANY context, dead if it moves NO gate in EVERY context
 - verdict tiers: unverifiable (no gate panel injected or empty context corpus -> never fabricate green) -> regression (a CONTRACT field is dead = a consumer was removed / never wired) -> ok (all contract fields load-bearing)
@@ -1284,9 +1284,9 @@ npm run test:one -- scripts/tests/cryptoSuiteCompat.test.js
 - the OPS-MAN-113 effect-probe doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreEffectProbe.js`
-- `scripts/restore/restore-effect-probe.js`
-- `scripts/tests/restoreEffectProbe.test.js`
+- `core/scripts/lib/restoreEffectProbe.js`
+- `core/scripts/restore/restore-effect-probe.js`
+- `core/scripts/tests/restoreEffectProbe.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-113] 还原字段效应探针（雅可比透镜）.md
@@ -1294,7 +1294,7 @@ npm run test:one -- scripts/tests/cryptoSuiteCompat.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreEffectProbe.test.js
+npm run test:one -- core/scripts/tests/restoreEffectProbe.test.js
 ```
 
 ---
@@ -1302,7 +1302,7 @@ npm run test:one -- scripts/tests/restoreEffectProbe.test.js
 ### Restore Field-Consumer Attribution Probe / Label Preservation (the orthogonal DUAL of the OPS-113 effect probe: OPS-113 is breadth-blind -- it only counts whether a snapshot-header field drives >=1 restore gate, so a refactor that MOVES crypto.algo's effect from crypto(110) onto provenance(107) keeps OPS-113 fully green while introducing real CROSS-TALK -- the git-provenance verdict now depends on the encryption algorithm = concern leakage, and an encryption field steering a non-crypto verdict is also a security smell; this pure leaf reads OPS-113's probeResult (fields[].wiredBy + fields[].hits[gate]) and checks each contract field drives EXACTLY its declared owning gate, matching the field's wiredBy OPS number against the gate-name number; inspired by Anthropic 'Verbalizable Representations Form a Global Workspace in Language Models' section 4.3.2 -- a broadcast head must pass BOTH gain (breadth, ~ OPS-113) AND label preservation (map the direction faithfully back to itself, not scrambled among other directions); this probe is that second, independent score)  `restore-field-attribution`
 
 **什么时候来这里（症状触发词）：**
-- you refactored the restore pipeline and want to PROVE no header-field consumer got mis-wired / cross-wired onto the wrong gate (OPS-113 alone cannot see this -- a field with >=1 reacting gate stays green even if it is the WRONG gate): node scripts/restore-field-attribution.js <dir> --json (exit 2 iff any contract field is not faithful)
+- you refactored the restore pipeline and want to PROVE no header-field consumer got mis-wired / cross-wired onto the wrong gate (OPS-113 alone cannot see this -- a field with >=1 reacting gate stays green even if it is the WRONG gate): node core/scripts/restore-field-attribution.js <dir> --json (exit 2 iff any contract field is not faithful)
 - attribution tiers per field: faithful (reacts to exactly its declared owner gate = label preserved) -> cross-talk (reacts to a NON-owner gate = concern leakage, the class OPS-113 is blind to) -> partial (multi-owner field 'OPS-105+108' missing one declared owner gate) -> dead (reacts to NO gate -- OPS-113's domain, reported here too, still not ok) -> unattributed (field has no wiredBy -> cannot judge, conservatively not ok)
 - top-level status: ok iff EVERY contract field is faithful; miswired iff any offender; unverifiable if the upstream effect probe produced no fields (no gate panel / empty context corpus) -- never fabricate green
 - the declared owner comes from OPS-113 CONTRACT_FIELDS wiredBy; to extend, add the field there (OPS-113 HOW-TO-EXTEND) and make sure the CLI gate-panel entry's NAME contains the matching number (e.g. 'newgate(XXX)') so attribution lines up; a field that SHOULD be consumed by multiple gates uses a multi-number wiredBy like 'OPS-105+108'
@@ -1310,9 +1310,9 @@ npm run test:one -- scripts/tests/restoreEffectProbe.test.js
 - the OPS-MAN-114 attribution-probe doc is out of sync with its generator
 
 **先读这些文件：**
-- `scripts/lib/restoreFieldAttribution.js`
-- `scripts/restore/restore-field-attribution.js`
-- `scripts/tests/restoreFieldAttribution.test.js`
+- `core/scripts/lib/restoreFieldAttribution.js`
+- `core/scripts/restore/restore-field-attribution.js`
+- `core/scripts/tests/restoreFieldAttribution.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-114] 还原字段归属探针（label preservation）.md
@@ -1320,12 +1320,12 @@ npm run test:one -- scripts/tests/restoreEffectProbe.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/restoreFieldAttribution.test.js
+npm run test:one -- core/scripts/tests/restoreFieldAttribution.test.js
 ```
 
 ---
 
-### Restore Completeness Reconciliation -- RUNTIME wiring (OPS-095 diagnosed that the snapshot header fileCount is a dead field -- khy restore only PRINTS it, never reconciles it against what tar actually wrote to disk -- and built a DEV-only checker scripts/restore-verify-complete.js, but never wired it into the runtime restore command; so real fresh-machine users still saw green 源码已完整还原 while files were silently missing after a tar that exited 0 on a full disk / MAX_PATH / skipped entry; THIS layer is the missing wiring: a bundled runtime pure leaf reconciles header.fileCount vs _collectRelFiles(dest).length right after extraction and makes handleRestore's banner honest, so no separate command is needed = wiring up capability that existed but was never connected)  `restore-completeness-check`
+### Restore Completeness Reconciliation -- RUNTIME wiring (OPS-095 diagnosed that the snapshot header fileCount is a dead field -- khy restore only PRINTS it, never reconciles it against what tar actually wrote to disk -- and built a DEV-only checker core/scripts/restore-verify-complete.js, but never wired it into the runtime restore command; so real fresh-machine users still saw green 源码已完整还原 while files were silently missing after a tar that exited 0 on a full disk / MAX_PATH / skipped entry; THIS layer is the missing wiring: a bundled runtime pure leaf reconciles header.fileCount vs _collectRelFiles(dest).length right after extraction and makes handleRestore's banner honest, so no separate command is needed = wiring up capability that existed but was never connected)  `restore-completeness-check`
 
 **什么时候来这里（症状触发词）：**
 - khy restore now self-reconciles: after tar extraction it counts on-disk files (sourceHealService._collectRelFiles) and compares to the snapshot header fileCount; complete keeps the 源码已完整还原 banner, incomplete DOWNGRADES to a ⚠ warning (落地 A · 清单 B · 缺 C) + troubleshooting hint, over-extracted warns of leftovers
@@ -1336,9 +1336,9 @@ npm run test:one -- scripts/tests/restoreFieldAttribution.test.js
 - the OPS-MAN-117 runtime-wiring doc is out of sync with the leaf/handler
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/restoreCompletenessCheck.js`
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `runtime/node/backend/tests/services/restoreCompletenessCheck.test.js`
+- `core/runtime/node/backend/src/services/restoreCompletenessCheck.js`
+- `terminal/src/cli/handlers/publish.js`
+- `core/runtime/node/backend/tests/services/restoreCompletenessCheck.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-117] 还原完整性对账·运行时接线.md
@@ -1346,12 +1346,12 @@ npm run test:one -- scripts/tests/restoreFieldAttribution.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/restoreCompletenessCheck.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/restoreCompletenessCheck.test.js
 ```
 
 ---
 
-### Restore PRE-DECRYPT Compatibility Preflight -- RUNTIME wiring (OPS-105 format-compat + OPS-110 crypto-suite-decryptability were built as DEV-only leaves scripts/lib/snapshotFormatCompat.js + scripts/lib/cryptoSuiteCompat.js and never wired into the runtime restore; runtime _restoreFromSnapshot's only pre-decrypt guard was header.crypto presence, then it blindly decrypt()s -- and decrypt() only accepts algo==='aes-256-gcm' and ALWAYS runs scryptSync ignoring crypto.kdf, so a future kdf:'argon2' or unknown algo snapshot on an old machine derives a WRONG key / throws low-level garbage, which publish.js's catch rewrites into the MISLEADING '请用 --secret <密钥>' = reporting a capability gap as a password error; THIS layer is the missing wiring: a bundled runtime pure leaf runs a preflight over the parsed header BEFORE decrypt and names the true cause = wiring up capability that existed but was never connected)  `restore-preflight-check`
+### Restore PRE-DECRYPT Compatibility Preflight -- RUNTIME wiring (OPS-105 format-compat + OPS-110 crypto-suite-decryptability were built as DEV-only leaves core/scripts/lib/snapshotFormatCompat.js + core/scripts/lib/cryptoSuiteCompat.js and never wired into the runtime restore; runtime _restoreFromSnapshot's only pre-decrypt guard was header.crypto presence, then it blindly decrypt()s -- and decrypt() only accepts algo==='aes-256-gcm' and ALWAYS runs scryptSync ignoring crypto.kdf, so a future kdf:'argon2' or unknown algo snapshot on an old machine derives a WRONG key / throws low-level garbage, which publish.js's catch rewrites into the MISLEADING '请用 --secret <密钥>' = reporting a capability gap as a password error; THIS layer is the missing wiring: a bundled runtime pure leaf runs a preflight over the parsed header BEFORE decrypt and names the true cause = wiring up capability that existed but was never connected)  `restore-preflight-check`
 
 **什么时候来这里（症状触发词）：**
 - khy restore now preflights the snapshot header BEFORE decrypt: crypto-suite incompatibility (missing/unsupported algo, unsupported kdf, missing salt/iv/authTag) is severity BLOCK -> throws a precise '请先升级 khy' message replacing the misleading --secret one; format oddities (alien format, too-new/too-old formatVersion) are severity WARN -> printWarn then STILL proceeds
@@ -1363,9 +1363,9 @@ npm run test:one -- runtime/node/backend/tests/services/restoreCompletenessCheck
 - the OPS-MAN-119 runtime-wiring doc is out of sync with the leaf/handler
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/restorePreflightCheck.js`
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `runtime/node/backend/tests/services/restorePreflightCheck.test.js`
+- `core/runtime/node/backend/src/services/restorePreflightCheck.js`
+- `terminal/src/cli/handlers/publish.js`
+- `core/runtime/node/backend/tests/services/restorePreflightCheck.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-119] 还原解密前兼容性预检·运行时接线.md
@@ -1373,12 +1373,12 @@ npm run test:one -- runtime/node/backend/tests/services/restoreCompletenessCheck
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/restorePreflightCheck.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/restorePreflightCheck.test.js
 ```
 
 ---
 
-### Restore POST-DECRYPT PRE-EXTRACT inner-archive-shape check -- RUNTIME wiring (the snapshot header's plaintextFormat + layout stamps -- makeSourceSnapshot.js emits plaintextFormat:'tar.gz' at :244 and layout:'git-archive' at :239 -- were DEAD FIELDS in the runtime: the dev leaf scripts/lib/archiveExtractCompat.js could judge 'does this machine's tar -xzf understand this decrypted archive' but was consumed ONLY by dev CLI (restore-check-archive.js / restore-effect-probe.js), never wired into the runtime restore; runtime _restoreFromSnapshot decrypts + sha256-verifies then hardcodes `tar -xzf` via _extractTarGz WITHOUT ever reading plaintextFormat/layout, so a future tar.zst/zip snapshot on an old khy gets blindly tar -xzf'd into garbage / half a directory while the banner still says '目录布局原样'; THIS layer is the missing pre-extract consumer: a bundled runtime pure leaf checks the header AFTER decrypt+sha256, BEFORE creating the dest dir / unpacking = wiring up capability that existed but was never connected)  `restore-archive-extract-check`
+### Restore POST-DECRYPT PRE-EXTRACT inner-archive-shape check -- RUNTIME wiring (the snapshot header's plaintextFormat + layout stamps -- makeSourceSnapshot.js emits plaintextFormat:'tar.gz' at :244 and layout:'git-archive' at :239 -- were DEAD FIELDS in the runtime: the dev leaf core/scripts/lib/archiveExtractCompat.js could judge 'does this machine's tar -xzf understand this decrypted archive' but was consumed ONLY by dev CLI (restore-check-archive.js / restore-effect-probe.js), never wired into the runtime restore; runtime _restoreFromSnapshot decrypts + sha256-verifies then hardcodes `tar -xzf` via _extractTarGz WITHOUT ever reading plaintextFormat/layout, so a future tar.zst/zip snapshot on an old khy gets blindly tar -xzf'd into garbage / half a directory while the banner still says '目录布局原样'; THIS layer is the missing pre-extract consumer: a bundled runtime pure leaf checks the header AFTER decrypt+sha256, BEFORE creating the dest dir / unpacking = wiring up capability that existed but was never connected)  `restore-archive-extract-check`
 
 **什么时候来这里（症状触发词）：**
 - khy restore now checks the inner-archive shape AFTER decrypt + sha256 verify but BEFORE resolving/creating the target dir and running tar -xzf: unsupported plaintextFormat is severity BLOCK -> throws a precise '请升级 khy' cause replacing the misleading blind-tar failure, and does so before any filesystem mutation (no empty dir / no half-extracted garbage)
@@ -1389,9 +1389,9 @@ npm run test:one -- runtime/node/backend/tests/services/restorePreflightCheck.te
 - SECRET HYGIENE (red-line): the check reads only the plaintextFormat/layout archive-shape strings -- NEVER any key material (unit test asserts the verdict JSON contains no secret values); the leaf is zero-IO and never throws
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/restoreArchiveExtractCheck.js`
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `runtime/node/backend/tests/services/restoreArchiveExtractCheck.test.js`
+- `core/runtime/node/backend/src/services/restoreArchiveExtractCheck.js`
+- `terminal/src/cli/handlers/publish.js`
+- `core/runtime/node/backend/tests/services/restoreArchiveExtractCheck.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-128] restore解密后归档形制解包前把关·接线.md
@@ -1399,12 +1399,12 @@ npm run test:one -- runtime/node/backend/tests/services/restorePreflightCheck.te
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/restoreArchiveExtractCheck.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/restoreArchiveExtractCheck.test.js
 ```
 
 ---
 
-### Restore ON-SUCCESS provenance honesty -- RUNTIME banner wiring (the snapshot header's captureMode + includesUncommitted + dirty stamps -- makeSourceSnapshot.js records how the snapshot was captured: working-tree(default)/head, includesUncommitted, dirty, gitCommit -- were DEAD FIELDS in the runtime banner: the dev leaf scripts/lib/restoreProvenance.js (OPS-107 assessRestoreProvenance) could judge 'which git state does this restored source actually equal' but was consumed ONLY by dev CLI (restore-provenance.js / restore-effect-probe.js), never wired into the runtime restore; runtime handleRestore's success banner printed ONLY gitCommit ('共 N 个文件 · commit 44a491fb · 目录布局原样') and NEVER read captureMode/includesUncommitted/dirty -- grep finds zero runtime consumers = dead triplet; MOST TOXIC on a fresh machine: the shipped snapshot is BY DEFAULT a dirty capture (captureMode='working-tree' includesUncommitted=true), so the restored source = commit 44a491fb PLUS uncommitted deltas, NOT the clean commit -- yet the maintainer sees 'commit 44a491fb · 目录布局原样' and mis-trusts it as exactly that commit; THIS layer is the missing on-success banner consumer: a bundled runtime pure leaf assesses the header and appends one honest banner line saying which git state the source really equals)  `restore-provenance-check`
+### Restore ON-SUCCESS provenance honesty -- RUNTIME banner wiring (the snapshot header's captureMode + includesUncommitted + dirty stamps -- makeSourceSnapshot.js records how the snapshot was captured: working-tree(default)/head, includesUncommitted, dirty, gitCommit -- were DEAD FIELDS in the runtime banner: the dev leaf core/scripts/lib/restoreProvenance.js (OPS-107 assessRestoreProvenance) could judge 'which git state does this restored source actually equal' but was consumed ONLY by dev CLI (restore-provenance.js / restore-effect-probe.js), never wired into the runtime restore; runtime handleRestore's success banner printed ONLY gitCommit ('共 N 个文件 · commit 44a491fb · 目录布局原样') and NEVER read captureMode/includesUncommitted/dirty -- grep finds zero runtime consumers = dead triplet; MOST TOXIC on a fresh machine: the shipped snapshot is BY DEFAULT a dirty capture (captureMode='working-tree' includesUncommitted=true), so the restored source = commit 44a491fb PLUS uncommitted deltas, NOT the clean commit -- yet the maintainer sees 'commit 44a491fb · 目录布局原样' and mis-trusts it as exactly that commit; THIS layer is the missing on-success banner consumer: a bundled runtime pure leaf assesses the header and appends one honest banner line saying which git state the source really equals)  `restore-provenance-check`
 
 **什么时候来这里（症状触发词）：**
 - khy restore now appends an honest provenance line to the SUCCESS banner (after the existing '共 N 个文件 · commit X · 目录布局原样' line): dirty capture -> printWarn '= 提交 X + 未提交增量，不等于干净提交 (git diff X shows them)'; clean -> printInfo '可证等于干净提交 X'; indeterminate/no-provenance -> printInfo conservative note; PURE DIAGNOSTIC OVERLAY -- never changes restore success/failure, never _markFailure
@@ -1412,12 +1412,12 @@ npm run test:one -- runtime/node/backend/tests/services/restoreArchiveExtractChe
 - conservative-first verdict chain (never claims clean without positive evidence): unverifiable(header non-object/array) -> no-provenance(no gitCommit) -> dirty(includesUncommitted===true OR dirty===true) -> clean(captureMode HEAD/head, OR includesUncommitted===false) -> indeterminate(has commit, not dirty, no positive clean evidence); ok===true ONLY when status==='clean'
 - case-mismatch note: makeSourceSnapshot writes captureMode:'head' (lowercase) for archive mode with includesUncommitted=false, so the clean branch catches it via includesUncommitted===false even if only 'HEAD' matched; this leaf accepts both cases for robustness
 - gate KHY_RESTORE_PROVENANCE (default-on; env in {0,false,off,no} -> off = byte-identical old banner, only commit printed); the leaf is zero-IO and never throws, the wiring is try/catch fail-soft (any error -> no line -> byte-equivalent old banner)
-- SECRET HYGIENE (red-line): the check reads only the provenance strings (captureMode/gitCommit/includesUncommitted/dirty) -- NEVER any key material; dirty is a VALID complete restore (content intact), the layer turns silent misleading into honest labeling, never blocks; leaf logic must stay consistent with the dev leaf scripts/lib/restoreProvenance.js (two implementations of one honesty standard)
+- SECRET HYGIENE (red-line): the check reads only the provenance strings (captureMode/gitCommit/includesUncommitted/dirty) -- NEVER any key material; dirty is a VALID complete restore (content intact), the layer turns silent misleading into honest labeling, never blocks; leaf logic must stay consistent with the dev leaf core/scripts/lib/restoreProvenance.js (two implementations of one honesty standard)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/restoreProvenanceCheck.js`
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `runtime/node/backend/tests/services/restoreProvenanceCheck.test.js`
+- `core/runtime/node/backend/src/services/restoreProvenanceCheck.js`
+- `terminal/src/cli/handlers/publish.js`
+- `core/runtime/node/backend/tests/services/restoreProvenanceCheck.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-130] 还原来源可溯性·接线运行时横幅.md
@@ -1425,7 +1425,7 @@ npm run test:one -- runtime/node/backend/tests/services/restoreArchiveExtractChe
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/restoreProvenanceCheck.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/restoreProvenanceCheck.test.js
 ```
 
 ---
@@ -1441,9 +1441,9 @@ npm run test:one -- runtime/node/backend/tests/services/restoreProvenanceCheck.t
 - SECRET HYGIENE (red-line): the pre-scan reads only the decrypted archive's ENTRY-NAME strings -- NEVER any key material or file content (unit test asserts the verdict JSON contains no secret/key/token/cipher); enumeration is `tar -tzf` list-only, never extracts, never touches ciphertext
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/restorePathPortabilityCheck.js`
-- `runtime/node/backend/src/cli/handlers/publish.js`
-- `runtime/node/backend/tests/services/restorePathPortabilityCheck.test.js`
+- `core/runtime/node/backend/src/services/restorePathPortabilityCheck.js`
+- `terminal/src/cli/handlers/publish.js`
+- `core/runtime/node/backend/tests/services/restorePathPortabilityCheck.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-133] restore跨OS路径可移植性解包前把关·接线.md
@@ -1451,7 +1451,7 @@ npm run test:one -- runtime/node/backend/tests/services/restoreProvenanceCheck.t
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/restorePathPortabilityCheck.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/restorePathPortabilityCheck.test.js
 ```
 
 ---
@@ -1466,9 +1466,9 @@ npm run test:one -- runtime/node/backend/tests/services/restorePathPortabilityCh
 - NEVER hangs / NEVER false-fires: pure timer + fail-soft, first chunk cancels immediately, emit callback errors are swallowed, and it fires at most once per turn; touches no key material and no user input content (only fixed rotating short lines)
 
 **先读这些文件：**
-- `runtime/node/backend/src/cli/firstResponseAckVoice.js`
-- `runtime/node/backend/src/cli/replSession.js`
-- `runtime/node/backend/tests/cli/firstResponseAckVoice.test.js`
+- `terminal/src/cli/firstResponseAckVoice.js`
+- `terminal/src/cli/replSession.js`
+- `core/runtime/node/backend/tests/cli/firstResponseAckVoice.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-136] 首响应静默窗口守护·提交到首token及时回应·接线.md
@@ -1476,12 +1476,12 @@ npm run test:one -- runtime/node/backend/tests/services/restorePathPortabilityCh
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/cli/firstResponseAckVoice.test.js
+npm run test:one -- core/runtime/node/backend/tests/cli/firstResponseAckVoice.test.js
 ```
 
 ---
 
-### readFile PRE-READ binary guard -- WIRING an existing capability (runtime/node/backend/src/services/formatInspect/fileFormatDetector.js's detectFile(absPath).isBinary was consumed by the WRITE-side tools replaceAtLocation.js:79 and inspectDocument.js:161 but was NEVER wired into the READ tool readFile.js, which only had a size guard and no binary detection; so pointing khy at a project dir containing a binary .tar.gz made readFile inject the raw binary bytes as text -- mojibake laced with NUL bytes, success:true -- into the model API request, poisoning it and hanging the request for over an hour (observed: D:\moonbit-linux\moonbit-linux-x86_64.tar.gz stuck 1h2m34s '等待响应…'); THIS is the missing wiring: run detectFile BEFORE reading and refuse binary files fast with an informative redirect instead of poisoning the context)  `readfile-binary-guard`
+### readFile PRE-READ binary guard -- WIRING an existing capability (core/runtime/node/backend/src/services/formatInspect/fileFormatDetector.js's detectFile(absPath).isBinary was consumed by the WRITE-side tools replaceAtLocation.js:79 and inspectDocument.js:161 but was NEVER wired into the READ tool readFile.js, which only had a size guard and no binary detection; so pointing khy at a project dir containing a binary .tar.gz made readFile inject the raw binary bytes as text -- mojibake laced with NUL bytes, success:true -- into the model API request, poisoning it and hanging the request for over an hour (observed: D:\moonbit-linux\moonbit-linux-x86_64.tar.gz stuck 1h2m34s '等待响应…'); THIS is the missing wiring: run detectFile BEFORE reading and refuse binary files fast with an informative redirect instead of poisoning the context)  `readfile-binary-guard`
 
 **什么时候来这里（症状触发词）：**
 - readFile now runs detectFile(filePath) BEFORE decoding text: if the file is detected binary (magic/heuristic) it returns success:false with an informative Chinese refusal naming the type+size and redirecting to analyzeBinary / UpstreamStudy / 校验解压 -- no binary bytes ever reach the model context
@@ -1492,9 +1492,9 @@ npm run test:one -- runtime/node/backend/tests/cli/firstResponseAckVoice.test.js
 - _humanBytes handles the Number(null)===0 trap explicitly: null/''/non-finite/negative size -> '未知大小', never a misleading '0 B'
 
 **先读这些文件：**
-- `runtime/node/backend/src/tools/readBinaryGuard.js`
-- `runtime/node/backend/src/tools/readFile.js`
-- `runtime/node/backend/tests/tools/readBinaryGuard.test.js`
+- `core/runtime/node/backend/src/tools/readBinaryGuard.js`
+- `core/runtime/node/backend/src/tools/readFile.js`
+- `core/runtime/node/backend/tests/tools/readBinaryGuard.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-121] readFile二进制文件读前防护·接线.md
@@ -1502,7 +1502,7 @@ npm run test:one -- runtime/node/backend/tests/cli/firstResponseAckVoice.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/tools/readBinaryGuard.test.js
+npm run test:one -- core/runtime/node/backend/tests/tools/readBinaryGuard.test.js
 ```
 
 ---
@@ -1518,9 +1518,9 @@ npm run test:one -- runtime/node/backend/tests/tools/readBinaryGuard.test.js
 - DI-testable: the real extractor calls are injected via deps (default lazy-require the real services), so the pure-leaf unit test covers image/pdf/docx/archive success + fall-through + gate-off without spawning python/pdftotext
 
 **先读这些文件：**
-- `runtime/node/backend/src/tools/readFileFormatRouter.js`
-- `runtime/node/backend/src/tools/readFile.js`
-- `runtime/node/backend/tests/tools/readFileFormatRouter.test.js`
+- `core/runtime/node/backend/src/tools/readFileFormatRouter.js`
+- `core/runtime/node/backend/src/tools/readFile.js`
+- `core/runtime/node/backend/tests/tools/readFileFormatRouter.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-123] readFile按格式路由到提取器·接线.md
@@ -1528,7 +1528,7 @@ npm run test:one -- runtime/node/backend/tests/tools/readBinaryGuard.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/tools/readFileFormatRouter.test.js
+npm run test:one -- core/runtime/node/backend/tests/tools/readFileFormatRouter.test.js
 ```
 
 ---
@@ -1544,9 +1544,9 @@ npm run test:one -- runtime/node/backend/tests/tools/readFileFormatRouter.test.j
 - distinct hang vector from OPS-121 (binary content) and OPS-123 (format routing): those key off content/format, this keys off file TYPE; together they close the 'readFile hangs on a wrong/unsupported target' class
 
 **先读这些文件：**
-- `runtime/node/backend/src/tools/specialFileReadGuard.js`
-- `runtime/node/backend/src/tools/readFile.js`
-- `runtime/node/backend/tests/tools/specialFileReadGuard.test.js`
+- `core/runtime/node/backend/src/tools/specialFileReadGuard.js`
+- `core/runtime/node/backend/src/tools/readFile.js`
+- `core/runtime/node/backend/tests/tools/specialFileReadGuard.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-125] readFile特殊文件读前防护·接线.md
@@ -1554,7 +1554,7 @@ npm run test:one -- runtime/node/backend/tests/tools/readFileFormatRouter.test.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/tools/specialFileReadGuard.test.js
+npm run test:one -- core/runtime/node/backend/tests/tools/specialFileReadGuard.test.js
 ```
 
 ---
@@ -1571,9 +1571,9 @@ npm run test:one -- runtime/node/backend/tests/tools/specialFileReadGuard.test.j
 - 4th orthogonal hang vector completing the family: OPS-121 binary-content, OPS-123 format, OPS-125 file-type, THIS file-location; together they close the 'readFile hangs on a wrong/unsupported target' class
 
 **先读这些文件：**
-- `runtime/node/backend/src/tools/pseudoFileReadGuard.js`
-- `runtime/node/backend/src/tools/readFile.js`
-- `runtime/node/backend/tests/tools/pseudoFileReadGuard.test.js`
+- `core/runtime/node/backend/src/tools/pseudoFileReadGuard.js`
+- `core/runtime/node/backend/src/tools/readFile.js`
+- `core/runtime/node/backend/tests/tools/pseudoFileReadGuard.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-129] readFile伪文件系统有界超时读·接线.md
@@ -1581,7 +1581,7 @@ npm run test:one -- runtime/node/backend/tests/tools/specialFileReadGuard.test.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/tools/pseudoFileReadGuard.test.js
+npm run test:one -- core/runtime/node/backend/tests/tools/pseudoFileReadGuard.test.js
 ```
 
 ---
@@ -1597,13 +1597,13 @@ npm run test:one -- runtime/node/backend/tests/tools/pseudoFileReadGuard.test.js
 - HOW-TO-EXTEND: add a new read-hang vector as another try block honoring its family gate; existing callers need no change -- that is the value of the central pre-read check
 
 **先读这些文件：**
-- `runtime/node/backend/src/tools/filePreReadHangGuard.js`
-- `runtime/node/backend/src/tools/inspectDocument.js`
-- `runtime/node/backend/src/tools/replaceAtLocation.js`
-- `runtime/node/backend/src/tools/editFile.js`
-- `runtime/node/backend/src/tools/exploreTool.js`
-- `runtime/node/backend/tests/tools/filePreReadHangGuard.test.js`
-- `runtime/node/backend/src/tools/unpackTool.js`
+- `core/runtime/node/backend/src/tools/filePreReadHangGuard.js`
+- `core/runtime/node/backend/src/tools/inspectDocument.js`
+- `core/runtime/node/backend/src/tools/replaceAtLocation.js`
+- `core/runtime/node/backend/src/tools/editFile.js`
+- `core/runtime/node/backend/src/tools/exploreTool.js`
+- `core/runtime/node/backend/tests/tools/filePreReadHangGuard.test.js`
+- `core/runtime/node/backend/src/tools/unpackTool.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-147] 次级读取工具统一读前防卡死前检.md
@@ -1612,7 +1612,7 @@ npm run test:one -- runtime/node/backend/tests/tools/pseudoFileReadGuard.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/tools/filePreReadHangGuard.test.js
+node --test core/runtime/node/backend/tests/tools/filePreReadHangGuard.test.js
 ```
 
 ---
@@ -1621,7 +1621,7 @@ node --test runtime/node/backend/tests/tools/filePreReadHangGuard.test.js
 
 **什么时候来这里（症状触发词）：**
 - a user wants to point different model TYPES at different APIs (relay 中转站 or direct 直连) and needs one coherent answer to which of text/video/vector/role are configured
-- run: node scripts/model-type-providers.js (human table) or --json (exit 2 unless all four ready)
+- run: node core/scripts/model-type-providers.js (human table) or --json (exit 2 unless all four ready)
 - channel is classified ONLY from the base URL host vs the providerPresets official-host SSOT: loopback -> local; host in official allowlist -> direct(直连); any other public host -> relay(中转站); key but no base url -> unknown(default host)
 - configured requires a usable credential path: a key OR a local backend (local needs no key); base url with no key -> keyless, not ready
 - video awareness: KHY_VIDEO_GEN_POOL_BRIDGE (default-on) lets a chat key back video generation; role awareness: KHY_SUBAGENT_MODEL_AUTOSELECT off -> role unconfigured
@@ -1629,9 +1629,9 @@ node --test runtime/node/backend/tests/tools/filePreReadHangGuard.test.js
 - malformed/broken env -> all-unconfigured, never throws, never fabricates a ready verdict
 
 **先读这些文件：**
-- `scripts/lib/modelTypeProviderPlan.js`
-- `delivery/extension/scripts/khy-diagnostics/model-type-providers.js`
-- `scripts/tests/modelTypeProviderPlan.test.js`
+- `core/scripts/lib/modelTypeProviderPlan.js`
+- `core/delivery/extension/scripts/khy-diagnostics/model-type-providers.js`
+- `core/scripts/tests/modelTypeProviderPlan.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-096] 多模型类型 Provider 配置对账.md
@@ -1639,7 +1639,7 @@ node --test runtime/node/backend/tests/tools/filePreReadHangGuard.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/modelTypeProviderPlan.test.js
+npm run test:one -- core/scripts/tests/modelTypeProviderPlan.test.js
 ```
 
 ---
@@ -1655,9 +1655,9 @@ npm run test:one -- scripts/tests/modelTypeProviderPlan.test.js
 - 纯叶 nextBusyInterruptState/busyForceExitEnabled/resolveThreshold/resolveWindowMs 对敌意 env 绝不抛;replSession 消费点在 SIGINT busy 分支与 Esc busy 分支的 _maybeForceExitOnBusyInterrupt
 
 **先读这些文件：**
-- `runtime/node/backend/src/cli/repl/busyInterruptEscalation.js`
-- `runtime/node/backend/src/cli/replSession.js`
-- `runtime/node/backend/tests/services/cli/repl/busyInterruptEscalation.test.js`
+- `terminal/src/cli/repl/busyInterruptEscalation.js`
+- `terminal/src/cli/replSession.js`
+- `core/runtime/node/backend/tests/services/cli/repl/busyInterruptEscalation.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-102] 卡住任务的强制终止逃生舱.md
@@ -1665,7 +1665,7 @@ npm run test:one -- scripts/tests/modelTypeProviderPlan.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/cli/repl/busyInterruptEscalation.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/cli/repl/busyInterruptEscalation.test.js
 ```
 
 ---
@@ -1681,14 +1681,14 @@ npm run test:one -- runtime/node/backend/tests/services/cli/repl/busyInterruptEs
 - god-file 接线点:codexAdapter(2492)/claudeAdapter(2448) 的 spawn else 分支与 detect/getStatus、ide.js 可用性门(:60);均 additive、门关逐字节回退
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/adapters/portableCliRegistry.js`
-- `runtime/node/backend/src/services/gateway/adapters/portableCliResolver.js`
-- `runtime/node/backend/src/services/gateway/adapters/portableCliInstaller.js`
-- `runtime/node/backend/src/services/gateway/adapters/portableAdapterSpawn.js`
-- `runtime/node/backend/src/services/gateway/adapters/opencodeBinResolver.js`
-- `runtime/node/backend/src/cli/handlers/tools.js`
-- `runtime/node/backend/src/cli/handlers/_portableAutoInstall.js`
-- `runtime/node/backend/src/cli/handlers/ide.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/portableCliRegistry.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/portableCliResolver.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/portableCliInstaller.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/portableAdapterSpawn.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/opencodeBinResolver.js`
+- `terminal/src/cli/handlers/tools.js`
+- `terminal/src/cli/handlers/_portableAutoInstall.js`
+- `terminal/src/cli/handlers/ide.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-100] 便携 CLI 子系统.md
@@ -1696,7 +1696,7 @@ npm run test:one -- runtime/node/backend/tests/services/cli/repl/busyInterruptEs
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/gateway/adapters/portableCli.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/gateway/adapters/portableCli.test.js
 ```
 
 ---
@@ -1711,10 +1711,10 @@ npm run test:one -- runtime/node/backend/tests/services/gateway/adapters/portabl
 - 召回通知只告知命名可核验的召回(_memSurfaced 集合);[RELEVANT_MEMORY] 注入块读取但不追加名字→宁可少报绝不伪造记忆名
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/memoryOpsNotice.js`
-- `runtime/node/backend/src/cli/ai.js`
-- `runtime/node/backend/src/cli/aiChatCore.js`
-- `runtime/node/backend/tests/services/memoryOpsNotice.test.js`
+- `core/runtime/node/backend/src/services/memoryOpsNotice.js`
+- `terminal/src/cli/ai.js`
+- `terminal/src/cli/aiChatCore.js`
+- `core/runtime/node/backend/tests/services/memoryOpsNotice.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-103] 写记忆·召回记忆明确告知用户.md
@@ -1722,7 +1722,7 @@ npm run test:one -- runtime/node/backend/tests/services/gateway/adapters/portabl
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/memoryOpsNotice.test.js
+npm run test:one -- core/runtime/node/backend/tests/services/memoryOpsNotice.test.js
 ```
 
 ---
@@ -1737,14 +1737,14 @@ npm run test:one -- runtime/node/backend/tests/services/memoryOpsNotice.test.js
 - dependency injection contract of aiGatewayGenerateMethod.js: setAiGatewayGenerateMethodDeps 已改为分组注入 (validation/failover/languageRecovery/ocrRescue/diagnostics) + fail-fast 校验——合并后缺失必选项在注入期点名抛错而非在 generate() 路径内静默崩坏；仅 diagnostics 组的 _advDiag/_modelSwitch/_traceAudit 可选（方法体内 if 守卫、可合法为 null）；旧扁平形态（测试桩逐项增量覆盖）仍兼容
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrConfidenceCaveat.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/ocrSnippetService.js`
-- `runtime/node/backend/src/services/docHelper.py`
-- `runtime/node/backend/tests/gateway/ocrConfidenceCaveat.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrFallbackWiring.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrConfidenceCaveat.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/ocrSnippetService.js`
+- `core/runtime/node/backend/src/services/docHelper.py`
+- `core/runtime/node/backend/tests/gateway/ocrConfidenceCaveat.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrFallbackWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-104] 纯文本模型图片 OCR 兜底与低置信诚实告诫.md
@@ -1752,8 +1752,8 @@ npm run test:one -- runtime/node/backend/tests/services/memoryOpsNotice.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrConfidenceCaveat.test.js runtime/node/backend/tests/gateway/imageOcrFallbackWiring.test.js runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js
-node --test runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrConfidenceCaveat.test.js core/runtime/node/backend/tests/gateway/imageOcrFallbackWiring.test.js core/runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js
+node --test core/runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js
 ```
 
 ---
@@ -1767,11 +1767,11 @@ node --test runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js
 - honesty boundary: coverage note is a decoration that can be gated off; it never changes success/failure attribution, never changes the strip-image invariant; malformed input never throws and returns null
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrCoverageNotice.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/tests/gateway/ocrCoverageNotice.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrCoverageWiring.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrCoverageNotice.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/tests/gateway/ocrCoverageNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrCoverageWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-109] 纯文本模型图片 OCR 兜底覆盖率诚实告诫.md
@@ -1779,9 +1779,9 @@ node --test runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrCoverageNotice.test.js runtime/node/backend/tests/gateway/imageOcrCoverageWiring.test.js
-node --check runtime/node/backend/src/services/gateway/ocrCoverageNotice.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrCoverageNotice.test.js core/runtime/node/backend/tests/gateway/imageOcrCoverageWiring.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrCoverageNotice.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -1795,12 +1795,12 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - honesty boundary: truncation note is a decoration that can be gated off; it never changes success/failure attribution, never changes the strip-image invariant; malformed input never throws and returns null; the PDF OCR path is intentionally out of scope (not on the gateway image hot path)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrTruncationNotice.js`
-- `runtime/node/backend/src/services/ocrSnippetService.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/tests/gateway/ocrTruncationNotice.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrTruncationWiring.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrTruncationNotice.js`
+- `core/runtime/node/backend/src/services/ocrSnippetService.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/tests/gateway/ocrTruncationNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrTruncationWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-111] 纯文本模型图片 OCR 兜底截断诚实告诫.md
@@ -1808,9 +1808,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrTruncationNotice.test.js runtime/node/backend/tests/gateway/imageOcrTruncationWiring.test.js
-node --check runtime/node/backend/src/services/gateway/ocrTruncationNotice.js
-node --check runtime/node/backend/src/services/ocrSnippetService.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrTruncationNotice.test.js core/runtime/node/backend/tests/gateway/imageOcrTruncationWiring.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrTruncationNotice.js
+node --check core/runtime/node/backend/src/services/ocrSnippetService.js
 ```
 
 ---
@@ -1824,14 +1824,14 @@ node --check runtime/node/backend/src/services/ocrSnippetService.js
 - computed at the three gateway OCR injection points (aiGatewayGenerateMethod.js) via _appendOcrLanguageNotice(prompt, ocrDetails) placed immediately after the truncation notice; honesty boundary: decoration only, gate-off byte-reverts, never changes success/failure attribution or the strip-image invariant, malformed never throws
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrLanguageNotice.js`
-- `runtime/node/backend/src/services/docHelper.py`
-- `runtime/node/backend/src/services/ocrSnippetService.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/tests/gateway/ocrLanguageNotice.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrLanguageWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrLanguageNarrowing.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrLanguageNotice.js`
+- `core/runtime/node/backend/src/services/docHelper.py`
+- `core/runtime/node/backend/src/services/ocrSnippetService.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/tests/gateway/ocrLanguageNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrLanguageWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrLanguageNarrowing.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-112] 纯文本模型图片 OCR 兜底语言包可用性诚实告诫.md
@@ -1839,9 +1839,9 @@ node --check runtime/node/backend/src/services/ocrSnippetService.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrLanguageNotice.test.js runtime/node/backend/tests/gateway/imageOcrLanguageWiring.test.js runtime/node/backend/tests/gateway/ocrLanguageNarrowing.test.js
-node --check runtime/node/backend/src/services/gateway/ocrLanguageNotice.js
-python3 -m py_compile runtime/node/backend/src/services/docHelper.py
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrLanguageNotice.test.js core/runtime/node/backend/tests/gateway/imageOcrLanguageWiring.test.js core/runtime/node/backend/tests/gateway/ocrLanguageNarrowing.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrLanguageNotice.js
+python3 -m py_compile core/runtime/node/backend/src/services/docHelper.py
 ```
 
 ---
@@ -1855,14 +1855,14 @@ python3 -m py_compile runtime/node/backend/src/services/docHelper.py
 - computed at the three gateway OCR injection points (aiGatewayGenerateMethod.js) via _appendOcrOrientationNotice(prompt, ocrDetails) placed immediately after the language notice; honesty boundary: the correction is real (text is recovered), the note is decoration only — gate-off byte-reverts, never changes success/failure attribution or the strip-image invariant, malformed never throws
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrOrientationNotice.js`
-- `runtime/node/backend/src/services/docHelper.py`
-- `runtime/node/backend/src/services/ocrSnippetService.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrOrientationWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrOrientationRecovery.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrOrientationNotice.js`
+- `core/runtime/node/backend/src/services/docHelper.py`
+- `core/runtime/node/backend/src/services/ocrSnippetService.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrOrientationWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrOrientationRecovery.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-115] 纯文本模型图片 OCR 兜底方向自动校正.md
@@ -1870,9 +1870,9 @@ python3 -m py_compile runtime/node/backend/src/services/docHelper.py
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js runtime/node/backend/tests/gateway/imageOcrOrientationWiring.test.js runtime/node/backend/tests/gateway/ocrOrientationRecovery.test.js
-node --check runtime/node/backend/src/services/gateway/ocrOrientationNotice.js
-python3 -m py_compile runtime/node/backend/src/services/docHelper.py
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js core/runtime/node/backend/tests/gateway/imageOcrOrientationWiring.test.js core/runtime/node/backend/tests/gateway/ocrOrientationRecovery.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrOrientationNotice.js
+python3 -m py_compile core/runtime/node/backend/src/services/docHelper.py
 ```
 
 ---
@@ -1886,14 +1886,14 @@ python3 -m py_compile runtime/node/backend/src/services/docHelper.py
 - computed at the three gateway OCR injection points (aiGatewayGenerateMethod.js) via _appendOcrResolutionNotice(prompt, ocrDetails) placed immediately after the orientation notice; honesty boundary: the recovery is real (text is recovered from an image that read empty natively), the note is decoration only — gate-off byte-reverts, never changes success/failure attribution or the strip-image invariant, malformed never throws
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrResolutionNotice.js`
-- `runtime/node/backend/src/services/docHelper.py`
-- `runtime/node/backend/src/services/ocrSnippetService.js`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/tests/gateway/ocrResolutionNotice.test.js`
-- `runtime/node/backend/tests/gateway/imageOcrResolutionWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrResolutionRecovery.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrResolutionNotice.js`
+- `core/runtime/node/backend/src/services/docHelper.py`
+- `core/runtime/node/backend/src/services/ocrSnippetService.js`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/tests/gateway/ocrResolutionNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/imageOcrResolutionWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrResolutionRecovery.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-116] 纯文本模型图片 OCR 兜底低分辨率自动放大.md
@@ -1901,9 +1901,9 @@ python3 -m py_compile runtime/node/backend/src/services/docHelper.py
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrResolutionNotice.test.js runtime/node/backend/tests/gateway/imageOcrResolutionWiring.test.js runtime/node/backend/tests/gateway/ocrResolutionRecovery.test.js
-node --check runtime/node/backend/src/services/gateway/ocrResolutionNotice.js
-python3 -m py_compile runtime/node/backend/src/services/docHelper.py
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrResolutionNotice.test.js core/runtime/node/backend/tests/gateway/imageOcrResolutionWiring.test.js core/runtime/node/backend/tests/gateway/ocrResolutionRecovery.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrResolutionNotice.js
+python3 -m py_compile core/runtime/node/backend/src/services/docHelper.py
 ```
 
 ---
@@ -1917,10 +1917,10 @@ python3 -m py_compile runtime/node/backend/src/services/docHelper.py
 - security: external extractors bypass per-entry guards, so the generic path re-verifies AFTER extraction — reject any file escaping outputDir, strip symlinks, enforce MAX_UNPACK_BYTES (delete on overflow); the mapping/selection logic is injectable (opts.platform/opts.has) for deterministic unit tests
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/data/reverseEngineer/genericExtractor.js`
-- `runtime/node/backend/src/tools/unpackTool.js`
-- `runtime/node/backend/tests/tools/unpackGeneric.test.js`
-- `runtime/node/backend/tests/tools/unpackAsar.test.js`
+- `core/runtime/node/backend/src/services/domain/data/reverseEngineer/genericExtractor.js`
+- `core/runtime/node/backend/src/tools/unpackTool.js`
+- `core/runtime/node/backend/tests/tools/unpackGeneric.test.js`
+- `core/runtime/node/backend/tests/tools/unpackAsar.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-106] unpack 未知格式自救.md
@@ -1928,9 +1928,9 @@ python3 -m py_compile runtime/node/backend/src/services/docHelper.py
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/tools/unpackGeneric.test.js runtime/node/backend/tests/tools/unpackAsar.test.js
-node --check runtime/node/backend/src/services/reverseEngineer/genericExtractor.js
-node --check runtime/node/backend/src/tools/unpackTool.js
+npm run test:one -- core/runtime/node/backend/tests/tools/unpackGeneric.test.js core/runtime/node/backend/tests/tools/unpackAsar.test.js
+node --check core/runtime/node/backend/src/services/reverseEngineer/genericExtractor.js
+node --check core/runtime/node/backend/src/tools/unpackTool.js
 ```
 
 ---
@@ -1944,13 +1944,13 @@ node --check runtime/node/backend/src/tools/unpackTool.js
 - honesty boundary: two invariants enforced on describe-cascade failure — '非视觉模型永不收到裸图' (strip) and '绝不谎称没收到图' (floor injects '绝不能说没有收到图片'); the floor is SAFETY, the failure summary is DECORATION and stays independently switchable
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionOcrFallback.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/visionOcrFallback.test.js`
-- `runtime/node/backend/tests/gateway/visionDescribeFailFloorWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionDescribeFailFloorRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionOcrFallback.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/visionOcrFallback.test.js`
+- `core/runtime/node/backend/tests/gateway/visionDescribeFailFloorWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionDescribeFailFloorRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-118] 视觉描述级联全失败 OCR 兜底底线解耦.md
@@ -1958,9 +1958,9 @@ node --check runtime/node/backend/src/tools/unpackTool.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/visionOcrFallback.test.js runtime/node/backend/tests/gateway/visionDescribeFailFloorWiring.test.js runtime/node/backend/tests/gateway/visionDescribeFailFloorRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionOcrFallback.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/visionOcrFallback.test.js core/runtime/node/backend/tests/gateway/visionDescribeFailFloorWiring.test.js core/runtime/node/backend/tests/gateway/visionDescribeFailFloorRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionOcrFallback.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -1974,12 +1974,12 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - orthogonality: KHY_VISION_OCR_FALLBACK = 'does the OCR note render'; KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR (OPS-118) = 'does this path run the floor at all'; KHY_VISION_STRIP_IMAGE_FLOOR (OPS-120) = 'when the OCR note is absent, back the strip with a minimal floor so it never runs bare'
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionOcrFallback.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/visionStripImageFloorWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionStripImageFloorRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionOcrFallback.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/visionStripImageFloorWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionStripImageFloorRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-120] 剥图必留痕最小底线与OCR功能门解耦.md
@@ -1987,9 +1987,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/visionStripImageFloorWiring.test.js runtime/node/backend/tests/gateway/visionStripImageFloorRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionOcrFallback.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/visionStripImageFloorWiring.test.js core/runtime/node/backend/tests/gateway/visionStripImageFloorRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionOcrFallback.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2003,12 +2003,12 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - orthogonality: KHY_VISION_OCR_FALLBACK = 'does OCR rescue engage / does the OCR note render'; KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR (OPS-118) = prep-phase describe-cascade floor path runs; KHY_VISION_STRIP_IMAGE_FLOOR (OPS-120) = prep-phase floor note present when OCR note absent; KHY_VISION_RESCUE_STRIP_FLOOR (OPS-122) = POST-FAILURE rescue net strips+notes when OCR yields no text (the three floor gates cover three distinct sites of the same invariant)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionOcrFallback.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionRescueStripFloorRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionOcrFallback.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionRescueStripFloorRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-122] post-failure救援网剥图必留痕解耦.md
@@ -2016,9 +2016,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js runtime/node/backend/tests/gateway/visionRescueStripFloorRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionOcrFallback.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js core/runtime/node/backend/tests/gateway/visionRescueStripFloorRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionOcrFallback.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2032,13 +2032,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - orthogonality: the six conditional axes disclose a DEFECT in the OCR result (accuracy/completeness/language/orientation/resolution); KHY_OCR_USAGE_DISCLOSURE discloses the METHOD itself (that OCR — not native vision — read the image) and fires on clean SUCCESS, exactly the case where the six stay silent
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrUsageNotice.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/ocrUsageNotice.test.js`
-- `runtime/node/backend/tests/gateway/ocrUsageDisclosureWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrUsageDisclosureRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrUsageNotice.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/ocrUsageNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrUsageDisclosureWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrUsageDisclosureRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-124] OCR成功路径向用户透明告知用了OCR.md
@@ -2046,9 +2046,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrUsageNotice.test.js runtime/node/backend/tests/gateway/ocrUsageDisclosureWiring.test.js runtime/node/backend/tests/gateway/ocrUsageDisclosureRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/ocrUsageNotice.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrUsageNotice.test.js core/runtime/node/backend/tests/gateway/ocrUsageDisclosureWiring.test.js core/runtime/node/backend/tests/gateway/ocrUsageDisclosureRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrUsageNotice.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2062,13 +2062,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - orthogonality to OPS-124: OPS-124 = model-facing INSTRUCTION in the prompt (无感 when the model complies); OPS-125 = deterministic post-hoc FOOTNOTE at finishResult (guarantees 明显 even when the model ignores the instruction). Same family as answerVerifier/modelIdentityTruth/cacheMetricsTruth deterministic truth footers.
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrUsageFootnote.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/ocrUsageFootnote.test.js`
-- `runtime/node/backend/tests/gateway/ocrUsageFootnoteWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrUsageFootnoteRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrUsageFootnote.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/ocrUsageFootnote.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrUsageFootnoteWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrUsageFootnoteRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-126] OCR成功路径确定性脚注兜底告知用了OCR.md
@@ -2076,9 +2076,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrUsageFootnote.test.js runtime/node/backend/tests/gateway/ocrUsageFootnoteWiring.test.js runtime/node/backend/tests/gateway/ocrUsageFootnoteRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/ocrUsageFootnote.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrUsageFootnote.test.js core/runtime/node/backend/tests/gateway/ocrUsageFootnoteWiring.test.js core/runtime/node/backend/tests/gateway/ocrUsageFootnoteRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrUsageFootnote.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2093,13 +2093,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - orthogonality to ocrUsageFootnote (OPS-126): that footer's predicate is _ocrImageTextRead=true (OCR SUCCEEDED, model didn't mention OCR AND didn't deny → append 'used OCR'); the empty-OCR variant's predicate is _ocrFallbackApplied && !_ocrImageTextRead (OCR EMPTY, model DENIED → append correction); the OPS-140 OCR-success variant's predicate is _ocrImageTextRead && detectImageDenial (OCR SUCCEEDED but model DENIED → rebut, replacing the plain footnote). Orthogonal to the three prompt-side floor gates (KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR / KHY_VISION_STRIP_IMAGE_FLOOR / KHY_VISION_RESCUE_STRIP_FLOOR): those guarantee '剥图必留痕' on the PROMPT side; this guarantees the answer-side correction when the model ignores that trace.
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionDenialCorrection.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/visionDenialCorrection.test.js`
-- `runtime/node/backend/tests/gateway/visionDenialCorrectionWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionDenialCorrectionRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionDenialCorrection.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/visionDenialCorrection.test.js`
+- `core/runtime/node/backend/tests/gateway/visionDenialCorrectionWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionDenialCorrectionRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-138] 空OCR剥图路径模型仍谎称没收到图的确定性纠正脚注.md
@@ -2108,9 +2108,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/visionDenialCorrection.test.js runtime/node/backend/tests/gateway/visionDenialCorrectionWiring.test.js runtime/node/backend/tests/gateway/visionDenialCorrectionRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionDenialCorrection.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/visionDenialCorrection.test.js core/runtime/node/backend/tests/gateway/visionDenialCorrectionWiring.test.js core/runtime/node/backend/tests/gateway/visionDenialCorrectionRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionDenialCorrection.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2124,13 +2124,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - noise-conscious: the wall is only ever emitted ONCE — either eagerly (gate off) or deferred (gate on, OCR empty). On OCR success with the gate on, it is emitted ZERO times. This directly reduces the loudest contradiction (scary failure wall immediately followed by OCR success).
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionFailureSummary.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/gateway/visionFailureSummary.test.js`
-- `runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionFailureSummary.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/gateway/visionFailureSummary.test.js`
+- `core/runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-142] 失败墙推迟到OCR结果已知后减少心灵噪音.md
@@ -2138,9 +2138,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/gateway/visionFailureSummary.test.js runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressWiring.test.js runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/services/gateway/visionFailureSummary.test.js core/runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressWiring.test.js core/runtime/node/backend/tests/gateway/visionFailureSummaryOcrSuppressRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionFailureSummary.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2154,13 +2154,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - noise-conscious: without this fix the user sees N '正在调用...请稍候' with no resolution; the single closure both resolves them and states the OCR downgrade plainly — one message, not N, and it is the affirmative resolution of promises already shown.
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionOcrSuccessClosure.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/gateway/visionOcrSuccessClosure.test.js`
-- `runtime/node/backend/tests/gateway/visionOcrSuccessClosureWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionOcrSuccessClosureRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionOcrSuccessClosure.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/gateway/visionOcrSuccessClosure.test.js`
+- `core/runtime/node/backend/tests/gateway/visionOcrSuccessClosureWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionOcrSuccessClosureRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-144] describe-fail到OCR成功的用户可见闭合减少心灵噪音.md
@@ -2168,9 +2168,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/gateway/visionOcrSuccessClosure.test.js runtime/node/backend/tests/gateway/visionOcrSuccessClosureWiring.test.js runtime/node/backend/tests/gateway/visionOcrSuccessClosureRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionOcrSuccessClosure.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/services/gateway/visionOcrSuccessClosure.test.js core/runtime/node/backend/tests/gateway/visionOcrSuccessClosureWiring.test.js core/runtime/node/backend/tests/gateway/visionOcrSuccessClosureRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionOcrSuccessClosure.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2184,13 +2184,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - noise-conscious: candidate #1 is unchanged (full context for the user), only the redundant repeats collapse — the user still sees each attempt but without N copies of '我无法直接识别图片内容'.
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionCascadeAttemptNotice.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/gateway/visionCascadeAttemptNotice.test.js`
-- `runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionCascadeAttemptNotice.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/gateway/visionCascadeAttemptNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-145] 级联逐候选请稍候提示减冗余减少心灵噪音.md
@@ -2198,9 +2198,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/gateway/visionCascadeAttemptNotice.test.js runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeWiring.test.js runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionCascadeAttemptNotice.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/services/gateway/visionCascadeAttemptNotice.test.js core/runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeWiring.test.js core/runtime/node/backend/tests/gateway/visionCascadeAttemptNoticeRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionCascadeAttemptNotice.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2208,13 +2208,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 ### Text-only-model Image OCR Fallback — strip provider ROUTING PREFIX from vision model names in user-facing cascade notices (OPS-MAN-150; 承 OPS-145, directly serving '减少显示的心灵噪音'). On the reported OCR-fallback path the cascade's first attempt (_attempts[0] = decision.model = the switched-to-pinned vision model) keeps its provider routing prefix 'glm/glm-4.6v-flash' (prefix drives internal poolHint resolution), while all sibling candidates from collectVisionFallbackCandidates are BARE ids (glm-4v-flash, gpt-5.3-codex-review, claude-opus-4-6). So OPS-145's per-candidate '正在调用...请稍候' notices leaked the raw internal routing id 'glm/glm-4.6v-flash' into user prose for candidates [0]/[1] — inconsistent with every other bare line = mental noise leaking internal routing detail. FIX: a tiny pure leaf visionModelDisplayName.toDisplayModelName(model, env) strips the segment before the last '/' PRESERVING CASE (does NOT reuse _bareId, which is dedup-only and lowercases). Wired ONLY at the DISPLAY boundary: aiGatewayGenerateMethod normalizes model/prevModel just before buildCascadeAttemptNotice; internal _att.model/_prevAttemptModel routing state is UNTOUCHED (poolHint still resolves from the original prefixed id). Gate KHY_VISION_MODEL_DISPLAY_NAME default-on; off → byte-revert (prefix returns verbatim). Orthogonal to OPS-145 (which folds the repeated first sentence) — this folds the leaked prefix.  `vision-model-display-name`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionModelDisplayName.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/gateway/visionModelDisplayName.test.js`
-- `runtime/node/backend/tests/gateway/visionModelDisplayNameWiring.test.js`
-- `runtime/node/backend/tests/gateway/visionModelDisplayNameRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionModelDisplayName.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/gateway/visionModelDisplayName.test.js`
+- `core/runtime/node/backend/tests/gateway/visionModelDisplayNameWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/visionModelDisplayNameRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-150] 级联中间提示显示归一去provider前缀减少心灵噪音.md
@@ -2222,9 +2222,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/gateway/visionModelDisplayName.test.js runtime/node/backend/tests/gateway/visionModelDisplayNameWiring.test.js runtime/node/backend/tests/gateway/visionModelDisplayNameRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionModelDisplayName.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/services/gateway/visionModelDisplayName.test.js core/runtime/node/backend/tests/gateway/visionModelDisplayNameWiring.test.js core/runtime/node/backend/tests/gateway/visionModelDisplayNameRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionModelDisplayName.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2232,9 +2232,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 ### Text-only-model Image OCR Fallback — strip provider ROUTING PREFIX from the vision model name in the FAILURE-SUMMARY wall too (OPS-MAN-159; 承 OPS-150, directly serving '减少显示的心灵噪音'). OPS-150 normalized the model name ONLY in the per-candidate cascade notices (buildCascadeAttemptNotice); the failure-summary wall (visionFailureSummary.buildVisionFailureMessage) has its OWN line '本次尝试的视觉模型:<model>' fed by the caller's _primaryModel = decision.model, which retains the 'glm/' routing prefix → the wall still leaked '本次尝试的视觉模型:glm/glm-4.6v-flash' inconsistently with the already-normalized cascade notices. This wall is user-visible when the vision cascade fully fails AND local OCR reads NO text (photos/screenshots/missing OCR langpack); on OCR-success it is suppressed by OPS-142 (_deferredFailureMsg). FIX: reuse OPS-150's pure leaf visionModelDisplayName.toDisplayModelName at the wall's DISPLAY boundary inside buildVisionFailureMessage (centralized so ALL callers — cascade path + recognizeImage.js tool — benefit), gated by the SAME flag KHY_VISION_MODEL_DISPLAY_NAME (default-on); off / leaf-unavailable → returns the raw prefixed id → byte-revert '本次尝试的视觉模型:glm/glm-4.6v-flash。'. Internal routing (_primaryModel/poolHint) UNTOUCHED. Orthogonal to OPS-150 (different emit site: the wall, not the notices).  `vision-failure-summary-display-name`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionFailureSummary.js`
-- `runtime/node/backend/src/services/gateway/visionModelDisplayName.js`
-- `runtime/node/backend/tests/gateway/visionFailureSummaryDisplayName.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionFailureSummary.js`
+- `core/runtime/node/backend/src/services/gateway/visionModelDisplayName.js`
+- `core/runtime/node/backend/tests/gateway/visionFailureSummaryDisplayName.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-159] 失败墙视觉模型名显示归一去provider前缀减少心灵噪音.md
@@ -2242,8 +2242,8 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/visionFailureSummaryDisplayName.test.js
-node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/visionFailureSummaryDisplayName.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionFailureSummary.js
 ```
 
 ---
@@ -2251,10 +2251,10 @@ node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
 ### Text-only-model Image OCR Fallback — dedup the '真实失败原因:' LABEL on the failure-summary wall (OPS-MAN-161; 承 OPS-159, directly serving '减少显示的心灵噪音'). This is the GAP flagged in the OPS-159 area's whenToUse: when a describe sub-call fails, gateway's aiGateway._buildFailureReasonSection prepends '真实失败原因:\n<真因…>', that string becomes _lastRawError → fed to buildVisionFailureMessage as rawError → cause = sanitizeCause(rawError) preserves the self-carried '真实失败原因:' label → the wall's cause push (真实失败原因:${cause}) prepends it a SECOND time = '真实失败原因:真实失败原因:…' stutter. aiGateway._prependFailureReason already has the same-intent guard `if(/真实失败原因/.test(body)) return body`; the wall historically missed the equivalent. FIX: gate KHY_VISION_FAILURE_CAUSE_DEDUP (default-on) — if cause already begins with the label (half- or full-width colon), strip the self-carried label so it appears exactly once; gate-off / exception → byte-revert to the doubled behavior. Orthogonal to OPS-159 (model-name prefix) and KHY_VISION_FAILURE_SUMMARY (whether the wall exists at all) on the SAME wall.  `vision-failure-cause-dedup`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionFailureSummary.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/visionFailureCauseDedup.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionFailureSummary.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/visionFailureCauseDedup.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-161] 失败墙真实失败原因标签去重减少心灵噪音.md
@@ -2262,8 +2262,8 @@ node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/visionFailureCauseDedup.test.js
-node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/visionFailureCauseDedup.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionFailureSummary.js
 ```
 
 ---
@@ -2271,11 +2271,11 @@ node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
 ### Text-only-model Image OCR Fallback — humanize the vision-pool adapter-failure STATUS on the OCR-rescued path (OPS-MAN-164, directly serving '减少显示的心灵噪音'). GAP: on the vision→local-OCR-success path, the final generation loop still attempts the vision-pool adapter and 404s; aiGatewayGenerateMethod's two adapter-failure emit sites (~2589 / ~3202) print the raw diagnostic status `visionpool 失败: OpenAI: 404 model_not_found` in real time — but the image was already read by OCR and answered, so that 404 line is SECONDARY mental noise. FIX: pure leaf visionPoolFailStatus.buildVisionPoolFailStatus({poolName, ocrRescued, env}) gated by KHY_VISION_POOL_FAIL_STATUS_HUMANIZE (default-on): when gate on && ocrRescued (options._ocrImageTextRead===true) && poolName matches /vision/i → return '视觉通道当前不可用，已用本地 OCR 兜底'; else null → caller keeps its raw `${name} 失败: ${errMsg}` line (byte-revert). Genuine failures (no OCR rescue) and non-vision pools keep the actionable root-cause diagnostic. Strict predicate: ocrRescued===true (never truthy-but-not-true) and /vision/i name match.  `vision-pool-fail-status-humanize`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionPoolFailStatus.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/visionPoolFailStatusHumanize.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionPoolFailStatus.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/visionPoolFailStatusHumanize.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-164] 视觉池失败状态人话化减少心灵噪音.md
@@ -2283,8 +2283,8 @@ node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/visionPoolFailStatusHumanize.test.js
-node --check runtime/node/backend/src/services/gateway/visionPoolFailStatus.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/visionPoolFailStatusHumanize.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionPoolFailStatus.js
 ```
 
 ---
@@ -2297,13 +2297,13 @@ node --check runtime/node/backend/src/services/gateway/visionPoolFailStatus.js
 - the fix is surgical + additive: a pure leaf ocrRescueStatusNotice.js (isRescueStatusEnabled / buildOcrRescueStatus({count,adapterName,env}) → live-status string when gate-on and count>0, gate-off/malformed→null, never throws) + a gated emitStatus at the Site3 OCR-success branch (after the options reassign) with fail-soft try/catch; gate-off = no emit (byte-revert)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusNoticeWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusNoticeRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusNoticeWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusNoticeRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-127] OCR救援网成功实时状态告知已降级到OCR.md
@@ -2311,28 +2311,28 @@ node --check runtime/node/backend/src/services/gateway/visionPoolFailStatus.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js runtime/node/backend/tests/gateway/ocrRescueStatusNoticeWiring.test.js runtime/node/backend/tests/gateway/ocrRescueStatusNoticeRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js core/runtime/node/backend/tests/gateway/ocrRescueStatusNoticeWiring.test.js core/runtime/node/backend/tests/gateway/ocrRescueStatusNoticeRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
 
-### CI Duplicate-code Detection Gate + Shared OCR-gateway Test Harness (goal 2026-07-12: '把所有重复的函数提取成公共库,统一维护;在 CI 里加重复代码检测,超过三行相同就报警'). Two parts: (1) runtime/node/backend/tests/gateway/_ocrGatewayHarness.js — a parameterized-factory shared harness absorbing the copy-pasted scaffolding (_wireGateway/_makeRecordingAdapter/_makeRejectAdapter/_realExtractImageOcrDetails/tesseract+python probes/PIL render/env save-restore) across the 20 OCR-gateway .test.js files, byte-equivalent to each file's in-place harness; underscore-prefixed so *.test.js never selects it; it DOES IO (spawnSync/fs/imageService) so its header does NOT self-declare pure-leaf/zero-IO (else check-leaf-contract leaf-io fires). (2) A self-authored duplicate-code detector: pure guard core scripts/lib/duplicationGuard.js (crypto/path only, zero-IO, deterministic, fail-soft, gate KHY_DUPLICATION_GUARD) + thin CLI scripts/check-duplication.js (all IO). Algorithm: normalize lines (skip blank/comment/pure-punctuation), sliding window MIN_BLOCK=4 significant lines (=more than three), sha1, a hash in >=2 places is a clone class, coalesce adjacent windows to maximal spans, one finding per (file,span). Phased per user decision 'warn + baseline first, flip to hard gate after migration': stage-1 DEFAULT_MODE='warn' (all warnings, existing dup never reds CI, NOT in the blocking check:small-model:safety aggregate); stage-2 --gate / KHY_DUPLICATION_MODE=gate (in baseline → warning, not in baseline → error). Baseline .duplication-baseline.json stores normalized-window content-hash fingerprints (relocation-stable, self-shrinks as extraction deletes dup copies). Flip-to-hard-gate is one reviewable diff: change DEFAULT_MODE + re-run --write-baseline + fold check:duplication into the safety aggregate.  `ci-duplication-guard`
+### CI Duplicate-code Detection Gate + Shared OCR-gateway Test Harness (goal 2026-07-12: '把所有重复的函数提取成公共库,统一维护;在 CI 里加重复代码检测,超过三行相同就报警'). Two parts: (1) core/runtime/node/backend/tests/gateway/_ocrGatewayHarness.js — a parameterized-factory shared harness absorbing the copy-pasted scaffolding (_wireGateway/_makeRecordingAdapter/_makeRejectAdapter/_realExtractImageOcrDetails/tesseract+python probes/PIL render/env save-restore) across the 20 OCR-gateway .test.js files, byte-equivalent to each file's in-place harness; underscore-prefixed so *.test.js never selects it; it DOES IO (spawnSync/fs/imageService) so its header does NOT self-declare pure-leaf/zero-IO (else check-leaf-contract leaf-io fires). (2) A self-authored duplicate-code detector: pure guard core core/scripts/lib/duplicationGuard.js (crypto/path only, zero-IO, deterministic, fail-soft, gate KHY_DUPLICATION_GUARD) + thin CLI core/scripts/check-duplication.js (all IO). Algorithm: normalize lines (skip blank/comment/pure-punctuation), sliding window MIN_BLOCK=4 significant lines (=more than three), sha1, a hash in >=2 places is a clone class, coalesce adjacent windows to maximal spans, one finding per (file,span). Phased per user decision 'warn + baseline first, flip to hard gate after migration': stage-1 DEFAULT_MODE='warn' (all warnings, existing dup never reds CI, NOT in the blocking check:small-model:safety aggregate); stage-2 --gate / KHY_DUPLICATION_MODE=gate (in baseline → warning, not in baseline → error). Baseline .duplication-baseline.json stores normalized-window content-hash fingerprints (relocation-stable, self-shrinks as extraction deletes dup copies). Flip-to-hard-gate is one reviewable diff: change DEFAULT_MODE + re-run --write-baseline + fold check:duplication into the safety aggregate.  `ci-duplication-guard`
 
 **什么时候来这里（症状触发词）：**
-- you see copy-pasted scaffolding across test files, or want to extract duplicated functions into a shared library: use/extend runtime/node/backend/tests/gateway/_ocrGatewayHarness.js (parameterized factory; migrate reads from module vars to handle fields rec.finalPrompt/finalImages; keep all test bodies/assertions/env-keys/content-strings byte-equivalent)
+- you see copy-pasted scaffolding across test files, or want to extract duplicated functions into a shared library: use/extend core/runtime/node/backend/tests/gateway/_ocrGatewayHarness.js (parameterized factory; migrate reads from module vars to handle fields rec.finalPrompt/finalImages; keep all test bodies/assertions/env-keys/content-strings byte-equivalent)
 - you want CI to alert on >3 identical lines: npm run check:duplication (warn) / check:duplication:strict (exit 1 on warn) / check:duplication:gate (hard gate: non-baseline dup → error) / check:duplication:baseline (regenerate .duplication-baseline.json)
-- you need to flip stage-1 warn to stage-2 hard gate: change DEFAULT_MODE 'warn'→'gate' in scripts/check-duplication.js, re-run --write-baseline, and fold check:duplication into check:small-model:safety — one reviewable diff
-- you need to tune the detector: DEFAULT_MIN_BLOCK (how many lines = duplicate) and isSignificant/COMMENT_LINE_RE/PUNCT_ONLY_RE (skip categories) live in scripts/lib/duplicationGuard.js; DEFAULT_SCOPE (what gets scanned) lives in scripts/check-duplication.js
+- you need to flip stage-1 warn to stage-2 hard gate: change DEFAULT_MODE 'warn'→'gate' in core/scripts/check-duplication.js, re-run --write-baseline, and fold check:duplication into check:small-model:safety — one reviewable diff
+- you need to tune the detector: DEFAULT_MIN_BLOCK (how many lines = duplicate) and isSignificant/COMMENT_LINE_RE/PUNCT_ONLY_RE (skip categories) live in core/scripts/lib/duplicationGuard.js; DEFAULT_SCOPE (what gets scanned) lives in core/scripts/check-duplication.js
 
 **先读这些文件：**
-- `runtime/node/backend/tests/gateway/_ocrGatewayHarness.js`
-- `scripts/lib/duplicationGuard.js`
-- `scripts/ci/check-duplication.js`
-- `scripts/ci/duplication-baseline.json`
-- `scripts/tests/duplicationGuard.test.js`
-- `scripts/tests/check-duplication.test.js`
+- `core/runtime/node/backend/tests/gateway/_ocrGatewayHarness.js`
+- `core/scripts/lib/duplicationGuard.js`
+- `core/scripts/ci/check-duplication.js`
+- `core/scripts/ci/duplication-baseline.json`
+- `core/scripts/tests/duplicationGuard.test.js`
+- `core/scripts/tests/check-duplication.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-131] 重复代码检测门与公共测试脚手架.md
@@ -2340,9 +2340,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- scripts/tests/duplicationGuard.test.js scripts/tests/check-duplication.test.js
+npm run test:one -- core/scripts/tests/duplicationGuard.test.js core/scripts/tests/check-duplication.test.js
 npm run check:duplication
-node --check scripts/lib/duplicationGuard.js scripts/check-duplication.js
+node --check core/scripts/lib/duplicationGuard.js core/scripts/check-duplication.js
 ```
 
 ---
@@ -2355,13 +2355,13 @@ node --check scripts/lib/duplicationGuard.js scripts/check-duplication.js
 - the fix is surgical + additive: reuse the OPS-127 pure leaf ocrRescueStatusNotice.js with a NEW orthogonal prep variant (isRescuePrepStatusEnabled / buildOcrRescuePrepStatus({count,modelName,env}) → live-status string when gate-on and count>0, gate-off/malformed→null, never throws) under an INDEPENDENT gate KHY_OCR_RESCUE_STATUS_PREP + a !_isVerbose-guarded emitStatus at Site1/Site2 OCR-success branches with fail-soft try/catch; gate-off = no emit (byte-revert)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusPrep.test.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusPrepWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusPrepRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusPrep.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusPrepWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusPrepRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-132] prep期OCR兜底非verbose实时状态告知已降级到OCR.md
@@ -2369,9 +2369,9 @@ node --check scripts/lib/duplicationGuard.js scripts/check-duplication.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrRescueStatusPrep.test.js runtime/node/backend/tests/gateway/ocrRescueStatusPrepWiring.test.js runtime/node/backend/tests/gateway/ocrRescueStatusPrepRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrRescueStatusPrep.test.js core/runtime/node/backend/tests/gateway/ocrRescueStatusPrepWiring.test.js core/runtime/node/backend/tests/gateway/ocrRescueStatusPrepRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2385,13 +2385,13 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - the fix is surgical + additive: extend the existing pure leaf ocrRescueStatusNotice.js (isPrepClosureDedupEnabled + shouldSuppressPrepForClosure, reads KHY_OCR_RESCUE_PREP_CLOSURE_DEDUP via flagRegistry, zero IO, never throws, strict ===true checks so a truthy-but-not-true value never mis-suppresses) + a Site1-only guard in aiGatewayGenerateMethod.js that computes _closureWillFire (_intermediateEnabled && closure gate on) and skips the prep emitStatus when shouldSuppressPrepForClosure returns true; fail-soft try/catch → historical behavior on leaf-unavailable.
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js`
-- `runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupWiring.test.js`
-- `runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupWiring.test.js`
+- `core/runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-148] Site1-prep状态与OCR成功闭合跨层去重减少心灵噪音.md
@@ -2399,9 +2399,9 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupWiring.test.js runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js
-node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+npm run test:one -- core/runtime/node/backend/tests/gateway/ocrRescueStatusNotice.test.js core/runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupWiring.test.js core/runtime/node/backend/tests/gateway/ocrRescuePrepClosureDedupRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js
+node --check core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 ---
@@ -2414,11 +2414,11 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 - reason values: single network → 'network_unreachable'; network + (404 and/or 429) → 'multiple'; 404+429 (no network) → 'both'; single 404 → 'model_not_provisioned'; single 429 → 'rate_limited'. bare 'timeout' errorType is deliberately NOT matched as network (preserves the existing auth+timeout→null contract). The fix lives ENTIRELY inside the already-wired pure leaf (zero aiGateway edit)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/visionExhaustionDiagnostic.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/visionExhaustionDiagnostic.test.js`
-- `runtime/node/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js`
+- `core/runtime/node/backend/src/services/gateway/visionExhaustionDiagnostic.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/visionExhaustionDiagnostic.test.js`
+- `core/runtime/node/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-134] 视觉级联网络不可达终局诊断.md
@@ -2426,8 +2426,8 @@ node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.j
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- runtime/node/backend/tests/services/visionExhaustionDiagnostic.test.js runtime/node/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js
-node --check runtime/node/backend/src/services/gateway/visionExhaustionDiagnostic.js
+npm run test:one -- core/runtime/node/backend/tests/services/visionExhaustionDiagnostic.test.js core/runtime/node/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js
+node --check core/runtime/node/backend/src/services/gateway/visionExhaustionDiagnostic.js
 ```
 
 ---
@@ -2440,9 +2440,9 @@ node --check runtime/node/backend/src/services/gateway/visionExhaustionDiagnosti
 - adding another background/navigation-orphaned GET that should degrade locally: mirror the { silent: true } + local error-ref + view alert pattern here rather than firing the global notifyError
 
 **先读这些文件：**
-- `delivery/channel/web/ai-frontend/src/composables/useWorkflow.js`
-- `delivery/channel/web/ai-frontend/src/views/Workflows.vue`
-- `delivery/channel/web/ai-frontend/src/composables/useWorkflow.wiring.test.js`
+- `web/ai-frontend/src/composables/useWorkflow.js`
+- `web/ai-frontend/src/views/Workflows.vue`
+- `web/ai-frontend/src/composables/useWorkflow.wiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-135] 工作流列表载入本页降级不泄漏全局横幅.md
@@ -2450,8 +2450,8 @@ node --check runtime/node/backend/src/services/gateway/visionExhaustionDiagnosti
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-npm run test:one -- delivery/channel/web/ai-frontend/src/composables/useWorkflow.wiring.test.js
-node --check delivery/channel/web/ai-frontend/src/composables/useWorkflow.js
+npm run test:one -- web/ai-frontend/src/composables/useWorkflow.wiring.test.js
+node --check web/ai-frontend/src/composables/useWorkflow.js
 ```
 
 ---
@@ -2464,12 +2464,12 @@ node --check delivery/channel/web/ai-frontend/src/composables/useWorkflow.js
 - 新增一个会进请求前缀的字段(system 或 tools schema)后，想确认它是否稳定、是否会击穿 provider 最长前缀缓存
 
 **先读这些文件：**
-- `runtime/node/backend/src/constants/promptPrefixShape.js`
-- `runtime/node/backend/src/cli/cacheWarning.js`
-- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
-- `runtime/node/backend/src/cli/replSession.js`
-- `runtime/node/backend/tests/constants/promptPrefixShape.test.js`
-- `runtime/node/backend/tests/cli/cacheWarning.test.js`
+- `core/runtime/node/backend/src/constants/promptPrefixShape.js`
+- `terminal/src/cli/cacheWarning.js`
+- `core/runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+- `terminal/src/cli/replSession.js`
+- `core/runtime/node/backend/tests/constants/promptPrefixShape.test.js`
+- `core/runtime/node/backend/tests/cli/cacheWarning.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-151] 缓存前缀击穿归因接线.md
@@ -2477,9 +2477,9 @@ node --check delivery/channel/web/ai-frontend/src/composables/useWorkflow.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/cli/cacheWarning.test.js runtime/node/backend/tests/constants/promptPrefixShape.test.js
-node --check runtime/node/backend/src/constants/promptPrefixShape.js
-node --check runtime/node/backend/src/cli/cacheWarning.js
+node --test core/runtime/node/backend/tests/cli/cacheWarning.test.js core/runtime/node/backend/tests/constants/promptPrefixShape.test.js
+node --check core/runtime/node/backend/src/constants/promptPrefixShape.js
+node --check terminal/src/cli/cacheWarning.js
 ```
 
 ---
@@ -2492,11 +2492,11 @@ node --check runtime/node/backend/src/cli/cacheWarning.js
 - 想改交付报告落盘的位置/格式，或调整门控 KHY_DELIVERY_GATE_REPORT 的开关行为
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/deliveryGateReporter.js`
-- `runtime/node/backend/src/services/agenticHarnessService.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/deliveryGateReporter.test.js`
+- `core/runtime/node/backend/src/services/deliveryGateReporter.js`
+- `core/runtime/node/backend/src/services/agenticHarnessService.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/deliveryGateReporter.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-152] 交付门人类可读报告落盘接线.md
@@ -2504,9 +2504,9 @@ node --check runtime/node/backend/src/cli/cacheWarning.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/deliveryGateReporter.test.js
-node --check runtime/node/backend/src/services/agenticHarnessService.js
-node --check runtime/node/backend/src/utils/flagRegistry/index.js
+node --test core/runtime/node/backend/tests/services/deliveryGateReporter.test.js
+node --check core/runtime/node/backend/src/services/agenticHarnessService.js
+node --check core/runtime/node/backend/src/utils/flagRegistry/index.js
 ```
 
 ---
@@ -2519,11 +2519,11 @@ node --check runtime/node/backend/src/utils/flagRegistry/index.js
 - 想改损坏快照的修复策略/落盘备份(.bak)/或调整门控 KHY_SESSION_FILE_REPAIR 的开关行为(关 → 逐字节回退到旧的 checkpoint/null 兜底)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/sessionFileRepair.js`
-- `runtime/node/backend/src/services/sessionPersistence.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/sessionFileRepairWiring.test.js`
+- `core/runtime/node/backend/src/services/sessionFileRepair.js`
+- `core/runtime/node/backend/src/services/sessionPersistence.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/sessionFileRepairWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-153] 会话快照损坏兜底修复接线.md
@@ -2531,9 +2531,9 @@ node --check runtime/node/backend/src/utils/flagRegistry/index.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/sessionFileRepairWiring.test.js
-node --check runtime/node/backend/src/services/sessionPersistence.js
-node --check runtime/node/backend/src/utils/flagRegistry/index.js
+node --test core/runtime/node/backend/tests/services/sessionFileRepairWiring.test.js
+node --check core/runtime/node/backend/src/services/sessionPersistence.js
+node --check core/runtime/node/backend/src/utils/flagRegistry/index.js
 ```
 
 ---
@@ -2546,11 +2546,11 @@ node --check runtime/node/backend/src/utils/flagRegistry/index.js
 - 想新增/改任务模板(applicableWhen 关键词、generateInstructions 分步指令)，或调整门控 KHY_TASK_TEMPLATE_HINT 的开关行为(关 → 不匹配/不注入，loopInput 逐字节回退)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/taskTemplates.js`
-- `runtime/node/backend/src/services/agenticHarnessService.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/taskTemplateHintWiring.test.js`
+- `core/runtime/node/backend/src/services/taskTemplates.js`
+- `core/runtime/node/backend/src/services/agenticHarnessService.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/taskTemplateHintWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-154] 任务模板执行手册注入接线.md
@@ -2558,9 +2558,9 @@ node --check runtime/node/backend/src/utils/flagRegistry/index.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/taskTemplateHintWiring.test.js
-node --check runtime/node/backend/src/services/agenticHarnessService.js
-node --check runtime/node/backend/src/utils/flagRegistry/index.js
+node --test core/runtime/node/backend/tests/services/taskTemplateHintWiring.test.js
+node --check core/runtime/node/backend/src/services/agenticHarnessService.js
+node --check core/runtime/node/backend/src/utils/flagRegistry/index.js
 ```
 
 ---
@@ -2573,10 +2573,10 @@ node --check runtime/node/backend/src/utils/flagRegistry/index.js
 - 在 aiChatCore.js 新增/删除一路意图指令(composeDirectives 的 key)时——必须同步在 directiveComposer.DIRECTIVE_REGISTRY 登记正确 tier/label，否则本守卫红灯(unregistered/orphaned/duplicates)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/directiveRegistryAudit.js`
-- `runtime/node/backend/src/services/directiveComposer.js`
-- `runtime/node/backend/src/cli/aiChatCore.js`
-- `runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js`
+- `core/runtime/node/backend/src/services/directiveRegistryAudit.js`
+- `core/runtime/node/backend/src/services/directiveComposer.js`
+- `terminal/src/cli/aiChatCore.js`
+- `core/runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-155] 指令注册表编译期收敛守卫接线.md
@@ -2584,8 +2584,8 @@ node --check runtime/node/backend/src/utils/flagRegistry/index.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js
-node --check runtime/node/backend/src/services/directiveRegistryAudit.js
+node --test core/runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js
+node --check core/runtime/node/backend/src/services/directiveRegistryAudit.js
 ```
 
 ---
@@ -2598,11 +2598,11 @@ node --check runtime/node/backend/src/services/directiveRegistryAudit.js
 - 想开关这道守卫:门控 KHY_FETCH_EXEC_GUARD default-on。关 → buildFetchExecuteRisks 返 [] → analyzeCommand 的 risks 零增量 → maxSeverity 不变 → 逐字节回退到旧行为
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/fetchExecuteGuard.js`
-- `runtime/node/backend/src/services/shellSafetyValidator.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/security/fetchExecuteGuardWiring.test.js`
+- `core/runtime/node/backend/src/services/fetchExecuteGuard.js`
+- `core/runtime/node/backend/src/services/shellSafetyValidator.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/security/fetchExecuteGuardWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-156] 取来即执行安全守卫接线.md
@@ -2610,8 +2610,8 @@ node --check runtime/node/backend/src/services/directiveRegistryAudit.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/security/fetchExecuteGuardWiring.test.js
-node --check runtime/node/backend/src/services/shellSafetyValidator.js
+node --test core/runtime/node/backend/tests/security/fetchExecuteGuardWiring.test.js
+node --check core/runtime/node/backend/src/services/shellSafetyValidator.js
 ```
 
 ---
@@ -2625,10 +2625,10 @@ node --check runtime/node/backend/src/services/shellSafetyValidator.js
 - 想开关:门控 KHY_AUTO_GIT_INIT(既有父门)+ 白名单空(默认)→ isWhitelisted 恒 false → 逐字节回退，无任何覆盖
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gitTrackWhitelist.js`
-- `runtime/node/backend/src/services/workspaceGitInit.js`
-- `runtime/node/backend/src/services/workspaceGitInitPolicy.js`
-- `runtime/node/backend/tests/services/gitTrackWhitelistWiring.test.js`
+- `core/runtime/node/backend/src/services/gitTrackWhitelist.js`
+- `core/runtime/node/backend/src/services/workspaceGitInit.js`
+- `core/runtime/node/backend/src/services/workspaceGitInitPolicy.js`
+- `core/runtime/node/backend/tests/services/gitTrackWhitelistWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-157] 用户显式 git-init 白名单覆盖接线.md
@@ -2636,8 +2636,8 @@ node --check runtime/node/backend/src/services/shellSafetyValidator.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/gitTrackWhitelistWiring.test.js
-node --check runtime/node/backend/src/services/workspaceGitInit.js
+node --test core/runtime/node/backend/tests/services/gitTrackWhitelistWiring.test.js
+node --check core/runtime/node/backend/src/services/workspaceGitInit.js
 ```
 
 ---
@@ -2651,11 +2651,11 @@ node --check runtime/node/backend/src/services/workspaceGitInit.js
 - 想开关:门控 KHY_LOCAL_MODEL_CATALOG default-on。关 / 非 live / Ollama 未运行 / 探测超时 → 无 source:local 边、sources.localModels===0、目录逐字节回退
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/localOllamaProbe.js`
-- `runtime/node/backend/src/services/gateway/modelCatalogGraph.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/gateway/localOllamaProbeCatalogWiring.test.js`
+- `core/runtime/node/backend/src/services/gateway/localOllamaProbe.js`
+- `core/runtime/node/backend/src/services/gateway/modelCatalogGraph.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/gateway/localOllamaProbeCatalogWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-158] 本地模型并入统一目录接线.md
@@ -2663,8 +2663,8 @@ node --check runtime/node/backend/src/services/workspaceGitInit.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/gateway/localOllamaProbeCatalogWiring.test.js
-node --check runtime/node/backend/src/services/gateway/modelCatalogGraph.js
+node --test core/runtime/node/backend/tests/gateway/localOllamaProbeCatalogWiring.test.js
+node --check core/runtime/node/backend/src/services/gateway/modelCatalogGraph.js
 ```
 
 ---
@@ -2672,18 +2672,18 @@ node --check runtime/node/backend/src/services/gateway/modelCatalogGraph.js
 ### 行为特征化并入误报收口裁决接线 (characterizationSnapshot — falsePositiveFixGuard.finalize 就地用回归门 baseline/current 快照差分「未覆盖文件上的静默行为漂移」并入裁决；agenticHarnessService 透传快照)  `characterization-silent-drift-fpf`
 
 **什么时候来这里（症状触发词）：**
-- characterizationSnapshot(runtime/node/backend/src/services/characterizationSnapshot.js)是纯零 IO 行为特征化叶,能差分两份验证快照产出静默行为漂移(silentChanges),falsePositiveFixGuard.finalize 也早就接受 ctx.silentBehaviorChanges,却从没有生产代码采集 baseline/current 喂给它——本区把回归门 bugfixRegressionGate 已产出的快照接进收口裁决
+- characterizationSnapshot(core/runtime/node/backend/src/services/characterizationSnapshot.js)是纯零 IO 行为特征化叶,能差分两份验证快照产出静默行为漂移(silentChanges),falsePositiveFixGuard.finalize 也早就接受 ctx.silentBehaviorChanges,却从没有生产代码采集 baseline/current 喂给它——本区把回归门 bugfixRegressionGate 已产出的快照接进收口裁决
 - 想调整静默漂移如何判定:改 characterizationSnapshot 叶(指纹/步骤对比/coveredChanges 归类)或 finalize step-3 接线(coveredFiles 复用 falsePositiveFixGuard 自己的 _computeUncovered 作单一真源,勿另造覆盖判定防漂移)
 - 抑制不变量(保留既有语义):全覆盖(allCovered)/仅测试步漂移/reproObserved 红→绿真复现闭环 → 不算静默;调用方已预算 ctx.silentBehaviorChanges 时优先采用不就地差分
 - 想开关:门控 KHY_FPF_CHARACTERIZATION default-on。关 / 无 baseline+current 快照 / 差分抛错 → silentBehaviorChanges 恒 [] → 逐字节回退,纯叶 fail-soft 绝不破坏收口裁决
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/characterizationSnapshot.js`
-- `runtime/node/backend/src/services/falsePositiveFixGuard.js`
-- `runtime/node/backend/src/services/agenticHarnessService.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
-- `runtime/node/backend/tests/services/characterizationFpfWiring.test.js`
+- `core/runtime/node/backend/src/services/characterizationSnapshot.js`
+- `core/runtime/node/backend/src/services/falsePositiveFixGuard.js`
+- `core/runtime/node/backend/src/services/agenticHarnessService.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/tests/services/characterizationFpfWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-160] 行为特征化并入误报收口裁决接线.md
@@ -2691,8 +2691,8 @@ node --check runtime/node/backend/src/services/gateway/modelCatalogGraph.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/characterizationFpfWiring.test.js
-node --check runtime/node/backend/src/services/falsePositiveFixGuard.js
+node --test core/runtime/node/backend/tests/services/characterizationFpfWiring.test.js
+node --check core/runtime/node/backend/src/services/falsePositiveFixGuard.js
 ```
 
 ---
@@ -2705,10 +2705,10 @@ node --check runtime/node/backend/src/services/falsePositiveFixGuard.js
 - 在新增 manage 子命令、改动 management registry 资源、或给资源加能力但漏实现 ops 时——必须保持 CLI(commandSchema)与 Web(registry)两面同步，否则本守卫红灯(SOURCE_CONFLICT/CLI_PARITY/NO_IMPL 等)
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/project/management/parityGuard.js`
-- `runtime/node/backend/src/services/management/index.js`
-- `runtime/node/backend/src/constants/commandSchema.js`
-- `runtime/node/backend/tests/services/management/parityGuardWiring.test.js`
+- `core/runtime/node/backend/src/services/domain/project/management/parityGuard.js`
+- `core/runtime/node/backend/src/services/management/index.js`
+- `core/runtime/node/backend/src/constants/commandSchema.js`
+- `core/runtime/node/backend/tests/services/management/parityGuardWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-162] CLI-Web管理面平价守卫接线.md
@@ -2716,8 +2716,8 @@ node --check runtime/node/backend/src/services/falsePositiveFixGuard.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/services/management/parityGuardWiring.test.js
-node --check runtime/node/backend/src/services/management/parityGuard.js
+node --test core/runtime/node/backend/tests/services/management/parityGuardWiring.test.js
+node --check core/runtime/node/backend/src/services/management/parityGuard.js
 ```
 
 ---
@@ -2731,10 +2731,10 @@ node --check runtime/node/backend/src/services/management/parityGuard.js
 - ★叶零依赖是可审计性的一部分(全文件无 require):门 KHY_ACTION_CONTRACT 由叶读 env 直判(CANON off-words),绝不引 flagRegistry;flagRegistry 仅登记该 flag 作 SSOT 文档,无功能耦合
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/system/syscallGateway/actionContractVerifier.js`
-- `runtime/node/backend/tests/actionContractVerifier.test.js`
-- `runtime/node/backend/src/services/flagRegistry.js`
-- `runtime/node/backend/src/utils/flagRegistry/index.js`
+- `core/runtime/node/backend/src/services/domain/system/syscallGateway/actionContractVerifier.js`
+- `core/runtime/node/backend/tests/actionContractVerifier.test.js`
+- `core/runtime/node/backend/src/services/flagRegistry.js`
+- `core/runtime/node/backend/src/utils/flagRegistry/index.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-163] 动作契约核验器CI强制接线.md
@@ -2742,8 +2742,8 @@ node --check runtime/node/backend/src/services/management/parityGuard.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --test runtime/node/backend/tests/actionContractVerifier.test.js
-node --check runtime/node/backend/src/services/syscallGateway/actionContractVerifier.js
+node --test core/runtime/node/backend/tests/actionContractVerifier.test.js
+node --check core/runtime/node/backend/src/services/syscallGateway/actionContractVerifier.js
 ```
 
 ---
@@ -2757,14 +2757,14 @@ node --check runtime/node/backend/src/services/syscallGateway/actionContractVeri
 - 外科手术式约束：本生成器只新增 .html 与 docs/19_资产/site/nav-data.js、dead-links.json，不改任何 .md 源文；同输入=同输出（无时间戳/随机数），可重复运行。
 - 面向小白的互动件在 .md 里用围栏/行内语法书写，由 renderMarkdown() 渲染、docs-site.js 在客户端激活、docs-site.css 提供动画：```callout kind|标题（吉祥物插话，kind=tip/note/warn/star/ask）、```quiz（Q:/问: 题干，- [x]/- [ ] 选项，> 解释；多选自动识别）、```flip（用 --- 分正反面的翻卡）、行内 +[文字](提示)（悬浮气泡弹窗）。改这些语法或动画须同步更新 build_docs_site.test.js 的断言。
 - 互动件防呆门：lint_docs_widgets.js 扫全站 .md，抓作者常见错误——quiz 无正确答案/无题干/空选项、flip 缺 --- 分隔或正反面空、callout 用了不认识的 kind、popover 空文字/空提示、围栏未闭合、疑似拼错的围栏名。renderMarkdown 对这些是静默容错（会渲染出坏页），本 linter 补上反馈。error=一定坏页会让 docs:verify 失败，warning（如 quiz 无解释）默认只提示。已并入 docs:verify（先 lint 再查存在性/链接）；单独跑 npm run docs:lint。新增互动件规则见 lint_docs_widgets.js 顶部 HOW-TO-EXTEND，并在 lint_docs_widgets.test.js 补坏/好样本断言。
-- pip 安装后跳转一致性（本次修复的根因）：文档站产物（nav-data.js + 各 .html）若在完整源码开发树生成、再被裁剪进 wheel 的 khy_os/bundled/，会引用不随包的文档（CLAUDE.html、.ai/*.html 等）→ 用户点侧栏/首页卡片打开不存在的 *.html 报 ERR_FILE_NOT_FOUND。两条腿修复：①构建时——setup.py 的 BuildWithBundle.run() 在 bundle 组装完成后调 scripts/release/docs_bundle_regen.py:regenerate_docs_site()，在 bundle 内重跑生成器（ROOT 自解析为 bundle 根），产出与实际随包内容一致的站点；fail-soft：node 缺失/失败则 strip_stale_docs_artifacts() 清掉陈旧产物（只删带模板签名且有同名 .md 的 .html + nav-data.js/dead-links.json/docs-index，绝不碰 delivery/channel/web/ai-frontend 等应用页），宁可无 html 也绝不发布断链；设 KHY_SKIP_DOCS_REGEN=1 可跳过。②用户机器——khy docs build（别名 site/rebuild/regenerate/generate）经 runtime/substrate/platform/khy_platform/docs_site.py 在安装目录内随时重新生成；只拦这几个别名，绝不遮蔽 Node 端 docs quickstart/ai-fastlane/maintainer/... 子命令。改这两条腿须同步更新 tests/unit/test_docs_site_build.py。 点目录断链子机理：setuptools 打包**无条件丢弃一切点目录**（.khy-runtime/、.githooks/ 等，任何 glob/配置都改不了）；但重生成此刻的 bundle 仍带着这些点目录里的 .md，生成器会照常给它们建同名 .html+侧栏卡片+首页引用，随后打包又把那些 .html 连点目录一起扔掉 → 侧栏留下指向不随包 html 的**活死链卡片**（非降级纯文本）。对策在 docs_bundle_regen.py:_prune_dot_directories()——重生成**之前**把点目录从 bundle 副本里删掉（不递归/不删 symlink 目标，对齐 khy-Trajectory symlink 红线），使「重生成输入」=「实际随包内容」；指向点目录文档的交叉引用于是被 neutralizeDeadLinks 正确降级。刻意不改共享生成器 build_docs_site.js：它在完整源码开发树的 npm run docs:build 里**应当**索引 .ai/ 等点目录文档，裁剪只针对进 wheel 的 bundle 副本。
+- pip 安装后跳转一致性（本次修复的根因）：文档站产物（nav-data.js + 各 .html）若在完整源码开发树生成、再被裁剪进 wheel 的 khy_os/bundled/，会引用不随包的文档（CLAUDE.html、.ai/*.html 等）→ 用户点侧栏/首页卡片打开不存在的 *.html 报 ERR_FILE_NOT_FOUND。两条腿修复：①构建时——setup.py 的 BuildWithBundle.run() 在 bundle 组装完成后调 core/scripts/release/docs_bundle_regen.py:regenerate_docs_site()，在 bundle 内重跑生成器（ROOT 自解析为 bundle 根），产出与实际随包内容一致的站点；fail-soft：node 缺失/失败则 strip_stale_docs_artifacts() 清掉陈旧产物（只删带模板签名且有同名 .md 的 .html + nav-data.js/dead-links.json/docs-index，绝不碰 web/ai-frontend 等应用页），宁可无 html 也绝不发布断链；设 KHY_SKIP_DOCS_REGEN=1 可跳过。②用户机器——khy docs build（别名 site/rebuild/regenerate/generate）经 core/runtime/substrate/platform/khy_platform/docs_site.py 在安装目录内随时重新生成；只拦这几个别名，绝不遮蔽 Node 端 docs quickstart/ai-fastlane/maintainer/... 子命令。改这两条腿须同步更新 tests/unit/test_docs_site_build.py。 点目录断链子机理：setuptools 打包**无条件丢弃一切点目录**（.khy-runtime/、.githooks/ 等，任何 glob/配置都改不了）；但重生成此刻的 bundle 仍带着这些点目录里的 .md，生成器会照常给它们建同名 .html+侧栏卡片+首页引用，随后打包又把那些 .html 连点目录一起扔掉 → 侧栏留下指向不随包 html 的**活死链卡片**（非降级纯文本）。对策在 docs_bundle_regen.py:_prune_dot_directories()——重生成**之前**把点目录从 bundle 副本里删掉（不递归/不删 symlink 目标，对齐 khy-Trajectory symlink 红线），使「重生成输入」=「实际随包内容」；指向点目录文档的交叉引用于是被 neutralizeDeadLinks 正确降级。刻意不改共享生成器 build_docs_site.js：它在完整源码开发树的 npm run docs:build 里**应当**索引 .ai/ 等点目录文档，裁剪只针对进 wheel 的 bundle 副本。
 
 **先读这些文件：**
-- `scripts/docs/build_docs_site.js`
-- `scripts/docs/verify_docs_site.js`
-- `scripts/docs/build_docs_site.test.js`
-- `scripts/docs/lint_docs_widgets.js`
-- `scripts/docs/lint_docs_widgets.test.js`
+- `core/scripts/docs/build_docs_site.js`
+- `core/scripts/docs/verify_docs_site.js`
+- `core/scripts/docs/build_docs_site.test.js`
+- `core/scripts/docs/lint_docs_widgets.js`
+- `core/scripts/docs/lint_docs_widgets.test.js`
 - `docs/19_资产/site/docs-site.css`
 - `docs/19_资产/site/docs-site.js`
 - `docs/19_资产/site/nav-data.js`
@@ -2778,10 +2778,10 @@ node --check runtime/node/backend/src/services/syscallGateway/actionContractVeri
 npm run docs:build
 npm run docs:lint
 npm run docs:verify
-node --check scripts/docs/build_docs_site.js
-node --check scripts/docs/lint_docs_widgets.js
-node --test scripts/docs/build_docs_site.test.js
-node --test scripts/docs/lint_docs_widgets.test.js
+node --check core/scripts/docs/build_docs_site.js
+node --check core/scripts/docs/lint_docs_widgets.js
+node --test core/scripts/docs/build_docs_site.test.js
+node --test core/scripts/docs/lint_docs_widgets.test.js
 ```
 
 ---
@@ -2794,12 +2794,12 @@ node --test scripts/docs/lint_docs_widgets.test.js
 - 门控 KHY_VERTEX_REQUEST_SHAPING（默认开；0/false/off/no → 关）：关门时 describeVertexRequest 返回 {ok:false,reason:'disabled'}，CLI 回退到通用模板提示，不改任何其他行为（逐字节回退）。改成形规则（URL 方案/apiVersion/鉴权字段）改叶子 vertexRequestShaping.js 单一真源，并同步 vertexRequestShaping.test.js 与 vertexHandlerWiring.test.js 的断言；改 CLI 表面/路由改 handlers/gateway.js:handleGatewayVertex 与 cli/router.js 的 subCommand==='vertex' 分支。
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/gateway/vertexRequestShaping.js`
-- `runtime/node/backend/src/services/gateway/providerPresets.js`
-- `runtime/node/backend/src/cli/handlers/gateway.js`
-- `runtime/node/backend/src/cli/router.js`
-- `runtime/node/backend/tests/services/gateway/vertexRequestShaping.test.js`
-- `runtime/node/backend/tests/services/gateway/vertexHandlerWiring.test.js`
+- `core/runtime/node/backend/src/services/gateway/vertexRequestShaping.js`
+- `core/runtime/node/backend/src/services/gateway/providerPresets.js`
+- `terminal/src/cli/handlers/gateway.js`
+- `terminal/src/cli/router.js`
+- `core/runtime/node/backend/tests/services/gateway/vertexRequestShaping.test.js`
+- `core/runtime/node/backend/tests/services/gateway/vertexHandlerWiring.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-096] 多模型类型 Provider 配置对账.md
@@ -2807,11 +2807,11 @@ node --test scripts/docs/lint_docs_widgets.test.js
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --check runtime/node/backend/src/services/gateway/vertexRequestShaping.js
-node --check runtime/node/backend/src/cli/handlers/gateway.js
-node --check runtime/node/backend/src/cli/router.js
-node --test runtime/node/backend/tests/services/gateway/vertexRequestShaping.test.js
-node --test runtime/node/backend/tests/services/gateway/vertexHandlerWiring.test.js
+node --check core/runtime/node/backend/src/services/gateway/vertexRequestShaping.js
+node --check terminal/src/cli/handlers/gateway.js
+node --check terminal/src/cli/router.js
+node --test core/runtime/node/backend/tests/services/gateway/vertexRequestShaping.test.js
+node --test core/runtime/node/backend/tests/services/gateway/vertexHandlerWiring.test.js
 ```
 
 ---
@@ -2826,14 +2826,14 @@ node --test runtime/node/backend/tests/services/gateway/vertexHandlerWiring.test
 - 连接稳定（重试）：msgSender.sendText 对瞬时故障（网络错/超时/HTTP 5xx/429）指数退避重试，永久错（非法 URL/4xx/业务错误码/SSRF 拒绝）立即返回不重试。旋钮 KHY_MSG_MAX_RETRIES（默认 2，夹 [0,5]，0=关）+ KHY_MSG_RETRY_BASE_MS（默认 500ms，退避 base·2^(n-1) 封顶 30s）。分类见 _isRetryable，改重试策略同步 msgSenderRetry.test.js（注入 post+sleep 零真实延时）。返回额外带 attempts。
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/domain/messaging/messaging/msgChannelCore.js`
-- `runtime/node/backend/src/services/domain/messaging/messaging/msgInboundCore.js`
-- `runtime/node/backend/src/services/domain/messaging/messaging/msgConfigStore.js`
-- `runtime/node/backend/src/services/domain/messaging/messaging/msgSender.js`
-- `runtime/node/backend/src/services/domain/messaging/channels/dingtalkChannel.js`
-- `runtime/node/backend/src/services/domain/messaging/channels/feishuChannel.js`
-- `runtime/node/backend/src/services/domain/messaging/channels/wecomChannel.js`
-- `runtime/node/backend/src/services/domain/messaging/channels/messageRouter.js`
+- `core/runtime/node/backend/src/services/domain/messaging/messaging/msgChannelCore.js`
+- `core/runtime/node/backend/src/services/domain/messaging/messaging/msgInboundCore.js`
+- `core/runtime/node/backend/src/services/domain/messaging/messaging/msgConfigStore.js`
+- `core/runtime/node/backend/src/services/domain/messaging/messaging/msgSender.js`
+- `core/runtime/node/backend/src/services/domain/messaging/channels/dingtalkChannel.js`
+- `core/runtime/node/backend/src/services/domain/messaging/channels/feishuChannel.js`
+- `core/runtime/node/backend/src/services/domain/messaging/channels/wecomChannel.js`
+- `core/runtime/node/backend/src/services/domain/messaging/channels/messageRouter.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-167] khy msg 多平台消息收发（钉钉·飞书·企业微信）.md
@@ -2841,15 +2841,15 @@ node --test runtime/node/backend/tests/services/gateway/vertexHandlerWiring.test
 **跑这些验证命令（绿灯＝这块没坏）：**
 
 ```bash
-node --check runtime/node/backend/src/services/messaging/msgChannelCore.js
-node --check runtime/node/backend/src/services/messaging/msgInboundCore.js
-node --check runtime/node/backend/src/cli/handlers/msg.js
-node --test runtime/node/backend/tests/services/messaging/msgChannelCore.test.js
-node --test runtime/node/backend/tests/services/messaging/msgInboundCore.test.js
-node --test runtime/node/backend/tests/services/messaging/msgReplyBridge.test.js
-node --test runtime/node/backend/tests/services/messaging/msgReplyRoundtrip.test.js
-node --test runtime/node/backend/tests/services/messaging/msgSenderRetry.test.js
-node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
+node --check core/runtime/node/backend/src/services/messaging/msgChannelCore.js
+node --check core/runtime/node/backend/src/services/messaging/msgInboundCore.js
+node --check terminal/src/cli/handlers/msg.js
+node --test core/runtime/node/backend/tests/services/messaging/msgChannelCore.test.js
+node --test core/runtime/node/backend/tests/services/messaging/msgInboundCore.test.js
+node --test core/runtime/node/backend/tests/services/messaging/msgReplyBridge.test.js
+node --test core/runtime/node/backend/tests/services/messaging/msgReplyRoundtrip.test.js
+node --test core/runtime/node/backend/tests/services/messaging/msgSenderRetry.test.js
+node --test core/runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ```
 
 ---
@@ -2857,10 +2857,10 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ### 弱模型护栏引擎(弱/陌生模型改 khyos 前先查这里:高危位点+照抄范例+看似bug实为刻意设计清单)  `weak-model-guidance`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/weakModelGuidance.js`
-- `runtime/node/backend/src/tools/WeakModelGuidanceTool/index.js`
-- `runtime/node/backend/src/tools/CommentGuidanceTool/index.js`
-- `runtime/node/backend/tests/services/__tests__/weakModelGuidance.test.js`
+- `core/runtime/node/backend/src/services/weakModelGuidance.js`
+- `core/runtime/node/backend/src/tools/WeakModelGuidanceTool/index.js`
+- `core/runtime/node/backend/src/tools/CommentGuidanceTool/index.js`
+- `core/runtime/node/backend/tests/services/__tests__/weakModelGuidance.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-168] 弱模型护栏与维护子系统登记.md
@@ -2870,8 +2870,8 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ### 弱模型改动守卫(弱档模型改红线/敏感文件时拦下要求强模型复核)  `weak-model-change-guard`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/weakModelChangeGuard.js`
-- `runtime/node/backend/tests/services/weakModelChangeGuard.test.js`
+- `core/runtime/node/backend/src/services/weakModelChangeGuard.js`
+- `core/runtime/node/backend/tests/services/weakModelChangeGuard.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-168] 弱模型护栏与维护子系统登记.md
@@ -2881,9 +2881,9 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ### 注释引导引擎(什么地方该写什么注释·零假阳性审计)  `comment-guidance`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/commentGuidance.js`
-- `runtime/node/backend/src/tools/CommentGuidanceTool/index.js`
-- `runtime/node/backend/tests/commentGuidance.test.js`
+- `core/runtime/node/backend/src/services/commentGuidance.js`
+- `core/runtime/node/backend/src/tools/CommentGuidanceTool/index.js`
+- `core/runtime/node/backend/tests/commentGuidance.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-168] 弱模型护栏与维护子系统登记.md
@@ -2893,13 +2893,13 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ### 定时调度(khy cron·当前双实现:CC 对齐落盘 + Hermes 跨渠道投递)  `cron-scheduling`
 
 **先读这些文件：**
-- `runtime/node/backend/src/jobs/cronScheduler.js`
-- `runtime/node/backend/src/services/cronScheduler.js`
-- `runtime/node/backend/src/tools/ScheduleCronTool`
-- `runtime/node/backend/src/tools/CronListTool`
-- `runtime/node/backend/src/tools/CronDeleteTool`
-- `runtime/node/backend/src/cli/handlers/cron.js`
-- `runtime/node/backend/tests/services/cronScheduler.test.js`
+- `core/runtime/node/backend/src/jobs/cronScheduler.js`
+- `core/runtime/node/backend/src/services/cronScheduler.js`
+- `core/runtime/node/backend/src/tools/ScheduleCronTool`
+- `core/runtime/node/backend/src/tools/CronListTool`
+- `core/runtime/node/backend/src/tools/CronDeleteTool`
+- `terminal/src/cli/handlers/cron.js`
+- `core/runtime/node/backend/tests/services/cronScheduler.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-168] 弱模型护栏与维护子系统登记.md
@@ -2909,9 +2909,9 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ### 未来抗性四支柱体检(khy maintain freshness 背后·可无 AI 传承)  `future-proofing`
 
 **先读这些文件：**
-- `runtime/node/backend/src/services/futureProofing.js`
-- `runtime/node/backend/src/cli/handlers/maintain.js`
-- `runtime/node/backend/tests/services/futureProofing.test.js`
+- `core/runtime/node/backend/src/services/futureProofing.js`
+- `terminal/src/cli/handlers/maintain.js`
+- `core/runtime/node/backend/tests/services/futureProofing.test.js`
 
 **参考文档：**
 - docs/07_OPS_运维/OPS-MAN/[OPS-MAN-168] 弱模型护栏与维护子系统登记.md
@@ -2921,9 +2921,9 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 ### 仓库层级板块结构守卫(npm run check:layout·根目录白名单/docs 索引/层级登记/任务入口)  `repo-layout`
 
 **先读这些文件：**
-- `scripts/ci/check-repo-layout.js`
-- `scripts/ci/repo-layout-baseline.json`
-- `scripts/tests/check-repo-layout.test.js`
+- `core/scripts/ci/check-repo-layout.js`
+- `core/scripts/ci/repo-layout-baseline.json`
+- `core/scripts/tests/check-repo-layout.test.js`
 - `package.json`
 - `.github/workflows/pr-gate.yml`
 
@@ -2936,7 +2936,7 @@ node --test runtime/node/backend/tests/cli/handlers/msgHandler.test.js
 
 ```bash
 npm run check:layout
-node --test scripts/tests/check-repo-layout.test.js
+node --test core/scripts/tests/check-repo-layout.test.js
 ```
 
 ---

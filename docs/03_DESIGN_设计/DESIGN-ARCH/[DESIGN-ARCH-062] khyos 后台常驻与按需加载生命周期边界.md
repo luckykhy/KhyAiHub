@@ -7,7 +7,7 @@
 - 关联代码:
   - `services/backend/src/services/serviceLifecyclePolicy.js`(纯叶子 SSoT)
   - `services/backend/src/bootstrap/prefetch.js`(deferredPrefetch 策略驱动)
-  - `scripts/check-lifecycle-policy.js`(防漂移守卫)
+  - `core/scripts/check-lifecycle-policy.js`(防漂移守卫)
   - `services/backend/tests/services/serviceLifecyclePolicy.test.js`(契约测试)
   - `flagRegistry.js` 主门 `KHY_LIFECYCLE_POLICY`
 
@@ -72,7 +72,7 @@ for (const entry of policy.listStartupSchedule(process.env, mode)) {
 延迟值、emit 文案、调度顺序全部源自策略且策略值 = 改造前现值 → **零功能回归**。
 轻量模式 gatewayWarmup 的 `!== 'false'` 门判定保留在 runner body 内,逐字节保留原语义。
 
-## 5. 防漂移守卫:scripts/check-lifecycle-policy.js
+## 5. 防漂移守卫:core/scripts/check-lifecycle-policy.js
 
 纯读文件 + 正则,退出码非 0 即 fail(并入仓库既有 `check-*.js` 守卫批处理):
 

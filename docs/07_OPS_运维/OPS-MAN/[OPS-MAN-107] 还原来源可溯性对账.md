@@ -1,7 +1,7 @@
 # [OPS-MAN-107] 还原来源可溯性对账
 
-> 本文件由 `scripts/restore-provenance.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/restoreProvenance.js`，再重新生成。
+> 本文件由 `core/scripts/restore-provenance.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/restoreProvenance.js`，再重新生成。
 
 ## 这一层闭合什么：captureMode / includesUncommitted 是死字段
 
@@ -28,10 +28,10 @@
 到底等于哪个 git 状态」从一句会误导的「commit X」，变成一次诚实的裁决。
 
 ```bash
-node scripts/restore-check-format.js ./Khy-OS --json     # ① 格式看得懂吗？（105）
+node core/scripts/restore-check-format.js ./Khy-OS --json     # ① 格式看得懂吗？（105）
 khy restore ./Khy-OS                                     # ② 解密还原
-node scripts/restore-verify-complete.js ./Khy-OS --json  # ③ 文件数对得上吗？（095）
-node scripts/restore-provenance.js ./Khy-OS --json       # ④ 这源码到底等于哪个 git 状态？（本层）
+node core/scripts/restore-verify-complete.js ./Khy-OS --json  # ③ 文件数对得上吗？（095）
+node core/scripts/restore-provenance.js ./Khy-OS --json       # ④ 这源码到底等于哪个 git 状态？（本层）
 ```
 
 ## 判定档：来源诚实门（最保守优先 · 没有正面证据绝不谎称 clean）

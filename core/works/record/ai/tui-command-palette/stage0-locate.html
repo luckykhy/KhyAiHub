@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: stage0-locate.md -->
+<title>阶段 0：定位（只读） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>tui-command-palette<span class="sep">›</span>阶段 0：定位（只读）</div>
+      <header class="hero reveal"><h1>阶段 0：定位（只读）</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#阶段-0-定位-只读">阶段 0：定位（只读）</a></li><li class="lvl-2"><a href="#0-1-grep-定位表">0.1 grep 定位表</a></li><li class="lvl-2"><a href="#0-2-命令表">0.2 命令表</a></li><li class="lvl-2"><a href="#0-3-阶段-1-4-的落点-先定-避免改到命令实现本身">0.3 阶段 1–4 的落点（先定，避免改到命令实现本身）</a></li><li class="lvl-2"><a href="#0-4-截图工具链-阶段-4-用">0.4 截图工具链（阶段 4 用）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="阶段-0-定位-只读">阶段 0：定位（只读）<a class="anchor" href="#阶段-0-定位-只读" aria-label="锚点">#</a></h1>
+<blockquote><p>任务：把 khy-os TUI 的 <code>/</code> 命令菜单从「模糊匹配候选列表」重构成「命令面板」。<br>本阶段只定位，不改任何文件。</p></blockquote>
+<h2 id="0-1-grep-定位表">0.1 grep 定位表<a class="anchor" href="#0-1-grep-定位表" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>要找什么</th><th>文件</th><th>行号</th><th>说明</th></tr></thead><tbody><tr><td><strong>菜单组件</strong></td><td><code>runtime/node/backend/src/cli/tui/ink-components/CompletionMenu.js</code></td><td>239</td><td><code>function CompletionMenu(</code> —— 组件本体（371 行）</td></tr><tr><td>几何计算</td><td>同上</td><td>144</td><td><code>menuGeom()</code> —— labelWidth / descMax / badgeWidth 三档横向预算</td></tr><tr><td><strong>账本</strong></td><td>同上</td><td>221</td><td><code>menuRowCount()</code> —— 帧高单一真源，扣行数必须 == 画出行数</td></tr><tr><td>页大小</td><td>同上</td><td>114</td><td><code>perPageFor(maxRows)</code> —— 宽高双约束，每页几条</td></tr><tr><td>帧放不放得下</td><td>同上</td><td>124</td><td><code>frameFits(maxRows)</code> —— 放不下就整框让位</td></tr><tr><td><strong>头行</strong></td><td>同上</td><td>198</td><td><code>headerLabel()</code> —— <code>匹配 ${total} 条 · 第 N/M 页</code>（问题 6 的来源）</td></tr><tr><td><strong>底栏</strong></td><td>同上</td><td>41</td><td><code>footerLabel()</code> —— <code>斜杠命令 · 第 N 页 · 回车执行 · 左右键翻页 · Esc 取消 · 点击选中</code></td></tr><tr><td>命中高亮区间</td><td>同上</td><td>63</td><td><code>matchRange(label, query)</code> —— 命中字符区间（切段加粗）</td></tr><tr><td><strong>渲染点（4 处）</strong></td><td><code>App.js</code></td><td>36 / 9007</td><td>require + 区域⑤ 渲染</td></tr><tr><td></td><td><code>appRender.js</code></td><td>256</td><td>Preview 分支渲染</td></tr><tr><td></td><td><code>PreviewLayout.js</code></td><td>37 / 335</td><td>require + 宽屏渲染（菜单在输入框正上方）</td></tr><tr><td></td><td><code>ChatColumn.js</code></td><td>28 / 192</td><td>require + CC 模式渲染</td></tr><tr><td><strong>候选来源</strong></td><td><code>src/cli/tui/hooks/useCompletions.js</code></td><td>88</td><td><code>computeSlash(value)</code> —— 一级/二级菜单分流</td></tr><tr><td>条目装配</td><td>同上</td><td>144–151</td><td><code>items = names.map(cmd =&gt; ({value,label,desc,category}))</code></td></tr><tr><td>说明取词</td><td>同上</td><td>38</td><td><code>slashDescription(cmd)</code> —— 从 <code>router.SLASH_COMMANDS</code> 建 <code>_slashMeta</code></td></tr><tr><td>类目取词</td><td>同上</td><td>71</td><td><code>slashCategory(cmd)</code> —— 从 <code>commandSchema.getBuiltinSlashCommands()</code></td></tr><tr><td>二级枚举</td><td>同上</td><td>105</td><td><code>getMenuSubCommands()[parentCmd]</code> —— 参数提示模式的数据源</td></tr><tr><td>接受补全</td><td>同上</td><td>285</td><td><code>applyCompletion()</code> —— Tab/点击写回缓冲区</td></tr><tr><td><strong>分页逻辑</strong></td><td><code>App.js</code></td><td>8295–8306</td><td><code>_cmPerPage</code> / <code>_completionPage = floor(selectedIndex / perPage)</code></td></tr><tr><td></td><td><code>App.js</code></td><td>8392–8396</td><td><code>completionH = menuRowCount(_completionMenuProps)</code> —— 账本定稿</td></tr><tr><td></td><td><code>appViewportLayout.js</code></td><td>94–105 / 191–194</td><td><strong>平行实现</strong>（Preview 分支的同一套账本，必须同源改）</td></tr><tr><td><strong>命中高亮样式</strong></td><td><code>CompletionMenu.js</code></td><td>324</td><td><code>backgroundColor: selected ? 'cyan' : undefined</code> —— <strong>蓝底反色</strong>（问题 2）</td></tr><tr><td></td><td>同上</td><td>299–306</td><td>命中段 <code>bold: s.match</code> —— 加粗无底色</td></tr><tr><td><strong>主题色定义</strong></td><td>同上</td><td>80–89</td><td><code>CATEGORY_COLORS</code>：<code>model→magenta</code>（<strong>紫色来源</strong>）、<code>dev→green</code>、<code>workflow→blueBright</code>…</td></tr><tr><td></td><td>同上</td><td>100–106</td><td><code>categoryColor(item)</code> —— 未选中行前景色</td></tr><tr><td></td><td><code>src/cli/tui/theme/tuiPalette.js</code></td><td>11–33</td><td><code>NORMAL</code>/<code>HIGH</code> 两档色板（fg/muted/dim/accent/border/sep）</td></tr><tr><td><strong>命令注册表</strong></td><td><code>src/constants/commandSchema.js</code></td><td>928–1011</td><td><code>CATEGORY_BY_COMMAND</code> —— 现类目词表（model/data/security/dev/workflow/system/analysis）</td></tr><tr><td></td><td>同上</td><td>1013+</td><td><code>BUILTIN_SLASH_COMMANDS</code> —— 213 条内建命令（<code>{cmd,label,desc,route}</code>）</td></tr><tr><td></td><td>同上</td><td>2203</td><td><code>inferCategory(name)</code></td></tr><tr><td></td><td>同上</td><td>2304</td><td><code>getMenuSubCommands()</code> —— 133 条命令有子命令枚举</td></tr><tr><td></td><td>同上</td><td>2314</td><td><code>getBuiltinSlashCommands()</code></td></tr><tr><td></td><td><code>src/cli/commandRegistry.js</code></td><td>119 / 174 / 272</td><td><code>register()</code> / <code>getAll()</code> / <code>toSlashCommands()</code> —— 动态注册表</td></tr><tr><td></td><td><code>src/cli/router.js</code></td><td>—</td><td><code>SLASH_COMMANDS</code> —— 252 条</td></tr><tr><td></td><td><code>src/cli/slashExtraCommands.js</code></td><td>61</td><td><code>mergeExtraCommands()</code> —— 合并后 <strong>260 条</strong></td></tr><tr><td><strong>排序内核</strong></td><td><code>src/cli/repl/slashCommandFilter.js</code></td><td>52</td><td><code>rankSlashCommands()</code> —— prefix=3 / cmd-substring=2 / desc-substring=1</td></tr><tr><td></td><td><code>src/cli/tui/slashMenuFilter.js</code></td><td>58</td><td><code>slashMenuCommandNames()</code> —— 路由到上面那个 SSOT</td></tr><tr><td><strong>输入框 ↔ 菜单</strong></td><td><code>PromptFrame.js</code></td><td>68</td><td><code>MARKER_W = 2</code>（<code>&quot;❯ &quot;</code> / <code>&quot;  &quot;</code>）</td></tr><tr><td></td><td>同上</td><td>440–480</td><td><code>_renderPromptRow()</code> —— legacy 用 <code>'&gt; '</code>，borderless 用 <code>'› '</code></td></tr><tr><td></td><td>同上</td><td>584–590</td><td><code>caretProps</code> —— borderless = 下划线光标，legacy = 反白块光标</td></tr><tr><td></td><td><code>App.js</code></td><td>8093+</td><td><code>_completionMarginLeft</code> —— 菜单横向对齐输入光标列（<code>KHY_COMPLETION_FOLLOW_CURSOR</code>）</td></tr><tr><td></td><td><code>App.js</code></td><td>8342–8400</td><td><code>_completionMenuProps</code> / <code>completionH</code> —— 账本与 paint 的同一对象</td></tr></tbody></table>
+<h2 id="0-2-命令表">0.2 命令表<a class="anchor" href="#0-2-命令表" aria-label="锚点">#</a></h2>
+<p>完整 260 行见 <a href="command-table.html"><code>command-table.md</code></a>（命令 | 现分组 | 说明原文 | 是否含 CC 备注）。</p>
+<p>实测汇总：</p>
+<table><thead><tr><th>指标</th><th>值</th></tr></thead><tbody><tr><td><code>router.SLASH_COMMANDS</code></td><td>252</td></tr><tr><td><code>mergeExtraCommands</code> 后</td><td><strong>260</strong></td></tr><tr><td><code>getBuiltinSlashCommands()</code></td><td>213</td></tr><tr><td>有子命令枚举（<code>getMenuSubCommands</code>）</td><td>133</td></tr><tr><td>说明含「对齐 Claude Code」</td><td><strong>62</strong></td></tr><tr><td>说明含「→ khy X」别名式备注</td><td>19</td></tr><tr><td>现类目分布</td><td>dev 81 / workflow 72 / default 47 / model 23 / data 12 / security 11 / system 11 / analysis 3</td></tr></tbody></table>
+<p><code>default</code>（47 条）全是<strong>未登记</strong>的命令 —— 设计/工程技能族（<code>/code-review-and-quality</code>、<code>/test-driven-development</code>、<code>/init-project</code>…）与运行时杂项（<code>/study</code>、<code>/role</code>、<code>/mind</code>、<code>/pool</code>…）。这些在菜单里以 <code>category: 'default'</code> 落灰。</p>
+<h2 id="0-3-阶段-1-4-的落点-先定-避免改到命令实现本身">0.3 阶段 1–4 的落点（先定，避免改到命令实现本身）<a class="anchor" href="#0-3-阶段-1-4-的落点-先定-避免改到命令实现本身" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>阶段</th><th>只动这些文件</th></tr></thead><tbody><tr><td>1 数据与分组</td><td>新增 <code>src/cli/tui/commandPanelModel.js</code>（纯模型）+ <code>src/cli/tui/recentCommandsStore.js</code>（持久化）；<code>src/constants/commandSchema.js</code> 追加字段（<strong>不改</strong> <code>inferCategory</code> 等既有语义）；<code>useCompletions.js</code> 装配条目</td></tr><tr><td>2 布局与高亮</td><td><code>CompletionMenu.js</code>（四列 + 新底栏 + 浅灰选中行）；账本 <code>menuRowCount()</code> 同步</td></tr><tr><td>3 输入框与菜单协同</td><td><code>appKeyHandler.js</code>（Esc/Tab/Enter/←→）；<code>PromptFrame.js</code>（菜单开启时的 <code>› </code> + 块状光标）</td></tr><tr><td>4 验证</td><td><code>tests/tui/</code> 新增断言 + 截图脚本</td></tr></tbody></table>
+<p><strong>不碰</strong>：<code>src/cli/handlers/</code>（命令实现）、<code>runtime/boot/kernel/</code>、<code>src/cli/router.js</code> 的路由语义。</p>
+<h2 id="0-4-截图工具链-阶段-4-用">0.4 截图工具链（阶段 4 用）<a class="anchor" href="#0-4-截图工具链-阶段-4-用" aria-label="锚点">#</a></h2>
+<p>本机无 puppeteer/playwright/node-pty/ImageMagick。实测可行链路：</p>
+<pre><code>ink.render(真实组件树, {stdout: 假TTY})  →  ANSI 帧
+      ↓ ANSI → HTML（自写 SGR 解析）
+      ↓ msedge --headless --screenshot
+   PNG</code></pre>
+<p><code>msedge.exe</code> 位于 <code>C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe</code>（158/159 双版本）。ink 6.8.0 + react 19.3.0 已在 <code>runtime/node/backend/node_modules</code>。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../core/works/record/ai/tui-command-palette/shots/06-home-80-selected.html"><div class="dir">← 上一篇</div><div class="ttl">首页选中第 6 条（选中行 = 浅灰底 + 加粗白字，无蓝底反色）· 80 列</div></a><a class="next" href="../../../../../core/works/record/ai/tui-command-palette/stage1-data-and-groups.html"><div class="dir">下一篇 →</div><div class="ttl">阶段 1 报告 — 数据与分组</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../";window.__KHY_CUR__="core/works/record/ai/tui-command-palette/stage0-locate.html";</script>
+<script src="../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

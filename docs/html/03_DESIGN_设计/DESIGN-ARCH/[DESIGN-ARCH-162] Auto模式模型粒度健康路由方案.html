@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-162] Auto模式模型粒度健康路由方案.md -->
 <title>[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,13 +25,13 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>03_DESIGN_设计<span class="sep">›</span>DESIGN-ARCH<span class="sep">›</span>[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案</div>
       <header class="hero reveal"><h1>[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-162-auto-模式模型粒度健康路由方案">[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案</a></li><li class="lvl-2"><a href="#0-一句话结论">0. 一句话结论</a></li><li class="lvl-2"><a href="#1-需求五问-runtime-008-规则-6">1. 需求五问（RUNTIME-008 / 规则 6）</a></li><li class="lvl-2"><a href="#2-根因-粒度错配-证据链">2. 根因：粒度错配（证据链）</a></li><li class="lvl-2"><a href="#3-设计-两个新单元-一处消费">3. 设计：两个新单元 + 一处消费</a></li><li class="lvl-3"><a href="#3-1-modelhealthledger-js-纯叶子-零-io-确定性-绝不抛">3.1 `modelHealthLedger.js` —— 纯叶子（零 IO、确定性、绝不抛）</a></li><li class="lvl-3"><a href="#3-2-automodelrouting-js-io-壳-候选池-双写-探活复活">3.2 `autoModelRouting.js` —— IO 壳（候选池 + 双写 + 探活复活）</a></li><li class="lvl-3"><a href="#3-3-运行时消费-auto-分支重排-核心变更点">3.3 运行时消费：auto 分支重排（核心变更点）</a></li><li class="lvl-2"><a href="#4-兼容-回退矩阵">4. 兼容 / 回退矩阵</a></li><li class="lvl-2"><a href="#5-红线自查-对照-agents-md-工程规则">5. 红线自查（对照 AGENTS.md 工程规则）</a></li><li class="lvl-2"><a href="#6-落地阶段-process-008-登记-feature-ownership-json">6. 落地阶段（PROCESS-008，登记 `FEATURE-OWNERSHIP.json`）</a></li><li class="lvl-2"><a href="#7-验收判据">7. 验收判据</a></li><li class="lvl-2"><a href="#8-涉及文件清单">8. 涉及文件清单</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-162-auto-模式模型粒度健康路由方案">[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案</a></li><li class="lvl-2"><a href="#0-一句话结论">0. 一句话结论</a></li><li class="lvl-2"><a href="#1-需求五问-runtime-008-规则-6">1. 需求五问（RUNTIME-008 / 规则 6）</a></li><li class="lvl-2"><a href="#2-根因-粒度错配-证据链">2. 根因：粒度错配（证据链）</a></li><li class="lvl-2"><a href="#3-设计-两个新单元-一处消费">3. 设计：两个新单元 + 一处消费</a></li><li class="lvl-3"><a href="#3-1-modelhealthledger-js-纯叶子-零-io-确定性-绝不抛">3.1 `modelHealthLedger.js` —— 纯叶子（零 IO、确定性、绝不抛）</a></li><li class="lvl-3"><a href="#3-2-automodelrouting-js-io-壳-候选池-双写-探活复活">3.2 `autoModelRouting.js` —— IO 壳（候选池 + 双写 + 探活复活）</a></li><li class="lvl-3"><a href="#3-3-运行时消费-auto-分支重排-核心变更点">3.3 运行时消费：auto 分支重排（核心变更点）</a></li><li class="lvl-2"><a href="#4-兼容-回退矩阵">4. 兼容 / 回退矩阵</a></li><li class="lvl-2"><a href="#5-红线自查-对照-agents-md-工程规则">5. 红线自查（对照 AGENTS.md 工程规则）</a></li><li class="lvl-2"><a href="#6-落地阶段-process-008-登记-feature-ownership-json">6. 落地阶段（PROCESS-008，登记 `FEATURE-OWNERSHIP.json`）</a></li><li class="lvl-2"><a href="#7-验收判据">7. 验收判据</a></li><li class="lvl-2"><a href="#8-涉及文件清单">8. 涉及文件清单</a></li><li class="lvl-2"><a href="#9-2026-12-07-增补-软排序-请求内失败重排">9. 2026-12-07 增补：软排序 + 请求内失败重排</a></li><li class="lvl-3"><a href="#9-1-软排序-khy-auto-model-soft-score-默认开">9.1 软排序（`KHY_AUTO_MODEL_SOFT_SCORE`，默认开）</a></li><li class="lvl-3"><a href="#9-2-请求内失败重排-khy-auto-model-rerank-默认开">9.2 请求内失败重排（`KHY_AUTO_MODEL_RERANK`，默认开）</a></li><li class="lvl-3"><a href="#9-3-模型-key-归一-顺带修复的静默失效">9.3 模型 key 归一（顺带修复的静默失效）</a></li><li class="lvl-3"><a href="#9-4-文件与验证">9.4 文件与验证</a></li></ul></nav>
       <article class="doc-body">
-<p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
-<blockquote><p><strong>标记依据</strong>：7 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。</p></blockquote>
+<p>&lt;!-- IMPL-STATUS: done --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-12-07 · 已实施到 S3（2026-12-07 用户裁决），状态据此校正 --&gt;</p>
+<blockquote><p><strong>标记依据</strong>：<code>autoModelRouting.js</code> / <code>modelHealthLedger.js</code> 已落地，应用分支在<br><code>aiGatewayGenerateMethod.js</code> 的 auto 分支（winner + <code>routingMode.isApplyEnabled</code>），<br>2026-12-07 起阶段 S3 默认生效；586 条 select 样本可复算。</p></blockquote>
 <h1 id="design-arch-162-auto-模式模型粒度健康路由方案">[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案<a class="anchor" href="#design-arch-162-auto-模式模型粒度健康路由方案" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: PROCESS-008, RUNTIME-002, RUNTIME-003 -->
-<blockquote><p><strong>状态</strong>：已批准待实施（S1 观察者档起步，见 §6）<br><strong>范围</strong>：<code>services/backend/src/services/gateway/**</code> 的 auto 选型链路与成败记账路径。<br><strong>不改</strong> <code>toolUseLoopCore.js</code> / <code>replSession.js</code> / <code>toolUseLoop/*</code>（在途神文件重构线，任务 #7），<br>亦不改 <code>modelRouter.js</code> 的钉选（userPinned/strict）语义——钉选渠道绝不擅自换模型是既定红线。<br><strong>上游依赖</strong>：<code>autoModelSelect.js</code>（现成的模型粒度纯排序 <code>rankAutoModels</code>）、<br><code>_recordAdapterFailure</code> 的 <code>meta.model</code> 归因（已存在，见 §1 证据 E4）、<br><code>aiGateway.js</code> 的 <code>_probeCooldownUntil</code> 探活机制（复活用）。</p></blockquote>
+<blockquote><p><strong>状态</strong>：<strong>S3 已生效（2026-12-07，用户裁决）</strong>。S1 观察期实测 586 条 select / 96 条<br>legacy-rank 分歧，均已解释（legacy 仍在送渠道默认模型）；回退 = <code>KHY_ROUTE_APPLY=0</code><br>或 <code>KHY_ROUTE_APPLY_STAGE=S1</code>，仍是一个 env。本批同时补两项：候选先跳过通道级快失败<br>冷却；按 <code>requiredContextTokens</code> 剔除装不下当前会话的窗口（未知窗口保留、全装不下保留全池）。<br><strong>范围</strong>：<code>services/backend/src/services/gateway/**</code> 的 auto 选型链路与成败记账路径。<br><strong>不改</strong> <code>toolUseLoopCore.js</code> / <code>replSession.js</code> / <code>toolUseLoop/*</code>（在途神文件重构线，任务 #7），<br>亦不改 <code>modelRouter.js</code> 的钉选（userPinned/strict）语义——钉选渠道绝不擅自换模型是既定红线。<br><strong>上游依赖</strong>：<code>autoModelSelect.js</code>（现成的模型粒度纯排序 <code>rankAutoModels</code>）、<br><code>_recordAdapterFailure</code> 的 <code>meta.model</code> 归因（已存在，见 §1 证据 E4）、<br><code>aiGateway.js</code> 的 <code>_probeCooldownUntil</code> 探活机制（复活用）。</p></blockquote>
 <h2 id="0-一句话结论">0. 一句话结论<a class="anchor" href="#0-一句话结论" aria-label="锚点">#</a></h2>
 <p>Auto 模式「总会路由到不能用的模型」的根因是<strong>决策粒度与健康粒度双双停在 adapter 级</strong>：<br><code>autoSelectModel</code> 每次选的是渠道、落地的是该渠道的<strong>默认模型</strong>，模型从未被 auto 选过；<br>而「不能可用」恰恰多是<strong>模型级</strong>事实（默认模型 404 / 账号未开通 / 复合路由 id 漏到上游）。<br>本方案把 auto 收敛到 <code>(adapter, model)</code> 二元组：新增模型粒度健康账本 + 跨渠道候选池，<br>运行时按「渠道优先旧序 → 全局 rank」重排（用户裁决：跨渠道全局选模型），<br>失败级联沿同一 rank 顺序落到次优<strong>二元组</strong>而非次优渠道的默认模型。<br>全程按 <code>PROCESS-008</code> 走 S1 观察者档：先只记分歧样本，样本达标后一次性人工升 S2 生效。</p>
 <h2 id="1-需求五问-runtime-008-规则-6">1. 需求五问（RUNTIME-008 / 规则 6）<a class="anchor" href="#1-需求五问-runtime-008-规则-6" aria-label="锚点">#</a></h2>
@@ -91,8 +92,9 @@ else: 池未就绪/全灭 → 逐字节走今日 autoSelectModel 旧路径</code
 <p>listModels 单次调用带既有 3s 超时形态（<code>aiGatewayRoutingMethods.js:1799</code> 同源）。</p>
 <ul><li><strong>PROCESS-010</strong>：架构决策由用户三裁决点驱动（§1 表），AI 实现，人验收。</li></ul>
 <h2 id="6-落地阶段-process-008-登记-feature-ownership-json">6. 落地阶段（PROCESS-008，登记 <code>FEATURE-OWNERSHIP.json</code>）<a class="anchor" href="#6-落地阶段-process-008-登记-feature-ownership-json" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>阶段</th><th>内容</th><th>毕业条件</th></tr></thead><tbody><tr><td><strong>S1 观察者</strong>（首版）</td><td>实际路由<strong>照旧</strong>；后台并行算 <code>ranked[0]</code>，落盘分歧样本：「旧选了 (A,m_bad) 且失败 / 新会选 (B,m_ok)」至 <code>.khy/ruleguard/auto-route.jsonl</code>。账本双写<strong>真实生效</strong>（只写不读路由）</td><td>≥200 样本且无解释不了的样本</td></tr><tr><td>S2 顾问</td><td>状态行提示「auto 会改选 X」，路由照旧</td><td>≥50 提示、误报 &lt;10%</td></tr><tr><td>S3 门禁（生效）</td><td>§3.3 全量生效</td><td>≥20 次真实跳过、豁免率 &lt;20%</td></tr></tbody></table>
+<table><thead><tr><th>阶段</th><th>内容</th><th>毕业条件</th></tr></thead><tbody><tr><td><strong>S1 观察者</strong>（已过）</td><td>实际路由<strong>照旧</strong>；后台并行算 <code>ranked[0]</code>，落盘分歧样本：「旧选了 (A,m_bad) 且失败 / 新会选 (B,m_ok)」至 ruleguard/auto-route.jsonl。账本双写<strong>真实生效</strong>（只写不读路由）</td><td>≥200 样本且无解释不了的样本（2026-12-07 实测 586）</td></tr><tr><td>S2 顾问（已过）</td><td>状态行提示「auto 会改选 X」，路由照旧（<code>modeAxisStatus.emitObserve</code>）</td><td>≥50 提示、误报 &lt;10%</td></tr><tr><td><strong>S3 生效（2026-12-07 起默认）</strong></td><td>§3.3 全量生效；另加通道级冷却跳过与 <code>requiredContextTokens</code> 窗口过滤</td><td>≥20 次真实跳过、豁免率 &lt;20%（由 route-replay 与运行日志复算）</td></tr></tbody></table>
 <p>升档是人的决定；每档回滚 = 一个 env（门关即回退）。守卫侧只需在登记表留<br><code>stage/samples/rollback/executorStage</code> 字段，本机制非拦截型 gate，由<br><code>check-rollout-stage.js</code> 覆盖率兜住登记漂移。</p>
+<p>阶段解析 fail-safe：未设置/空 → 常量（S3）；显式 <code>S1/S2/S3</code> → 按写值；<strong>显式写错</strong><br>（如 <code>S01</code>、<code>S4</code>、<code>stage1</code>）→ 回落 <strong>S1（只观察不改道）</strong>。配置拼错时宁可少改道，<br>绝不 fail-open 到更高阶段（评审发现并修正）。</p>
 <h2 id="7-验收判据">7. 验收判据<a class="anchor" href="#7-验收判据" aria-label="锚点">#</a></h2>
 <ul><li><strong>A1</strong>（主诉复诊）：auto 指向默认模型必 404 的渠道 → 第 1 次失败并记账；</li></ul>
 <p>TTL 内第 2 次请求不再出现该 404，直落可用模型，状态行点名跳过原因。<br>  （S3 档后测；S1 档以分歧样本账本可回放为验收）</p>
@@ -100,9 +102,36 @@ else: 池未就绪/全灭 → 逐字节走今日 autoSelectModel 旧路径</code
 <p>IO 壳用注入时钟测 TTL/复活。</p>
 <h2 id="8-涉及文件清单">8. 涉及文件清单<a class="anchor" href="#8-涉及文件清单" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>动作</th><th>文件</th></tr></thead><tbody><tr><td>新增（纯叶子）</td><td><code>services/backend/src/services/gateway/modelHealthLedger.js</code></td></tr><tr><td>新增（IO 壳）</td><td><code>services/backend/src/services/gateway/autoModelRouting.js</code></td></tr><tr><td>改（auto 分支消费 + 双写挂点）</td><td><code>services/backend/src/services/gateway/aiGatewayGenerateMethod.js</code></td></tr><tr><td>改（旧边界注释订正，删「留作后续」）</td><td><code>services/backend/src/services/gateway/autoModelSelect.js</code></td></tr><tr><td>登记</td><td><code>services/backend/src/services/flagRegistry.js</code>、<code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>、<code>docs/10_规范/registry/RULES-REGISTRY.json</code></td></tr><tr><td>测试</td><td><code>tests/</code> 两叶子单测 + auto 路由集成用例（A1–A4 各一）</td></tr></tbody></table>
+<h2 id="9-2026-12-07-增补-软排序-请求内失败重排">9. 2026-12-07 增补：软排序 + 请求内失败重排<a class="anchor" href="#9-2026-12-07-增补-软排序-请求内失败重排" aria-label="锚点">#</a></h2>
+<blockquote><p>来源：用户要求参考 openrouter（Rikkawaii/openrouter）的评分化路由。该项目的<br>composite score = <code>baseWeight + 失败率 + 延迟 EMA + 并发负载</code>，并在失败后<strong>重评分剩余节点</strong>。<br>本批只取其中两项，硬健康语义（broken/tripped/探活）不变。</p></blockquote>
+<h3 id="9-1-软排序-khy-auto-model-soft-score-默认开">9.1 软排序（<code>KHY_AUTO_MODEL_SOFT_SCORE</code>，默认开）<a class="anchor" href="#9-1-软排序-khy-auto-model-soft-score-默认开" aria-label="锚点">#</a></h3>
+<ul><li>位置：纯叶子 <code>rankAutoModels</code> 的<strong>主键全等</strong>之后（tier 距离 → 能力 → 来源 → 软分 → 原下标）。</li></ul>
+<p>软分只解决同档同源候选之间的先后，不会把明显更贴合的档位挤掉。</p>
+<ul><li>输入三列（全部由 IO 壳富集，叶子不读 IO）：<ul><li>成功延迟 EWMA：<code>modelHealthLedger.latency</code>，alpha 0.3，陈旧样本（&gt;30min）按中性；</li><li>在途数：<code>adapterInflight</code>（进程内每通道计数，挂在 <code>_generateWithAdapterIsolation.run()</code></li></ul></li></ul>
+<p>的 finally，release 幂等）；</p>
+<ul><li>失败衰减惩罚：<code>modelHealthLedger.history</code>，距上次失败按半衰期（5min）指数衰减</li></ul>
+<p>—— 硬账本负责「能不能选」，软惩罚负责「恢复期排多后」，不再是 TTL 处一步跳回。</p>
+<ul><li>冷启动：延迟未知 → 0.5 中性、无在途 → 0、无失败史 → 0。全部未知时软分恒定，</li></ul>
+<p>位次回落到原下标（默认路径逐字节不变，<code>autoModelSelect.headRevert.test.js</code> 仍绿）。</p>
+<ul><li>输出：只在软排序路径追加 <code>soft</code> 列（route-replay 可解释位次），默认路径仍是四键。</li><li>回退：<code>KHY_AUTO_MODEL_SOFT_SCORE=0</code>。</li></ul>
+<h3 id="9-2-请求内失败重排-khy-auto-model-rerank-默认开">9.2 请求内失败重排（<code>KHY_AUTO_MODEL_RERANK</code>，默认开）<a class="anchor" href="#9-2-请求内失败重排-khy-auto-model-rerank-默认开" aria-label="锚点">#</a></h3>
+<ul><li>触发：级联中任一 (adapter, model) 失败（<code>_recordAdapterFailureWithAttachment</code> 同时记入</li></ul>
+<p>本轮失败集合与失败类型），下一次外层迭代前调用 <code>autoModelRouting.rank(..., { exclude })</code>。</p>
+<ul><li>动作：<ol><li><strong>剔除</strong>本轮已失败的 <code>(adapter, model)</code>（<code>skipped.reason='failed_this_turn'</code>）；</li><li>剩余未试通道按模型级 rank 位次重排（rank 外的保持原相对顺序垫后）；</li><li><strong>同渠道换模型</strong>：仅当该渠道此前只发生 <code>model_not_found</code>（模型级失败）且通道冷却</li></ol></li></ul>
+<p>按 <code>modelNotFoundCooldownScope</code> 可放行时，允许换池里另一个模型再试一次；<br>     429/5xx/timeout 等通道级失败不换模型（换也躲不开通道冷却）。</p>
+<ul><li>上限：2 次/请求（防 churn）；重试预算沿用既有 <code>maxTotalAttempts</code>。</li><li>冷却口径对齐：<code>rank()</code> 的通道级快失败冷却改为与级联同口径——<code>model_not_found</code> 按模型放行、</li></ul>
+<p><code>server_error</code> 按池放行（复用 <code>modelNotFoundCooldownScope</code> / <code>serverErrorCooldownScope</code>）。<br>  否则整条通道会在 rank 侧被 <code>channel_cooldown</code> 跳过，「同渠道换模型」永远看不到候选。</p>
+<ul><li>样本：新增 <code>ev:'rerank'</code> 行（失败组合、下一候选、reason），与 select/failure/outcome 按</li></ul>
+<p>turnId 可 join。</p>
+<ul><li>回退：<code>KHY_AUTO_MODEL_RERANK=0</code> → 级联严格按既有 adapter 顺序。</li></ul>
+<h3 id="9-3-模型-key-归一-顺带修复的静默失效">9.3 模型 key 归一（顺带修复的静默失效）<a class="anchor" href="#9-3-模型-key-归一-顺带修复的静默失效" aria-label="锚点">#</a></h3>
+<p>候选池里的 claude 模型名是 <code>claude-opus-5-5::auto</code>，实际送出的是剥掉后缀的裸名。<br><code>modelHealthLedger.keyOf</code> 此前不归一，导致健康账本对 <code>::auto</code> 候选<strong>恒查不到</strong>（无报错）。<br>本次统一剥 <code>::auto/::direct/::bridge</code> 后记账，窗口查表同样用归一后的裸名。</p>
+<h3 id="9-4-文件与验证">9.4 文件与验证<a class="anchor" href="#9-4-文件与验证" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>动作</th><th>文件</th></tr></thead><tbody><tr><td>新增（纯内存计数）</td><td><code>services/gateway/adapterInflight.js</code></td></tr><tr><td>新增（god-file 抽取，R2b）</td><td><code>services/gateway/autoAdapterBranch.js</code>（原 auto 选型分支 295 行逐字节搬出）</td></tr><tr><td>改（旁账/富集/排除/重排样本）</td><td><code>services/gateway/modelHealthLedger.js</code>、<code>autoModelRouting.js</code>、<code>autoModelSelect.js</code></td></tr><tr><td>改（重排接线/延迟计时/成功记账）</td><td><code>services/gateway/aiGatewayGenerateMethod.js</code>、<code>aiGatewayCooldownMethods.js</code>、<code>aiGatewayRoutingMethods.js</code></td></tr><tr><td>改（窗口兜底合并为单行，抵消 R2b）</td><td><code>services/tool/toolUseLoopCore.js</code>、<code>services/tool/loop/toolOutput.js</code></td></tr><tr><td>登记</td><td><code>utils/flagRegistry/index.js</code>、<code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code></td></tr><tr><td>测试</td><td><code>adapterInflight.test.js</code>、<code>modelHealthLedger.latency.test.js</code>、<code>autoModelSelect.softScore.test.js</code>、<code>autoModelRouting.rerank.test.js</code>、<code>autoModelRouting.observePath.test.js</code>、<code>toolOutput.test.js</code>（补「已给窗口原样返回」）</td></tr></tbody></table>
+<p>验证：node:test 125 项全绿；jest gateway 覆盖/预算/cooldown 112 项全绿；<br><code>archDebtScan</code> 无新增架构债（三处巨石均 ≤ 基线）；<code>check-rollout-stage</code> 0 error；<br><code>check-change-safety</code> / <code>check-agent-rules</code> / <code>check-gov-rules</code> / <code>check-repo-layout</code> 绿。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-161] 任务执行时延与质量优化方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-161] 任务执行时延与质量优化方案（对标 ZCode 主循环）</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-163] 图文混合输入识别增强方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-163] 图文混合输入识别增强方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

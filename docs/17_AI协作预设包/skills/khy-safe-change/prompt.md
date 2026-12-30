@@ -10,7 +10,7 @@
 - **R4 逐字节回退**：`KHY_XXX` 关闭时，行为和改动前**逐字节相同**。接线处 `try/catch`，叶子异常 fail-soft 回退旧行为。
 - **R5 严格超集**：只在旧路径**漏做/做错**处补正，绝不改变既有正确路径的输出；安全向只多封锁/多清理，不放宽。
 - **R6 真接线**：必须能从 `executeTool`（`toolCalling.js`）/ `toolUseLoop.js` / `aiManagementServer.js` 之一被 `require` 到才算"在产"。**隔离单测全绿 ≠ 在产。**
-- **R7 守卫绿**：改完跑相关单测；提交前守卫 `scripts/check-*.js`（git 钩子自动触发）必须**全绿**；绝不用 `git --no-verify` 跳过。
+- **R7 守卫绿**：改完跑相关单测；提交前守卫 `core/scripts/check-*.js`（git 钩子自动触发）必须**全绿**；绝不用 `git --no-verify` 跳过。
 - **R8 不建上帝组件**：单文件不超 **2500 行**；拆分把内聚分节抽成纯叶子，原文件同名别名 re-export 保契约。
 - **R9 诚实收尾**：如实说测了什么/几个绿/跳过了什么/哪些没做。（收尾模板见 `/khy-honest-closure`。）
 

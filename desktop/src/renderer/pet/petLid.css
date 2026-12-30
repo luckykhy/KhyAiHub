@@ -1,0 +1,23 @@
+/* 眼皮（眨眼）：肤色椭圆盖住眼睛，底色由 petEmote 按角色给（内联 background）。
+   ::after 是闭合睫毛线：一段下弯的弧，位置压在椭圆上半 —— 睁眼变闭眼的观感
+   主要靠这条线，肤色椭圆只负责把睁着的虹膜藏起来。
+   桌宠窗（PetFace）与主窗卡片（KhyPetModel 的浮雕叠层）共用这一份样式。 */
+.pet-lid {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  filter: blur(0.8px);
+  transition: opacity 60ms linear;
+  pointer-events: none;
+}
+
+.pet-lid::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 34%;
+  height: 46%;
+  border-radius: 50%;
+  border-top: 1.4px solid var(--pet-lash, rgba(74, 58, 56, 0.85));
+}

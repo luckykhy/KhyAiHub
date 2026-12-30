@@ -123,8 +123,8 @@
 
 ### 2.5 桌面端不变量（Electron / khyos-desktop）
 
-> **真源**：`[DESIGN-ARCH-078]`（桌面端与 CLI/TUI 互联方案）、`apps/khyos-desktop/` 实测代码、
-> `apps/khyos-desktop/CLAUDE.md`、`electron/main.js`（旧 ai-frontend 壳）。
+> **真源**：`[DESIGN-ARCH-078]`（桌面端与 CLI/TUI 互联方案）、`desktop/` 实测代码、
+> `desktop/CLAUDE.md`、`electron/main.js`（旧 ai-frontend 壳）。
 
 | # | 不变量 | 来源 | 验证方式 | 测试文件 |
 |---|--------|------|----------|----------|
@@ -198,10 +198,10 @@ software/khyquant/frontend/src/
 ### 3.4 桌面端测试（khyos-desktop）
 
 ```
-apps/khyos-desktop/
+desktop/
 ├── tests/
 │   └── desktopUiContract.test.js       # D1-D10 — 桌面端 UI 契约 + 合规
-├── scripts/ci/
+├── core/scripts/ci/
 │   ├── brand-replace.cjs              # 品牌替换校验 ✓
 │   └── check-api-drift.mjs            # preload API 漂移守卫 ✓
 └── src/
@@ -366,10 +366,10 @@ cd apps/ai-frontend && npx vitest run
 cd software/khyquant/frontend && npx vitest run
 
 # 桌面端测试（khyos-desktop）
-cd apps/khyos-desktop && node --test tests/desktopUiContract.test.js
+cd desktop && node --test tests/desktopUiContract.test.js
 
 # 全仓红线
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 
 # 前端体积门禁
 npm run check:frontend-size
@@ -383,8 +383,8 @@ npm run check:frontend-size
 | Web 前端 vitest | `npx vitest run`（ai-frontend） | error |
 | 移动端 vitest | `npx vitest run`（khyquant frontend） | error |
 | 桌面端契约 | `node --test tests/desktopUiContract.test.js`（khyos-desktop） | error |
-| 桌面端品牌替换 | `node scripts/ci/brand-replace.cjs`（khyos-desktop） | error |
-| 桌面端 API 漂移 | `node scripts/check-api-drift.mjs`（khyos-desktop） | error |
+| 桌面端品牌替换 | `node core/scripts/ci/brand-replace.cjs`（khyos-desktop） | error |
+| 桌面端 API 漂移 | `node core/scripts/check-api-drift.mjs`（khyos-desktop） | error |
 | 硬编码端点 | `check-agent-rules.js --changed` | error |
 | ANSI 滚动区 | `check-agent-rules.js --changed` | error |
 | 前端体积 | `check:frontend-size` | error |

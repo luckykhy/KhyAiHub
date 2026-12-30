@@ -8,7 +8,7 @@
 
 ## 1. 红线
 
-1. 前端只能通过同源 `/api/*` 访问 Khy，不得 import `runtime/node/**`，不得直连 Khy 数据库。
+1. 前端只能通过同源 `/api/*` 访问 Khy，不得 import `core/runtime/node/**`，不得直连 Khy 数据库。
 2. AI 文本能力默认走 **9100 数据面**；9090 仅用于管理面，不作为本轮前端默认上游。
 3. Token 只由部署代理/BFF 注入；浏览器 bundle、localStorage、日志、URL 均不得出现 Token。
 4. 游客可完整预览和本地使用；手机号登录是可选增强，不得作为访问前置条件。

@@ -5,7 +5,7 @@
 
 > **状态**：已实施（2026-11-16，P0–P3 全绿）。本提案只做「单模型直通 + 可解释字段 + 零硬编码清理」三件事；
 > 档位统一（performance/balanced/fast）经裁决**另案**处理，见 §5。
-> **范围**：`runtime/node/backend/src/services/gateway/modelRouter.js` 的调用面、
+> **范围**：`core/runtime/node/backend/src/services/gateway/modelRouter.js` 的调用面、
 > `src/services/gateway/upstreamModelProbe.js` 的输出消费面、
 > `src/services/dynamicPromptAssembler.js` / `src/services/perRequestAdaptationPipeline.js` 的输出外显、
 > `src/services/telemetryService.js` 的路由记录字段、
@@ -52,7 +52,7 @@
 | 三 候选过滤 | `autoModelRouting.js:13` 候选池、`ucbRouter.js:6-16` UCB1、级联在 `aiGateway.js` | **有**。单模型时由外层短路，不改内部 |
 | 四 路由决策 | `modelRouter.js:266` `resolveModelRoute()`，返回结构见 `:365-381` | **有**。附加 `explain`，不改既有 9 字段 |
 | 五 提示词适配 | `config/models/features.json:191` 家族注册表（11 维能力矩阵）；`modelFeatureRegistry.js:362-380` 编译正则；`dynamicPromptAssembler.js:571` 动态拼装；`perRequestAdaptationPipeline.js:137` 七阶段编排；缺口补偿已存在（`prompts.js:2398` `!hasNativeToolUse` 注入 `<tool_call>` 教学） | **有，且本来就独立于模型数量**。只补输出外显 |
-| 六 可观测与反馈 | `autoModelRouting.js:735-796` 决策落盘；`telemetryService.js:408` `selectRouteKey`；`scripts/ci/route-replay.js` 回放 | **有**。补单模型专用字段；反馈打通画像另行 |
+| 六 可观测与反馈 | `autoModelRouting.js:735-796` 决策落盘；`telemetryService.js:408` `selectRouteKey`；`core/scripts/ci/route-replay.js` 回放 | **有**。补单模型专用字段；反馈打通画像另行 |
 
 ### 1.2 方案第九节四个疑点——实测结论
 
@@ -195,7 +195,7 @@ env 覆盖优先级不变。**保留 `constants/models.js` 不动**——它是�
 | **P0** | `modelAvailability.js` 纯叶子 + `node:test` 用例（覆盖 §1.4 四态） | `node --test tests/gateway/modelAvailability.test.js` 全绿 | 删新文件，零调用方 |
 | **P1** | `resolveSingleModelRoute()` + `explain` 字段（可选参数注入，缺省走旧路径） | `tests/modelRouter.test.js` 仍 7/7；新用例断言单模型字段 | 撤掉调用方一处接线 |
 | **P2** | 适配层输出外显 + telemetry 记录字段 | 对比「有适配 / 无适配」两次输出断言不同 | 撤掉外显字段，行为不变 |
-| **P3** | `BUILTIN_MODEL_ROUTE_MAP` → `config/models/routing.json` | 路由决策回放逐条等价（`scripts/ci/route-replay.js`） | 恢复常量表 |
+| **P3** | `BUILTIN_MODEL_ROUTE_MAP` → `config/models/routing.json` | 路由决策回放逐条等价（`core/scripts/ci/route-replay.js`） | 恢复常量表 |
 
 每期都用**可选参数**：`undefined` → 与旧行为逐字节相同，接线是纯增量。
 
@@ -233,7 +233,7 @@ env 覆盖优先级不变。**保留 `constants/models.js` 不动**——它是�
 **基线（2026-11-16 实测，不是估的）**：
 
 ```
-cd runtime/node/backend
+cd core/runtime/node/backend
 node node_modules/jest/bin/jest.js tests/modelRouter.test.js --runInBand
 → Test Suites: 1 passed, 1 total / Tests: 7 passed, 7 total / exit=0（4.786s）
 ```
@@ -251,8 +251,8 @@ node node_modules/jest/bin/jest.js tests/modelRouter.test.js --runInBand
 | A2 默认回退 | 注入 `{state:'unprobed'}` + `defaultModelId` | `reason==='default_fallback'`，不抛、不空 |
 | A3 适配不打折 | 单模型下对比有/无适配两次输出 | `finalSystemPrompt` 不同；缺口时含补偿段 |
 | A4 既有不回归 | 上述 jest 命令 | 仍 `7 passed, 7 total` |
-| A5 叶子契约 | `node scripts/ci/check-leaf-contract.js runtime/node/backend/src/services/gateway/modelAvailability.js` | `no violations found`（须显式传路径，否则报 "No target files found"） |
-| A6 配置化等价 | `scripts/ci/route-replay.js` | P3 前后逐条等价 |
+| A5 叶子契约 | `node core/scripts/ci/check-leaf-contract.js core/runtime/node/backend/src/services/gateway/modelAvailability.js` | `no violations found`（须显式传路径，否则报 "No target files found"） |
+| A6 配置化等价 | `core/scripts/ci/route-replay.js` | P3 前后逐条等价 |
 | A7 提案门禁 | `npm run check:proposal-index`、`npm run check:changed` | 不新增 finding |
 
 > ⚠️ 本机 `check:file-ratchet` 整跑是**假通过**（base=HEAD~1，未提交改动看不见），

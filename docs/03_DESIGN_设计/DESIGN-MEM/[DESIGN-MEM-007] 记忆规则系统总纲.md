@@ -211,7 +211,7 @@ Layer 3 `permanent` 只收两类：① 用户显式要求（MR-W1/MR-T2）；②
 现状裸 unlink（§1 #10）与 MR-F4 矛盾，以实现为准改实现：`deleteMemory` 先将文件移入 `works/data/khy/T1-domains/memory/memory/.archive/` 再删索引条目；确需硬删由调用方显式传 `options.hardDelete`。归档文件名带时间戳防碰撞。本条是**修实现向规则对齐**，不是改规则迁就实现。
 
 **MR-E3（绕过 seam 检测进 CI —— E2）**
-新增 `scripts/ci/check-memory-rules.js`（或并入 `check-memory-schema.js`）：扫 `services/backend/src/**` 中对 `works/data/khy/T1-domains/memory/memory` 路径的 `writeFileSync/unlinkSync` 调用点，必须落在 memdir seam carrier 内 —— 与 `enforcementPlan.items[1]`（`.ai/` 保护路径检测）同构，把 schema `observed.bypassWrites`（autoDream/distiller）从「人工观测记录」升级为「CI 报红」。登记进 RULES-REGISTRY 时按 `[DESIGN-ARCH-111]` 绑定层模式挂 gate，不入 `&&` 硬链。
+新增 `core/scripts/ci/check-memory-rules.js`（或并入 `check-memory-schema.js`）：扫 `services/backend/src/**` 中对 `works/data/khy/T1-domains/memory/memory` 路径的 `writeFileSync/unlinkSync` 调用点，必须落在 memdir seam carrier 内 —— 与 `enforcementPlan.items[1]`（`.ai/` 保护路径检测）同构，把 schema `observed.bypassWrites`（autoDream/distiller）从「人工观测记录」升级为「CI 报红」。登记进 RULES-REGISTRY 时按 `[DESIGN-ARCH-111]` 绑定层模式挂 gate，不入 `&&` 硬链。
 
 **MR-E4（测试基线归绿并钉住语义 —— E3）**
 - 先还债：将 `tests/services/memoryTier.test.js` 与 `tests/services/memoryTrigger.test.js` 整文件改写为 `require('node:test')` 风格（裸 `beforeEach` → `t.before`/局部装配），消除落地即红；**不得**在 jest 风格文件里追加 node:test 用例（两套 runner 双扫）。
@@ -233,7 +233,7 @@ W 系列**只回答「写不写」**；T 系列**只回答「落到哪、什么�
 |---|---|---|
 | S1 | 本文评审拍板；登记 `MEMORY-005`（= MR-E1 写入口校验 + MR-E3 seam 绑定，可执行器）/ `MEMORY-006`（= MR-R1 写前必查 + MR-R3 冲突优先级，`gate=manual`，唯一依托 E4 按 MR-E5 点名）；生成规则卡；`MEMORY-RECORD-SCHEMA.json` 补登 `memdir.js` seam 进 `designatedEntries`（原 S4 内容提前，因 E3 检查器依赖该登记） | `npm run check:rules` / `rules:coverage` 通过，无死指针；`check-memory-schema.js` 行为不回退 |
 | S2 | 测试归绿：`memoryTier.test.js` / `memoryTrigger.test.js` 整文件改写 node:test（MR-E4 还债）；E1 校验闸落地为**只记录**（`rejected/reason` 返回 + 日志，`options.validate` 可选参数）；E2 `deleteMemory` 归档化 | 7 文件 **≥56 绿 / 0 红**（实测基线 54/56，见 §1#11）；改写前后各跑一次对照零语义漂移；E1 校验项逐条一例断言 |
-| S3 | E1 翻转 fail-closed（缺省拒写）；清偿 §1#5 存量债：`autoDream.js` / `distiller.js` 裸写改走 memdir seam；`scripts/ci/check-memory-rules.js` 绕过检测进 gate | 蒸馏/做梦既有测试零回归；`bypassWrites` 观测清零；检查器对 seam 外写点报红 |
+| S3 | E1 翻转 fail-closed（缺省拒写）；清偿 §1#5 存量债：`autoDream.js` / `distiller.js` 裸写改走 memdir seam；`core/scripts/ci/check-memory-rules.js` 绕过检测进 gate | 蒸馏/做梦既有测试零回归；`bypassWrites` 观测清零；检查器对 seam 外写点报红 |
 | S4 | 回忆接线核对：确认 `aiChatCore.js` 的 prime/proactive 消费点行为与 MR-R1/R2 一致；写路径加「写前检索」钩子；R2/R3 排序与优先级断言补齐（MR-E4 后半） | 手工复现：写入一条与旧记忆矛盾的偏好，观察 supersede 而非堆叠；R3 优先级表逐行测试通过 |
 
 ---
@@ -258,7 +258,7 @@ W 系列**只回答「写不写」**；T 系列**只回答「落到哪、什么�
 
 - 编号唯一：`DESIGN-MEM-007` 未与既有文档撞号（已枚举 DESIGN-MEM 目录 000–006）。
 - 语义零冲突：本文引用 001/002/006 处全部为指针 + 章节号，未复制改写其规则正文；人工对照 006 §1–§4 逐条过。
-- 守卫现状：`node scripts/ci/check-memory-schema.js` 在本文落地前后行为不变（本文不改任何被它消费的文件）。
+- 守卫现状：`node core/scripts/ci/check-memory-schema.js` 在本文落地前后行为不变（本文不改任何被它消费的文件）。
 - 测试基线（实测 2026-09-23）：7 文件 `node --test` = **56 条 / 54 绿 / 2 红**（红因 §1#11，B 类欠账）；S2 后 **≥56 绿 / 0 红**，54 条既有绿断言逐条保留。
 - E 系列覆盖完备性：§3 各系列每条规则在 §3.F 四层依托表中至少出现一层；唯一依托为 E4 的规则已逐条在 §5 点名。
 - S1 落地后：`npm run check:rules` 校验新登记的 MEMORY-005/006 双向可达。

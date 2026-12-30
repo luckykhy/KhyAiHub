@@ -1,7 +1,7 @@
 # [OPS-MAN-084] 还原自驱授权门
 
-> 本文件由 `scripts/restore-authorize.js --gen-doc` 确定性生成，请勿手改；
-> 授权逻辑改在 `scripts/lib/restoreAutonomyGate.js`，再重新生成。
+> 本文件由 `core/scripts/restore-authorize.js --gen-doc` 确定性生成，请勿手改；
+> 授权逻辑改在 `core/scripts/lib/restoreAutonomyGate.js`，再重新生成。
 
 ## 这一层在解决什么
 
@@ -21,7 +21,7 @@
 该交人时能交到人。
 
 ```bash
-node scripts/restore-authorize.js --json   # 自驱 agent 动手前先读这个
+node core/scripts/restore-authorize.js --json   # 自驱 agent 动手前先读这个
 # authorized → 自驱整条链；ask-first → 每步问人；forbidden → 整条交人
 ```
 

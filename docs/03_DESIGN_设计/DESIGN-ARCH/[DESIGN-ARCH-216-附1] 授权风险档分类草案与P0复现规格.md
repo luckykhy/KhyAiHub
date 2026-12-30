@@ -308,10 +308,10 @@ fail-closed：判不清 → 取更严档，不取更松档。
 ## 5. P0 复现测试规格（216 §8 细化；锚定真实现有测试；§5.2/§5.4/§5.3 均已执行 PASS）
 
 **本轮亲读的真实锚点**（只读，未改）：
-- [tool_engine_test.dart:150](../../../delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L150)：`test('ask does NOT block execution (not enforced)')` —— **作者自己的绿测试已把 E-A01 钉成当前行为**：注册 ask 工具 → `execute` → 断言 `r.success == true`。这就是引擎层 ask 缺口的 repro-before，无需发明。
-- [tool_engine_test.dart:7](../../../delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L7)：`makeTool({permission, onExecute})` helper —— `onExecute` 回调是执行计数器。
-- [tool_host_client_test.dart:13](../../../delivery/mobile/khy-os-client-app/test/drivers/tool_host_client_test.dart#L13)：`ToolEngine()` + `registerAll([ToolDef])` + `ToolEngineHostClient(engine)` + `invoke` → `ToolResult`；**未注册任何 ask 工具、未测 callId**（缺口所在）。
-- [wechat_approval_bridge_test.dart:7](../../../delivery/mobile/khy-os-client-app/test/wechat_approval_bridge_test.dart#L7)：`_RecordingBridge implements WechatApprovalChannel`（记录请求、返回 deny）+ `makeAskTool(effects)`（execute 追加 `ran:target`）—— **正控制已存在**：deny 时 `effects` 为空 = 被门拦下。
+- [tool_engine_test.dart:150](../../../core/delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L150)：`test('ask does NOT block execution (not enforced)')` —— **作者自己的绿测试已把 E-A01 钉成当前行为**：注册 ask 工具 → `execute` → 断言 `r.success == true`。这就是引擎层 ask 缺口的 repro-before，无需发明。
+- [tool_engine_test.dart:7](../../../core/delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L7)：`makeTool({permission, onExecute})` helper —— `onExecute` 回调是执行计数器。
+- [tool_host_client_test.dart:13](../../../core/delivery/mobile/khy-os-client-app/test/drivers/tool_host_client_test.dart#L13)：`ToolEngine()` + `registerAll([ToolDef])` + `ToolEngineHostClient(engine)` + `invoke` → `ToolResult`；**未注册任何 ask 工具、未测 callId**（缺口所在）。
+- [wechat_approval_bridge_test.dart:7](../../../core/delivery/mobile/khy-os-client-app/test/wechat_approval_bridge_test.dart#L7)：`_RecordingBridge implements WechatApprovalChannel`（记录请求、返回 deny）+ `makeAskTool(effects)`（execute 追加 `ran:target`）—— **正控制已存在**：deny 时 `effects` 为空 = 被门拦下。
 
 ### 5.1 复现 1：引擎层 ask 不强制（已有绿测试，引用即可）
 - **repro-before**：`tool_engine_test.dart:150` 现断言 `r.success==true`（ask 工具直接执行）。原始输出 = 该测试 PASS（绿）。
@@ -328,30 +328,30 @@ fail-closed：判不清 → 取更严档，不取更松档。
 
 ### 5.3 复现 3：AgentLoop 无门（已执行 PASS，2026-11-15 Flutter 真工具链）
 - **构造**（沿用 agent_loop_test.dart:38）：`AgentLoop(engine: 普通ToolEngine, config: AppConfigData(...))`；注册 ask 工具带 effects 计数。
-- **驱动**：需一个 fake model gateway，发一轮含该 ask 工具 tool_call 的响应（AgentLoop 在 [agent_loop.dart:131](../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131) 调 `_engine.execute`）。
+- **驱动**：需一个 fake model gateway，发一轮含该 ask 工具 tool_call 的响应（AgentLoop 在 [agent_loop.dart:131](../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131) 调 `_engine.execute`）。
 - **负控制**：断言 effects 非空（ask 工具经 AgentLoop 直接执行，无审批）。
 - **正控制**：`AgentLoop(engine: ApprovalGatedToolEngine(...))` → effects 为空。
-- **注**：现有 agent_loop_test.dart 只测 config/ExecutionLog，**未驱动真实工具回合**；本规格须补 fake gateway。**harness 已建并跑通**：[test/authz_agentloop_gate_test.dart](../../../delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart)（新文件名，只读作者在飞源，不改）。
+- **注**：现有 agent_loop_test.dart 只测 config/ExecutionLog，**未驱动真实工具回合**；本规格须补 fake gateway。**harness 已建并跑通**：[test/authz_agentloop_gate_test.dart](../../../core/delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart)（新文件名，只读作者在飞源，不改）。
 - **→ 已执行 PASS（2026-11-15，flutter test --no-pub 单独 invocation，exit 0，4/4）**：用本地 fake LLM `HttpServer`（loopback:0）驱动真实 `AgentLoop.run('go')` 工具回合。四条全绿且**非空转**：① 负控制——普通 `ToolEngine` 经 AgentLoop 裸跑 ask 工具，effects=`['ran:probe']`（坐实 AgentLoop 自身无门）；② 正控制 deny——`ApprovalGatedToolEngine`+`DialogApprovalChannel(confirm:false)`，confirm 恰被问一次 `['risky_thing']`、effects 为空（零副作用）；③ 正控制 allow——confirm 问一次、effects=`['ran:probe']`（执行一次）；④ **仪器自验**——断言 effects 非空 + 回合到达 `AgentPhase.executing`，若 fake gateway 没真驱动 execute 则此条红，故 ②的 effects-空断言非 vacuous。
-- **更正前轮过度保守判断（2026-11-15 实测）**：前轮记「fake gateway 须满足 ZenGate identity/HMAC/session 流程，非平凡，本轮不建」——**实测推翻**：[zen_gate.dart:476](../../../delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476) 的 `postChatCompletion` 对**非 Zen 端点**就是裸 `dio.post('$baseUrl/chat/completions')`→`_asJsonMap(resp.data)`，**无 identity/HMAC/session 派生**（那些只在 Zen 流式路）。故一个返回 `{'choices':[{'message':…tool_calls…}]}` 的本地 HttpServer 即可驱动真回合，harness 平凡可验。前轮「编不动」亦更正：AgentLoop 虽无 Flutter import，但 `flutter test` 真工具链可编（dio+config 链全解析），无需纯 Dart SDK。
-- **结构覆盖论证（2026-11-14 实测，非运行时）**：AgentLoop 全文**唯一**工具执行点是 [agent_loop.dart:131](../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131) `await _engine.execute(toolName, args)`（grep 确认无第二处、无绕过）。而 `execute` 的门行为已由 verify.dart 场景 1/2/3/8 对真实源运行时实证：基础 `ToolEngine.execute` 裸跑 ask 工具、`ApprovalGatedToolEngine.execute` 经多态派发问门。故 `AgentLoop(engine: ApprovalGatedToolEngine(...))` 的**每一轮工具调用必经门**——§5.3 缺口由「唯一执行点 + 已验 execute 多态」**结构闭合**。**全回合运行时 harness 已于 2026-11-15 建并跑通（4/4 PASS，见上）**：前轮「ZenGate 须 identity/HMAC、fake gateway 非平凡」的判断被实测推翻——非 Zen 端点路就是裸 dio.post，本地 HttpServer 即可驱动，结构论证 + 运行时实证双重闭合。
+- **更正前轮过度保守判断（2026-11-15 实测）**：前轮记「fake gateway 须满足 ZenGate identity/HMAC/session 流程，非平凡，本轮不建」——**实测推翻**：[zen_gate.dart:476](../../../core/delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476) 的 `postChatCompletion` 对**非 Zen 端点**就是裸 `dio.post('$baseUrl/chat/completions')`→`_asJsonMap(resp.data)`，**无 identity/HMAC/session 派生**（那些只在 Zen 流式路）。故一个返回 `{'choices':[{'message':…tool_calls…}]}` 的本地 HttpServer 即可驱动真回合，harness 平凡可验。前轮「编不动」亦更正：AgentLoop 虽无 Flutter import，但 `flutter test` 真工具链可编（dio+config 链全解析），无需纯 Dart SDK。
+- **结构覆盖论证（2026-11-14 实测，非运行时）**：AgentLoop 全文**唯一**工具执行点是 [agent_loop.dart:131](../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131) `await _engine.execute(toolName, args)`（grep 确认无第二处、无绕过）。而 `execute` 的门行为已由 verify.dart 场景 1/2/3/8 对真实源运行时实证：基础 `ToolEngine.execute` 裸跑 ask 工具、`ApprovalGatedToolEngine.execute` 经多态派发问门。故 `AgentLoop(engine: ApprovalGatedToolEngine(...))` 的**每一轮工具调用必经门**——§5.3 缺口由「唯一执行点 + 已验 execute 多态」**结构闭合**。**全回合运行时 harness 已于 2026-11-15 建并跑通（4/4 PASS，见上）**：前轮「ZenGate 须 identity/HMAC、fake gateway 非平凡」的判断被实测推翻——非 Zen 端点路就是裸 dio.post，本地 HttpServer 即可驱动，结构论证 + 运行时实证双重闭合。
 
 ### 5.4 复现 4：callId 接收即丢（新增测试规格，待执行）
 - **构造**：`engine.register(ToolDef(name:'spy', execute:(args) async { captured=args; return ok; }))`；`client=ToolEngineHostClient(engine)`。
-- **断言**：`await client.invoke('spy', {'k':'v'}, callId:'call_x')` → `captured` 不含 `call_x`/`callId` 任何键（[tool_host_client.dart:58](../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58) 调 `execute(name,args)` 不带 callId，也不注入 args）。
+- **断言**：`await client.invoke('spy', {'k':'v'}, callId:'call_x')` → `captured` 不含 `call_x`/`callId` 任何键（[tool_host_client.dart:58](../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58) 调 `execute(name,args)` 不带 callId，也不注入 args）。
 - **差分（施工后）**：callId 贯穿后，execute 签名/原生信封应能收到 `call_x`；断言翻成「captured 含 callId」。
-- **→ 已执行 PASS（2026-11-14，repro-before）**：独立 Dart SDK 对真实源跑通（verify.dart 场景 9）。spy 工具确捕获 `{'k':'v'}`（仪器非空转），`invoke('spy',{'k':'v'},callId:'call_x')` 后 captured **不含 callId 键、不含 call_x 值**——坐实 [tool_host_client.dart:58](../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58) 收 callId 即丢。**此 bug 由 B+ 门片不修**（callId 贯穿是 216 §3.5 独立项，仍待施工）；本条只确认 repro-before，不宣称已修。
+- **→ 已执行 PASS（2026-11-14，repro-before）**：独立 Dart SDK 对真实源跑通（verify.dart 场景 9）。spy 工具确捕获 `{'k':'v'}`（仪器非空转），`invoke('spy',{'k':'v'},callId:'call_x')` 后 captured **不含 callId 键、不含 call_x 值**——坐实 [tool_host_client.dart:58](../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58) 收 callId 即丢。**此 bug 由 B+ 门片不修**（callId 贯穿是 216 §3.5 独立项，仍待施工）；本条只确认 repro-before，不宣称已修。
 
 ### 5.5 存证与边界
 - 存证落 `works/data/khy/feedback/<task-id>/`：`complaint.md` / `repro-before.txt`（原始输出）/ `differential.md`（≥2 候选病因）/ `repro-after.txt`。
-- **工具链现状（2026-11-14 更新）**：已落独立 **Dart SDK 3.14.0**（官方 dart-archive，纯 Dart，非 Flutter）。门链是纯 Dart，故 **§5.2（driver/host 无门）与 §5.4（callId 即丢）已对真实在仓源执行 PASS**（verify.dart 15/15，含负控制与仪器自验，非空转）。**§5.3（AgentLoop 无门）已于 2026-11-15 执行 PASS**：Flutter SDK 已落（`D:/Portable/2-tools/flutter/flutter`，3.47.2 stable），`flutter test` 真工具链可编 AgentLoop（dio+config 链全解析）；新建 [test/authz_agentloop_gate_test.dart](../../../delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart) 用本地 fake LLM 驱动真回合，4/4 PASS（含仪器自验，非空转），只读作者在飞 `agent_loop.dart`（` M`）不改。**§5.1** 引擎层 ask 不强制的**行为**已由 verify.dart 场景 8 确认（基础 `engine.execute` 裸跑 ask 工具 effects=1）；作者原绿测试 `tool_engine_test.dart` 用 flutter_test，**已于 2026-11-15 在真 Flutter 工具链跑通**（见 216 §14.2 全 authz 套件）。不宣称已跑、不伪造 PASS。
+- **工具链现状（2026-11-14 更新）**：已落独立 **Dart SDK 3.14.0**（官方 dart-archive，纯 Dart，非 Flutter）。门链是纯 Dart，故 **§5.2（driver/host 无门）与 §5.4（callId 即丢）已对真实在仓源执行 PASS**（verify.dart 15/15，含负控制与仪器自验，非空转）。**§5.3（AgentLoop 无门）已于 2026-11-15 执行 PASS**：Flutter SDK 已落（`D:/Portable/2-tools/flutter/flutter`，3.47.2 stable），`flutter test` 真工具链可编 AgentLoop（dio+config 链全解析）；新建 [test/authz_agentloop_gate_test.dart](../../../core/delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart) 用本地 fake LLM 驱动真回合，4/4 PASS（含仪器自验，非空转），只读作者在飞 `agent_loop.dart`（` M`）不改。**§5.1** 引擎层 ask 不强制的**行为**已由 verify.dart 场景 8 确认（基础 `engine.execute` 裸跑 ask 工具 effects=1）；作者原绿测试 `tool_engine_test.dart` 用 flutter_test，**已于 2026-11-15 在真 Flutter 工具链跑通**（见 216 §14.2 全 authz 套件）。不宣称已跑、不伪造 PASS。
 - 现有测试文件 `tool_engine_test.dart`(` M`)、`tool_host_client_test.dart`(`??`)、`wechat_approval_bridge_test.dart`(`??`) 均在飞，**本轮只读不改**；新增复现测试用新文件名，施工时建。
 
 ## 6. 落定后如何接进 ATOMIC_GROUPS（施工步骤，gated，本轮不做）
 
 一旦 213 在飞 lane 落定 + 用户裁完 §3：
 1. 在 `atomicCapabilityRegistry.js` 的 `ATOMIC_GROUPS` 为每个 canonical 能力加 `risk` 字段（值取 §2/§3 定案档）。**该文件现在 ` M`，本轮不碰。**
-2. 重跑 `node scripts/ci/gen-atomic-capabilities.js` 让 catalog 携带 risk；`--check` 钉不漂。
+2. 重跑 `node core/scripts/ci/gen-atomic-capabilities.js` 让 catalog 携带 risk；`--check` 钉不漂。
 3. Dart `ToolDef.permission` 与原生 `LoopModes` 名单**派生/对齐**这同一份，加跨语言黄金向量测试（216 §3.3 / A-T06）。
 4. 门下沉进 `ToolEngine.execute`（216 §3.1），按 §7 S1 观察者先接无门路径并记录。
 

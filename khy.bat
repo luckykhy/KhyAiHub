@@ -26,8 +26,13 @@ if !ERRORLEVEL! equ 0 set "KHY_CONSOLE_CP=65001"
 :: (16 KHY_* vars) still comes from :set_portable_env. It has to come this early
 :: because the Python-probe cache and the `khy repair` invalidation both run
 :: before :set_portable_env is reached.
+if not defined APP_ENV set "APP_ENV=dev"
+if /i not "%APP_ENV%"=="prod" if not defined APP_DATA_DIR if not defined APP_CONFIG_DIR if not defined APP_STRICT_DATA_HOME set "APP_STRICT_DATA_HOME=0"
+if defined APP_STRICT_DATA_HOME if not "%APP_STRICT_DATA_HOME%"=="0" if not defined APP_DATA_DIR set "APP_DATA_DIR=%LOCALAPPDATA%\khy-os\data"
+if defined APP_DATA_DIR if not defined KHY_DATA_HOME set "KHY_DATA_HOME=%APP_DATA_DIR%\%APP_ENV%"
 if not defined KHY_DATA_HOME set "KHY_DATA_HOME=%~dp0works\data\khy"
-if not defined KHY_CACHE_HOME set "KHY_CACHE_HOME=%KHY_DATA_HOME%\cache"
+if defined KHY_DATA_HOME if not defined KHY_CACHE_HOME set "KHY_CACHE_HOME=%KHY_DATA_HOME%\T2-regenerable\cache"
+if not defined KHY_CACHE_HOME set "KHY_CACHE_HOME=%TEMP%\khy-os-cache"
 
 :: --- khy repair: one-shot portable self-repair (Node only, bypasses python cli) ---
 :: The probe cache is dropped here: repair may provision a portable Python, and
@@ -43,7 +48,7 @@ if /i "%~1"=="repair" (
     )
     set "KHYQUANT_PORTABLE_ROOT=%~dp0"
     del /q "%KHY_CACHE_HOME%\py-probe.txt" >nul 2>&1
-    node "%~dp0delivery\extension\scripts\khy-portable\repair-portable.js" %2 %3 %4 %5 %6 %7 %8 %9
+    node "%~dp0core\delivery\extension\scripts\khy-portable\repair-portable.js" %2 %3 %4 %5 %6 %7 %8 %9
     exit /b !ERRORLEVEL!
 )
 
@@ -77,13 +82,10 @@ if not defined KHY_PY_PROBE_REFRESH if exist "%PY_CACHE%" (
 :: hand-edited cache, which is treated as a miss rather than a stale hit.
 if !PYSIG_HITS! equ 2 (
     if /i not "!PY_CACHED!"=="none" (
-        REM 缓存值有两种形态：单个可执行文件路径，或「命令 + 参数」（如 `py -3`）。
-        REM 原来只用 `if exist "!PY_CACHED!"` 判存在性 —— 对 `py -3` 这种多 token 值，
-        REM if exist 拿整串当路径去问磁盘，必然不存在 ⇒ 缓存**读不回来**：
-        REM   · 每次启动都要重新探测一遍（白付那次探测的钱）；
-        REM   · 一旦这次探测没成功，回写就把缓存写成 none —— 于是「本来有 Python 的机器」
-        REM     被永久降级成走 Node 直启，且要等 PATH 签名变了才恢复。
-        REM 现在分形态判：单 token 按路径判存在；多 token 判第一个 token 在不在 PATH 上。
+        REM Cached value has two shapes: a single executable path, or a command with args (e.g. "py -3").
+        REM Checking only "if exist <whole string>" fails for multi-token values, so the cache
+        REM never hits and every start pays the probe again. Single token: test the path.
+        REM Multi token: test the first token with where, then use the cached command line.
         set "PY_CACHED_FIRST="
         for /f "tokens=1" %%F in ("!PY_CACHED!") do set "PY_CACHED_FIRST=%%F"
         if defined PY_CACHED_FIRST (
@@ -197,8 +199,8 @@ if !NODE_OK! equ 0 (
     if !ERRORLEVEL! equ 0 set "NODE_OK=1"
 )
 if !NODE_OK! equ 0 goto :no_runtime_error
-if not exist "%~dp0runtime\node\backend\bin\khy.js" (
-    echo [ERROR] Node CLI entry not found: %~dp0runtime\node\backend\bin\khy.js
+if not exist "%~dp0terminal\bin\khy.js" (
+    echo [ERROR] Node CLI entry not found: %~dp0terminal\bin\khy.js
     echo Please install Python 3.8+: https://www.python.org/downloads/
     exit /b 1
 )
@@ -210,7 +212,7 @@ set "GATEWAY_RELAY_ENABLED=false"
 :: luck of its byte layout). Real Chinese UX lives in the Node CLI.
 :: The fallback note is printed once per data home, not once per launch: it
 :: describes an environment fact, and re-printing it on every command both
-:: spams scripts/CI output and misleads — the Node fallback below works, so
+:: spams core/scripts/CI output and misleads - the Node fallback below works, so
 :: "Permanent fix: install Python" is not an action the user needs to take.
 :: Delete the marker file to see it again.
 set "PYNOTE_FILE=%KHY_CACHE_HOME%\python-fallback-noted"
@@ -223,7 +225,7 @@ if not exist "%PYNOTE_FILE%" (
     REM uncreated and the note would print on every launch.
     >"%PYNOTE_FILE%" echo ok
 )
-node "%~dp0runtime\node\backend\bin\khy.js" %*
+node "%~dp0terminal\bin\khy.js" %*
 exit /b !ERRORLEVEL!
 
 :fast_node
@@ -241,7 +243,7 @@ if !NODE_OK! equ 0 (
     if !ERRORLEVEL! equ 0 set "NODE_OK=1"
 )
 if !NODE_OK! equ 0 goto :no_runtime_error
-node "%~dp0runtime\node\backend\bin\khy.js" %*
+node "%~dp0terminal\bin\khy.js" %*
 exit /b !ERRORLEVEL!
 
 :no_runtime_error
@@ -278,7 +280,7 @@ call "%~dp0khy-env.bat"
 exit /b 0
 
 :launch_python
-%PYTHON_CMD% -c "import sys,runpy; sys.path[:0]=[r'%KHY_PLATFORM_PATH%', r'%~dp0software\khyquant']; sys.argv=['khy']+sys.argv[1:]; runpy.run_module('khy_platform', run_name='__main__')" %*
+%PYTHON_CMD% -c "import sys,runpy; sys.path[:0]=[r'%KHY_PLATFORM_PATH%', r'%~dp0core\delivery\channel\khyquant']; sys.argv=['khy']+sys.argv[1:]; runpy.run_module('khy_platform', run_name='__main__')" %*
 exit /b %ERRORLEVEL%
 
 :: Probe one candidate python: run a version query and accept only real 3.8+.

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-DOC-005] 文档可执行主张校验规范.md -->
 <title>[DESIGN-DOC-005] 文档可执行主张校验规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,10 +28,10 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-doc-005-文档可执行主张校验规范">[DESIGN-DOC-005] 文档可执行主张校验规范</a></li><li class="lvl-2"><a href="#一-要纠正的一个判断">一、要纠正的一个判断</a></li><li class="lvl-2"><a href="#二-三条信号-按精度排序">二、三条信号，按精度排序</a></li><li class="lvl-3"><a href="#2-1-为什么-s3-不做成-finding">2.1 为什么 S3 不做成 finding</a></li><li class="lvl-2"><a href="#三-s2-已由既有守卫承担-不重复造">三、S2 已由既有守卫承担，不重复造</a></li><li class="lvl-2"><a href="#四-这一条如何覆盖-代码先走-文档没跟上">四、这一条如何覆盖「代码先走、文档没跟上」</a></li><li class="lvl-2"><a href="#五-落地阶段与升阶">五、落地阶段与升阶</a></li><li class="lvl-2"><a href="#六-怎么用">六、怎么用</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- IMPL-STATUS: done --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-006 自举：本文所述机制已实现 --&gt;</p>
-<blockquote><p><strong>标记依据</strong>：本文规范的是 scripts/ci/check-doc-claims.js，该脚本已落地并接入 ruleguard（DOCS-006 / doc-claims-guard / S1 观察者），反向验证通过（注入端点 8→9）。</p></blockquote>
+<blockquote><p><strong>标记依据</strong>：本文规范的是 core/scripts/ci/check-doc-claims.js，该脚本已落地并接入 ruleguard（DOCS-006 / doc-claims-guard / S1 观察者），反向验证通过（注入端点 8→9）。</p></blockquote>
 <p>&lt;!-- DOCS-CLAIMS-EXEMPT: 本文以「失效端点」为题材举例，文中出现的旧端点是反例而非当前契约 --&gt;</p>
 <h1 id="design-doc-005-文档可执行主张校验规范">[DESIGN-DOC-005] 文档可执行主张校验规范<a class="anchor" href="#design-doc-005-文档可执行主张校验规范" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>规则 ID</strong>：<code>DOCS-006</code>　<strong>域</strong>：DOCS　<strong>门档</strong>：pr　<strong>优先级</strong>：P1<br><strong>执行面</strong>：<code>scripts/ci/check-doc-claims.js</code>（S1 观察者，恒 exit 0）<br><strong>本文是语义真源</strong>；机器可读登记在 <code>docs/10_规范/registry/RULES-REGISTRY.json</code><br>与 <code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>。</p>
+<blockquote><p><strong>规则 ID</strong>：<code>DOCS-006</code>　<strong>域</strong>：DOCS　<strong>门档</strong>：pr　<strong>优先级</strong>：P1<br><strong>执行面</strong>：<code>core/scripts/ci/check-doc-claims.js</code>（S1 观察者，恒 exit 0）<br><strong>本文是语义真源</strong>；机器可读登记在 <code>docs/10_规范/registry/RULES-REGISTRY.json</code><br>与 <code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>。</p>
 <p>与 <a href="[DESIGN-DOC-004]%20%E6%96%87%E6%A1%A3%E5%AE%9E%E7%8E%B0%E7%8A%B6%E6%80%81%E6%A0%87%E6%B3%A8%E8%A7%84%E8%8C%83.html"><code>[DESIGN-DOC-004] 文档实现状态标注规范</code></a><br>同范围、互补：DOCS-005 管<strong>路径级</strong>漂移（文档声称的实现还在不在），<br>本文管<strong>内容级</strong>漂移（文档写下的字面量在代码里是不是真的）。</p></blockquote>
 <!-- RULES-REGISTRY: DOCS-006 -->
 <hr>
@@ -59,17 +60,17 @@
 <p>反过来说：<strong>数值类主张</strong>（<code>ARCH-020</code> 声称 R1=28 而实跑 R1=9）<br>仍然无法机检——文档没写下可核对的字面量，只写了一个数字。<br>这类需要人或专门的执行器（<code>archDebtScan.js</code> 本就是那个执行器，<br>问题在于文档的读数没跟着更新），不在本文射程。</p>
 <hr>
 <h2 id="五-落地阶段与升阶">五、落地阶段与升阶<a class="anchor" href="#五-落地阶段与升阶" aria-label="锚点">#</a></h2>
-<p><code>STAGE = 'S1'</code>：观察者，只记录不阻断、恒 exit 0（<code>[DESIGN-PROCESS-002]</code> PP-1）。<br>升阶须同时改三处：<code>scripts/ci/check-doc-claims.js</code> 的 <code>STAGE</code>、<br><code>RULES-REGISTRY.json</code> 中 <code>DOCS-006</code> 的 <code>severity</code>、<code>FEATURE-OWNERSHIP.json</code><br>中 <code>doc-claims-guard</code> 的 <code>stage</code>。一次一阶（PP-6），<strong>由人决定</strong>。</p>
+<p><code>STAGE = 'S1'</code>：观察者，只记录不阻断、恒 exit 0（<code>[DESIGN-PROCESS-002]</code> PP-1）。<br>升阶须同时改三处：<code>core/scripts/ci/check-doc-claims.js</code> 的 <code>STAGE</code>、<br><code>RULES-REGISTRY.json</code> 中 <code>DOCS-006</code> 的 <code>severity</code>、<code>FEATURE-OWNERSHIP.json</code><br>中 <code>doc-claims-guard</code> 的 <code>stage</code>。一次一阶（PP-6），<strong>由人决定</strong>。</p>
 <p><code>severity</code> 必须显式写 <code>advisory</code>——<code>check-rollout-stage.js:197</code> 的 PP-3<br>会复算 <code>gateStrength()</code>，未声明时 P1 会派生为 blocking 而报 error。</p>
 <hr>
 <h2 id="六-怎么用">六、怎么用<a class="anchor" href="#六-怎么用" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">npm run check:doc-claims        <span class="hljs-comment"># 人读摘要（恒 exit 0）</span>
 npm run check:doc-claims:json   <span class="hljs-comment"># 机读</span>
 npm run check:doc-claims:list   <span class="hljs-comment"># 全量端点主张清单</span>
-node scripts/ci/check-doc-claims.js --list=code-path-lead   <span class="hljs-comment"># 路径类线索（不作判定）</span></code></pre>
+node core/scripts/ci/check-doc-claims.js --list=code-path-lead   <span class="hljs-comment"># 路径类线索（不作判定）</span></code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-004] 文档实现状态标注规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-DOC-004] 文档实现状态标注规范</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-006] 文档数值主张校验规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-DOC-006] 文档数值主张校验规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

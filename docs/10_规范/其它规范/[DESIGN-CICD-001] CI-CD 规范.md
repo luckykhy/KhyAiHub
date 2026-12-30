@@ -56,13 +56,13 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Check version sync
-        run: node scripts/ci/check-version-sync.js
+        run: node core/scripts/ci/check-version-sync.js
       
       - name: Check agent rules
-        run: node scripts/ci/check-agent-rules.js --changed
+        run: node core/scripts/ci/check-agent-rules.js --changed
       
       - name: Check leaf contracts
-        run: node scripts/ci/check-leaf-contract.js --changed
+        run: node core/scripts/ci/check-leaf-contract.js --changed
 
   lint:
     runs-on: ubuntu-latest

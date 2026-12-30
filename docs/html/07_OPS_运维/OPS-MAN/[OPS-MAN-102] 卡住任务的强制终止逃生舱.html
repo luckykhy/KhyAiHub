@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-102] 卡住任务的强制终止逃生舱.md -->
 <title>[OPS-MAN-102] 卡住任务的强制终止逃生舱（busy 分支 Ctrl+C/Esc 三次升级结束会话） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -38,7 +39,7 @@
 <ul><li><strong>网关 abort 链本身是接好的</strong>：<code>ai.js cancelActiveRequest</code> → 中止已注册 controller →</li></ul>
 <p><code>aiChatCore.js:530</code> 把 <code>abortSignal</code> 传给 <code>gw.generate()</code>。所以首次按键做优雅取消是<strong>合理</strong>的<br>  （多数情况能取消）；本条只补「优雅取消没生效」这条尾巴上的逃生舱，不改动正常取消路径。</p>
 <h2 id="怎么做的-外科式-门控-纯叶">怎么做的（外科式 + 门控 + 纯叶）<a class="anchor" href="#怎么做的-外科式-门控-纯叶" aria-label="锚点">#</a></h2>
-<p><strong>纯叶</strong> <code>runtime/node/backend/src/cli/repl/busyInterruptEscalation.js</code>（零 IO、绝不抛）：</p>
+<p><strong>纯叶</strong> <code>terminal/src/cli/repl/busyInterruptEscalation.js</code>（零 IO、绝不抛）：</p>
 <ul><li><code>busyForceExitEnabled(env)</code>：门 <code>KHY_BUSY_FORCE_EXIT</code>，default-on；CANON falsy</li></ul>
 <p><code>['0','false','off','no']</code>（大小写/空白归一）才关闭；敌意 env 绝不抛，异常兜底为<strong>开启</strong>。</p>
 <ul><li><code>resolveThreshold(env)</code>：<code>KHY_BUSY_FORCE_EXIT_PRESSES</code>，默认 3，clamp <code>[2,10]</code>，非法 → 3。</li><li><code>resolveWindowMs(env)</code>：<code>KHY_BUSY_FORCE_EXIT_WINDOW_MS</code>，默认 3000ms，clamp <code>[500,30000]</code>，非法 → 3000。</li><li><code>nextBusyInterruptState(prev, now, opts)</code>：纯状态推进。窗口外/首次 → <code>count=1</code>；窗口内递增；</li></ul>
@@ -54,12 +55,12 @@
 <p>逃生舱只要事件循环活着就够用，不需要改动那条更危险的路径。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
 <pre><code>npm run test:busy-interrupt-escalation      # 纯叶 12/12
-node --check runtime/node/backend/src/cli/repl/busyInterruptEscalation.js
-node --check runtime/node/backend/src/cli/replSession.js
+node --check terminal/src/cli/repl/busyInterruptEscalation.js
+node --check terminal/src/cli/replSession.js
 npm run arch:god                            # replSession 加行后无新增超限</code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-101] 角色归属诚实.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-101] 角色归属诚实（最终报告按角色标注子任务并把失败按类型分布）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-103] 写记忆·召回记忆明确告知用户.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-103] 写记忆 / 召回记忆时明确告知用户（记忆操作可见化纯叶）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

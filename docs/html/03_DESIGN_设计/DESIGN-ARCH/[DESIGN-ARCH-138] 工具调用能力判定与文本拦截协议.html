@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-138] 工具调用能力判定与文本拦截协议.md -->
 <title>[DESIGN-ARCH-138] 工具调用能力判定与文本拦截协议 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -92,7 +93,7 @@ node .khy/feedback/toolcall-capability-falseneg-20260923/check-p3.js</code></pre
 <ol><li><strong><code>text</code> 裁决的适配器来源粒度</strong>：已按适配器收敛（<code>getVerdictFor</code>，负面不扩散），但记录里仍是适配器级而非<strong>端点级</strong>（同一适配器下两个 pool 共享一条 <code>text</code>）。要做到端点级，探测必须报出它实际请求的 endpoint（目前 <code>verifyToolCalling</code> 只知道适配器键）。收益递减、改动面不小，暂留。</li><li><strong>剥离门的阶段定性</strong>（§4.1）：已给出「范围外」的完整理由与反方向判据，等一次评审确认；若被推翻，后续是补观察期方案，不是补登记行。</li><li><strong>khyquant 分叉副本</strong>：<code>software/khyquant/services/</code> 下同名文件是独立分支（已分叉，且无 <code>capabilityModelKey</code>），仍是旧判定与旧文案。已登记为 BUG-015 待专门决定收敛还是各自维护。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-137] khyos运行时信息获取规则与读取预算接线方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-137] khyos 运行时信息获取规则与读取预算接线方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-139] 网关零尝试(NO_ATTEMPT)与钉选残留第6次复发修复方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-139] 网关零尝试(NOATTEMPT)与钉选残留第 6 次复发修复方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

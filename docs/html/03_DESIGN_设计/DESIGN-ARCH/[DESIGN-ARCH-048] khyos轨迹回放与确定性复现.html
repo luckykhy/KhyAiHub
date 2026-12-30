@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-048] khyos轨迹回放与确定性复现.md -->
 <title>[DESIGN-ARCH-048] khyos 轨迹回放与确定性复现 — 回放账本、内容寻址复现包与分档重放引擎 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -93,7 +94,7 @@ khy replay run [session|dir] [--force] [--shell-allow=PATTERN] [--from-seq=N]
 <p>047（溯源）与 048（回放）是同一份轨迹的两个正交维度：047 给每条记录盖溯源信封 + 防篡改链，让轨迹<strong>可信、可审计、人机双读</strong>；<br>048 在其上增设回放账本（含产物哈希 + 内容仓）让轨迹<strong>可确定性复现</strong>。048 的回放包可选携带 047 的链副本（<code>chain.json</code>），<br>回放前可一并核验来源真伪——溯源是回放的信任根，回放是溯源的能力延伸。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-047] 轨迹溯源标准-溯源信封与防篡改链与注入隔离.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-047] 轨迹溯源标准 — 溯源信封、防篡改哈希链与注入隔离</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-049] 轨迹即教材-AI引导回放.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-049] 轨迹即教材 — AI 引导回放、地图模板与弱模型上下文引导</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

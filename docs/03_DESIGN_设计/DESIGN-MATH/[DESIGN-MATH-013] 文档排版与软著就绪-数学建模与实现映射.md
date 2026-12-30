@@ -3,8 +3,8 @@
 # 文档排版与软著就绪（typeset-ip）数学建模与实现映射
 
 > 本文讲「系统现在是什么数学对象、每个构件满足什么性质、哪条测试证明哪条性质、性质对应哪段代码」，
-> 不讲动机、不复述背景。代码锚点根目录为 `runtime/node/backend/src/`（记作 `services/` = `runtime/node/backend/src/services/`）
-> 与仓库根 `scripts/`。所有命题编号形如 `013.x`；所有 LaTeX 量均在代码中有唯一具名载体，指不出载体的量一律进
+> 不讲动机、不复述背景。代码锚点根目录为 `core/runtime/node/backend/src/`（记作 `services/` = `core/runtime/node/backend/src/services/`）
+> 与仓库根 `core/scripts/`。所有命题编号形如 `013.x`；所有 LaTeX 量均在代码中有唯一具名载体，指不出载体的量一律进
 > §12 缺口台账，不进公式。
 >
 > **本轮（对抗复核）修订说明**：本文初版有 11 条缺陷被复核抓出，逐条处置登记在 §12「R 档」表，每条只有
@@ -42,8 +42,8 @@ $$
 | 渲染器 | 单位制 EMU 下的同态 $\rho$ + 谓词 $\Theta$ + 修补 $\mathcal{P}$ | 两条可修补不变式 + 一条只读诊断；限定修补闭合性 | `services/docTypeset.py` | `tests/tools/renderDocument.test.js`（10 例） |
 | 反解器 | $\rho^{-1}$ 的只读实现 | 度量互逆；有界性 | `services/docInspect.py` | 无专测（见 §12） |
 | 强调层 | 离散映射 $\delta,\beta$ + env 三值语义 | 门控关闭 ⇒ 零字节差 | `.../typeset/textEmphasisPolicy.js` | `textEmphasisPolicy.test.js`（20 例） |
-| 软著排版 | 折行算子 + 装箱可行窗口 | 窄窗口 ⇒ 页数 30 且末页 ≥50 | `scripts/copyright/build-materials.js` | **无 JS 测试**（§12 B 档） |
-| 软著守卫 | 排除约束 + 五处一致 | 排除命中 = 0；名称单一真源 | `scripts/ci/check-copyright-readiness.js` | 无（S1 恒 exit 0） |
+| 软著排版 | 折行算子 + 装箱可行窗口 | 窄窗口 ⇒ 页数 30 且末页 ≥50 | `core/scripts/copyright/build-materials.js` | **无 JS 测试**（§12 B 档） |
+| 软著守卫 | 排除约束 + 五处一致 | 排除命中 = 0；名称单一真源 | `core/scripts/ci/check-copyright-readiness.js` | 无（S1 恒 exit 0） |
 | 上游学习 | 加权线性序 + 有界遍历预算 | 全预序；**预算门开时**遍历必终止 | `services/upstreamStudyCatalog.js` | `services/domain/data/upstreamStudy/index.test.js`（13 例） |
 | 安全名派生 | 向安全字母表的投影 $\sigma$ | 全函数；输出恒无分隔符 | `services/domain/quality/artifact/artifactPlan.js` | `artifactPlan.test.js`（18 例） |
 
@@ -115,7 +115,7 @@ $$
 `DOCUMENT_JSON_SCHEMA` 自述 advisory，权威判据是 `validateDocument`（JSON Schema 的 `enum` 与 `BLOCK_TYPES` 逐项相等，见测试第一条）。
 
 **测试锚点.**
-- `runtime/node/backend/src/services/domain/structured/typeset/contentSchema.test.js`
+- `core/runtime/node/backend/src/services/domain/structured/typeset/contentSchema.test.js`
   - `'九种块型，且 JSON Schema 的 enum 与真源逐项相等'` → 证明 $\lvert\mathcal{L}\rvert=9$ 与 schema 同源；
   - `'heading：level 必须是 1..6 的整数，text 非空'` → 命题 013.2；
   - `'LaTeX 排版/分页命令'` / `'裸宏（\word{）即便不在命令清单里也拦'` / `'HTML / XML（含 WordprocessingML 的 w: 前缀）'` / `'行内 CSS 与 RTF 控制字'` → $\mathcal{F}$ 的 5 族逐族在场；
@@ -168,7 +168,7 @@ $$
 **不变量 / 复杂度.** 确定性：同一 Markdown 串恒得同一 AST（测试 `'CRLF / CR 一律先归一成 LF，块面不受换行符影响'` 钉住行尾归一，消掉一个不确定性源）。
 单遍扫描，$O(\lvert\text{输入}\rvert)$；围栏不闭合仍出块（不抛、不丢正文）。
 
-**测试锚点.** `runtime/node/backend/src/services/domain/structured/typeset/markdownToAst.test.js`
+**测试锚点.** `core/runtime/node/backend/src/services/domain/structured/typeset/markdownToAst.test.js`
 - `'水平分隔线被丢弃，不是块也不是分页'`、`'防呆：空行与连续空行都不产生分页'` → 命题 013.3；
 - `'[[newpage]] 与 <<<pagebreak>>> 都识别，空白/大小写宽容'`、`'opts.pagebreakSentinels 可整体替换哨兵集'` → $\Pi$ 可配置且默认两形态；
 - `'加粗 / 斜体映射成 run 标志，纯文本段坍缩成单一 text'` → 强调是语义标志而非格式码；
@@ -218,7 +218,7 @@ $$
 
 **不变量 / 复杂度.** 合并深度 $O(\lvert\mathrm{over}\rvert)$，浅合并即返回，无环风险（输入是 JSON 树）。模板是**纯数据**：`src/templates/docstyles/{default,gbt7714,ieee}.json` 三个文件，`_loadBuiltins` 一次读入后模块级缓存。
 
-**测试锚点.** `runtime/node/backend/src/services/domain/structured/typeset/styleTemplates.test.js`
+**测试锚点.** `core/runtime/node/backend/src/services/domain/structured/typeset/styleTemplates.test.js`
 - `'内置名 → 该模板的身份字段生效，其余键仍来自基线'`、`'内联对象 → source:inline，同样铺在 default 基线上（只写一个键也完整）'`、`'绝对路径 spec → source:file:<原样路径>，取文件身份字段'` → 命题 013.4 的三种 spec 形态；
 - `'TEMPLATE_DIR 指向真实存在的模板目录（相对深度 4 级，搬文件必须同步）'` → `TEMPLATE_DIR` 深度契约；
 - `'数组整体替换，不逐元素合并'`、`'嵌套对象逐层合并，base 不被改写'`、`'overrides 改不动 source'` → $\Gamma$ 的结合语义；
@@ -340,7 +340,7 @@ $$
 - 反解侧有界性：`docInspect.py :: MAX_PARA = 800`、`MAX_PAGES = 50`、样式继承链 `_style_font` 最多 **12** 跳（`seen < 12`，:100）；
 - `_render_document` 以 `seen_content` 追踪首个内容块（:393/:401/:406），使「H1 前自动换页」**在无 title 时**不在文档开头留空白页；带 title 时首个 H1 仍会分页（§3 修正记录）。
 
-**测试锚点.** `runtime/node/backend/tests/tools/renderDocument.test.js`
+**测试锚点.** `core/runtime/node/backend/tests/tools/renderDocument.test.js`
 - `'renders a real .docx and verifies A4 + applied formatting'` → $\mathrm{I}_1$ 与度量施加的端到端反解（有 python-docx 时跑；本轮未运行，见 §12 B 档）；
 - `'防呆: a LaTeX command in content is rejected before any render'` / `'防呆: an HTML tag in content is rejected'` → §2 判定器前置；
 - `'unknown template returns the available list'` → $\tau$ 的未知名错误路径；
@@ -381,7 +381,7 @@ $\neg\mathbb{1}_{\mathrm{off}}\Rightarrow \beta\equiv''$。即任一门关闭，
 **不变量 / 复杂度.** 纯叶子：零 IO、确定性、**绝不抛**（每个导出包 `try/catch` 回退安全默认值）。两套词表**刻意不对称**：
 `off/no` 关强调层但不「开」双宽门（测试 `'两门词表刻意不对称：off/no 关强调层但不「开」双宽门'`）。
 
-**测试锚点.** `runtime/node/backend/src/services/domain/structured/typeset/textEmphasisPolicy.test.js`
+**测试锚点.** `core/runtime/node/backend/src/services/domain/structured/typeset/textEmphasisPolicy.test.js`
 - `'缺失/空串/null env 都视为未设置 = 开'`、`'只有显式关闭词才关，大小写与首尾空白不敏感'`、`'其余一切值视为开（含 yes/on 之外的随意字符串）'`、`'数字 0 与布尔 false 经 String 强转后命中关闭词'` → $\mathbb{1}_{\mathrm{on}}$ 全定义域；
 - `'默认关：缺失/空串/任意非开启词都不开'`、`'四个开启词命中，大小写/空白不敏感'` → $\mathbb{1}_{\mathrm{off}}$ 全定义域；
 - `'双宽门默认关 → 恒返空串，一个字节都不变'` → 命题 013.7；
@@ -432,10 +432,10 @@ $N'\ge1644\Rightarrow N'+1\ge1645=29\cdot55+50\Rightarrow \lceil(N'+1)/55\rceil>
 - `countPdfPages` 数 `/Type /Page[^s]` 与结构化分页块数互为交叉验证（`pdfPages !== TARGET_PAGES` 即进 `problems`）；
 - 容量常数是**经验校准值**：`COPYRIGHT-MATERIALS.json` 记「实测每页容量约 55.4 行/页（A4 / 8pt / 13pt 固定行距，经真实 PDF 页数校准；不是按 1500/30=50 估算）」，取 55 为安全值；`build-materials.js` 头注释另记「约 56.7 行」——两处口径不一致，见 §12 B 档。
 
-**测试锚点.** **无。** `scripts/copyright/build-materials.js` 与 `scripts/ci/check-copyright-readiness.js` 均无 JS 测试覆盖
-（`scripts/copyright/` 下只有 vendored Python 测试）。本节的正确性目前只由脚本运行时的 `problems` 自检（3 条硬指标）与人工复跑 `--measure` 保证。
+**测试锚点.** **无。** `core/scripts/copyright/build-materials.js` 与 `core/scripts/ci/check-copyright-readiness.js` 均无 JS 测试覆盖
+（`core/scripts/copyright/` 下只有 vendored Python 测试）。本节的正确性目前只由脚本运行时的 `problems` 自检（3 条硬指标）与人工复跑 `--measure` 保证。
 
-**接入点.** `scripts/copyright/build-materials.js`：`WRAP_COLS`(:65) / `LINES_PER_PAGE`(:66) / `TARGET_PAGES`(:67) /
+**接入点.** `core/scripts/copyright/build-materials.js`：`WRAP_COLS`(:65) / `LINES_PER_PAGE`(:66) / `TARGET_PAGES`(:67) /
 `MIN_LINES_PER_PAGE`(:68) / `MAX_BODY`(:81) / `MIN_BODY`(:82) / `END_MARKER`(:97) / `displayWidth`(:183) /
 `wrapLine`(:202) / `stripVueStyle`(:222) / `processFile`(:233) / `buildHtmlPaged`(:291) / `countPdfPages`(:373) /
 `backToStatementBoundary`(:487) / `problems`(:580)；登记真源 `docs/10_规范/registry/COPYRIGHT-MATERIALS.json` 的 `页数要求` 与 `行窗口`。
@@ -485,9 +485,9 @@ $$
 - 该守卫 `STAGE='S1'`：**观察者，恒 exit 0、只记录不阻断**（`HARD_STAGE = STAGE==='S3' || STAGE==='S4'`，:61/:71；`SEV_ERROR` 在非 HARD 档降级为 `SEV_WARNING`，:75）。即上述性质当前**不被 CI 阻断**，这是阶段设定而非缺陷，但意味着「绿灯」不等于「已验证」。
 - `vendored` 树以 `upstream-manifest.json` 的 commit 做逐字节钉子，漂移即报（B-M1 #4/#5）。
 
-**测试锚点.** 无自动化测试；验证方式是跑 `node scripts/ci/check-copyright-readiness.js` 读其 `add(...)` 输出（`findings` 定义于 :117，`add` 于 :119）。
+**测试锚点.** 无自动化测试；验证方式是跑 `node core/scripts/ci/check-copyright-readiness.js` 读其 `add(...)` 输出（`findings` 定义于 :117，`add` 于 :119）。
 
-**接入点.** `scripts/ci/check-copyright-readiness.js`：`STAGE`(:61) / `HARD_STAGE`(:71) / `EXCLUDE_DIRS`(:256) /
+**接入点.** `core/scripts/ci/check-copyright-readiness.js`：`STAGE`(:61) / `HARD_STAGE`(:71) / `EXCLUDE_DIRS`(:256) /
 `EXCLUDE_FILE`(:257) / `styleLen`(:472)；`docs/10_规范/registry/COPYRIGHT.json` / `COPYRIGHT-MATERIALS.json`。
 
 ---
@@ -521,7 +521,7 @@ $$
 
 **修正记录（对应 §12 R-5）.** 初版证明写「`:121` 显式注释『不跟 symlink（防环）』——去掉环边后剩余的是有向无环可达集，与三重有界预算合取即终止」，并把墙钟预算列为三重约束之一。该论证有三处为假：`isSymbolicLink()` 判不出 junction（环边未被去掉，DAG 前提不成立）；墙钟预算可被 `KHY_FS_WALK_BUDGET` 关掉；`count` 不随目录入栈增长。本版把结论改成条件式，并把论证从「去环」换成「迭代间查钟」。
 
-**测试锚点.** `runtime/node/backend/src/services/domain/data/upstreamStudy/index.test.js`（11672 B，磁盘实测存在，13 个 `test(`）——
+**测试锚点.** `core/runtime/node/backend/src/services/domain/data/upstreamStudy/index.test.js`（11672 B，磁盘实测存在，13 个 `test(`）——
 `_walkBaseline` 的真实 fs 递归、时钟预算耗尽 → `truncated:true`、垃圾入参绝不抛，以及编排层的删除项硬截 200 条
 （`removedCount===200` 且 `note===''`，KNOWN-DEFECT 钉点）与「study 正常 diff 不误报截断」。
 **修正记录（对应 §12 R-10）**：初版在该锚点里写「只忠告不合并」契约由测试钉住——实测对全文 grep `不合并|合并|写盘|advise|忠告|移植|apply|merge` **零命中**（仅有的 `writeFileSync`/`mkdirSync` 是测试自建临时夹具）。该契约只存在于 `index.js:16` 的头注释，无任何测试断言；过度声明部分已登记为 §12 B13。
@@ -550,7 +550,7 @@ $\mathrm{last}$ 剥目录取末段 → $\mathrm{sub}$ 非白名单字符转 `_` 
 
 **关键顺序事实.** $\Pi_{128}$ **先于** $\mathrm{ext}_{\mathrm{kind}}$，故最终长度**可 > 128**（测试逐字钉住这一语义）。
 
-**测试锚点.** `runtime/node/backend/src/services/domain/quality/artifact/artifactPlan.test.js`
+**测试锚点.** `core/runtime/node/backend/src/services/domain/quality/artifact/artifactPlan.test.js`
 - `'deriveSafeName: 路径穿越样本全部剥成末段安全名'`、`'deriveSafeName: 先取末段再清洗（中段路径成分随末段一起消失）'` → $\mathrm{last}$ 优先；
 - `'deriveSafeName: 128 截断先于补扩展名，最终长可 >128（真实语义）'` → 顺序事实；
 - `'deriveSafeName: 任意输入绝不抛'` → 命题 013.15 前半；
@@ -566,7 +566,7 @@ $\mathrm{last}$ 剥目录取末段 → $\mathrm{sub}$ 非白名单字符转 `_` 
 
 **本节没有任何借来的公式。** 初版本节整段引入 CB-SSP 的单步代价 $g$ 与终势 $\Phi$，并把本域度量往
 `λ_time·Δt` / `λ_tok·Δtok` / `λ_$·Δ$` / `λ_risk·Risk` / `λ_irrev·Irrev`
-五个分量上映射。对 `runtime/node` 全树 grep `KHY_[A-Z_]*LAMBDA` 与 `LAMBDA_[A-Z_]*=` **均零命中**——五个 $\lambda$ 在代码中没有任何具名载体
+五个分量上映射。对 `core/runtime/node` 全树 grep `KHY_[A-Z_]*LAMBDA` 与 `LAMBDA_[A-Z_]*=` **均零命中**——五个 $\lambda$ 在代码中没有任何具名载体
 （`[DESIGN-ARCH-002]` §1 自称「各 $\lambda$ 为 env 旋钮」，该 env 并不存在）；$\kappa$ 的唯一近似载体 `KHY_HEURISTIC_COST_PER_CRITERION` 属 ARCH-002 阶段 B 的 `heuristic.js`，不在本域；$s_T,T,\mathrm{Verify}$ 在本域亦无载体；本域代码从不计算 $g$ 或 $J$。按本文开头自订铁律，这些量全部移入 §12 D 档。另外 `\lambda_\$\Delta\$` 在数学模式下不合法（`\$` 是文本模式命令），同 `[DESIGN-MATH-006]` T4-12 的处置。
 
 **定义（本域唯一的统一标量）.** 一次排版/就绪运行映射到非负整数：
@@ -626,15 +626,15 @@ $\lambda_{\mathrm{time}}\Delta t$ 的封顶器。`MAX_CONTENT_SIZE` 的判据是
 |---|---|---|
 | B1 | `renderDocument.test.js` 的 `'renders a real .docx and verifies A4 + applied formatting'` | 本机无 python-docx 验证环境且规则禁止运行脚本，A4/eastAsia 断言只是**文档与磁盘存在性**，不是绿灯 |
 | B2 | `docInspect.py` 的 A4 判据、`_dominant` 众数字体、样式链 12 跳 | 无专测；反解侧的正确性未由任何测试钉住 |
-| B3 | `build-materials.js` / `check-copyright-readiness.js` 的折行、装箱、排除、C-X2 全部判据 | **零 JS 测试覆盖**（`scripts/copyright/` 下只有 vendored Python 测试） |
+| B3 | `build-materials.js` / `check-copyright-readiness.js` 的折行、装箱、排除、C-X2 全部判据 | **零 JS 测试覆盖**（`core/scripts/copyright/` 下只有 vendored Python 测试） |
 | B4 | 55.4 行/页（`COPYRIGHT-MATERIALS.json`）与 56.7 行/页（`build-materials.js` 头注释）两个口径并存 | 校准样本量、误差棒、字体/渲染器分层模型均无记录；两处数字不一致未裁决 |
 | B5 | `src/services/domain/data/upstreamStudy/index.test.js` | 存在（11672 B，13 个 `test(`）但本轮只读了断言主题，未逐条跑 |
 | B6 | `styleTemplates.test.js` / `artifactPlan.test.js` 的用例名清单 | 本轮只 Grep 到顶层用例名（19 条 / 18 条），未运行；`khy.module.json` 自报「四份同名同目录测试共 91 例」是**清单自报**，未复核（四份实测 25+27+19+20=91，条数相符，运行结果仍未验） |
-| B7 | `runtime/node/backend/tests/services/typeset/{contentSchema,markdownToAst,styleTemplates}.test.js` | 与 `src/services/domain/structured/typeset/` 下同名文件并存的旧路径副本（实测存在，分别 5179 / 4313 / 3398 B）；两套并存是否都进 runner 未确认；同目录 `textEmphasisPolicy.test.js` 实测 MISS |
+| B7 | `core/runtime/node/backend/tests/services/typeset/{contentSchema,markdownToAst,styleTemplates}.test.js` | 与 `src/services/domain/structured/typeset/` 下同名文件并存的旧路径副本（实测存在，分别 5179 / 4313 / 3398 B）；两套并存是否都进 runner 未确认；同目录 `textEmphasisPolicy.test.js` 实测 MISS |
 | B8 | `DESIGN-ARCH-023` §13 的中文阅读习惯阈值（每段 ≤15 行、全文 ≤3 级标题、表格列数 ≤5、每格 ≤20 字、连续 3 段同句式强制改表格） | 本篇已降级为指针（真源改判 `[DESIGN-DOC-001]` §13）；**未 Grep 到任何执行器**，是否被机器强制未验证 |
 | B9 | `check-copyright-readiness.js` 的 `STAGE='S1'` 分支语义 | 只确认 `HARD_STAGE` 定义（:61/:71）与降级函数（:75）；「S1 下哪些判据是软告警」未逐条读 |
 | B10 | `COPYRIGHT-MATERIALS.json` 选材方案 B「问卷超时后系统按推荐项自动选定，未经人确认」；「Word 导出后的真实页数需再复核一次」 | 登记真源自陈的未决项，本篇不代为裁定 |
-| B11 | `scripts/copyright/vendor/software-copyright-materials/scripts/` 下的 vendored Python | 实测共 **13 个** `.py`（不是初版写的「20 余个」）：`analyze_project` / `build_docx_from_md` / `capture_screenshots` / `check_environment` / `check_playwright_cli` / `common` / `confirm_stage` / `extract_code_material` / `generate_application_info` / `generate_business_context` / `generate_manual_draft` / `officecli_backend` / `propose_code_selection`。其中与「选材」直接相关的只有 `analyze_project` / `extract_code_material` / `propose_code_selection` 三个，其余是环境探测、docx 构建、截图、信息生成；同树 `tests/` 另有 4 个 `.py`。选材算法未读，「选材覆盖率的集合覆盖」是否已有形式化实现**完全未确认** |
+| B11 | `core/scripts/copyright/vendor/software-copyright-materials/scripts/` 下的 vendored Python | 实测共 **13 个** `.py`（不是初版写的「20 余个」）：`analyze_project` / `build_docx_from_md` / `capture_screenshots` / `check_environment` / `check_playwright_cli` / `common` / `confirm_stage` / `extract_code_material` / `generate_application_info` / `generate_business_context` / `generate_manual_draft` / `officecli_backend` / `propose_code_selection`。其中与「选材」直接相关的只有 `analyze_project` / `extract_code_material` / `propose_code_selection` 三个，其余是环境探测、docx 构建、截图、信息生成；同树 `tests/` 另有 4 个 `.py`。选材算法未读，「选材覆盖率的集合覆盖」是否已有形式化实现**完全未确认** |
 | B12 | **$\mathrm{I}_2$ 的作用域不是「全部 run」** | `doc.paragraphs` 不含表格内段落（run 在 `cell.paragraphs[0]`，`docTypeset.py:311-312`），也不含页眉页脚；纯表格文档下 $\mathrm{runs}_{\mathrm{body}}=\varnothing$，$\mathrm{I}_2$ 空真。表格单元格 run 由命题 013.18 的构造侧不变式覆盖，页脚 PAGE 域 run（`_add_page_number:192`，无 `w:rFonts`，default 模板下恒在场）则两侧都不覆盖——无害（零可见文本）但是真实的缺口。修它要改 `_verify_and_patch` 的遍历面（不在本文授权范围），故登记不假称已成立 |
 | B13 | **upstreamStudy「只忠告不合并」无测试钉住** | 该契约只存在于 `index.js:16` 头注释。对 `index.test.js` 全文 grep `不合并\|合并\|写盘\|advise\|忠告\|移植\|apply\|merge` 零命中（仅有的 `writeFileSync`/`mkdirSync` 是测试自建临时夹具）。初版把它写成「测试锚点证明的契约」属过度声明，已改；补一条断言即可闭合，但属改代码，不在本文范围 |
 
@@ -655,7 +655,7 @@ $\lambda_{\mathrm{time}}\Delta t$ 的封顶器。`MAX_CONTENT_SIZE` 的判据是
 
 | # | 记号 | 为什么不能进本篇公式 |
 |---|---|---|
-| D1 | $g(s,a,s')=\lambda_{\mathrm{time}}\Delta t+\lambda_{\mathrm{tok}}\Delta\mathrm{tok}+\lambda_{\mathrm{cny}}\Delta\mathrm{cny}+\lambda_{\mathrm{risk}}\mathrm{Risk}+\lambda_{\mathrm{irrev}}\mathrm{Irrev}$ | 对 `runtime/node` 全树 grep `KHY_[A-Z_]*LAMBDA` 与 `LAMBDA_[A-Z_]*=` **均零命中**——五个 $\lambda$ 无 env、无常量、无任何具名载体；ARCH-002 §1 自称「各 $\lambda$ 为 env 旋钮」与该实测矛盾。本域代码（`build-materials.js` / `check-copyright-readiness.js` / `renderDocument.js` / `docTypeset.py`）从不计算 $g$ |
+| D1 | $g(s,a,s')=\lambda_{\mathrm{time}}\Delta t+\lambda_{\mathrm{tok}}\Delta\mathrm{tok}+\lambda_{\mathrm{cny}}\Delta\mathrm{cny}+\lambda_{\mathrm{risk}}\mathrm{Risk}+\lambda_{\mathrm{irrev}}\mathrm{Irrev}$ | 对 `core/runtime/node` 全树 grep `KHY_[A-Z_]*LAMBDA` 与 `LAMBDA_[A-Z_]*=` **均零命中**——五个 $\lambda$ 无 env、无常量、无任何具名载体；ARCH-002 §1 自称「各 $\lambda$ 为 env 旋钮」与该实测矛盾。本域代码（`build-materials.js` / `check-copyright-readiness.js` / `renderDocument.js` / `docTypeset.py`）从不计算 $g$ |
 | D2 | $\kappa$ | 唯一近似载体 `KHY_HEURISTIC_COST_PER_CRITERION` 属 ARCH-002 阶段 B 的 `heuristic.js`（`agenticHarnessService` 附加遥测），不在本域 |
 | D3 | $s_T,\ T,\ \mathrm{Verify}$ | 本域无载体：排版域没有「终止状态」对象，也没有 Verify 门 |
 | D4 | $\Phi(s_T)$ 的规范形态 `buildAcceptancePack` | 不在本域。本域的 $u=\lvert\texttt{problems}\rvert$ 与它**形状同源但不是同一个量的实例**——$u$ 是本域独立实现的自检计数，不得称作「$\Phi$ 在本域的落地」 |
@@ -679,7 +679,7 @@ $\lambda_{\mathrm{time}}\Delta t$ 的封顶器。`MAX_CONTENT_SIZE` 的判据是
 | R-9 | §11 把 4 MB 内容上限与 60 s 空闲超时、PDF 180 s 一并归到 $\lambda_{\mathrm{time}}\Delta t$；`MAX_CONTENT_SIZE` 的判据是 `Buffer.byteLength`（`renderDocument.js:243`），量纲是字节 | **随 R-4 一并改正**：§11 新表按量纲分族，`MAX_CONTENT_SIZE` 归字节族、`IDLE_TIMEOUT_MS` 与 PDF `timeout` 归时间族、`MAX_PARA`/`MAX_PAGES`/Top-N/256 KB 归令牌族 |
 | R-10 | §9 测试锚点称 `upstreamStudy/index.test.js` 钉住「只忠告不合并」契约；实测全文 grep `不合并\|合并\|写盘\|advise\|忠告\|移植\|apply\|merge` 零命中 | **改正 + 登记**：锚点描述改为测试真实断言（`_walkBaseline` 三类 + 删除 200 封顶 + 不误报截断）；过度声明部分登记 B13 并说明补一条断言即可闭合但属改代码 |
 | R-11 | §12 C3 写「本轮未读 `domain/deploy/publish/*.js`（5 个）」；实测该目录有 6 个文件 | **改正**：改为 6 个并逐一列名 |
-| R-12 | §12 B11 写 vendored Python 选材脚本「20 余个」；实测 `scripts/` 下共 13 个 `.py`，且多数不是选材脚本 | **改正**：改为 13 个并逐一列名，标明仅 3 个与选材直接相关 |
+| R-12 | §12 B11 写 vendored Python 选材脚本「20 余个」；实测 `core/scripts/` 下共 13 个 `.py`，且多数不是选材脚本 | **改正**：改为 13 个并逐一列名，标明仅 3 个与选材直接相关 |
 
 ### 已实测的 KNOWN-DEFECT（登记不修，由测试钉住，属现状而非提案）
 

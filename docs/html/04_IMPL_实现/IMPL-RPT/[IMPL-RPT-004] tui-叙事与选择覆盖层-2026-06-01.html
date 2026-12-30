@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-004] tui-叙事与选择覆盖层-2026-06-01.md -->
 <title>TUI 高级工程师叙事模式 + 交互选择覆盖层 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -125,7 +126,7 @@
 <table><thead><tr><th>文件</th><th>修改项</th></tr></thead><tbody><tr><td><code>pyproject.toml</code></td><td>版本 → 0.1.80</td></tr><tr><td><code>backend/package.json</code></td><td>版本 → 0.1.80</td></tr><tr><td><code>khy_platform/__init__.py</code></td><td>版本 → 0.1.80</td></tr><tr><td><code>backend/src/constants/prompts.js</code></td><td>工作叙事协议</td></tr><tr><td><code>backend/src/constants/outputStyles.js</code></td><td>senior-engineer 风格补强</td></tr><tr><td><code>backend/src/cli/tui/components/OverlayHost.js</code></td><td>renderChoice + renderHistorySearch</td></tr><tr><td><code>backend/src/cli/tui/layout/AppShell.js</code></td><td>覆盖层高度兼容</td></tr><tr><td><code>backend/src/cli/tui/tuiShell.js</code></td><td>choice/history-search 键盘 + onControlRequest + Ctrl+R</td></tr><tr><td><code>backend/src/cli/tui/components/TranscriptViewport.js</code></td><td>表格行保护</td></tr><tr><td><code>backend/src/cli/tui/components/PromptFrame.js</code></td><td>任务进度面板</td></tr><tr><td><code>backend/src/cli/tui/components/FooterBar.js</code></td><td>￥计价显示</td></tr><tr><td><code>backend/bin/khy.js</code></td><td>默认 admin05 登录</td></tr><tr><td><code>backend/src/cli/tui/runtime/alternateScreen.js</code></td><td>SIGHUP win32 排除 + getClearSequence</td></tr><tr><td><code>backend/src/cli/tui/runtime/keypressParser.js</code></td><td>移除 ?1000h 恢复文字选择</td></tr><tr><td><code>backend/src/cli/handlers/gateway.js</code></td><td>HOME→homedir + withTimeout</td></tr><tr><td><code>backend/src/services/auditLog.js</code></td><td>+USERNAME 回退</td></tr><tr><td><code>backend/src/services/cronScheduler.js</code></td><td>平台 shell + safeKill</td></tr><tr><td><code>backend/src/services/windowsClipboardImg2FileService.js</code></td><td>safeKill</td></tr><tr><td><code>backend/src/services/multiTerminalBackend.js</code></td><td>tmux win32 早退</td></tr><tr><td><code>backend/src/services/cliAnythingService.js</code></td><td>跨平台命令发现</td></tr><tr><td><code>backend/src/services/mcp/oauthTokenStore.js</code></td><td>Windows 权限注释</td></tr><tr><td><code>backend/src/tools/platformUtils.js</code></td><td>+isMintty +isModernWinTerminal</td></tr><tr><td><code>backend/src/plugin-loader/index.js</code></td><td>npm 全局路径跨平台</td></tr><tr><td><code>backend/src/data/cliAnythingTemplates/node_skeleton/backend.js</code></td><td>which→where/which</td></tr><tr><td><code>backend/src/bootstrap/shutdown.js</code></td><td>+failsafe timer</td></tr><tr><td><code>backend/src/services/gateway/proxyServer.js</code></td><td>+rawTools 透传</td></tr><tr><td><code>backend/src/services/gateway/adapters/claudeAdapter.js</code></td><td>passthrough 用 rawTools</td></tr><tr><td><code>backend/src/services/claudeCompat.js</code></td><td>Search 参数消歧 → webSearch</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-003] tui-inquirer闪退修复-2026-06-05.html"><div class="dir">← 上一篇</div><div class="ttl">TUI inquirer 闪退修复 + 默认解禁 (2026-06-05)</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-005] tui-权限授权掉cooked模式修复-2026-06-09.html"><div class="dir">下一篇 →</div><div class="ttl">TUI 交互式工具授权污染终端修复（终端掉回 cooked 模式）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

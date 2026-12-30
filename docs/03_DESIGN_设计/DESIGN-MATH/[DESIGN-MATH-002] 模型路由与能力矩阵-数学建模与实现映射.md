@@ -5,8 +5,8 @@
 > 本文档是**落地后的形式化规格**：「系统现在是什么数学对象、每个构件满足什么性质、
 > 哪条测试证明哪条性质、性质对应哪段代码」。不讲动机，不复述背景。
 > 统一目标 $J$ 沿用 [`[DESIGN-ARCH-002]`](../DESIGN-ARCH/%5BDESIGN-ARCH-002%5D%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
-> 代码锚点以 `runtime/node/backend/src/` 为根，简写为 `services/...`。
-> 测试锚点以 `runtime/node/backend/tests/` 或同目录 `*.test.js` 为根，按实际所在写全路径。
+> 代码锚点以 `core/runtime/node/backend/src/` 为根，简写为 `services/...`。
+> 测试锚点以 `core/runtime/node/backend/tests/` 或同目录 `*.test.js` 为根，按实际所在写全路径。
 >
 > **口径纪律**：本文档每条命题只声称代码里**能逐行对上**的性质。凡是经典文献的界
 > （UCB1 的 $O(\log T)$、Azar–Broder–Karlin–Upfal 的 $\Theta(\ln\ln N)$）在本实现里
@@ -155,13 +155,13 @@ $\mathcal L_{\text{style}}$ 建模，这些 $q\notin\mathcal L_{\text{style}}$�
 故筛选与背包两步是**恒等变换**。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/capabilityRegistry.weighting.test.js`：**只覆盖命题 002.3 的软权重部分**
+- `core/runtime/node/backend/tests/services/capabilityRegistry.weighting.test.js`：**只覆盖命题 002.3 的软权重部分**
   （4 个 test，:8 无权重时 `weight===0` 且 `effective===score`；:21 rework+load 可重排**近等**适配器；
   :37 skill-tag boost $+1.0$；:51 skill-tag boost 封顶 $+1.5$）。**不覆盖 002.1 / 002.2 / 002.4**（§9.2）。
-- `runtime/node/backend/src/services/domain/catalog/capabilityMatrix/composer.test.js`：budget knapsack
+- `core/runtime/node/backend/src/services/domain/catalog/capabilityMatrix/composer.test.js`：budget knapsack
   丢最高成本 reversible 且**永不丢 irreversible**（:155）；cut-1 恒等（:61 all-max 向量 inert）；
   capability gap 排除并报首个缺口（:86）；`SEAM_ORDER` 跨接缝单调（:50）；preset 只做同带内 tiebreak（:69）。
-- `runtime/node/backend/src/services/domain/catalog/capabilityMatrix/descriptors.test.js`：`requires`
+- `core/runtime/node/backend/src/services/domain/catalog/capabilityMatrix/descriptors.test.js`：`requires`
   引用的维度必须存在于 `capabilityRegistry.CAPABILITIES`（:108-120
   `test('requires dimensions exist in the gateway capability registry')`，
   断言 `assert.ok(Object.keys(CAPABILITIES).includes(dim))`）⇒ 格维表单一真源，即命题 002.4 的**单向**保障。
@@ -214,16 +214,16 @@ $\text{fast}\le\text{typical}\le\text{slow}$。
 **不变量/复杂度.** 每 adapter $O(1)$ 更新、$O(1)$ 查询；EWMA 存储 $O(1)$ 空间（无需保留窗口）。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/gateway/routeLatencyPenalty.test.js`：延迟分档
+- `core/runtime/node/backend/tests/services/gateway/routeLatencyPenalty.test.js`：延迟分档
   （`fast:低于 1500ms` :33 / `typical:1500~3999ms` :38 / `slow:4000~8999ms` :43 / `very_slow:≥9000ms` :48）、
   罚分 12/22（`slow → 默认 12` :77 / `very_slow → 默认 22` :81）、
   `ceiling-1` 硬顶（`very_slow(22) 在 ceiling=10 时夹到 9` :85）、健康 ceiling=40 时 22<40 不越线（:89）、
   门关逐字节回退（`门关 → 罚分恒 0` :95）、`buildLatencyReason` 形状（:106）与 fast→null（:114）。
-- `runtime/node/backend/tests/services/gateway/routeLatencyStore.test.js`：EWMA 递推关系
+- `core/runtime/node/backend/tests/services/gateway/routeLatencyStore.test.js`：EWMA 递推关系
   （`α=0.3 默认下第二样本 = 0.3*x + 0.7*ewma`，:40）、非法 latency 不污染 EWMA 不涨 samples（:54）、
   `{ewmaMs, samples, ageMs}` 读数形状（`未知 adapter → { ewmaMs:null, samples:0, ageMs:Infinity }`，:71）、
   `_reset`（:85）、绝不抛（:92）。
-- `runtime/node/backend/tests/services/gateway/routeLatencyAware.e2e.test.js`：**隔离空壳，零覆盖**。
+- `core/runtime/node/backend/tests/services/gateway/routeLatencyAware.e2e.test.js`：**隔离空壳，零覆盖**。
   全文 13 行；第 2-6 行注释声明「原测试因 UTF-8 CJK 乱码损坏、文件停止解析，无本地恢复源，
   故保留为可解析空壳」；`describe` 名为 `tests/services/gateway/routeLatencyAware.e2e - quarantined, no tests`；
   唯一的 `it` 是 `expect(true).toBe(true)`。注释声称记录债务的 `tests/DEBT.md` **实测不存在**
@@ -297,7 +297,7 @@ $+\infty\to 1$，$\max-\min\le 0\to 0.5$ ⇒ 归一化是保序变换，不改�
 > ⇒ 本域**不声称任何 regret 界**。§9.2 的"regret 断言是一次快照"随之升级为
 > "界本身不适用于本实现"。
 
-**测试锚点.** `runtime/node/backend/tests/services/ucbRouter.test.js`：
+**测试锚点.** `core/runtime/node/backend/tests/services/ucbRouter.test.js`：
 - reward 形状：失败恒 $0$（:41 `failure earns zero reward regardless of latency`）、
   速度项 $r_{\mathrm{ref}}/\max(\ell,r_{\mathrm{ref}})$ 且对延迟单调不增（:47）、
   成功但缺延迟取中性 $0.5$（:57 `earns the neutral mid credit`）；
@@ -311,7 +311,7 @@ $+\infty\to 1$，$\max-\min\le 0\to 0.5$ ⇒ 归一化是保序变换，不改�
   与 :126 `cooldownDamp is 0 when idle`，命题 002.11）；
 - 零证据时跟随钉选顺序（:134）；先验不覆盖已采样臂（:142 `prior never overwrites a well-sampled arm`，命题 002.10）；
 - $c$ / `refLatency` / `priorWeight` / `neutralSpeed` 全 env 可调。
-`runtime/node/backend/tests/enhancedModelSelector.test.js`：$0.6/0.4$ overallScore（:161
+`core/runtime/node/backend/tests/enhancedModelSelector.test.js`：$0.6/0.4$ overallScore（:161
 `overallScore = specialty×0.6 + cost×0.4`）、$0.3/0.7$ 混合（:185
 `blended = ucbNormalized×0.3 + overallScore×0.7`）、$+\infty\to 1.0$ 保留强制首试（:272）、
 全等 $\to 0.5$（:284）、无 adapter 候选中性 $0.5$ 不按 $+\infty$（:299）。
@@ -352,12 +352,12 @@ permanent 事件写 $\mathrm{until}=\mathrm{at}+\mathrm{brokenTtlMs}$。
 **不变量/复杂度.** 账本读写均摊 $O(1)$；`brokenRounds`(:270) 供壳做整渠道降权的连续轮次计数；
 模块**绝不抛**（坏输入静默忽略）—— 这是它作为可观测部件的安全边界。
 
-**测试锚点.** `runtime/node/backend/tests/services/gateway/modelHealthLedger.test.js`：
+**测试锚点.** `core/runtime/node/backend/tests/services/gateway/modelHealthLedger.test.js`：
 `(adapter,model)` 粒度（:43 `keyOf: lowercases and trims`）、permanent TTL 到期转 probe-due
 且 success 清账（:49）、单次 429 绝不拉黑而窗口内第 3 击 trip（:64
 `ONE 429 never blacklists; 3rd strike within window trips`）、ignore 类不改账本（:81）、
 探活失败延长 broken 并累计轮次（:92）、门关全 no-op（:110）、绝不抛（:121）、确定性（:130）。
-`runtime/node/backend/src/services/gateway/autoModelRouting.test.js`（及 `.capability` / `.rotation` 变体）：
+`core/runtime/node/backend/src/services/gateway/autoModelRouting.test.js`（及 `.capability` / `.rotation` 变体）：
 S1 观察者契约。
 
 **接入点.** `services/gateway/modelHealthLedger.js`：`DEFAULT_CFG`(:46) / `_cfg`(:115) /
@@ -433,14 +433,14 @@ $\tau$ 的任何抬升都被收束回 $[\tau_{\mathrm{floor}},\tau_{\mathrm{ceil
 ⇒ 后三道不可能推翻第一道。
 
 **测试锚点.**
-- `runtime/node/backend/src/services/gateway/routeDemand.test.js`：四道 pass；
+- `core/runtime/node/backend/src/services/gateway/routeDemand.test.js`：四道 pass；
   band 收束在两端都生效（:46 `经济档永远到不了 T0，无论输入多吓人`、:58 `极致档恒 T0：band 收束在两端都生效`）；
   多模态是硬约束不是权重（:63 `多模态是硬约束，不是权重`）；
   trivial 短路要求「无任何 flag 命中」而非「很短」（:70）；
   坏权重/异常退 $0.5$ 且不落 0（:88 `打分内部异常落中间值 0.5，不落 0`、:100 `打分器抛异常落中间值 0.5，不落 0(catch 路径)`）；
   确定性（:117）与绝不抛（:127）；:170/:209/:239 三条自述 demand 事实上接近 query-only
   —— 覆盖命题 002.16（饱和与有界性仅经 `_clamp01` 间接体现）/ 002.17 / 002.18 / 002.19。
-- `runtime/node/backend/src/services/gateway/autoTierRouter.test.js`：档位映射
+- `core/runtime/node/backend/src/services/gateway/autoTierRouter.test.js`：档位映射
   `T3/T2→经济、T1→性能、T0→极致`（:30 `映射矩阵：T3/T2→经济、T1→性能、T0→极致，基线理由标注 demand→tier→档名`）；
   刻意不二次打分（避免两套判断）；前置校验 demand/tier 非法 → null（:55）；
   **`T0` 只来自 $d\ge 0.72$ 或 hard 短路 `admitTier=ceiling`**（其文件头 :12-17 自述
@@ -449,7 +449,7 @@ $\tau$ 的任何抬升都被收束回 $[\tau_{\mathrm{floor}},\tau_{\mathrm{ceil
 **接入点.** `services/gateway/routeDemand.js`：`_TIER_IDX`(:31) / `scoreDemand`(:253) /
 `tierFromDemand`(:284) / `_raise`(:298) / `decide`(:313)；
 `services/gateway/autoTierRouter.js`：`_TIER_TO_MODE`(:28) / demand.tier $\to$ 档名映射；
-`runtime/node/backend/config/models/routing-modes.json`：`demand_weights` / `demand_tier_bands`。
+`core/runtime/node/backend/config/models/routing-modes.json`：`demand_weights` / `demand_tier_bands`。
 
 ---
 
@@ -485,17 +485,17 @@ $\tau$ 的任何抬升都被收束回 $[\tau_{\mathrm{floor}},\tau_{\mathrm{ceil
 请求路径其余开销。账号池负载是 `last_used_at` 的**时间代理**，不是在飞请求数（§9.2）。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/accountSelector.test.js`：`last_used_at` 负载语义
+- `core/runtime/node/backend/tests/services/accountSelector.test.js`：`last_used_at` 负载语义
   （:33 never-used 最轻、:37 越近越重、:43 回落 `created_at`）、LRU 选最旧（:50）、
   同负载按 id 确定 tie-break（:59）、重复 LRU 是 round-robin 完美均衡（:68）、
   **P2C 离散度小于纯随机**（:103 `P2C spread is smaller than uniform-random spread`）、
   `selectPowerOfTwo` 两候选恒互异含退化尺寸（:119）、策略 env 可调（:142）、空池 → null（:162）。
-- `runtime/node/backend/tests/services/gateway/failureReasonRanking.test.js`：`isCachedSkip` 全部分支
+- `core/runtime/node/backend/tests/services/gateway/failureReasonRanking.test.js`：`isCachedSkip` 全部分支
   （:26 virtualSkip 显式标记、:30 真实 429 → false、:44 statusCode 0 且文本命中 cached → true(兜底)、
   :58 有真实 HTTP 码即使文本含 cached 仍 live 优先、:65 绝不抛）；
   `rankFailedAttempts` 陈旧缓存 404 让位本轮 live 429（:74）、稳定分区组内保序（:82）、
   不 mutate 入参（:91）、单元素/空数组原样浅拷贝（:100）、门关逐字节回退插入序（:118）。
-- `runtime/node/backend/tests/modelRouter.test.js`：显式 `adapter/model` 与别名（:18/:28）、
+- `core/runtime/node/backend/tests/modelRouter.test.js`：显式 `adapter/model` 与别名（:18/:28）、
   exact route-map 覆盖（:35）、前缀覆盖（:51）、默认偏好 adapter（:65）、codex 族不进通用
   OpenAI 回退（:79）、env 文本解析（:91）。
 
@@ -584,7 +584,7 @@ $$
 | **坏权重退化完全静默且是惰性的** | 坏需求权重 → $d=0.5$ 无任何日志/计数，配置坏了看不出来；且未激活特征的坏权重根本不触发（命题 002.18） |
 | **能力格是稀疏 0 默认，不是归一化 3 默认** | `capabilityRegistry.js:18-19` 只 require `fs`/`path`，从不 import `styleMatchers`、从不调 `normalizeCapabilityMatrix`；缺维读作 0（`:177`/`:228`）⇒ 命题 002.1 是稀疏读法下的可行集，不是归一化格点上的 upset |
 | **11 维冻结表与 13 维注册表互不覆盖** | `styleMatchers.CAPABILITY_DIMS`（11 维）只服务模型画像 `capability_matrix`（`styleMatchers.js:471`）；`capabilityRegistry.CAPABILITIES`（13 维）才是本模块键空间；二者无子集关系，跨表建模即出现 $q\notin\mathcal L$ |
-| **命题 002.1 全仓零测试** | `meetsRequirements` 在 `runtime/node/backend` 下只命中定义处（`capabilityRegistry.js:171`）与 `autoModelRouting.js:512` 的**注释**，`tests/` 下零命中 |
+| **命题 002.1 全仓零测试** | `meetsRequirements` 在 `core/runtime/node/backend` 下只命中定义处（`capabilityRegistry.js:171`）与 `autoModelRouting.js:512` 的**注释**，`tests/` 下零命中 |
 | **命题 002.2 无专属测试** | `capabilityRegistry.weighting.test.js` 4 个 test 全部关于软权重；没有任何关于"打分是 $\mathrm{dom}(q)$ 上线性泛函"的断言，`minScore=0` 维被累加这一分歧无测试覆盖 |
 | **软权重可翻转硬序** | 命题 002.3 的反例：$q=\{\text{text}:2\}$ 时 `relay` $3+3.5=6.5$ > `claude` $5$；`[10,30]` 是代码注释（`capabilityRegistry.js:198`）的启发式，不是可证前提；生产调用点只填 `stats`（`tools/AgentTool/index.js:692`）故实际上界 2.0 |
 | **端到端延迟感知路由零覆盖** | `tests/services/gateway/routeLatencyAware.e2e.test.js` 是隔离空壳（13 行、唯一 `it` 是 `expect(true).toBe(true)`），其注释声称记录债务的 `tests/DEBT.md` 实测不存在 |

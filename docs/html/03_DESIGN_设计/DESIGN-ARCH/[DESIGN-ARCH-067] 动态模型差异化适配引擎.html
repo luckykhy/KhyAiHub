@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-067] 动态模型差异化适配引擎.md -->
 <title>动态模型差异化适配引擎 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -229,7 +230,7 @@ npx jest tests/modelFeatureRegistry.test.js tests/dynamicPromptAssembler.test.js
 <ul><li>内置条目使用 <code>confidence:'prior'</code>，不要把人工估计标成 measured。</li><li>优先写家族 pattern，精确 model 只覆盖例外。</li><li><code>always_prefer_for</code> 只用于明显专长，避免把探索与成本信号全部压掉。</li><li>boost 规则保持少而可解释；显式 suppress 优先于 boost。</li><li>discovery 结果只留运行时临时层，人工查看 probe 原始结果后再写入运维覆盖文件。</li><li>调整 TTL、段落预算或文本长度时，同时记录延迟和 prompt 字节数，不只看功能是否生效。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-066] 前端代理出站桥-选节点实际路由与启用停用开关.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-066] 前端代理出站桥 — 选节点实际路由 + 启用/停用开关</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-068] 仓库层级板块规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-068] 仓库层级板块规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -1,7 +1,7 @@
 # [OPS-MAN-079] 三面镜子矛盾冲突消解
 
-> 本文件由 `scripts/restore-resolve.js --gen-doc` 确定性生成，请勿手改；
-> 消解逻辑改在 `scripts/lib/restoreConflictResolver.js`，再重新生成。
+> 本文件由 `core/scripts/restore-resolve.js --gen-doc` 确定性生成，请勿手改；
+> 消解逻辑改在 `core/scripts/lib/restoreConflictResolver.js`，再重新生成。
 
 ## 这一层在解决什么
 
@@ -18,7 +18,7 @@
 这正是 khy 此前缺的 agent 创新点：系统不再只亮红灯，而是主动交出一份可自驱的恢复链。
 
 ```bash
-node scripts/restore-resolve.js --json   # landing agent 先读这个
+node core/scripts/restore-resolve.js --json   # landing agent 先读这个
 # autoResolvable=true → 按 moves 顺序自主消解后继续自动还原
 # autoResolvable=false → 跑到 firstHumanMove 即止步交人
 ```

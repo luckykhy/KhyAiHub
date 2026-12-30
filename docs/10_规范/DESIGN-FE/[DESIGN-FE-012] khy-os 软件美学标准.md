@@ -8,10 +8,10 @@
 > 来源草案：`.khy/aesthetics/standard.draft.md`（落地前形态，本机保留，不在仓内）。
 >
 > **证据基础**：`.khy/aesthetics/research/` 下六篇面向研究（均标注 evidenceBasis=web，逐条给出联网/仓内出处），
-> 以及本仓既有约定与守卫（`docs/14_维护者/taste.md`、`runtime/node/backend/src/cli/tui/theme/ccTheme.js`、
-> `delivery/web/ai-frontend/src/styles/newapi-theme.css`、`apps/khyos-desktop/src/renderer/theme/globals.css`、
-> `[DESIGN-FE-004]`、`[DESIGN-FE-001]`、`[DESIGN-LAY-005]`、`scripts/ci/check-frontend-design-tokens.js`、
-> `delivery/web/ai-frontend/src/__tests__/designTokenCompliance.test.js`、`RULES-REGISTRY.json`）。
+> 以及本仓既有约定与守卫（`docs/14_维护者/taste.md`、`terminal/src/cli/tui/theme/ccTheme.js`、
+> `core/delivery/web/ai-frontend/src/styles/newapi-theme.css`、`desktop/src/renderer/theme/globals.css`、
+> `[DESIGN-FE-004]`、`[DESIGN-FE-001]`、`[DESIGN-LAY-005]`、`core/scripts/ci/check-frontend-design-tokens.js`、
+> `core/delivery/web/ai-frontend/src/__tests__/designTokenCompliance.test.js`、`RULES-REGISTRY.json`）。
 > 凡研究文件标「未能确立」的，本文不据以立条；凡需人拍板的，进 §7（原「未决问题」，2026-10-14 已逐条落定），本文不代拍。
 >
 > **本文的定位（先说清楚，避免与既有规范打架）**：本标准**不新增规则 ID**。它把既有规范
@@ -24,10 +24,10 @@
 
 ## 0. 本标准的适用面与不适用面
 
-**适用面**：khy-os 的五个展示端 —— TUI/CLI（`runtime/node/backend/src/cli/`）、
-Web（`delivery/web/ai-frontend/`）、桌面端（`apps/khyos-desktop/`）、
-移动端（`delivery/mobile/khy-os-client-app/`），以及独立项目 khyquant 的接入前端
-（`delivery/channel/khyquant/frontend/`，独立项目，随平台分发；其前端沿用 `--khy-*` 命名，如 `theme.css` 的 `--khy-primary`）。
+**适用面**：khy-os 的五个展示端 —— TUI/CLI（`terminal/src/cli/`）、
+Web（`core/delivery/web/ai-frontend/`）、桌面端（`desktop/`）、
+移动端（`core/delivery/mobile/khy-os-client-app/`），以及独立项目 khyquant 的接入前端
+（`core/delivery/channel/khyquant/frontend/`，独立项目，随平台分发；其前端沿用 `--khy-*` 命名，如 `theme.css` 的 `--khy-primary`）。
 
 **不适用面**：
 - 内核（`kernel/`）无图形/终端 UI 约定，不在美学标准内。
@@ -38,7 +38,7 @@ Web（`delivery/web/ai-frontend/`）、桌面端（`apps/khyos-desktop/`）、
 **⚠ 适用面 ≠ 强制面（重要澄清）**：本文适用五端，但**强制面仍以 Web 端为主** ——
 既有执行器 `check-frontend-design-tokens.js` 默认只扫 `ai-frontend/src`、`khyquant/frontend`、`ui-shared`
 三处，`RULES-REGISTRY` FE-004 的 `scope`/`paths` 亦只含这三处；**新增执行器 `check-aesthetics.js` 已落地**
-（`scripts/ci/check-aesthetics.js`，2026-10-14 落地并在 `package.json` 注册 `check:aesthetics`），
+（`core/scripts/ci/check-aesthetics.js`，2026-10-14 落地并在 `package.json` 注册 `check:aesthetics`），
 校验令牌 schema 与跨端必需项存在性，当前校验面为 TUI + Web。把它扩到桌面/移动端已由 **§7 Q9 本轮决定**
 （登记与守卫代码待落）。**桌面端与移动端当前无美学守卫执行路径**，TUI 侧亦无色板守卫。故
 KHY-AES-01~04（跨端语义一致）在桌面/移动端是「已定义、未强制」。
@@ -141,8 +141,8 @@ KHY-AES-01~04（跨端语义一致）在桌面/移动端是「已定义、未强
 - **口径（Q5 本轮决定）**：**WCAG 2.2 双阈值**（SC 1.4.3 / 1.4.11）为**唯一合规口径**；APCA 仅作暗色主题的设计参考、**不入守卫**。口径的机器可读形态见 `AESTHETICS-TOKENS.json` 的 `$meta.contrast`。
 - **「硬下限」与执行档的关系（须讲清，防误读）**：「硬下限」= 语义阈值**不可放宽**；其**强制档位随机制阶段升档** —— 对比度断言当前按 **warning（advisory）** 判级，与 FE-004 `gate=advisory`、`PROCESS-008` S1 观察期一致，**当前不会拦截**；升到 S3 后才真正拦截（单点改执行器的阶段常量，不改判定逻辑）。
 - **理由**：这是当前**唯一**能把「颜色是否达标」从人工目测变成机器可判的一步（`research/3` §khy-os 现状表 P1/P2 行：`palette.js` 有加权亮度转换但无 WCAG 相对亮度对比度计算）。
-- **落地载体（须明确，否则本条落空）**：`check-frontend-design-tokens.js` 是**正则文本扫描器**，**无法**解析 `var()` 实际取值、**算不了**对比度。故对比度断言**不落**在该脚本，也不改 `designTokenCompliance.test.js` 的既有 W1–W4 判定；它落在**新增执行器** `scripts/ci/check-aesthetics.js`。实现**必须**显式做 **var() 链递归解析（带环检测）+ rgba()/hex alpha 合成**，分别取 `:root` 与 `html.dark` 的解析值——**不得**沿用只抽原始字符串的 `extractBlock`（`designTokenCompliance.test.js`）。此执行器**服务既有规则 FE-004**，不是新规则（见 §5）。
-- **实现状态（2026-10-15 订正）**：上述载体**已落地并恒不阻断**——`scripts/ci/check-aesthetics.js` 存在、`package.json` 注册 `check:aesthetics`、`STAGE='S1'` 使 error 一律降级 warning 且 exit 恒 0（PROCESS-008 PP-3）。§3.2 规则③指派的**对比度断言亦已实现**：var() 链递归解析 + alpha 合成 + WCAG 2.2 相对亮度比，配对表 `WEB_CONTRAST_PAIRS` / `KHYQUANT_CONTRAST_PAIRS`，按 `CONTRAST_ENDS` 覆盖 Web 与 khyquant 两端，亮暗分别取 `:root` 与 `html.dark`。**当前唯一未闭合项是桌面/移动端扩面**（§7 Q9）：`CONTRAST_ENDS` 只含 web/khyquant，`CHECKED_ENDS` 虽已五端全覆盖，但桌面与移动的令牌文件尚未纳入对比度读取面。§4.3/§4.4 把对比度列为桌面/移动的「平台底线」仍是**目标口径**，其跨端强制依赖 Q9。
+- **落地载体（须明确，否则本条落空）**：`check-frontend-design-tokens.js` 是**正则文本扫描器**，**无法**解析 `var()` 实际取值、**算不了**对比度。故对比度断言**不落**在该脚本，也不改 `designTokenCompliance.test.js` 的既有 W1–W4 判定；它落在**新增执行器** `core/scripts/ci/check-aesthetics.js`。实现**必须**显式做 **var() 链递归解析（带环检测）+ rgba()/hex alpha 合成**，分别取 `:root` 与 `html.dark` 的解析值——**不得**沿用只抽原始字符串的 `extractBlock`（`designTokenCompliance.test.js`）。此执行器**服务既有规则 FE-004**，不是新规则（见 §5）。
+- **实现状态（2026-10-15 订正）**：上述载体**已落地并恒不阻断**——`core/scripts/ci/check-aesthetics.js` 存在、`package.json` 注册 `check:aesthetics`、`STAGE='S1'` 使 error 一律降级 warning 且 exit 恒 0（PROCESS-008 PP-3）。§3.2 规则③指派的**对比度断言亦已实现**：var() 链递归解析 + alpha 合成 + WCAG 2.2 相对亮度比，配对表 `WEB_CONTRAST_PAIRS` / `KHYQUANT_CONTRAST_PAIRS`，按 `CONTRAST_ENDS` 覆盖 Web 与 khyquant 两端，亮暗分别取 `:root` 与 `html.dark`。**当前唯一未闭合项是桌面/移动端扩面**（§7 Q9）：`CONTRAST_ENDS` 只含 web/khyquant，`CHECKED_ENDS` 虽已五端全覆盖，但桌面与移动的令牌文件尚未纳入对比度读取面。§4.3/§4.4 把对比度列为桌面/移动的「平台底线」仍是**目标口径**，其跨端强制依赖 Q9。
 - **出处**：`research/1` 原则 8；`research/3` P1/P2/P3；WCAG 2.2 SC 1.4.3 / 1.4.6 / 1.4.11。
 
 #### KHY-AES-07 · 颜色不是唯一的信息载体
@@ -182,7 +182,7 @@ KHY-AES-01~04（跨端语义一致）在桌面/移动端是「已定义、未强
 #### KHY-AES-12 · 状态透明：动作 + 目标 + 进度（**引用** `RUNTIME-002`，不重述）
 - **一句话**：状态/spinner 文本须含「动作 + 目标 + 进度」；动画不替代信息。
 - **本文只做指针**：三维定义、6 个含糊 token、合法例外清单的**语义真源**是
-  `AGENTS.md` 工程规则 2 / `RUNTIME-002`，守卫 `scripts/ci/check-agent-rules.js` 已覆盖。
+  `AGENTS.md` 工程规则 2 / `RUNTIME-002`，守卫 `core/scripts/ci/check-agent-rules.js` 已覆盖。
   按 `[MGMT-STD-008]` §2.2，本文**不复制**其条文；本标准的增量只有一句：
   **任何新增 spinner/脉冲/骨架屏都必须配一段符合该规则的静态文本**（动画不是唯一信息载体）。
 - **出处**：`AGENTS.md` 工程规则 2（`RUNTIME-002`）；`research/5` P8；`research/6` P2。
@@ -332,7 +332,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 
 ## 4. 各端应用规则
 
-### 4.1 TUI / CLI（`runtime/node/backend/src/cli/`）
+### 4.1 TUI / CLI（`terminal/src/cli/`）
 
 | 规则 | 依据 |
 |---|---|
@@ -346,7 +346,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 | 动画节拍三方一致（规范/默认值/兜底字面量） | `RUNTIME-011`（已有守卫 `check-tui-cadence.js`） |
 | 区域顺序：PROMPT 在 FOOTER 之上；首屏宽、状态区紧 | taste.md 行 20、21、22 |
 
-### 4.2 Web（`delivery/web/ai-frontend/`）
+### 4.2 Web（`core/delivery/web/ai-frontend/`）
 
 | 规则 | 依据 |
 |---|---|
@@ -360,7 +360,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 | 中英混排启用 `text-autospace`（≤1/4 em） | `research/4` P13；§7 Q8（机制已定：CSS `text-autospace: normal` 渐进增强；本轮不应用，登记 P3） |
 | 行宽上限（正文 ≤80 字符 / 中文 40 字） | `research/6` P22 |
 
-### 4.3 桌面端（`apps/khyos-desktop/`）
+### 4.3 桌面端（`desktop/`）
 
 > ⚠ 本端**当前无美学守卫**（见 §0）；下列规则为「已定义、待接入守卫」。
 
@@ -371,7 +371,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 | 图表序列不得仅按颜色区分 | KHY-AES-07；`research/3` §khy-os 现状表 P4 行（`usageCharts.tsx`） |
 | 每张图配等价数据表 | `research/6` P11 |
 
-### 4.4 移动端（`delivery/mobile/khy-os-client-app/`）
+### 4.4 移动端（`core/delivery/mobile/khy-os-client-app/`）
 
 > ⚠ 本端**当前无美学守卫执行路径**（见 §0）。
 
@@ -407,14 +407,14 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 | **TUI 动画节拍** | `RUNTIME-011` / `[DESIGN-PERF-004]` | §4.1 **引用**，守卫 `check-tui-cadence.js` 已覆盖 |
 | **规则登记** | `docs/10_规范/registry/RULES-REGISTRY.json` | 本标准**不新增规则 ID**（KHY-AES-15）；新要求**扩** FE-004 的 `exec.findings` |
 | **令牌机器可读真源** | `docs/10_规范/registry/AESTHETICS-TOKENS.json` | 本标准 §3 的机器可读形态 |
-| **守卫** | `scripts/ci/check-frontend-design-tokens.js`（Web，LOW）+ `designTokenCompliance.test.js`（W1–W4 vitest 硬断言）+ `scripts/ci/check-aesthetics.js`（已落地并恒不阻断，服务 FE-004：令牌 schema + 跨端必需项存在性 + Web/khyquant 两端对比度断言；桌面/移动对比度扩面待落） | 见下方「三条落地纪律」 |
+| **守卫** | `core/scripts/ci/check-frontend-design-tokens.js`（Web，LOW）+ `designTokenCompliance.test.js`（W1–W4 vitest 硬断言）+ `core/scripts/ci/check-aesthetics.js`（已落地并恒不阻断，服务 FE-004：令牌 schema + 跨端必需项存在性 + Web/khyquant 两端对比度断言；桌面/移动对比度扩面待落） | 见下方「三条落地纪律」 |
 
 **三条落地纪律（消解自相矛盾）**：
 
 1. **`check-aesthetics.js` 是既有规则的新执行器，不是新规则。** 它服务 `FE-004`，校验
    `AESTHETICS-TOKENS.json` 的 schema、必需语义令牌在各端令牌文件中的存在性、以及 §3.2 的对比度阈值。
    KHY-AES-15 的「不建第二套规则真源」**不禁止**为既有规则新增执行器文件。该执行器**已落地**
-   （`scripts/ci/check-aesthetics.js`，`package.json` 注册 `check:aesthetics`，`STAGE='S1'` ⇒ 恒 exit 0），
+   （`core/scripts/ci/check-aesthetics.js`，`package.json` 注册 `check:aesthetics`，`STAGE='S1'` ⇒ 恒 exit 0），
    现已实现 schema 校验 + 跨端必需项存在性 + §3.2 对比度阈值（Web/khyquant 两端，var() 链递归解析 + alpha 合成）。
    唯一**待落实现**的是桌面/移动端对比度扩面（§7 Q9）。这消解了旧稿「一边禁止新建检查器、一边点名新建 check-aesthetics.js」的矛盾。
 2. **`[DESIGN-FE-012]` 不携带 `RULES-REGISTRY` 标记行。** FE-004 的标记行只在其语义真源
@@ -486,7 +486,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 - 桌面端**不**映射到 `--color-brand`，保持 `surfaces.desktop = null`。
 - 行号引用不再重算，改为**全量换内容锚点**（跨文件引用用令牌名/选择器名）。
 
-**理由**：平台自身图形界面是 Web（`delivery/web/ai-frontend`），其品牌色即平台口径（`newapi-theme.css` 注释「低饱和度，ZCode 对齐」）；khyquant 依 `AGENTS.md` 是独立项目，移动端为端自有；强行同值＝改值＝视觉回归。桌面端不映射依据是代码事实：`--color-brand` 亮 `#000000`/暗 `#ffffff`，用作 `--color-input-border-focused` 与焦点环，仅在 `.khy-tui` 作用域内变暖橙——当 accent 会重演 KHY-AES-04 自己警告的「同名不同义」。
+**理由**：平台自身图形界面是 Web（`core/delivery/web/ai-frontend`），其品牌色即平台口径（`newapi-theme.css` 注释「低饱和度，ZCode 对齐」）；khyquant 依 `AGENTS.md` 是独立项目，移动端为端自有；强行同值＝改值＝视觉回归。桌面端不映射依据是代码事实：`--color-brand` 亮 `#000000`/暗 `#ffffff`，用作 `--color-input-border-focused` 与焦点环，仅在 `.khy-tui` 作用域内变暖橙——当 accent 会重演 KHY-AES-04 自己警告的「同名不同义」。
 
 **证据**：行号漂移为**三段**（`newapi-theme.css` 三处插入 7+4+2=13 行：文件头、亮色块 `--khy-on-primary`、暗色块 `--khy-on-primary`），故原始 ≤82 → **+7**、83–268 → **+11**、≥269 → **+13**；`ccTheme.js` 整体 **+9**（文件头 9 行）。实测：标准原引 `newapi-theme.css:345,491,700-701,726`，实际过渡字面量在 `:358/:504/:713/:739`（全 +13）；registry 引 `:561-572`，实际 `.status-dot` 在 `:574`。规模：registry `newapi-theme.css:` 43 处 + `ccTheme.js:` 12 处；标准 12 处。
 
@@ -527,7 +527,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 
 **理由**：taste.md 是偏好台账而非实现现状（行 63 自述「重新换肤时会要求」，属未来时）；代码事实是 `app_colors.dart` 全为蓝紫、`lib/` 下零森林色板。平台只该强制可机判底线；色相/色板属端自有。
 
-**证据**：`docs/14_维护者/taste.md` 行 63；`app_colors.dart` 的 `AppColors.primary` / `secondary` / `tertiary` / `accent`；标准 §4.4；registry `radius-pill` rationale。实测 `grep -rniE "6fa978|f4f1e6|6ea4b8|forest|森林|嫩叶|奶白" delivery/mobile/khy-os-client-app/lib/` → 零命中。
+**证据**：`docs/14_维护者/taste.md` 行 63；`app_colors.dart` 的 `AppColors.primary` / `secondary` / `tertiary` / `accent`；标准 §4.4；registry `radius-pill` rationale。实测 `grep -rniE "6fa978|f4f1e6|6ea4b8|forest|森林|嫩叶|奶白" core/delivery/mobile/khy-os-client-app/lib/` → 零命中。
 
 **落地物**：
 1. §4.4 规则表该行改为纯规则（不写具体色值）；现行色板进脚注。
@@ -579,7 +579,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 
 ### Q6 · CLI 是否补一套亮色 JSON 主题？——**本轮决定**
 
-**原问题**：现状 `runtime/node/backend/src/cli/themes/*.json` 8 套主题**全是暗色取向**（`default.json` 标签「Claude Dark」、`solarized` 标签「Solarized Dark」）。`ccTheme.js` 已有 `*Light` 变体可据此抽出亮色主题，但补主题 = 新增取值。
+**原问题**：现状 `terminal/src/cli/themes/*.json` 8 套主题**全是暗色取向**（`default.json` 标签「Claude Dark」、`solarized` 标签「Solarized Dark」）。`ccTheme.js` 已有 `*Light` 变体可据此抽出亮色主题，但补主题 = 新增取值。
 
 **决定**：**本轮不补** CLI 亮色 JSON 主题，登记 **P3**。
 
@@ -601,7 +601,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 
 **理由**：规则数有棘轮（`PROCESS-014`：规则 94，新增一条先退役一条）+ `[MGMT-STD-008]` §2.2「重叠即违规」，且 `exec.script` 是单值 schema，加第二执行器必改 schema → 否决新规则 ID。quality-gate 与 `check:changed`/`check:all-standards` 全无调用者、FE-004 `gate=advisory` 又被 ruleguard 全档排除，唯一能让守卫真跑起来的落地面就是 `pr-gate.yml` 的显式 step。
 
-**证据**：`RULES-REGISTRY.json` FE-004 条目（`exec.script` 单值、`gate='advisory'`）；`grep -rn "quality:gate\|check:quality-gates\|quality:pr" .github/ works/build/githooks/` → 零命中；`check:aesthetics` 在 `package.json` 注册但 `grep -rn "check:aesthetics" scripts/ .github/ works/build/githooks/` 无 workflow/hook 命中。
+**证据**：`RULES-REGISTRY.json` FE-004 条目（`exec.script` 单值、`gate='advisory'`）；`grep -rn "quality:gate\|check:quality-gates\|quality:pr" .github/ core/works/build/githooks/` → 零命中；`check:aesthetics` 在 `package.json` 注册但 `grep -rn "check:aesthetics" core/scripts/ .github/ core/works/build/githooks/` 无 workflow/hook 命中。
 
 **落地物（均待落实现，本轮只登记决定）**：
 - (a) 扩 FE-004 的 `paths`/`scope`（精确落点见 Q9）。
@@ -621,7 +621,7 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 
 **理由**：CSS `text-autospace` 是标准的渐进增强形态；JS 方案要侵入渲染、成本高且更脆。它本质是渲染期行为，静态守卫无法可靠判定。一旦应用就是一次真实视觉变化，按 §0 须人验收。
 
-**证据**：全仓 `grep text-autospace` 仅命中 `apps/khyos-desktop/node_modules/csstype/index.d.ts`（第三方类型定义），无源码使用；标准 §4.2 与 §6 第 16 行。
+**证据**：全仓 `grep text-autospace` 仅命中 `desktop/node_modules/csstype/index.d.ts`（第三方类型定义），无源码使用；标准 §4.2 与 §6 第 16 行。
 
 **落地物**：
 1. 机制决定：CSS `text-autospace: normal` 渐进增强；JS 方案标注不采用。
@@ -658,10 +658,10 @@ khyquant（`#1890ff`）、mobile（`#2F7EF7`）为**端自有偏离**（登记�
 
 - 研究结论（本仓）：`.khy/aesthetics/research/1-设计系统与设计令牌.md` … `6-信息密度与数据可视化.md`
 - 既有规范：`[DESIGN-FE-004]`（Web CSS 架构）、`[DESIGN-FE-001]`（网页端实测口径）、`[DESIGN-LAY-005]`（目录层级）
-- 既有守卫：`scripts/ci/check-frontend-design-tokens.js`、`delivery/web/ai-frontend/src/__tests__/designTokenCompliance.test.js`（W1–W4）
-- 既有令牌文件：`runtime/node/backend/src/cli/tui/theme/ccTheme.js`、`delivery/web/ai-frontend/src/styles/newapi-theme.css`、
-  `apps/khyos-desktop/src/renderer/theme/globals.css`、`delivery/mobile/khy-os-client-app/lib/ui/theme/app_colors.dart`、
-  `delivery/channel/khyquant/frontend/src/styles/theme.css`
+- 既有守卫：`core/scripts/ci/check-frontend-design-tokens.js`、`core/delivery/web/ai-frontend/src/__tests__/designTokenCompliance.test.js`（W1–W4）
+- 既有令牌文件：`terminal/src/cli/tui/theme/ccTheme.js`、`core/delivery/web/ai-frontend/src/styles/newapi-theme.css`、
+  `desktop/src/renderer/theme/globals.css`、`core/delivery/mobile/khy-os-client-app/lib/ui/theme/app_colors.dart`、
+  `core/delivery/channel/khyquant/frontend/src/styles/theme.css`
 - 用户偏好：`docs/14_维护者/taste.md`
 - 登记表风格：`docs/10_规范/registry/RULES-REGISTRY.json`
 - 外部规范（研究文件已逐条引证）：W3C WCAG 2.2、APCA、W3C DTCG Format Module 2025.10、W3C clreq、

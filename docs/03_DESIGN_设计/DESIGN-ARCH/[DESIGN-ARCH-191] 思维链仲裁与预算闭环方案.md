@@ -2,7 +2,7 @@
 # [DESIGN-ARCH-191] 思维链仲裁与预算闭环方案
 
 > **状态**：L1 / L2 / L3 三档均已实现并通过验收（2026-10-15）。三档各自独立 env 门控，**缺省全部关闭**，关闭时行为与改动前逐字节一致。
-> **范围**：新增 `runtime/node/backend/src/services/reasoning/cotArbiter.js`（纯叶子、零 IO）；`runtime/node/backend/src/services/tool/toolUseLoopCore.js`（**纯追加，0 删除**）；新增测试 `runtime/node/backend/tests/services/cotArbiter.test.js`（49 例）
+> **范围**：新增 `core/runtime/node/backend/src/services/reasoning/cotArbiter.js`（纯叶子、零 IO）；`core/runtime/node/backend/src/services/tool/toolUseLoopCore.js`（**纯追加，0 删除**）；新增测试 `core/runtime/node/backend/tests/services/cotArbiter.test.js`（49 例）
 > **上游依赖**：`services/autoReasoning.js`（档位解析，L1 的输入）；`services/tokenBudget.js`（本方案的**house pattern 模板**，非功能依赖）
 > **调研指针**：[DESIGN-ARCH-151] TUI 思维链折叠存储与显示减负方案；[DESIGN-ARCH-152] 聊天气泡布局与思考过程渲染方案；[DESIGN-ARCH-161] 任务执行时延与质量优化方案；[DESIGN-ARCH-166] 静默失效与真源漂移四例收敛方案
 > **模板合规**：按 [DESIGN-SOURCING-001] §3 B-P2 体例逐字段填写。本方案的 L1 判据来自本仓既有信号与公开研究成果两项，**§10 据实列出**（不适用项：无）

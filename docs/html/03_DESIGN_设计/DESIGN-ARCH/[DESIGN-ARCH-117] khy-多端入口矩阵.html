@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-117] khy-多端入口矩阵.md -->
 <title>[DESIGN-ARCH-117] khy 多端入口矩阵 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,28 +25,28 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>03_DESIGN_设计<span class="sep">›</span>DESIGN-ARCH<span class="sep">›</span>[DESIGN-ARCH-117] khy 多端入口矩阵</div>
       <header class="hero reveal"><h1>[DESIGN-ARCH-117] khy 多端入口矩阵</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-117-khy-多端入口矩阵">[DESIGN-ARCH-117] khy 多端入口矩阵</a></li><li class="lvl-2"><a href="#一-现状-同一个问题有五份答案-2026-09-17-实测">一、现状：同一个问题有五份答案（2026-09-17 实测）</a></li><li class="lvl-2"><a href="#二-落点决策-数据在根-entries-实现在-l2">二、落点决策：数据在根 `entries/`，实现在 L2</a></li><li class="lvl-3"><a href="#2-1-决策过程">2.1 决策过程</a></li><li class="lvl-3"><a href="#2-2-为什么数据在根-代码在-l2-而不是都放一处">2.2 为什么数据在根、代码在 L2（而不是都放一处）</a></li><li class="lvl-3"><a href="#2-3-被排除的另外三个落点">2.3 被排除的另外三个落点</a></li><li class="lvl-3"><a href="#2-4-本次为落地改动的层级契约">2.4 本次为落地改动的层级契约</a></li><li class="lvl-2"><a href="#三-目录结构">三、目录结构</a></li><li class="lvl-3"><a href="#3-1-entries-launch-js-为什么存在">3.1 `entries/launch.js` 为什么存在</a></li><li class="lvl-2"><a href="#四-端条目-schema">四、端条目 schema</a></li><li class="lvl-3"><a href="#4-1-平台档">4.1 平台档</a></li><li class="lvl-3"><a href="#4-2-三条-不许写进本表-的东西">4.2 三条「不许写进本表」的东西</a></li><li class="lvl-3"><a href="#4-3-产物指针-读登记表-不抄路径-一处决策反转">4.3 产物指针：读登记表，不抄路径（一处决策反转）</a></li><li class="lvl-3"><a href="#4-4-entryfiles-与-artifactoutput-为什么是两件事">4.4 `entryFiles` 与 `artifactOutput` 为什么是两件事</a></li><li class="lvl-2"><a href="#五-检活语义-仓库级-vs-本机级">五、检活语义：仓库级 vs 本机级</a></li><li class="lvl-2"><a href="#六-三层怎么用">六、三层怎么用</a></li><li class="lvl-3"><a href="#6-1-cli-ch-3-正门">6.1 CLI（CH-3 正门）</a></li><li class="lvl-3"><a href="#6-2-门面-api-ch-2">6.2 门面 API（CH-2）</a></li><li class="lvl-3"><a href="#6-3-与既有机制的关系-不接管-不回填">6.3 与既有机制的关系（不接管、不回填）</a></li><li class="lvl-2"><a href="#七-未完成的收口-本表只登记-不代为裁决">七、未完成的收口（本表只登记，不代为裁决）</a></li><li class="lvl-2"><a href="#八-验证方式">八、验证方式</a></li><li class="lvl-2"><a href="#关联">关联</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-117-khy-多端入口矩阵">[DESIGN-ARCH-117] khy 多端入口矩阵</a></li><li class="lvl-2"><a href="#一-现状-同一个问题有五份答案-2026-09-17-实测">一、现状：同一个问题有五份答案（2026-09-17 实测）</a></li><li class="lvl-2"><a href="#二-落点决策-数据在根-core-entries-实现在-l2">二、落点决策：数据在根 `core/entries/`，实现在 L2</a></li><li class="lvl-3"><a href="#2-1-决策过程">2.1 决策过程</a></li><li class="lvl-3"><a href="#2-2-为什么数据在根-代码在-l2-而不是都放一处">2.2 为什么数据在根、代码在 L2（而不是都放一处）</a></li><li class="lvl-3"><a href="#2-3-被排除的另外三个落点">2.3 被排除的另外三个落点</a></li><li class="lvl-3"><a href="#2-4-本次为落地改动的层级契约">2.4 本次为落地改动的层级契约</a></li><li class="lvl-2"><a href="#三-目录结构">三、目录结构</a></li><li class="lvl-3"><a href="#3-1-core-entries-launch-js-为什么存在">3.1 `core/entries/launch.js` 为什么存在</a></li><li class="lvl-2"><a href="#四-端条目-schema">四、端条目 schema</a></li><li class="lvl-3"><a href="#4-1-平台档">4.1 平台档</a></li><li class="lvl-3"><a href="#4-2-三条-不许写进本表-的东西">4.2 三条「不许写进本表」的东西</a></li><li class="lvl-3"><a href="#4-3-产物指针-读登记表-不抄路径-一处决策反转">4.3 产物指针：读登记表，不抄路径（一处决策反转）</a></li><li class="lvl-3"><a href="#4-4-entryfiles-与-artifactoutput-为什么是两件事">4.4 `entryFiles` 与 `artifactOutput` 为什么是两件事</a></li><li class="lvl-2"><a href="#五-检活语义-仓库级-vs-本机级">五、检活语义：仓库级 vs 本机级</a></li><li class="lvl-2"><a href="#六-三层怎么用">六、三层怎么用</a></li><li class="lvl-3"><a href="#6-1-cli-ch-3-正门">6.1 CLI（CH-3 正门）</a></li><li class="lvl-3"><a href="#6-2-门面-api-ch-2">6.2 门面 API（CH-2）</a></li><li class="lvl-3"><a href="#6-3-与既有机制的关系-不接管-不回填">6.3 与既有机制的关系（不接管、不回填）</a></li><li class="lvl-2"><a href="#七-未完成的收口-本表只登记-不代为裁决">七、未完成的收口（本表只登记，不代为裁决）</a></li><li class="lvl-2"><a href="#八-验证方式">八、验证方式</a></li><li class="lvl-2"><a href="#关联">关联</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="design-arch-117-khy-多端入口矩阵">[DESIGN-ARCH-117] khy 多端入口矩阵<a class="anchor" href="#design-arch-117-khy-多端入口矩阵" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>定位</strong>：回答一个问题——<strong>「khy 有哪些端，每个端的入口在哪，怎么起，怎么构建，现在能不能用？」</strong><br>本文件是该问题的规范真源；机器可读的数据真源是仓库根的 <code>entries/entries.json</code>。<br>两者是「规范 ↔ 落地」关系，不是两份真源：改端先改数据表，改约定先改本文件。</p>
-<p><strong>数据与实现分居两处</strong>（有意的分工，不是没搬完）：<br>表在根 <code>entries/</code>，读表的实现在 <code>services/backend/src/services/entrypoints/</code>。<br>理由见 §二.2。</p>
+<blockquote><p><strong>定位</strong>：回答一个问题——<strong>「khy 有哪些端，每个端的入口在哪，怎么起，怎么构建，现在能不能用？」</strong><br>本文件是该问题的规范真源；机器可读的数据真源是仓库根的 <code>core/entries/entries.json</code>。<br>两者是「规范 ↔ 落地」关系，不是两份真源：改端先改数据表，改约定先改本文件。</p>
+<p><strong>数据与实现分居两处</strong>（有意的分工，不是没搬完）：<br>表在根 <code>core/entries/</code>，读表的实现在 <code>services/backend/src/services/entrypoints/</code>。<br>理由见 §二.2。</p>
 <p><strong>本文不新增任何规则</strong>，因此不携带 <code>&lt;!-- RULES-REGISTRY --&gt;</code> 标记。它登记的是<br><strong>一处现状收口</strong>：把此前散在五处、互相矛盾的「端」定义，收敛成一份带检活的登记表。</p>
 <p><strong>依据</strong>：层级落点依据 <code>[DESIGN-LAY-005]</code> 第一节/第六节；产物坐标不复制依据<br><code>[DESIGN-LAY-005]</code> §1.2 与 <code>[DESIGN-LAY-004]</code>（LAYOUT-005）；端点禁止字面量依据<br>工程规则 1（<code>RUNTIME-001</code>）；端到端的操作选路依据 <code>[DESIGN-ARCH-071]</code>（CH-2 / CH-3）。</p></blockquote>
 <hr>
 <h2 id="一-现状-同一个问题有五份答案-2026-09-17-实测">一、现状：同一个问题有五份答案（2026-09-17 实测）<a class="anchor" href="#一-现状-同一个问题有五份答案-2026-09-17-实测" aria-label="锚点">#</a></h2>
-<p>在 <code>entries/</code> 与 <code>services/backend/src/services/entrypoints/</code> 出现之前，问「khy 有哪些端、怎么起」，<br>会得到五份互不相同的回答：</p>
+<p>在 <code>core/entries/</code> 与 <code>services/backend/src/services/entrypoints/</code> 出现之前，问「khy 有哪些端、怎么起」，<br>会得到五份互不相同的回答：</p>
 <table><thead><tr><th>#</th><th>答案所在</th><th>它说有哪些端</th><th>它的问题</th></tr></thead><tbody><tr><td>1</td><td><code>services/backend/src/services/crossPlatform/crossLauncher.js</code> 的 <code>PLATFORM_COMMANDS</code></td><td>backend / cli / web / desktop / mobile</td><td>只启 <strong>dev 服务</strong>（各包自己的 <code>dev</code> 脚本，非根入口），不是产物；<code>mobile</code> 项指向已损坏的 <code>apps/khy-mobile</code></td></tr><tr><td>2</td><td><code>platform/khy_platform/android_build.py</code></td><td>只有移动端</td><td>定位的仍是 <code>apps/khy-mobile</code>，找不到 <code>gradlew</code></td></tr><tr><td>3</td><td>CLI 命令 <code>khy desktop</code>（<code>handlers/desktop.js</code>）</td><td>—</td><td><strong>同名不同义</strong>：它是桌面控制开关，不启桌</td></tr><tr><td>4</td><td>CLI 命令 <code>khy mobile</code>（<code>handlers/mobile.js</code>）</td><td>—</td><td><strong>同名不同义</strong>：它生成配对二维码，不启手机端</td></tr><tr><td>5</td><td>各处 README / BUILD-OUTPUTS.json</td><td>三套桌面线、两套网页线、三条移动线</td><td>产物线各自为政，没有一处说明哪条是主推</td></tr></tbody></table>
 <p>实测到的具体后果：</p>
 <ul><li><strong>幽灵端</strong>：<code>apps/khy-mobile</code> 无 <code>package.json</code> / <code>src/</code> / <code>gradlew</code> / <code>build.gradle</code>，</li></ul>
 <p>其自身的 <code>MANIFEST_MISSING.md</code> 已声明不可构建；但 <code>crossLauncher.js</code> 与<br>  <code>platform/khy_platform/android_build.py</code> <strong>两处在产代码路径仍指向它</strong>，两处点下去必失败。<br>  （<strong>2026-09-17 收口</strong>：两处引用已改指 <code>apps/khy-os-client-app</code>，目录已隔离，<code>mobile-legacy</code><br>  端登记已移除——见 <code>[DESIGN-ARCH-120]</code>。本条保留为历史现状记录。）</p>
 <ul><li><strong>桌面三条线</strong>：根 <code>electron/</code>（无 electron-builder 配置、无 <code>main</code> 字段，产不出 exe）、</li></ul>
-<p><code>apps/khyos-desktop/</code>（唯一配齐 electron-builder）、<code>apps/provider-hub/</code>（只有 electron-vite 构建，无安装包）。</p>
+<p><code>desktop/</code>（唯一配齐 electron-builder）、<code>apps/provider-hub/</code>（只有 electron-vite 构建，无安装包）。</p>
 <ul><li><strong>移动三条线</strong>：Flutter <code>apps/khy-os-client-app/</code>（唯一有完整构建链）、</li></ul>
 <p>Capacitor <code>apps/khy-mobile/</code>（已损坏）、<code>software/khyquant/frontend</code> 的 Capacitor 配置（依赖不存在的 <code>android/</code>）。</p>
 <ul><li><strong>网页两条线</strong>：<code>apps/ai-frontend/</code>（平台自带）、<code>software/khyquant/frontend/</code>（独立项目 khyquant 的界面，随平台分发）。</li></ul>
 <p><strong>结论</strong>：问题不在「缺一个目录」，在<strong>缺一份能同时被机器读、被人读、且会自我检活的端清单</strong>。<br>新增目录只是这份清单的载体。</p>
 <hr>
-<h2 id="二-落点决策-数据在根-entries-实现在-l2">二、落点决策：数据在根 <code>entries/</code>，实现在 L2<a class="anchor" href="#二-落点决策-数据在根-entries-实现在-l2" aria-label="锚点">#</a></h2>
+<h2 id="二-落点决策-数据在根-core-entries-实现在-l2">二、落点决策：数据在根 <code>core/entries/</code>，实现在 L2<a class="anchor" href="#二-落点决策-数据在根-core-entries-实现在-l2" aria-label="锚点">#</a></h2>
 <h3 id="2-1-决策过程">2.1 决策过程<a class="anchor" href="#2-1-决策过程" aria-label="锚点">#</a></h3>
 <p>按 <code>[DESIGN-LAY-005]</code> §6 的决策流程逐条走：</p>
 <p><strong>第 1 步「是文档吗」</strong> → 不是。设计规范（本文件）进 <code>docs/03_DESIGN_设计/</code>，<br>但端清单本身是运行时数据。</p>
@@ -54,18 +55,18 @@
 <p><strong>第 4 步「想新建顶层目录？」</strong> → 是，且<strong>按 §6 第 4 条完整走完了门槛</strong>：<br>先改 <code>[DESIGN-LAY-005]</code> §1.2 横切层表补一行「为什么不能归入 L0–L6」，<br>再同步补 <code>check-repo-layout.js</code> 的 <code>CROSSCUTTING.entries</code>。两处同时改，缺一即违规<br>（§1.2 的门槛段与 §1.4 同规）。<strong>这不是绕开 <code>layer-registry</code>（error 级），<br>而是按它规定的唯一合法路径登记。</strong></p>
 <h3 id="2-2-为什么数据在根-代码在-l2-而不是都放一处">2.2 为什么数据在根、代码在 L2（而不是都放一处）<a class="anchor" href="#2-2-为什么数据在根-代码在-l2-而不是都放一处" aria-label="锚点">#</a></h3>
 <p><strong>驱动这个分工的是一个约束：读取方横跨三层。</strong></p>
-<table><thead><tr><th>读取方</th><th>层</th><th>读的是什么</th></tr></thead><tbody><tr><td>Python 启动器（<code>khy.bat</code> / <code>khy.sh</code> → <code>python -m khy_platform</code>）</td><td>L1</td><td>端清单（规划中；用于 <code>khy entry</code> 的 Python 侧分派）</td></tr><tr><td>Node CLI（<code>khy entry</code>、<code>bin/khy.js</code>、<code>packaging/npm/bin/khy.js</code>、<code>khy-cli.bat</code>）</td><td>L2</td><td>端清单 + 三个动作（解析 / 检活 / 执行）</td></tr><tr><td>脚本与文档（CI 守卫、<code>scripts/</code>、<code>README</code>）</td><td>横切</td><td>端清单</td></tr></tbody></table>
-<p>端清单埋进 L1，L2 的四个入口就得反向读 L1 的实现目录；埋进 L2，Python 侧与文档就得<br>读 L2 的实现目录。<strong>两种都会让部分读取方绕路，或触碰 <code>[DESIGN-LAY-005]</code> §2 的禁止边</strong>。<br>放在根，全部读取方只需一条 <code>&lt;appRoot&gt;/entries/entries.json</code>——<br><code>&lt;appRoot&gt;</code> 由 <code>utils/dataHome.getAppRoot()</code> 解析（可被 <code>KHY_OS_ROOT</code> 覆盖），<br>不引入任何新的层间依赖方向。</p>
+<table><thead><tr><th>读取方</th><th>层</th><th>读的是什么</th></tr></thead><tbody><tr><td>Python 启动器（<code>khy.bat</code> / <code>khy.sh</code> → <code>python -m khy_platform</code>）</td><td>L1</td><td>端清单（规划中；用于 <code>khy entry</code> 的 Python 侧分派）</td></tr><tr><td>Node CLI（<code>khy entry</code>、<code>bin/khy.js</code>、<code>packaging/npm/bin/khy.js</code>、<code>khy-cli.bat</code>）</td><td>L2</td><td>端清单 + 三个动作（解析 / 检活 / 执行）</td></tr><tr><td>脚本与文档（CI 守卫、<code>core/scripts/</code>、<code>README</code>）</td><td>横切</td><td>端清单</td></tr></tbody></table>
+<p>端清单埋进 L1，L2 的四个入口就得反向读 L1 的实现目录；埋进 L2，Python 侧与文档就得<br>读 L2 的实现目录。<strong>两种都会让部分读取方绕路，或触碰 <code>[DESIGN-LAY-005]</code> §2 的禁止边</strong>。<br>放在根，全部读取方只需一条 <code>&lt;appRoot&gt;/core/entries/entries.json</code>——<br><code>&lt;appRoot&gt;</code> 由 <code>utils/dataHome.getAppRoot()</code> 解析（可被 <code>KHY_OS_ROOT</code> 覆盖），<br>不引入任何新的层间依赖方向。</p>
 <p><strong>这构成禁止边吗？不构成。</strong> §2 盯的是<strong>源码 import</strong>（<code>cross-layer-require</code> 的判据是<br>跨 workspace 的深层相对 <code>require</code>）。此处是<strong>按路径读一个数据文件</strong>，与<br><code>extensionRoots.js</code> 按路径读各拓展根的 <code>khy.extension.json</code> 属同一类操作；<br>且 <code>/entries</code> 已登记在「不参与 L0–L6 依赖判定」的横切层。</p>
-<p><strong>那为什么不干脆把代码也搬到根？</strong> 因为根目录不是层。把含 <code>child_process</code> 的实现放根，<br>会让它成为一块无层可归的运行时代码——<code>check-repo-layout.js</code> 无法为它判定依赖方向，<br><code>[DESIGN-LAY-005]</code> §6 第 3 条也明确「Node 业务逻辑 → <code>services/</code>」。<br>更直接的问题：L2 要 <code>require</code> 它就必须走深层相对路径（<code>../../../entries/...</code>），<br>那正是 §2 列为<strong>禁止边</strong>、且守卫计入基线棘轮的写法。</p>
+<p><strong>那为什么不干脆把代码也搬到根？</strong> 因为根目录不是层。把含 <code>child_process</code> 的实现放根，<br>会让它成为一块无层可归的运行时代码——<code>check-repo-layout.js</code> 无法为它判定依赖方向，<br><code>[DESIGN-LAY-005]</code> §6 第 3 条也明确「Node 业务逻辑 → <code>services/</code>」。<br>更直接的问题：L2 要 <code>require</code> 它就必须走深层相对路径（<code>../../../core/entries/...</code>），<br>那正是 §2 列为<strong>禁止边</strong>、且守卫计入基线棘轮的写法。</p>
 <h3 id="2-3-被排除的另外三个落点">2.3 被排除的另外三个落点<a class="anchor" href="#2-3-被排除的另外三个落点" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>候选落点</th><th>排除理由</th></tr></thead><tbody><tr><td><strong><code>apps/</code>（L3）</strong></td><td>L3 的定位是「平台自带的<strong>前端</strong>」（<code>[DESIGN-LAY-005]</code> §1、守卫 <code>check-repo-layout.js:91</code>）。端清单里没有 UI，放进去是贴错层标</td></tr><tr><td><strong><code>extensions/scripts/khy-entries/</code>（L5）</strong></td><td>L5 是「用户会整块启用或整块删掉的能力域」（<code>[DESIGN-TOOL-002]</code> §1.4）。端清单删掉后 <code>khy entry</code> 就没真源了，它不是可卸载能力，是平台自身的索引</td></tr><tr><td><strong>L1 <code>platform/khy_platform/</code>（只放数据）</strong></td><td>Python 侧确实已有 <code>android_build.py</code> 与 <code>cli.py</code> 的端分派，但 <code>khy-cli.bat</code>、<code>packaging/npm/bin/khy.js</code> 与 <code>services/backend/bin/khy.js</code> 三个入口<strong>绕过 Python 直达 Node</strong>，会读不到</td></tr></tbody></table>
+<table><thead><tr><th>候选落点</th><th>排除理由</th></tr></thead><tbody><tr><td><strong><code>apps/</code>（L3）</strong></td><td>L3 的定位是「平台自带的<strong>前端</strong>」（<code>[DESIGN-LAY-005]</code> §1、守卫 <code>check-repo-layout.js:91</code>）。端清单里没有 UI，放进去是贴错层标</td></tr><tr><td><strong><code>extensions/core/scripts/khy-entries/</code>（L5）</strong></td><td>L5 是「用户会整块启用或整块删掉的能力域」（<code>[DESIGN-TOOL-002]</code> §1.4）。端清单删掉后 <code>khy entry</code> 就没真源了，它不是可卸载能力，是平台自身的索引</td></tr><tr><td><strong>L1 <code>platform/khy_platform/</code>（只放数据）</strong></td><td>Python 侧确实已有 <code>android_build.py</code> 与 <code>cli.py</code> 的端分派，但 <code>khy-cli.bat</code>、<code>packaging/npm/bin/khy.js</code> 与 <code>services/backend/bin/khy.js</code> 三个入口<strong>绕过 Python 直达 Node</strong>，会读不到</td></tr></tbody></table>
 <h3 id="2-4-本次为落地改动的层级契约">2.4 本次为落地改动的层级契约<a class="anchor" href="#2-4-本次为落地改动的层级契约" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>文件</th><th>改动</th></tr></thead><tbody><tr><td><code>[DESIGN-LAY-005]</code> §1.2</td><td>横切层表补 <code>entries/</code> 一行 + 补「本节新增目录的门槛」段（与 §1.4 同规）</td></tr><tr><td><code>scripts/ci/check-repo-layout.js</code></td><td><code>CROSSCUTTING</code> 补 <code>entries</code> 键，否则 <code>layer-registry</code>（error 级）会判「未登记顶层目录」</td></tr></tbody></table>
+<table><thead><tr><th>文件</th><th>改动</th></tr></thead><tbody><tr><td><code>[DESIGN-LAY-005]</code> §1.2</td><td>横切层表补 <code>core/entries/</code> 一行 + 补「本节新增目录的门槛」段（与 §1.4 同规）</td></tr><tr><td><code>core/scripts/ci/check-repo-layout.js</code></td><td><code>CROSSCUTTING</code> 补 <code>entries</code> 键，否则 <code>layer-registry</code>（error 级）会判「未登记顶层目录」</td></tr></tbody></table>
 <p>两处必须同时改。<strong>只改脚本不改本文、或只改本文不改脚本，都是违规</strong>——<br>前者让守卫失去真源依据，后者让 CI 直接红。</p>
 <hr>
 <h2 id="三-目录结构">三、目录结构<a class="anchor" href="#三-目录结构" aria-label="锚点">#</a></h2>
-<pre><code>entries/                          ← 仓库根，横切层（§1.2）
+<pre><code>core/entries/                          ← 仓库根，横切层（§1.2）
 ├── entries.json                  单一真源（数据）：7 个现行端条目、平台档、定档状态
 ├── README.md                     人读的端地图：三条进入方式、端清单、四条硬约束
 └── launch.js                     跨平台入口壳：只要 Node，不要 Python
@@ -75,9 +76,9 @@ services/backend/src/services/entrypoints/    ← L2，读表的实现
 ├── probe.js                      检活（只读，探磁盘与本机工具链）
 ├── launcher.js                   执行（attach / wait / detach 三模式，零超时）
 └── index.js                      门面（唯一 import 面）</code></pre>
-<h3 id="3-1-entries-launch-js-为什么存在">3.1 <code>entries/launch.js</code> 为什么存在<a class="anchor" href="#3-1-entries-launch-js-为什么存在" aria-label="锚点">#</a></h3>
+<h3 id="3-1-core-entries-launch-js-为什么存在">3.1 <code>core/entries/launch.js</code> 为什么存在<a class="anchor" href="#3-1-core-entries-launch-js-为什么存在" aria-label="锚点">#</a></h3>
 <p>它<strong>不重复实现</strong>任何东西——解析、检活、启动三件事都在 L2 的实现里，它只按<br><code>[DESIGN-LAY-005]</code> §2 允许的「进程启动」边（<code>L1 → L2</code> 的唯一允许边就是 spawn，不是 import）<br>把 CLI 拉起来。它买到的是一件事：<strong>不依赖 Python 的跨平台入口</strong>。</p>
-<table><thead><tr><th>进入方式</th><th>依赖</th><th>适用</th></tr></thead><tbody><tr><td><code>khy entry ...</code></td><td>Python 3.8+ 或 Node 20+</td><td>日常；CLI 的完整命令面</td></tr><tr><td><code>node entries/launch.js ...</code></td><td><strong>只要 Node 20+</strong></td><td>便携 / 裸目录；没有 Python；非 Windows（<code>khy-cli.bat</code> 在那边不可用）</td></tr></tbody></table>
+<table><thead><tr><th>进入方式</th><th>依赖</th><th>适用</th></tr></thead><tbody><tr><td><code>khy entry ...</code></td><td>Python 3.8+ 或 Node 20+</td><td>日常；CLI 的完整命令面</td></tr><tr><td><code>node core/entries/launch.js ...</code></td><td><strong>只要 Node 20+</strong></td><td>便携 / 裸目录；没有 Python；非 Windows（<code>khy-cli.bat</code> 在那边不可用）</td></tr></tbody></table>
 <p>它<strong>不是</strong>「CLI 坏掉时的备份」——CLI 坏掉它一样坏（它就是去拉 CLI 的）。<br>把它当备份是误读，此处特意写明。</p>
 <p><strong>刻意没有 <code>adapters/cli.js</code>、<code>adapters/desktop.js</code> 之类的 per-端 适配器目录。</strong><br>端的差异<strong>全是数据</strong>——命令、参数、cwd、工具链、平台档——没有一条端特有的分支逻辑。<br>加一层适配器目录只会在「读表」与「启动进程」之间插一层纯转发，收益是零。<br>等到某个端真的长出独有逻辑（例如必须先握手再拉起、必须按端口发现结果再连），<br>再把它单独拆成文件——那时才有东西可拆。</p>
 <p><strong>没有 per-端 适配器的代价必须说清楚</strong>：一个声明不出「怎么起」的端，在这里表现为<br><code>launch: null</code> 加一条诚实报错，而不是一段会尝试猜测的代码。这是刻意的：<br>猜错的启动方式比拒绝启动更贵。</p>
@@ -111,7 +112,7 @@ services/backend/src/services/entrypoints/    ← L2，读表的实现
 <p>这是要修的。</p>
 <ul><li><strong><code>note</code></strong> = 磁盘比表<strong>乐观</strong>。探测四维都过，但人工定档更低——说明定档依据在探测之外</li></ul>
 <p>（例如 <code>desktop-provider-hub</code> 的降级理由是「没有 electron-builder 配置」，<br>  那不是文件缺失，探测看不见）。这类报 <code>note</code> 并附上 <code>statusNote</code>，不算漂移。</p>
-<p><strong>数据文件不被静默改写</strong>：probe 从不回写 <code>entries/entries.json</code>。<br>表是数据不是代码，探测结果与表不一致时，报出来让人决定改哪一边。</p>
+<p><strong>数据文件不被静默改写</strong>：probe 从不回写 <code>core/entries/entries.json</code>。<br>表是数据不是代码，探测结果与表不一致时，报出来让人决定改哪一边。</p>
 <hr>
 <h2 id="六-三层怎么用">六、三层怎么用<a class="anchor" href="#六-三层怎么用" aria-label="锚点">#</a></h2>
 <h3 id="6-1-cli-ch-3-正门">6.1 CLI（CH-3 正门）<a class="anchor" href="#6-1-cli-ch-3-正门" aria-label="锚点">#</a></h3>
@@ -128,11 +129,11 @@ khy 多端                           中文/拼音别名（多端 / duan / 有�
 <p>三者都不写回 <code>entries.json</code>——表是数据不是代码，探测结果与表不一致时报出来让人决定改哪边。</p>
 <p><code>--dry-run</code> 打印解析后的计划（命令、cwd、模式）而不执行——核对「它会跑什么」的最低成本方式。</p>
 <p><strong>第二条等价入口（不要 Python）</strong>：</p>
-<pre><code class="language-text">node entries/launch.js              等价于 khy entry list
-node entries/launch.js desktop      等价于 khy entry launch desktop
-node entries/launch.js desktop --build
-node entries/launch.js probe [&lt;id&gt;]
-node entries/launch.js info &lt;id&gt;</code></pre>
+<pre><code class="language-text">node core/entries/launch.js              等价于 khy entry list
+node core/entries/launch.js desktop      等价于 khy entry launch desktop
+node core/entries/launch.js desktop --build
+node core/entries/launch.js probe [&lt;id&gt;]
+node core/entries/launch.js info &lt;id&gt;</code></pre>
 <p>它是薄壳，不含任何解析逻辑（见 §3.1）——只是把 <code>khy entry &lt;子命令&gt;</code> 拉起来。</p>
 <h3 id="6-2-门面-api-ch-2">6.2 门面 API（CH-2）<a class="anchor" href="#6-2-门面-api-ch-2" aria-label="锚点">#</a></h3>
 <pre><code class="language-js"><span class="hljs-keyword">const</span> entrypoints = <span class="hljs-built_in">require</span>(<span class="hljs-string">&#x27;./services/entrypoints&#x27;</span>);
@@ -155,7 +156,7 @@ entrypoints.<span class="hljs-title function_">probeAll</span>();               
 <ol><li><strong><code>software/khyquant/frontend/dist</code> 未登记进 BUILD-OUTPUTS.json</strong>（表内只有它的</li></ol>
 <p>coverage 条目）。按 LAYOUT-005，每个构建产物都要登记 <code>path + rebuild + inBuildAll</code>。</p>
 <ol><li><strong>端清单本身尚未登记为规则</strong>：新增一个端<strong>不会</strong>被任何守卫拦住。</li></ol>
-<p>要让「新增端必须登记进 <code>entries/entries.json</code>」真的被强制执行，需要按<br>   <code>[DESIGN-ARCH-111]</code> 的绑定层契约登记一条规则（补 <code>gate</code> + <code>exec</code> + <code>paths</code>，<br>   门会自动纳入），检查器形状建议为：扫描仓库内出现 <code>apps/&lt;name&gt;/package.json</code><br>   等端特征的目录，凡有端特征却未出现在 <code>entries/entries.json</code> 的 <code>entries[].source</code> 中即报 finding。<br>   本轮未做——登记规则会改动 <code>RULES-REGISTRY.json</code> 与门档强度，属独立一轮工作。</p>
+<p>要让「新增端必须登记进 <code>core/entries/entries.json</code>」真的被强制执行，需要按<br>   <code>[DESIGN-ARCH-111]</code> 的绑定层契约登记一条规则（补 <code>gate</code> + <code>exec</code> + <code>paths</code>，<br>   门会自动纳入），检查器形状建议为：扫描仓库内出现 <code>apps/&lt;name&gt;/package.json</code><br>   等端特征的目录，凡有端特征却未出现在 <code>core/entries/entries.json</code> 的 <code>entries[].source</code> 中即报 finding。<br>   本轮未做——登记规则会改动 <code>RULES-REGISTRY.json</code> 与门档强度，属独立一轮工作。</p>
 <ol><li><strong><code>--dry-run</code> 曾被静默忽略</strong>（2026-09-17 实测，已修 + 已加回归）：<code>router.js</code> 的</li></ol>
 <p><code>parseCommandArgs</code> 会把 <code>--flags</code> 从 <code>args</code> 里剥走、放进 <code>parsed.options</code>，<br>   而 handler 原先只解析 <code>args</code>，于是 <code>khy entry launch desktop --dry-run</code><br>   的 dry-run <strong>静默失效并真的去拉起了 Electron</strong>。同一轮还修掉两个同源缺陷：<br>   detach 分支在 <code>spawn</code> 尚未成功时就 resolve（输出「已转入后台运行（PID undefined）」<br>   的假成功），以及 Windows 上 <code>spawn('npm')</code> 必 ENOENT（npm 是 <code>.cmd</code> 壳，<br>   Node 18.20/20.12+ 必须走 shell）。三条都有回归用例锁住，见 §八。</p>
 <ol><li><strong>handler 返回值没有映射到进程退出码</strong>（2026-09-17 实测）：</li></ol>
@@ -173,11 +174,11 @@ node -e <span class="hljs-string">&quot;console.log(require(&#x27;./services/bac
 
 <span class="hljs-comment"># 人看的全景（两条进入方式等价，第二条不要 Python）</span>
 node services/backend/bin/khy.js entry list
-node entries/launch.js
+node core/entries/launch.js
 
 <span class="hljs-comment"># 产物盘点：exe / apk / html 在哪、产出来没有、怎么得到</span>
 node services/backend/bin/khy.js entry status
-node entries/launch.js status
+node core/entries/launch.js status
 
 <span class="hljs-comment"># 检活（人看）</span>
 node services/backend/bin/khy.js entry probe
@@ -187,7 +188,7 @@ node services/backend/bin/khy.js entry probe --json
 
 <span class="hljs-comment"># 不执行、只核对计划（两条入口方式都试一次）</span>
 node services/backend/bin/khy.js entry launch desktop --dry-run
-node entries/launch.js desktop --dry-run
+node core/entries/launch.js desktop --dry-run
 
 <span class="hljs-comment"># 端矩阵的契约测试（21 条：数据自洽 / 无端口字面量 / 解析不崩 / 产物坐标 / 4 条实测回归）</span>
 node services/backend/node_modules/jest/bin/jest.js \
@@ -200,10 +201,10 @@ npm run check:agent-rules</code></pre>
 <p><code>khy entry probe</code> 在<strong>函数层</strong>返回 0/1（有 <code>broken</code> 端时为 1），但<strong>当前进程退出码恒为 0</strong><br>——CLI 分派层尚未消费 handler 返回值，详见 §七.6。因此脚本消费请走 <code>--json</code> 自行判定，<br>不要依赖退出码；这一条是本节最重要的注意事项，写在这里而不是藏在脚注里。<br><code>degraded</code> 不阻断——降级是已知且已登记的现状，不是回归。</p>
 <hr>
 <h2 id="关联">关联<a class="anchor" href="#关联" aria-label="锚点">#</a></h2>
-<ul><li>层级落点与「放东西的决策流程」：<code>[DESIGN-LAY-005] 仓库层级板块规范</code> §1.2（<code>entries/</code> 的登记处）/ §2（允许边与禁止边）/ §6（决策流程）</li><li>规则如何从声明接到执行（本文 §七.4 的登记路径）：<code>[DESIGN-ARCH-111] 规则遵守保障机制</code></li><li>操作选路（CH-2 服务直调 / CH-3 CLI）：<code>[DESIGN-ARCH-071] 通道选择决策矩阵</code></li><li>生态应用接入（与本文分工不同，勿混）：<code>[DESIGN-ARCH-011] 应用接入标准</code></li><li>不可卸载 vs 可卸载的判定：<code>[DESIGN-TOOL-002] 拓展契约与核心边界规范</code></li><li>产物坐标真源：<code>docs/10_规范/registry/BUILD-OUTPUTS.json</code>、<code>[DESIGN-LAY-004] 构建产物单一根规范</code></li><li>桌面端产物线定位：<code>[DESIGN-ARCH-078] khyos桌面端与CLI-TUI互联共享方案</code>、<code>[DESIGN-ARCH-094] Provider卡片枢纽（CardHub）GUI设计规范</code></li><li>网页端信息架构（页面级导航，非端级）：<code>[DESIGN-ARCH-080] 网页端信息架构与四页重设计</code></li></ul>
+<ul><li>层级落点与「放东西的决策流程」：<code>[DESIGN-LAY-005] 仓库层级板块规范</code> §1.2（<code>core/entries/</code> 的登记处）/ §2（允许边与禁止边）/ §6（决策流程）</li><li>规则如何从声明接到执行（本文 §七.4 的登记路径）：<code>[DESIGN-ARCH-111] 规则遵守保障机制</code></li><li>操作选路（CH-2 服务直调 / CH-3 CLI）：<code>[DESIGN-ARCH-071] 通道选择决策矩阵</code></li><li>生态应用接入（与本文分工不同，勿混）：<code>[DESIGN-ARCH-011] 应用接入标准</code></li><li>不可卸载 vs 可卸载的判定：<code>[DESIGN-TOOL-002] 拓展契约与核心边界规范</code></li><li>产物坐标真源：<code>docs/10_规范/registry/BUILD-OUTPUTS.json</code>、<code>[DESIGN-LAY-004] 构建产物单一根规范</code></li><li>桌面端产物线定位：<code>[DESIGN-ARCH-078] khyos桌面端与CLI-TUI互联共享方案</code>、<code>[DESIGN-ARCH-094] Provider卡片枢纽（CardHub）GUI设计规范</code></li><li>网页端信息架构（页面级导航，非端级）：<code>[DESIGN-ARCH-080] 网页端信息架构与四页重设计</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-116] khyos-插件系统契约(@khy-plugin-sdk).html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-116] khyos 插件系统契约（@khy/plugin-sdk）</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-118] HQ 能力吸收与多机协作规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-118] HQ 能力吸收与多机协作规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

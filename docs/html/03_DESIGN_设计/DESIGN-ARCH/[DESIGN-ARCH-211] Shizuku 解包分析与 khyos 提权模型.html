@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-211] Shizuku 解包分析与 khyos 提权模型.md -->
 <title>[DESIGN-ARCH-211] Shizuku 解包分析与 khyos 提权模型 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -37,7 +38,7 @@
 <p><strong>客户端 provider 没接线 + 从不申请授权</strong>。这两个缺口让 khyos 在 Shizuku 明明「正在运行」时<br>   依然报「IPC 未建立」，并把提示指向了错误的方向（详见 §4）。</p>
 <p>⇒ 因此本轮<strong>不引入任何上游代码</strong>（§6），只做两件事：<strong>把接线补上</strong>，并<strong>把这份分析固化成可复现的脚本</strong>。</p>
 <h2 id="1-取证方法-可独立复核">1. 取证方法（可独立复核）<a class="anchor" href="#1-取证方法-可独立复核" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>样本</td><td>官方 release <code>v13.6.0</code>，资产 <code>shizuku-v13.6.0.r1086.2650830c-release.apk</code></td></tr><tr><td>样本 SHA-256</td><td><code>6E273AB0E991C4E79BC8B1BBB9B9DD739CCAC1A8712A541A214078886B7B790F</code></td></tr><tr><td>样本体积</td><td>2,571,773 字节</td></tr><tr><td>解包工具</td><td>Android SDK <code>cmdline-tools/latest/bin/apkanalyzer</code>（<code>manifest print</code> / <code>dex packages</code> / <code>dex code</code>）</td></tr><tr><td>客户端 API 工具</td><td><code>javap</code>（对 Maven Central 的 <code>dev.rikka.shizuku:{api,aidl,provider}:13.1.5</code> 三个 AAR 逐个核签名）</td></tr><tr><td>真机</td><td>PZ261A / StepOS <code>pandora</code> / Android 16 (SDK 36) / arm64-v8a</td></tr><tr><td>复现脚本</td><td><code>delivery/mobile/khy-os-client-app/scripts/analyze-shizuku-apk.ps1</code></td></tr></tbody></table>
+<table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>样本</td><td>官方 release <code>v13.6.0</code>，资产 <code>shizuku-v13.6.0.r1086.2650830c-release.apk</code></td></tr><tr><td>样本 SHA-256</td><td><code>6E273AB0E991C4E79BC8B1BBB9B9DD739CCAC1A8712A541A214078886B7B790F</code></td></tr><tr><td>样本体积</td><td>2,571,773 字节</td></tr><tr><td>解包工具</td><td>Android SDK <code>cmdline-tools/latest/bin/apkanalyzer</code>（<code>manifest print</code> / <code>dex packages</code> / <code>dex code</code>）</td></tr><tr><td>客户端 API 工具</td><td><code>javap</code>（对 Maven Central 的 <code>dev.rikka.shizuku:{api,aidl,provider}:13.1.5</code> 三个 AAR 逐个核签名）</td></tr><tr><td>真机</td><td>PZ261A / StepOS <code>pandora</code> / Android 16 (SDK 36) / arm64-v8a</td></tr><tr><td>复现脚本</td><td><code>core/delivery/mobile/khy-os-client-app/scripts/analyze-shizuku-apk.ps1</code></td></tr></tbody></table>
 <p>脚本三种输入方式，均已实测：</p>
 <pre><code class="language-powershell">pwsh <span class="hljs-operator">-File</span> delivery\mobile\khy<span class="hljs-literal">-os-client-app</span>\scripts\analyze<span class="hljs-literal">-shizuku-apk</span>.ps1 <span class="hljs-literal">-Version</span> v13.<span class="hljs-number">6.0</span>   <span class="hljs-comment"># 下载官方件并分析</span>
 pwsh <span class="hljs-operator">-File</span> delivery\mobile\khy<span class="hljs-literal">-os-client-app</span>\scripts\analyze<span class="hljs-literal">-shizuku-apk</span>.ps1 <span class="hljs-literal">-ApkPath</span> &lt;apk&gt;    <span class="hljs-comment"># 分析本地件</span>
@@ -114,8 +115,8 @@ pwsh <span class="hljs-operator">-File</span> delivery\mobile\khy<span class="hl
 pwsh <span class="hljs-operator">-File</span> delivery\mobile\khy<span class="hljs-literal">-os-client-app</span>\scripts\provision<span class="hljs-literal">-shell-sidecar</span>.ps1 <span class="hljs-literal">-FromDevice</span> <span class="hljs-literal">-Serial</span> &lt;serial&gt;
 
 <span class="hljs-comment"># 4) 客户端接线回归测试</span>
-node scripts/ci/check<span class="hljs-literal">-change-safety</span>.js &lt;本次改动文件…&gt;
-node scripts/ci/check<span class="hljs-literal">-agent-rules</span>.js &lt;本次改动文件…&gt;</code></pre>
+node core/scripts/ci/check<span class="hljs-literal">-change-safety</span>.js &lt;本次改动文件…&gt;
+node core/scripts/ci/check<span class="hljs-literal">-agent-rules</span>.js &lt;本次改动文件…&gt;</code></pre>
 <h2 id="9-未决事项-交人裁决-本文不代劳">9. 未决事项（交人裁决，本文不代劳）<a class="anchor" href="#9-未决事项-交人裁决-本文不代劳" aria-label="锚点">#</a></h2>
 <ol><li><strong>是否把官方 Shizuku APK 内置进 khyos</strong>（构建期下载并打包）——「装了 khyos 就不用另外下载 Shizuku」彻底成立，</li></ol>
 <p>代价是包体 +约 10MB 与三方二进制分发策略。</p>
@@ -124,7 +125,7 @@ node scripts/ci/check<span class="hljs-literal">-agent-rules</span>.js &lt;本�
 <ol><li><strong>官方通道的客户端授权</strong>需新构建后真机验证：provider 接线 + <code>requestPermission</code> 弹窗 → 授权名单出现 khyos。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-210] 内建代码编辑器工作台.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-210] 内建代码编辑器工作台 — 人与 AI 共用同一份代码</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-212] khyos 自举提权代理-完全脱离Shizuku.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-212] khyos 自举提权代理 —— 完全脱离 Shizuku</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

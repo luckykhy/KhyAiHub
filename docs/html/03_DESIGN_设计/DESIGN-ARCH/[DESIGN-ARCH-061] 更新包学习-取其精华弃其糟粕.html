@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-061] 更新包学习-取其精华弃其糟粕.md -->
 <title>DESIGN-ARCH-061 更新包学习：取其精华弃其糟粕（upstream archive study） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -87,7 +88,7 @@
 <ul><li><code>upstreamStudyCatalog.test.js</code>（11）：精华/糟粕桶、糟粕优先、tooLarge、打分序、recognizeProject、阈值、常量冻结、门关透传、坏输入不抛。</li><li><code>upstreamStudyReport.test.js</code>（6）：盒式报告关键片段、确定性、门关 legacy 单行、空 diff/空精华、坏输入不抛、<code>_humanBytes</code> 边界。</li><li><code>upstreamStudyPlan.test.js</code>（15）：portability 三判（forbidden/caution/safe）、portWave 四波、buildStudyPlan 分组+forbidden+空波过滤、门关逐字节回退、坏输入不抛、<code>WAVES</code> 冻结。</li><li><code>upstreamStudy.test.js</code>（13）：DI 假 inspect + mock fs 基线，分类计数、识别、Top-N、diff 新增/改动/删除、门关全 neutral、plan 波次分组+精华项带 portability+报告含移植计划段、门关 PLAN 逐字节回退、inspect 失败/抛出、<code>_commonTopDir</code>/<code>_relOf</code>、工具只读、门关哑导出。</li><li><code>flagRegistry.test.js</code> 扩：7 新 flag 的 default-on / parent（含 <code>KHY_UPSTREAM_STUDY_PLAN</code>）/ numeric。</li><li>三守卫（node --check、leaf-contract、change-safety）+ flag-registry 净（三叶子无 leaf-io 告警）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-060] khy 功能接线与编排总图.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-060] khy 功能接线与编排总图</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-062] khyos 后台常驻与按需加载生命周期边界.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-062] khyos 后台常驻与按需加载生命周期边界</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

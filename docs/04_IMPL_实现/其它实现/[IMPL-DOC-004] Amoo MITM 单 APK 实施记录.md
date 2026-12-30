@@ -10,7 +10,7 @@
 
 ## 2. 已确认基线
 
-- 宿主：`delivery/channel/mobile/khy-os-client-app`，包名 `com.khyos.khy_os_client`，单 `:app` 模块。
+- 宿主：`apk/khy-os-client-app`，包名 `com.khyos.khy_os_client`，单 `:app` 模块。
 - 已有通用抓包栈：`NetVpnService`、`NetProxy`、`NetTls`、`NetCapture`、`NetCaptureCore`。
 - 已有 Amoo 本机 OpenAI facade：`AmooOpenAiServer`，监听 `127.0.0.1:8899`。
 - 已有 AgentBus 通道：`AmooAgentBusClient` + `AgentBusAdbTransport`。
@@ -35,7 +35,7 @@
 - `AmooTunRouter` / `AmooDnsProxy` / `AmooTcpFlow`：移植独立 VPN APK 的 DNS/TCP 转发。
 - `AmooPcRelayBackend`：转发到电脑 `127.0.0.1:8443`。
 - `AmooOnDeviceBackend`：本地 CA/TLS/HTTP 流式转发。
-- PC 端 `scripts/amoo-mitm.cjs` 与 `amooMitm` 后端模块。
+- PC 端 `core/scripts/amoo-mitm.cjs` 与 `amooMitm` 后端模块。
 - relay 令牌一次性配对，不写文件、不进状态接口。
 
 ### 3.3 Apex 内迁

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-015] khy-os-用户指南.md -->
 <title>KHY OS 使用说明（完整版） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,12 +25,14 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>07_OPS_运维<span class="sep">›</span>OPS-MAN<span class="sep">›</span>KHY OS 使用说明（完整版）</div>
       <header class="hero reveal"><h1>KHY OS 使用说明（完整版）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-使用说明-完整版">KHY OS 使用说明（完整版）</a></li><li class="lvl-2"><a href="#1-命令入口">1. 命令入口</a></li><li class="lvl-2"><a href="#2-安装与升级">2. 安装与升级</a></li><li class="lvl-3"><a href="#2-1-新安装">2.1 新安装</a></li><li class="lvl-3"><a href="#2-2-升级到最新版本">2.2 升级到最新版本</a></li><li class="lvl-3"><a href="#2-3-可选依赖安装">2.3 可选依赖安装</a></li><li class="lvl-2"><a href="#3-首次启动流程说明">3. 首次启动流程说明</a></li><li class="lvl-2"><a href="#4-常用命令速查">4. 常用命令速查</a></li><li class="lvl-3"><a href="#4-1-健康与环境">4.1 健康与环境</a></li><li class="lvl-3"><a href="#4-2-网关与模型">4.2 网关与模型</a></li><li class="lvl-3"><a href="#4-3-管理页">4.3 管理页</a></li><li class="lvl-3"><a href="#4-4-数据库">4.4 数据库</a></li><li class="lvl-2"><a href="#4-5-指令文件优先级">4.5 指令文件优先级</a></li><li class="lvl-2"><a href="#5-windows-管理页-khyguanli-正确打开方式">5. Windows 管理页（`khyguanli`）正确打开方式</a></li><li class="lvl-2"><a href="#6-首次启动出现-seed-警告怎么处理">6. 首次启动出现 seed 警告怎么处理</a></li><li class="lvl-2"><a href="#7-常见问题排查">7. 常见问题排查</a></li><li class="lvl-3"><a href="#7-1-windows-出现-the-system-cannot-find-the-path-specified">7.1 Windows 出现 `The system cannot find the path specified.`</a></li><li class="lvl-3"><a href="#7-2-khy-gateway-status-显示通道不可用但你确认已登录">7.2 `khy gateway status` 显示通道不可用但你确认已登录</a></li><li class="lvl-3"><a href="#7-3-管理页可开但无法登录">7.3 管理页可开但无法登录</a></li><li class="lvl-2"><a href="#8-关键配置与数据路径">8. 关键配置与数据路径</a></li><li class="lvl-2"><a href="#9-版本确认建议">9. 版本确认建议</a></li><li class="lvl-2"><a href="#10-git-发布-私有仓库">10. Git 发布（私有仓库）</a></li><li class="lvl-2"><a href="#11-相关文档">11. 相关文档</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-使用说明-完整版">KHY OS 使用说明（完整版）</a></li><li class="lvl-2"><a href="#用-khy-os-能干什么">用 khy-os 能干什么</a></li><li class="lvl-2"><a href="#1-命令入口">1. 命令入口</a></li><li class="lvl-2"><a href="#2-安装与升级">2. 安装与升级</a></li><li class="lvl-3"><a href="#2-1-新安装">2.1 新安装</a></li><li class="lvl-3"><a href="#2-2-升级到最新版本">2.2 升级到最新版本</a></li><li class="lvl-3"><a href="#2-3-可选依赖安装">2.3 可选依赖安装</a></li><li class="lvl-2"><a href="#3-首次启动流程说明">3. 首次启动流程说明</a></li><li class="lvl-2"><a href="#4-常用命令速查">4. 常用命令速查</a></li><li class="lvl-3"><a href="#4-1-健康与环境">4.1 健康与环境</a></li><li class="lvl-3"><a href="#4-2-网关与模型">4.2 网关与模型</a></li><li class="lvl-3"><a href="#4-3-管理页">4.3 管理页</a></li><li class="lvl-3"><a href="#4-4-数据库">4.4 数据库</a></li><li class="lvl-2"><a href="#4-5-指令文件优先级">4.5 指令文件优先级</a></li><li class="lvl-2"><a href="#5-windows-管理页-khyguanli-正确打开方式">5. Windows 管理页（`khyguanli`）正确打开方式</a></li><li class="lvl-2"><a href="#6-首次启动出现-seed-警告怎么处理">6. 首次启动出现 seed 警告怎么处理</a></li><li class="lvl-2"><a href="#7-常见问题排查">7. 常见问题排查</a></li><li class="lvl-3"><a href="#7-1-windows-出现-the-system-cannot-find-the-path-specified">7.1 Windows 出现 `The system cannot find the path specified.`</a></li><li class="lvl-3"><a href="#7-2-khy-gateway-status-显示通道不可用但你确认已登录">7.2 `khy gateway status` 显示通道不可用但你确认已登录</a></li><li class="lvl-3"><a href="#7-3-管理页可开但无法登录">7.3 管理页可开但无法登录</a></li><li class="lvl-2"><a href="#8-关键配置与数据路径">8. 关键配置与数据路径</a></li><li class="lvl-2"><a href="#9-版本确认建议">9. 版本确认建议</a></li><li class="lvl-2"><a href="#10-git-发布-私有仓库">10. Git 发布（私有仓库）</a></li><li class="lvl-2"><a href="#11-相关文档">11. 相关文档</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- 文档分类: OPS-MAN-015 | 阶段: 运维 | 原路径: docs/指南/khy-os-用户指南.md --&gt;</p>
 <h1 id="khy-os-使用说明-完整版">KHY OS 使用说明（完整版）<a class="anchor" href="#khy-os-使用说明-完整版" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>姊妹篇边界</strong>：本文是 <strong>完整版</strong>（含管理页与网关相关运维）。<br>只想看 <code>khy</code> 安装与 CLI 常用功能的读者请用 [<code>[OPS-MAN-014]</code> khy-os-用户指南-仅cli（精简版）]([OPS-MAN-014] khy-os-用户指南-仅cli.md)。<br>二者<strong>不是重复</strong>：实测行级重合 27.4%、差异 273 行，精简版为本文的 CLI 子集，故<strong>保留两篇不合并</strong>。</p></blockquote>
+<blockquote><p><strong>入口在 README「快速开始（一页通）」</strong>——本文是完整版用户指南（CLI + 管理页 + 网关运维）。<br>只想看 CLI 常用功能的读者用 [<code>[OPS-MAN-014]</code> 精简版]([OPS-MAN-014] khy-os-用户指南-仅cli.md)。</p></blockquote>
 <p>本文档面向安装与使用 <code>khy-os</code> 的用户，覆盖安装、升级、首次启动、管理页、常见故障排查。</p>
+<h2 id="用-khy-os-能干什么">用 khy-os 能干什么<a class="anchor" href="#用-khy-os-能干什么" aria-label="锚点">#</a></h2>
+<ul><li><strong>日常对话与编程</strong>：<code>khy</code> 进终端，自然语言下指令，它调用工具改文件、跑命令、总结代码；</li><li><strong>多家 AI 统一调用</strong>：一个 CLI 接 Claude / Codex / 国内模型，熔断自动兜底，用量按人民币计价；</li><li><strong>随身使唤</strong>：微信、手机上随时派活，活干完回来汇报；</li><li><strong>管理页</strong>：<code>khy guanli</code> 打开 Web 管理页，看用量、配密钥、管供应商。</li></ul>
 <p>版本说明：</p>
 <ul><li>本文为完整版（含管理页与网关相关运维说明）。</li><li>对外精简版（仅 CLI/安装/使用）见 <code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-014] khy-os-用户指南-仅cli.md</code>。</li></ul>
 <h2 id="1-命令入口">1. 命令入口<a class="anchor" href="#1-命令入口" aria-label="锚点">#</a></h2>
@@ -188,7 +191,7 @@ git push origin-private vX.Y.Z-private</code></pre>
 <ul><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.md</code></li><li><code>docs/05_TEST_测试/TEST-RPT/[TEST-RPT-002] khy-os-测试指南.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-011] khy-os-学习指南.md</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-014] khy-os-用户指南-仅cli.html"><div class="dir">← 上一篇</div><div class="ttl">KHY OS 使用说明（CLI 精简版）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-016] khy-ux-交付-深度学习指南.html"><div class="dir">下一篇 →</div><div class="ttl">KHY OS UX 体验与产品交付能力 — 三项目深度学习指南</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

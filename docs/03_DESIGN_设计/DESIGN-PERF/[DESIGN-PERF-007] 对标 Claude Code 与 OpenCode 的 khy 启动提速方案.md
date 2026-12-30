@@ -2,7 +2,7 @@
 # [DESIGN-PERF-007] 对标 Claude Code 与 OpenCode 的 khy 启动提速方案
 
 > **状态**：W1/W2 已接线（2026-10-10，见 §九 落地记录）；W3 部分、W4/W5 待人工裁决 · **日期**：2026-10-10 · **编号**：[DESIGN-PERF-007] · **落点目录**：`docs/03_DESIGN_设计/DESIGN-PERF/`
-> **适用层**：`runtime/node/backend`（`khy` CLI / TUI 入口链）
+> **适用层**：`core/runtime/node/backend`（`khy` CLI / TUI 入口链）
 > **需求来源**（`RUNTIME-008` source）：用户原话「khyos启动太慢，为什么claude code和opencode启动很快需要设计一个方案」（2026-10-10）
 > **关联**：[DESIGN-PERF-002]（KHY_FAST_STARTUP / compile cache，已落地） · [DESIGN-PERF-006]（启动提速 W2/W3 已接线、W1 已证伪更正） · [DESIGN-PERF-003]（TUI 挂载期阻塞归因+探针） · [DESIGN-ARCH-115]（启动板块节拍表） · [DESIGN-PROCESS-002]（`PROCESS-008` 落地阶段）
 > **证据基线**：本文全部数字为 **2026-10-10 本机实测**（仓库 `D:\Portable\khy-os`，Windows 10.0.26200，Node v22.18.0，claude v2.1.295）。同日不同时刻方差大（Defender / 文件缓存状态），关键数字注明冷/热与连跑次数；**推测项显式标注〔推测〕**。
@@ -21,7 +21,7 @@
 |---|------|------|
 | 1 | 谁用？ | 每天开终端敲 `khy` 的维护者与最终用户（source：「khyos启动太慢了」——主语是日常使用者） |
 | 2 | 什么时候用？ | 每次敲 `khy`（TUI）、`khy status` 等单命令时；以及用户拿 claude code / opencode 对比时（source：「为什么claude code和opencode启动很快」） |
-| 3 | 现在的替代做法？ | 等；或绕过包装层直跑 `node runtime/node/backend/bin/khy.js`（省 Python 启动器链 ~950ms，不解决大头） |
+| 3 | 现在的替代做法？ | 等；或绕过包装层直跑 `node terminal/bin/khy.js`（省 Python 启动器链 ~950ms，不解决大头） |
 | 4 | 成功长什么样？ | 命令：PTY 探针（§7.1）+ `Measure-Command`。期望：`khy` TUI 启动屏首帧 p50 < 3s；`khy status` 热启动 p50 < 300ms；装机后首次启动（冷）< 3s |
 | 5 | 不做会怎样？ | 用户继续拿「别人 47ms 我家 12s」做判断，平台入口被 claude/opencode 类工具架空 |
 

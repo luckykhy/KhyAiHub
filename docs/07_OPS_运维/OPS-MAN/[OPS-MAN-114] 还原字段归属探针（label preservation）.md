@@ -1,7 +1,7 @@
 # [OPS-MAN-114] 还原字段归属探针（label preservation）
 
-> 本文件由 `scripts/restore-field-attribution.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/restoreFieldAttribution.js`，再重新生成。
+> 本文件由 `core/scripts/restore-field-attribution.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/restoreFieldAttribution.js`，再重新生成。
 
 ## 这一层闭合什么：效应探针「数得到」但「看不见打在哪」的盲区
 

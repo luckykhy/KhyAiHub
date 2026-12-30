@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [INIT-PRD-003] KhyOS 的核心-定位口径单一真源.md -->
 <title>[INIT-PRD-003] KhyOS 的核心 —— 定位口径单一真源 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -54,7 +55,7 @@
 <ul><li><strong>智能体入核而非归「壳」</strong>：壳提供进程与命令路由，但「模型自主循环调用工具」是另一套引擎（12,018 行的 <code>toolUseLoopCore.js</code>），删掉它壳还在、命令还能敲，但没有 agent 了。它不满足 A 的判据（系统仍能启动），满足 B 的判据（产品主张塌掉最大一角）。</li><li><strong>记忆入核而非归「功能」</strong>：它不是装饰件——<code>memoryEngine/</code> 下有独立的向量召回、向量存储、蒸馏三层，是跨回合连续性的实现主体。</li><li><strong>技能 / MCP 不入核</strong>：069 §1.2 明确 tool / plugin / scripts / mcp / software / 协议是<strong>同一套拓展机制下的六类实现</strong>。它们不是独立的核，是拓展契约的内容。</li></ul>
 <hr>
 <h2 id="三-非核心的裁决-明确排除-附理由">三、非核心的裁决（明确排除，附理由）<a class="anchor" href="#三-非核心的裁决-明确排除-附理由" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>被排除者</th><th>位置</th><th>裁决理由</th></tr></thead><tbody><tr><td><strong>内核</strong></td><td><code>kernel/</code></td><td><strong>不占核心席位</strong>。它是「操作系统」定位的<strong>实验分支</strong>：128 个 <code>.c/.h</code>（46 <code>.c</code> + 82 <code>.h</code>）在位，但<strong>零构建产物</strong>（无 <code>.iso</code> / <code>.bin</code> / <code>.img</code>，<code>kernel/iso/</code> 仅有 <code>boot/</code>），CI 为 <code>continue-on-error</code>，仓库自评「教学/实验/爱好级」。<strong>见第四节的冲突登记</strong></td></tr><tr><td><strong>khyquant</strong></td><td><code>software/khyquant/</code></td><td><strong>内置默认示例应用</strong>，非项目本身（<code>README.md</code> / <code>AGENTS.md</code> / <code>068</code> §1.1 三处同述）。判据：删掉它，Khy-OS 仍是 Khy-OS</td></tr><tr><td><strong>平台前端</strong></td><td><code>apps/ai-frontend/</code></td><td>L3，平台自带管理界面。经 Web API 消费核心，本身不是核心</td></tr><tr><td><strong>桌面端 / 移动端</strong></td><td><code>apps/khyos-desktop/</code>、<code>electron/</code></td><td>应用层，经 bridge / API 消费核心</td></tr><tr><td><strong>工具集</strong></td><td><code>services/backend/src/tools/</code>（102 个子目录）</td><td><strong>漏斗下的实现</strong>。工具是核心能力的<strong>内容</strong>，不是核心机制本身——机制是漏斗（统一出口 + 权限裁决），工具可增删</td></tr><tr><td><strong>IDE 桥接</strong></td><td><code>extensions/bridges/</code></td><td><code>kind: ide-bridge</code> 类拓展，可卸载</td></tr></tbody></table>
+<table><thead><tr><th>被排除者</th><th>位置</th><th>裁决理由</th></tr></thead><tbody><tr><td><strong>内核</strong></td><td><code>kernel/</code></td><td><strong>不占核心席位</strong>。它是「操作系统」定位的<strong>实验分支</strong>：128 个 <code>.c/.h</code>（46 <code>.c</code> + 82 <code>.h</code>）在位，但<strong>零构建产物</strong>（无 <code>.iso</code> / <code>.bin</code> / <code>.img</code>，<code>kernel/iso/</code> 仅有 <code>boot/</code>），CI 为 <code>continue-on-error</code>，仓库自评「教学/实验/爱好级」。<strong>见第四节的冲突登记</strong></td></tr><tr><td><strong>khyquant</strong></td><td><code>software/khyquant/</code></td><td><strong>内置默认示例应用</strong>，非项目本身（<code>README.md</code> / <code>AGENTS.md</code> / <code>068</code> §1.1 三处同述）。判据：删掉它，Khy-OS 仍是 Khy-OS</td></tr><tr><td><strong>平台前端</strong></td><td><code>apps/ai-frontend/</code></td><td>L3，平台自带管理界面。经 Web API 消费核心，本身不是核心</td></tr><tr><td><strong>桌面端 / 移动端</strong></td><td><code>desktop/</code>、<code>electron/</code></td><td>应用层，经 bridge / API 消费核心</td></tr><tr><td><strong>工具集</strong></td><td><code>services/backend/src/tools/</code>（102 个子目录）</td><td><strong>漏斗下的实现</strong>。工具是核心能力的<strong>内容</strong>，不是核心机制本身——机制是漏斗（统一出口 + 权限裁决），工具可增删</td></tr><tr><td><strong>IDE 桥接</strong></td><td><code>extensions/bridges/</code></td><td><code>kind: ide-bridge</code> 类拓展，可卸载</td></tr></tbody></table>
 <p><strong>一条判据通吃</strong>：问「删掉它，Khy-OS 还是 Khy-OS 吗？」——是 → 非核心；不是 → 核心。这条与 <code>068</code> §1.1 的 L3/L4 分界判据同构，是同一个思路在不同粒度上的应用。</p>
 <hr>
 <h2 id="四-口径冲突登记-本轮实测发现-需人工确认">四、口径冲突登记（本轮实测发现，需人工确认）<a class="anchor" href="#四-口径冲突登记-本轮实测发现-需人工确认" aria-label="锚点">#</a></h2>
@@ -97,7 +98,7 @@ find kernel -name <span class="hljs-string">&#x27;*.iso&#x27;</span> -o -name <s
 <ul><li>2026-09-14：初版。基于工作树 v1.1.15 的实际扫描建立；收口「核心」四套口径为 A/B/C/D 四轴并声明 <code>A ⊂ B</code>；登记 3 处口径冲突（内核 README vs 097、核心多口径、编号冲突 5 组）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/01_INIT_立项/INIT-PRD/[INIT-PRD-002] 项目-定位.html"><div class="dir">← 上一篇</div><div class="ttl">KHY OS — 项目定位</div></a><a class="next" href="../../../../docs/html/01_INIT_立项/INIT-PRD/[INIT-PRD-004] 用户定位与增长路线.html"><div class="dir">下一篇 →</div><div class="ttl">[INIT-PRD-004] 用户定位与增长路线 —— 主攻用户、价值主张与三阶段路线</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -62,6 +62,6 @@ ACP 是 JSON-RPC 2.0 兼容信封，**必须**按三形态校验，禁止一种 
 
 1. schema v2：`acp-message.schema.json` 按 §1/§2 改写（`$id` 加版本后缀），`validate-json-schemas.js` 同步；
 2. `acpTransport.js`：response 发送去 `method`、补 `meta` 透传、§3 四码接线；
-3. 测试：ACP transport 测试 + JSON schema 检查双守卫，同步 `scripts/tests/` 用例（070 §7 条款）。
+3. 测试：ACP transport 测试 + JSON schema 检查双守卫，同步 `core/scripts/tests/` 用例（070 §7 条款）。
 
 落地后 070 §4 的 GOV-ACP 校验方式列改指本文 + 上述守卫，UC-004 关闭。

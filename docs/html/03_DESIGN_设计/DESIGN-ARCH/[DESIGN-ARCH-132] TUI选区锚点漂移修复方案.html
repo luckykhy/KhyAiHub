@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-132] TUI选区锚点漂移修复方案.md -->
 <title>[DESIGN-ARCH-132] TUI 选区锚点漂移修复方案（内容指纹重定位） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -131,7 +132,7 @@ T1 松手  → extractText(lines, sel)               ← 内部先 relocate 再 
 <p>⚠ <strong>为什么「活动端也要带指纹」不能省</strong>（原方案只写了 <code>beginSelection</code> 补 fp）：<br><code>relocateSelection</code> 对 anchor 与 head <strong>各自</strong>重定位，而折行/插入会让两端位移量不同。<br>只给锚点带指纹时，末行仍按纯行号取 → D-02 的期望是 <code>L10..L14</code> 五行，<br>实际只切出 <code>L10</code> 一行（锚点重定位到 13、head 仍停在 14）。<br><code>endSelection</code> 那一处同样不能省 —— 它原本用 <code>_point(sel.head)</code>，<strong>把 head 的 fp 丢了</strong>。</p>
 <p>⚠ <strong><code>fp</code> 取的是 T0 快照的同一行号</strong>，不是当帧行数组：指纹的意义是「用户<strong>当时</strong>指着的行」。<br>取当帧会让指纹自我印证（永远命中当前行），重定位就退化成没做。</p>
 <p>⚠ <strong>接线同时牵动一条守卫</strong>：<code>viewportDragEdgeScroll.test.js</code> 的 T6 刮 <code>onSelectEvent</code> 起<br>的源码窗口，并要求 <code>kind === 'move'</code> 与 <code>dragAutoScroll</code> 的<strong>字符距离 ≤900</strong>。<br>那是「调用点在同一分支里」的<strong>代理判据</strong>，被注释长度左右 —— 2026-10-10 在途改动给<br>move 分支加的一段说明（206 字符）就把距离从 734 顶到 940，守卫因此变红。<br>本次把它换成<strong>结构性</strong>判据（花括号配对取分支体，要求调用点在体内），<br>并用端到端变异对照实测：原样绿、调用消失/挪到 up 分支前/挪到 down 分支里<strong>三个变异全红</strong><br>—— 旧距离代理抓不到后两个。详见 <code>docs/05_TEST_测试/tests-debt/DEBT.md</code> §十一的登记。</p></blockquote>
-<blockquote><p>⚠ <strong>刻意不新增 <code>KHY_SELECT_FP</code> env</strong> —— 依据是本项目的棘轮守卫（已实测）：<br><code>scripts/ci/check-tui-gates.js</code> 的 <code>MAX_GATES = 237</code>，注释写明「<strong>only moves DOWN</strong>」，<br>且 <code>:28-30</code> 记载 2026-09-18 曾为 <code>KHY_SELECT*</code> 一族破例 +8。再开一个新门会<strong>撞棘轮</strong>，<br>而 <code>services/backend/src/cli/tui/utils/selectGates.js:18</code> 又明写「三个子开关……<strong>别合并</strong>」<br>⇒ 往 <code>selectGates</code> 里加第四个门也会与该叶子的设计意图冲突。<br><strong>但本修复根本不需要门</strong>：指纹重定位是「让复制正确」，不是「行为取舍」——<br>三条子门控（<code>KHY_SELECT</code> / <code>_CLIP</code> / <code>_DRAG</code>）各自对应一种<strong>用户可见的权衡</strong>，<br>而「复制对的内容」没有第二面可权衡。回滚能力由「<code>fp</code> 可选参数」天然提供，不需要 env。<br>⇒ 这也<strong>保住了本提案的 B-P1 豁免地位</strong>（§2.0 第 2 条判据：无新增配置键）。</p></blockquote>
+<blockquote><p>⚠ <strong>刻意不新增 <code>KHY_SELECT_FP</code> env</strong> —— 依据是本项目的棘轮守卫（已实测）：<br><code>core/scripts/ci/check-tui-gates.js</code> 的 <code>MAX_GATES = 237</code>，注释写明「<strong>only moves DOWN</strong>」，<br>且 <code>:28-30</code> 记载 2026-09-18 曾为 <code>KHY_SELECT*</code> 一族破例 +8。再开一个新门会<strong>撞棘轮</strong>，<br>而 <code>services/backend/src/cli/tui/utils/selectGates.js:18</code> 又明写「三个子开关……<strong>别合并</strong>」<br>⇒ 往 <code>selectGates</code> 里加第四个门也会与该叶子的设计意图冲突。<br><strong>但本修复根本不需要门</strong>：指纹重定位是「让复制正确」，不是「行为取舍」——<br>三条子门控（<code>KHY_SELECT</code> / <code>_CLIP</code> / <code>_DRAG</code>）各自对应一种<strong>用户可见的权衡</strong>，<br>而「复制对的内容」没有第二面可权衡。回滚能力由「<code>fp</code> 可选参数」天然提供，不需要 env。<br>⇒ 这也<strong>保住了本提案的 B-P1 豁免地位</strong>（§2.0 第 2 条判据：无新增配置键）。</p></blockquote>
 <h3 id="第三期-行投影补-seq-元数据-最大的一期-可独立放弃">第三期：行投影补 <code>seq</code> 元数据（<strong>最大的一期，可独立放弃</strong>）<a class="anchor" href="#第三期-行投影补-seq-元数据-最大的一期-可独立放弃" aria-label="锚点">#</a></h3>
 <ul><li><code>buildTranscriptLines</code> 顺带产出 <code>lineSeqs</code> 平行数组（逻辑行序号）。</li><li>覆盖 <strong>D-04（折行重排）</strong>。</li><li><strong>诚实说明</strong>：若第三期不做，D-02（行插入，最高频场景）<strong>已修复</strong>，D-04 仍红。</li></ul>
 <p>两期分开是刻意的 —— 让「高频场景修好」不必等「折行元数据」这个大改。</p>
@@ -194,7 +195,7 @@ npm run check:changed          <span class="hljs-comment"># 改动面清单</spa
 <p><strong>⇒ 处置：登记入册，而不是藏起来。</strong></p>
 <p>本仓对「已知失败测试」有<strong>单一真源</strong> <code>tests/DEBT.md</code>（根级，已跟踪，受<br><code>check-repo-layout.js</code> 登记为合规例外），其首条规则即<br>「<strong>每个失败套件必须登记，包含分类、根因、处置状态</strong>」，<br>并规定「<code>@bug</code> 类 3 个月后阻断 PR」。</p>
 <p>已在 <code>tests/DEBT.md</code> 新增 <strong>§十一</strong> 登记本探针（分类 <code>@bug</code>，含根因 / 处置状态 /<br>复现命令 / 截止日 ≈2026-12-23）。</p>
-<blockquote><p>⚠ <strong><code>check-debt-ledger.js</code> 管的不是这份册子</strong> —— 它读的是 <code>scripts/ci/debt-ledger.json</code><br>（门禁债务台账，管 <code>measured → target</code> 单调改善）。不要混淆，改 <code>DEBT.md</code> 不需要动它。</p></blockquote>
+<blockquote><p>⚠ <strong><code>check-debt-ledger.js</code> 管的不是这份册子</strong> —— 它读的是 <code>core/scripts/ci/debt-ledger.json</code><br>（门禁债务台账，管 <code>measured → target</code> 单调改善）。不要混淆，改 <code>DEBT.md</code> 不需要动它。</p></blockquote>
 <p><strong>为什么不用 <code>{ todo: true }</code> 或把文件挪出 <code>tests/</code></strong>：<br>① 本仓的既定约定就是「登记 + 限期」，绕开它等于绕过治理；<br>② 这两条红<strong>本身就是第二期的验收判据</strong> —— 现在藏起来，第二期就没有「改之前是红的」这个凭据；<br>③ 登记带来一个<strong>有日期的义务</strong>（≈2026-12-23），比「以后再说」强。</p>
 <hr>
 <h2 id="8-待核实项">8. 待核实项<a class="anchor" href="#8-待核实项" aria-label="锚点">#</a></h2>
@@ -211,7 +212,7 @@ npm run check:changed          <span class="hljs-comment"># 改动面清单</spa
 <p>| 2026-10-25 | <strong>顺带修掉一条被注释长度撑破的守卫</strong>：<code>viewportDragEdgeScroll.test.js</code> 的 T6 用「<code>kind === 'move'</code> 与 <code>dragAutoScroll</code> 字符距离 ≤900」代理「调用点在同一分支里」—— 2026-10-10 在途改动给 move 分支加的说明（206 字符）把距离从 734 顶到 940，守卫变红（在抱怨注释长度，不是在抓接线）。换成<strong>结构性</strong>判据（花括号配对取分支体），并用<strong>端到端变异对照</strong>证明它守得住：原样绿、调用消失/挪到 up 分支前/挪到 down 分支里三个变异<strong>全红</strong>（旧距离代理抓不到后两个） |</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-131] 报错一键交修闭环方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-131] 报错一键交修闭环方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-133] 桌面端基本任务闭环-接入智能体工具循环.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-133] 桌面端基本任务闭环：接入智能体工具循环</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

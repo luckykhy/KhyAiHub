@@ -39,8 +39,8 @@ jobs:
     env:
       # 与后端 server.js 的 BACKEND_PORT（默认 3000）对齐；conformance-runner.mjs
       # 用这两个 env 决定套件打向哪个端点。
-      KHY_MCP_URL: http://127.0.0.1:3000/mcp
-      KHY_ACP_A2A_URL: http://127.0.0.1:3000
+      KHY_MCP_URL: http://127.0.0.1:${{ vars.BACKEND_PORT || '3000' }}/mcp
+      KHY_ACP_A2A_URL: http://127.0.0.1:${{ vars.BACKEND_PORT || '3000' }}
       KHY_MCP_SPEC_VERSION: ${{ github.event.inputs.mcp_spec_version || '2025-03-26' }}
       BACKEND_PORT: '3000'
 
@@ -97,14 +97,14 @@ jobs:
       # 一致性套件是「打向一个活的服务端」的探针，必须先有监听 3000 的进程。
       # 若后端需要数据库等前置条件而无法在 CI 启动，本步会以清晰日志失败（属已知依赖，见计划文档）。
       - name: Start backend (background)
-        working-directory: runtime/node/backend
+        working-directory: core/runtime/node/backend
         run: |
           set -euo pipefail
           node server.js > /tmp/khy-backend.log 2>&1 &
           echo $! > /tmp/khy-backend.pid
           echo "backend pid=$(cat /tmp/khy-backend.pid)"
           for i in $(seq 1 90); do
-            if curl -fsS http://127.0.0.1:3000/health >/dev/null 2>&1; then
+            if curl -fsS "http://127.0.0.1:${BACKEND_PORT}/health" >/dev/null 2>&1; then
               echo "backend up after ${i}s"; break
             fi
             if ! kill -0 "$(cat /tmp/khy-backend.pid)" 2>/dev/null; then
@@ -112,11 +112,11 @@ jobs:
             fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:3000/health || { echo "backend not healthy"; cat /tmp/khy-backend.log; exit 1; }
+          curl -fsS "http://127.0.0.1:${BACKEND_PORT}/health" || { echo "backend not healthy"; cat /tmp/khy-backend.log; exit 1; }
 
       # ── (3) --required 参数接入：缺失即门禁失败；产出 .khy/conformance-report.json ──
       - name: Run conformance (--required)
-        run: node scripts/ci/conformance-runner.mjs --required
+        run: node core/scripts/ci/conformance-runner.mjs --required
 
       # 无论门禁结果如何都保留证据（报告 + 原始 results + TCK reports）。
       - name: Upload conformance report

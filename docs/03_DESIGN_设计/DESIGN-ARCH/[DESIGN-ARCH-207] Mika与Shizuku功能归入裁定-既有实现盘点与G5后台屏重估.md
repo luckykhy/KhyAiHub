@@ -60,7 +60,7 @@
 | 内置浏览器 / 任意网页调用 | 桌面 CUA 可操作浏览器；无独立内置浏览器 | △ | `ComputerUseTool/index.js:57-61` |
 | 经验沉淀（完成的任务变 skill） | `KHY_COMPUTER_USE_EXPERIENCE` few-shot + `JOURNAL` 轨迹 | △ | `computerUseAgent.js:53-56` |
 | 随时打断 / 继续从断点接 | 有 journal 与 notes，未见「continue」语义 | △ | `computerUseAgent.js:61-64` |
-| 定时 / 条件触发 | 桌面端有 `schedulerProcess` fork，未见与 CUA 接线 | △ | `apps/khyos-desktop/src/main/index.ts:787` |
+| 定时 / 条件触发 | 桌面端有 `schedulerProcess` fork，未见与 CUA 接线 | △ | `desktop/src/main/index.ts:787` |
 | **隐藏后台屏，不占用户主屏** | **无**；桌面截当前屏、键鼠是全局注入；手机端 G5 未落地 | ✗ | `computerUseAgent.js:6-11`；`[DESIGN-ARCH-200]:49,113,300` |
 
 | Shizuku 的功能 | khy-os 落点 | 判定 | 证据 |
@@ -70,7 +70,7 @@
 | 三级降级（sidecar → shizuku → app）且返回值带 `via` | `Tools.java` 三级提权链 | ✓（**转引**） | `[DESIGN-ARCH-200]:54`；`[DESIGN-ARCH-193]:497,545` |
 | 结构化 IPC 而非逐次 spawn 解析文本 | 手机端 AIDL 满足；桌面 `backendRegistry` 仍是 `execFile` argv 逐次调用 | △ | `[DESIGN-ARCH-056]:46-49,58` |
 | 系统级调用审批 / fail-closed | `SyscallGateway` 意图声明 + 三级审批 + 不可伪造 `EXEC_APPROVED` | ✓ **更严** | `[DESIGN-ARCH-026]:25-27,51-52,68-89` |
-| 长驻进程 + IPC（桌面侧同构） | `fork(hostProcess/schedulerProcess, stdio ipc)` | ✓ | `apps/khyos-desktop/src/main/index.ts:759,787` |
+| 长驻进程 + IPC（桌面侧同构） | `fork(hostProcess/schedulerProcess, stdio ipc)` | ✓ | `desktop/src/main/index.ts:759,787` |
 | 隐藏 API 绕过 | 桌面无此问题 | 不适用 | — |
 
 ### 1.3 四步检索结论（B-U2，写进 B-P2 第 6b）
@@ -78,7 +78,7 @@
 | 步 | 检索了什么 | 在哪检索 | 结论 |
 |---|---|---|---|
 | 1 别名 | `computer` / `desktop` / `GUI` / `提权` / `mobile` / `android` / `桌面` / `权限` | `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 16 个 capability 全枚举（Q6 更正，上一轮误记 17），**无**本能力域；命中均为「权限卡」「canonical-state-snapshot」等无关项 ⇒ **登记缺口** |
-| 2 符号 | `runToolUseLoop` / `CUA` / `computerUse` / `cuaPermission` / `execViaShizuku` / `ShizukuServiceManager` / `VirtualDisplay` / `setLaunchDisplayId` | `runtime/node/backend/src`、`apps/khyos-desktop/src`、`delivery/mobile`、`docs/03_DESIGN_设计/DESIGN-ARCH` | 大量命中既有实现（见 §1.2），**不是空白地带** |
+| 2 符号 | `runToolUseLoop` / `CUA` / `computerUse` / `cuaPermission` / `execViaShizuku` / `ShizukuServiceManager` / `VirtualDisplay` / `setLaunchDisplayId` | `core/runtime/node/backend/src`、`desktop/src`、`core/delivery/mobile`、`docs/03_DESIGN_设计/DESIGN-ARCH` | 大量命中既有实现（见 §1.2），**不是空白地带** |
 | 3 模式 | 未新增实现 ⇒ 不触发模式登记 | `docs/16_设计模式/registry/模式注册表.json` | 本提案**不新增模式名**（B-U4 第 3 条） |
 | 4 层级 | 落点全在既有 L 层内，不新建层 | `[DESIGN-LAY-005]` | 扩展既有 canonical，不新增并行实现 |
 
@@ -102,9 +102,9 @@
 4. **许可证与代码性质**：Apache-2.0，核实位置 `README.md:358-366` + 仓库 `LICENSE` 原文 + GitHub API `license.spdx_id=Apache-2.0`。**三条 Section 6 额外限制必须同步登记**：禁止使用 `manager/src/main/res/mipmap*/ic_launcher*.png`（除非展示 Shizuku 自身）、禁止以 `Shizuku` 作 app 名、禁止用 `moe.shizuku.privileged.api` 作 applicationId 或声明 `moe.shizuku.manager.permission.*`。按 B-S4 表 Apache-2.0 属 `verbatim` 档，但 **B-S4.1 已知缺口**（`[DESIGN-SOURCING-001]:96-100`「仓库根目录当前没有 LICENSE 文件」）⇒ 本提案不取 `verbatim`，不引入任何上游代码。
 5. **借鉴方式**：既有实现是 **`adapter`**（B-M0「不搬代码，只调上游的官方分发版本」，实测 `ShizukuServiceManager.kt:95-98` 走 `Shizuku.getBinder()` + `IShizukuService.Stub.asInterface`，且 `:99-100` 失败返回 null 诚实降级）；**本提案自身是 `idea`**（只补溯源与裁定，零代码）。判定依据：上游有官方 APK 分发 ⇒ B-M1 第 2 条排除 `vendored`；上游在维护 ⇒ B-M3 排除 `fork`；B-S3 红线排除源码入库。B-P3：`adapter`/`idea` 自评 + 任一评审即可，**不需**维护者特批。
 6. **落点与现有实现对比**：
-   a. **落点**：不新增源码文件。补登落点 = `docs/10_规范/registry/FEATURE-OWNERSHIP.json`（新增 `mobile-privileged-shell` 能力域，`canonical` 指向 `delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ShizukuServiceManager.kt`，`method=adapter`，`source` 填本字段 1）+ `docs/10_规范/registry/SOURCING-PROVENANCE.json`（新增一条 `relationship=adapter`、`license=Apache-2.0`、`versionPin=v13.6.0` 的台账行）。**两处均属期 1，本文不改。**
-   b. **现有同类实现**：四步检索结论见 §1.3。搜索词 `execViaShizuku` / `ShizukuServiceManager` / `ShizukuBinder` / `shizuku` 在 `delivery/mobile` 命中 `ShizukuServiceManager.kt`（Glob 实证存在）；`docs/03_DESIGN_设计/DESIGN-ARCH` 命中 `[DESIGN-ARCH-193]:351,497,545`、`[DESIGN-ARCH-200]:54,407`、`[DESIGN-ARCH-206]:52,79,107,134,140`。**结论：这是「补登既有 canonical 的溯源」，不是新增并行实现**；按 B-U5，若将来要改提权链，只能在 `ShizukuServiceManager.kt` / `Tools.java` 上扩展。
-7. **验收方式**：`node scripts/ci/check-proposal-index.js`、`node scripts/ci/check-provenance.js`、`node scripts/ci/check-license-tiers.js` 三条不新增红；且 `grep -n "RikkaApps/Shizuku" docs/10_规范/registry/{FEATURE-OWNERSHIP,SOURCING-PROVENANCE}.json` 两处各有命中（source 可独立复核）。**怎么算做成了**：溯源链闭合，行为零变化 —— 手机端提权链在补登前后输出逐字节相同。
+   a. **落点**：不新增源码文件。补登落点 = `docs/10_规范/registry/FEATURE-OWNERSHIP.json`（新增 `mobile-privileged-shell` 能力域，`canonical` 指向 `core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ShizukuServiceManager.kt`，`method=adapter`，`source` 填本字段 1）+ `docs/10_规范/registry/SOURCING-PROVENANCE.json`（新增一条 `relationship=adapter`、`license=Apache-2.0`、`versionPin=v13.6.0` 的台账行）。**两处均属期 1，本文不改。**
+   b. **现有同类实现**：四步检索结论见 §1.3。搜索词 `execViaShizuku` / `ShizukuServiceManager` / `ShizukuBinder` / `shizuku` 在 `core/delivery/mobile` 命中 `ShizukuServiceManager.kt`（Glob 实证存在）；`docs/03_DESIGN_设计/DESIGN-ARCH` 命中 `[DESIGN-ARCH-193]:351,497,545`、`[DESIGN-ARCH-200]:54,407`、`[DESIGN-ARCH-206]:52,79,107,134,140`。**结论：这是「补登既有 canonical 的溯源」，不是新增并行实现**；按 B-U5，若将来要改提权链，只能在 `ShizukuServiceManager.kt` / `Tools.java` 上扩展。
+7. **验收方式**：`node core/scripts/ci/check-proposal-index.js`、`node core/scripts/ci/check-provenance.js`、`node core/scripts/ci/check-license-tiers.js` 三条不新增红；且 `grep -n "RikkaApps/Shizuku" docs/10_规范/registry/{FEATURE-OWNERSHIP,SOURCING-PROVENANCE}.json` 两处各有命中（source 可独立复核）。**怎么算做成了**：溯源链闭合，行为零变化 —— 手机端提权链在补登前后输出逐字节相同。
 
 ### 【借鉴提案 P-02】Mika 后台独立屏结论对 G5 的重估（不是移植）
 
@@ -114,9 +114,9 @@
 4. **许可证与代码性质**：Apache-2.0，核实位置 `README.md:210-212` + `LICENSE` 原文 + `NOTICE`（`Mika / Copyright 2026 wangzan101`）+ `licenses/THIRD_PARTY_NOTICES.md`；GitHub API `license.spdx_id=Apache-2.0`。**NOTICE 与第三方清单是 Apache-2.0 的归因义务**，若将来走 `verbatim`/`vendored` 必须随附；本提案不引入任何上游文件，故不触发。同样受 B-S4.1 本仓 LICENSE 缺口约束。
 5. **借鉴方式**：**`idea`**（B-M0「只取结论，本仓从零实现，不留上游痕迹」）。判定依据：①上游是 Kotlin/Android 工程，与本仓桌面 + Flutter 手机端不同平台，B-S3 禁止源码入库；②上游有官方 APK 分发，B-M1 第 2 条排除 `vendored`；③上游活跃维护中，B-M3 排除 `fork`；④只取结论不碰代码，`reference`/`adapter` 均不适用。B-P3：`idea` 自评 + 任一评审即可。
 6. **落点与现有实现对比**：
-   a. **落点**：**本期不改代码**。落点是决策记录 —— 本提案 §3 + `.ai/GOVERNANCE-LEDGER.md` 追加一行（B-L3 决策记录位置之一，见 `PROPOSAL-ARTIFACT-INDEX.json:174-179`）。若人批准 G5 探针，代码落点才是 `delivery/mobile/khy-os-client-app/.../KhyAccessibilityService.kt:350-359`（`DEFAULT_DISPLAY` 钉死处，`[DESIGN-ARCH-200]:49` 指认）与 `ScreenCaptureService.kt`（现有 VirtualDisplay 仅 AUTO_MIRROR 抓屏，`:182,185`）。桌面侧落点仅限既有 CUA 展示面（`apps/khyos-desktop/src/renderer/i18n/zh-CN.json` 已有 `chat.toolCall.cua.*` / `cuaPermission.*` 文案族）。
-   b. **现有同类实现**：搜索词 `VirtualDisplay` / `setLaunchDisplayId` / `localabstract` / `LocalSocket` / `后台屏` / `独立屏` / `不抢占` / `offscreen` 在 `docs/03_DESIGN_设计/DESIGN-ARCH` 与 `delivery/mobile` 检索。结论：`[DESIGN-ARCH-200]:300` 已做过全树检索 —— `VirtualDisplay` 9 命中**全在** `ScreenCaptureService.kt`，`setLaunchDisplayId` **零命中**；`[DESIGN-ARCH-200]:108-113` 已有方案 3 完整对比与「不押」裁决。**本提案不重写该对比、不新建第二个 GUI Agent canonical**；桌面既有 `ComputerUseAgent`、手机既有 `AmooLoop` + `KhyUi` 均是必须扩展的 canonical（B-U5）。
-7. **验收方式**：本期验收 = `node scripts/ci/check-proposal-index.js` 不新增红 + 决策台账出现一行可检索的 G5 重估记录。若人批准进入期 2，**真机探针**给出三选一结论（a11y 跨显示可达 / 不可达 / 需降级），以 `[DESIGN-ARCH-200] §7.3` 列的设备项为判据；**不写「探针已通过」这种话**（该文档 §7.4 已声明探针全部待执行）。**怎么算做成了**：人能凭一条可复核的探针结论决定「押 / 继续不押」，而不是凭上游 star 数拍脑袋。
+   a. **落点**：**本期不改代码**。落点是决策记录 —— 本提案 §3 + `.ai/GOVERNANCE-LEDGER.md` 追加一行（B-L3 决策记录位置之一，见 `PROPOSAL-ARTIFACT-INDEX.json:174-179`）。若人批准 G5 探针，代码落点才是 `core/delivery/mobile/khy-os-client-app/.../KhyAccessibilityService.kt:350-359`（`DEFAULT_DISPLAY` 钉死处，`[DESIGN-ARCH-200]:49` 指认）与 `ScreenCaptureService.kt`（现有 VirtualDisplay 仅 AUTO_MIRROR 抓屏，`:182,185`）。桌面侧落点仅限既有 CUA 展示面（`desktop/src/renderer/i18n/zh-CN.json` 已有 `chat.toolCall.cua.*` / `cuaPermission.*` 文案族）。
+   b. **现有同类实现**：搜索词 `VirtualDisplay` / `setLaunchDisplayId` / `localabstract` / `LocalSocket` / `后台屏` / `独立屏` / `不抢占` / `offscreen` 在 `docs/03_DESIGN_设计/DESIGN-ARCH` 与 `core/delivery/mobile` 检索。结论：`[DESIGN-ARCH-200]:300` 已做过全树检索 —— `VirtualDisplay` 9 命中**全在** `ScreenCaptureService.kt`，`setLaunchDisplayId` **零命中**；`[DESIGN-ARCH-200]:108-113` 已有方案 3 完整对比与「不押」裁决。**本提案不重写该对比、不新建第二个 GUI Agent canonical**；桌面既有 `ComputerUseAgent`、手机既有 `AmooLoop` + `KhyUi` 均是必须扩展的 canonical（B-U5）。
+7. **验收方式**：本期验收 = `node core/scripts/ci/check-proposal-index.js` 不新增红 + 决策台账出现一行可检索的 G5 重估记录。若人批准进入期 2，**真机探针**给出三选一结论（a11y 跨显示可达 / 不可达 / 需降级），以 `[DESIGN-ARCH-200] §7.3` 列的设备项为判据；**不写「探针已通过」这种话**（该文档 §7.4 已声明探针全部待执行）。**怎么算做成了**：人能凭一条可复核的探针结论决定「押 / 继续不押」，而不是凭上游 star 数拍脑袋。
 
 ---
 
@@ -191,9 +191,9 @@
 ⇒ **准确口径是「不新增红」，不是「三条全绿」**。本提案只新增一个 `.md`，不落在 `check-license-tiers` 的 manifest 扫描面内（该守卫自报 `manifests: 37 checked, 15 skipped`），2 条 error 不可能由本文件引起。按 `[DESIGN-SOURCING-001]` 与仓库既有归因纪律（窗口 commit vs 并行车道、A/B 分类）：这是**窗口外的 B 类缓存债**，本期只记录、不修 —— 修它等于清理 `T4-transient/` 缓存，属另一次任务且会动用户数据目录。
 
 ```
-node scripts/ci/check-proposal-index.js
-node scripts/ci/check-provenance.js
-node scripts/ci/check-license-tiers.js
+node core/scripts/ci/check-proposal-index.js
+node core/scripts/ci/check-provenance.js
+node core/scripts/ci/check-license-tiers.js
 ```
 
 **关联既有门**（AGENTS.md 工程规则，提交前跑）：`npm run check:agent-rules --changed`、`npm run check:layout`、`npm run check:duplication`、`npm run check:gov-rules`。
@@ -216,8 +216,8 @@ node scripts/ci/check-license-tiers.js
 | Q6 | **`FEATURE-OWNERSHIP.json` 是否已有同义能力域** | ✅ **读数更正**：上一轮记「17 个 domain」，期 1 用 `JSON.parse` 实测为 **16** 个 capability（`"domain":` 全文计数亦为 16），无命中（§1.3 第 1 步结论不变）；新增两域后为 18，无重名 | 「17」为上一轮误记，已在此更正；期 1 新增两域不与既有域重名，若并行会话期间新增同义域以 B-U3.1 交维护者裁决一次 |
 | Q7 | **编号 207 是否空闲** | ✅ 本轮枚举目录 `max=206`、`DESIGN-ARCH-207*` Glob 零命中 | 防并行会话撞号（同 §3 取号纪律） |
 | Q8 | **三条守卫是否真的全绿** | ✅ **当场查清**：`check-proposal-index` 0e/8w、`check-provenance` 0e/0w、`check-license-tiers` **1 exit / 2e/17w**（§7 已逐条归因，2 error 为 electron-builder 缓存里的 7zip GPL `COPYING`）。**期 1 落地后复跑读数逐条一致，零新增红**（§12.3） | 若把「守卫绿」写进验收而实际是红，等于给后来者一把错尺；口径为「不新增红 + 存量红归因」；**收尾补充**：`check-proposal-index` 的 B-L3 台账形状检查当前为空转（Q10 / §12.5.3），守卫绿 ≠ 台账被验过 |
-| Q9 | **前端 `cua.stop` 是否真接到中断执行链** | ✅ **收尾查清：代码层零消费**（§12.5.2）。`apps/khyos-desktop/src`、`delivery/web`、`delivery` 全目录、`runtime/node/backend/src` 四范围代码文件对 `chat.toolCall` / `toolCall.cua` / `cua.stop` **零命中**；`zh-CN.json` 实测 `chat.toolCall.cua.*` 共 **115** 个 key（上一轮「约 70」为低估）、`cua.stop` 存在；`WebRemoteControlPanel.tsx:9` 注释自述该批组件「一律用中文字面量而非 i18n」；`cua` 命中全在 settings 页（`CuaSettings` / `CUA_GATE_KEYS`）。⇒ **「动态 key 拼接」假设被证伪**（拼接必带前缀字符串） | 只收紧 §11 措辞，**不改「期 4 不新增代码」判定**：后端 `AbortController` 取消链与 settings 四级闸门是实的，前端展示面接线未证实；若确为缺口属独立前端任务，不得借本提案另起组件。边界：本轮只做代码层静态检索，未做运行时追踪 |
-| Q10 | **`PROPOSAL-ARTIFACT-INDEX.json:177` 过时指针能否顺手改掉** | ✅ **收尾查清：本轮不改，另案**（§12.5.3）。该指针不是一行文字 —— `.ai/GOVERNANCE-LEDGER` 共 **6 处**引用：`PROPOSAL-ARTIFACT-INDEX.json:177`、`RULES-REGISTRY.json`、`[DESIGN-LAY-008] 目录层级重设计执行路线图.md`、`check-proposal-index.js:18`（硬编码 `DECISION_LEDGER_REL`）、`artifactCheckers.test.js:275-277`（测试 fixture），另加本轮日志。**更要紧的是守卫当前空转**：`check-proposal-index.js:235` `if (!ledger \|\| !exists(DECISION_LEDGER_REL)) return;` 因 `.ai/` 不存在直接 return ⇒ B-L3 台账形状**根本没被机器校验**，期 1 追加那行也没被验 | 只改 JSON ⇒ JSON 说 `works/record/ai/`、守卫仍查 `.ai/`，制造「看起来修好了」的隐形不一致；一起改 ⇒ 需动 2 个 JS（守卫 + 测试），破本提案「零代码 diff」且属「动仪器」。实测若改对守卫：真实台账 3 行日期 `08-17→08-17→11-09` 有序，`ledger-out-of-order=0`，**不会新增红** ⇒ 另案范围与前置已查清，交人拍板 |
+| Q9 | **前端 `cua.stop` 是否真接到中断执行链** | ✅ **收尾查清：代码层零消费**（§12.5.2）。`desktop/src`、`core/delivery/web`、`delivery` 全目录、`core/runtime/node/backend/src` 四范围代码文件对 `chat.toolCall` / `toolCall.cua` / `cua.stop` **零命中**；`zh-CN.json` 实测 `chat.toolCall.cua.*` 共 **115** 个 key（上一轮「约 70」为低估）、`cua.stop` 存在；`WebRemoteControlPanel.tsx:9` 注释自述该批组件「一律用中文字面量而非 i18n」；`cua` 命中全在 settings 页（`CuaSettings` / `CUA_GATE_KEYS`）。⇒ **「动态 key 拼接」假设被证伪**（拼接必带前缀字符串） | 只收紧 §11 措辞，**不改「期 4 不新增代码」判定**：后端 `AbortController` 取消链与 settings 四级闸门是实的，前端展示面接线未证实；若确为缺口属独立前端任务，不得借本提案另起组件。边界：本轮只做代码层静态检索，未做运行时追踪 |
+| Q10 | **`PROPOSAL-ARTIFACT-INDEX.json:177` 过时指针能否顺手改掉** | ✅ **收尾查清：本轮不改，另案**（§12.5.3）。该指针不是一行文字 —— `.ai/GOVERNANCE-LEDGER` 共 **6 处**引用：`PROPOSAL-ARTIFACT-INDEX.json:177`、`RULES-REGISTRY.json`、`[DESIGN-LAY-008] 目录层级重设计执行路线图.md`、`check-proposal-index.js:18`（硬编码 `DECISION_LEDGER_REL`）、`artifactCheckers.test.js:275-277`（测试 fixture），另加本轮日志。**更要紧的是守卫当前空转**：`check-proposal-index.js:235` `if (!ledger \|\| !exists(DECISION_LEDGER_REL)) return;` 因 `.ai/` 不存在直接 return ⇒ B-L3 台账形状**根本没被机器校验**，期 1 追加那行也没被验 | 只改 JSON ⇒ JSON 说 `core/works/record/ai/`、守卫仍查 `.ai/`，制造「看起来修好了」的隐形不一致；一起改 ⇒ 需动 2 个 JS（守卫 + 测试），破本提案「零代码 diff」且属「动仪器」。实测若改对守卫：真实台账 3 行日期 `08-17→08-17→11-09` 有序，`ledger-out-of-order=0`，**不会新增红** ⇒ 另案范围与前置已查清，交人拍板 |
 
 ---
 
@@ -273,7 +273,7 @@ node scripts/ci/check-license-tiers.js
 
 | 要素 | 既有实现 | 证据 |
 |---|---|---|
-| 逐步动作明细 | `chat.toolCall.cua.*` **115 个 key**（收尾实测；上一轮「约 70」为低估）（`clickElement` / `typeText` / `pressKey` / `scroll` / `performAction` …） | `apps/khyos-desktop/src/renderer/i18n/zh-CN.json:1064-1178`；`.khy/tmp/wrapup-probe-1109.txt` |
+| 逐步动作明细 | `chat.toolCall.cua.*` **115 个 key**（收尾实测；上一轮「约 70」为低估）（`clickElement` / `typeText` / `pressKey` / `scroll` / `performAction` …） | `desktop/src/renderer/i18n/zh-CN.json:1064-1178`；`.khy/tmp/wrapup-probe-1109.txt` |
 | 截图 / 放大预览 | `details.screenshot` / `screenshotCaptured` / `openScreenshot` / `zoomPreview` / `zoomed` | 同上 `:1107,1120-1122,1135-1137` |
 | 活跃与权限状态 | `details.active` / `denied` / `granted` / `accessReady` / `accessIncomplete` | 同上 `:1070-1071,1074,1086,1100` |
 | 完成 / 失败 / 原因 | `details.completed` / `failed` / `failureReason` / `suggestedAction` | 同上 `:1084,1094-1095,1125` |
@@ -312,16 +312,16 @@ node scripts/ci/check-license-tiers.js
 |---|---|---|---|
 | 1 | `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | `updated` → `2026-11-09`；新增 `mobile-privileged-shell`（adapter / Adapter / L3）与 `desktop-computer-use`（self-developed / Facade / L2）两个能力域；capabilities 16→18 | 登记补登，零运行时改动 |
 | 2 | `docs/10_规范/registry/SOURCING-PROVENANCE.json` | `$updated` → `2026-11-09`；ledger 13→15，新增 Shizuku（adapter / Apache-2.0 / v13.6.0）与 Mika（idea / Apache-2.0 / v0.1.38）两条 | 溯源补登 |
-| 3 | `works/record/ai/GOVERNANCE-LEDGER.md` | 按 B-L3 **追加一行** G5 重估决策 | 决策台账，只追加不改写 |
+| 3 | `core/works/record/ai/GOVERNANCE-LEDGER.md` | 按 B-L3 **追加一行** G5 重估决策 | 决策台账，只追加不改写 |
 | 4 | 本文 | 状态行 `todo`→`partial`；§4 状态列；§8 Q3/Q6/Q8 更正 + Q9 新增；§10/§11/§12 追加；§9 变更日志追加一行 | 提案实施记录 |
 
-**指针过时说明（收尾已查清，见 §12.5.3 / Q10）**：真实台账路径是 `works/record/ai/GOVERNANCE-LEDGER.md`，**不是** `PROPOSAL-ARTIFACT-INDEX.json:174-179` 与本文 §2 P-02 第 6a 写的 `.ai/GOVERNANCE-LEDGER.md` —— 后者已不存在（AGENTS.md 记载 `.ai/hq/` → `works/record/ai/hq/` 的 W9′ 迁移把 `.ai/` 整个作废）。期 1 按实测路径追加。**本轮收尾查清该指针不是一行文字**：`.ai/GOVERNANCE-LEDGER` 共 6 处引用（5 个仓库文件 + 本轮日志），其中 `check-proposal-index.js:18` 硬编码 `DECISION_LEDGER_REL`、`:235` 因 `.ai/` 不存在直接 early-return ⇒ **B-L3 台账形状守卫当前空转**，`artifactCheckers.test.js:275-277` 的测试 fixture 亦写死旧路径。⇒ **判定：本轮不改**（只改 JSON 会造成 JSON / 守卫不一致；一起改要动 2 个 JS，破「零代码 diff」且属动仪器），另案需连 `RULES-REGISTRY.json`、`[DESIGN-LAY-008]` 一并处置，范围与前置已记在 Q10。
+**指针过时说明（收尾已查清，见 §12.5.3 / Q10）**：真实台账路径是 `core/works/record/ai/GOVERNANCE-LEDGER.md`，**不是** `PROPOSAL-ARTIFACT-INDEX.json:174-179` 与本文 §2 P-02 第 6a 写的 `.ai/GOVERNANCE-LEDGER.md` —— 后者已不存在（AGENTS.md 记载 `.ai/hq/` → `core/works/record/ai/hq/` 的 W9′ 迁移把 `.ai/` 整个作废）。期 1 按实测路径追加。**本轮收尾查清该指针不是一行文字**：`.ai/GOVERNANCE-LEDGER` 共 6 处引用（5 个仓库文件 + 本轮日志），其中 `check-proposal-index.js:18` 硬编码 `DECISION_LEDGER_REL`、`:235` 因 `.ai/` 不存在直接 early-return ⇒ **B-L3 台账形状守卫当前空转**，`artifactCheckers.test.js:275-277` 的测试 fixture 亦写死旧路径。⇒ **判定：本轮不改**（只改 JSON 会造成 JSON / 守卫不一致；一起改要动 2 个 JS，破「零代码 diff」且属动仪器），另案需连 `RULES-REGISTRY.json`、`[DESIGN-LAY-008]` 一并处置，范围与前置已记在 Q10。
 
 ### 12.2 与方案的偏离及原因
 
 | 偏离 | 原因 |
 |---|---|
-| 治理台账落在 `works/record/ai/`，非 `.ai/` | 实测 `.ai/` 无 ledger，迁移后真身在 `works/record/ai/`（§12.1） |
+| 治理台账落在 `core/works/record/ai/`，非 `.ai/` | 实测 `.ai/` 无 ledger，迁移后真身在 `core/works/record/ai/`（§12.1） |
 | `desktop-computer-use` 的 `method` 定为 `self-developed` 而非 `idea` | 桌面 CUA 是本仓自研；标 `idea` 会误述历史并踩 B-L4 第 3 条。Mika 的 `idea` 关系单独登记在 SOURCING-PROVENANCE |
 | Mika 台账行的 `localPath` 指向本文（决策文档）而非代码 | `idea` 无代码落点；`check-provenance.js:107` 要求 `localPath` 磁盘存在，指向「未来可能改的文件」会伪造已落地事实 |
 | 期 4 不新增代码 | §11 实测既有能力已覆盖，硬造撞 B-U5.1 |
@@ -349,7 +349,7 @@ node scripts/ci/check-license-tiers.js
 **关联门禁实测（2026-11-09 补）**：
 
 - `check-doc-numbers.js` exit=0（干净）。
-- `check-repo-layout.js` **全量实跑**（非 `--changed`；本机全仓 5 万+ 文件，单次约 2 分钟）：**`docs-index-complete=0`，与基线 0 一致**，`docs-index-delegated=507` ⇒ 207 已被 DESIGN-ARCH 就近索引正确委派收录，**索引门没红**，本次补登那一行是有效的。exit=1 来自 `extension-id-hardcode=1`（基线 0；该规则扫 `delivery/extension/`，`check-repo-layout.js:749-757` 自述，本轮改动面完全不在该目录，属窗口外并行/存量项）与基线自身漂移（`functional-unit` 272 vs 290、`entry-buffer` 2407 vs 2470 均为下降）；均与本提案无关，不修。
+- `check-repo-layout.js` **全量实跑**（非 `--changed`；本机全仓 5 万+ 文件，单次约 2 分钟）：**`docs-index-complete=0`，与基线 0 一致**，`docs-index-delegated=507` ⇒ 207 已被 DESIGN-ARCH 就近索引正确委派收录，**索引门没红**，本次补登那一行是有效的。exit=1 来自 `extension-id-hardcode=1`（基线 0；该规则扫 `core/delivery/extension/`，`check-repo-layout.js:749-757` 自述，本轮改动面完全不在该目录，属窗口外并行/存量项）与基线自身漂移（`functional-unit` 272 vs 290、`entry-buffer` 2407 vs 2470 均为下降）；均与本提案无关，不修。
 - `check:agent-rules --changed` / `check:duplication --changed` / `check:gov-rules` 按 git 状态取改动集，本机工作区有并行车道大量已暂存项，会给出与本提案无关的存量红；本期按「不新增红 + 存量红归因」口径，未按「全绿」自欺。
 
 ### 12.4 明确不做（本期）
@@ -384,10 +384,10 @@ node scripts/ci/check-license-tiers.js
 
 | 检索范围（代码文件 `.vue/.js/.ts/.tsx/.jsx/.mjs/.cjs`） | `chat.toolCall` / `toolCall.cua` / `cua.stop` |
 |---|---|
-| `apps/khyos-desktop/src` | 零命中 |
-| `delivery/web` | 零命中 |
+| `desktop/src` | 零命中 |
+| `core/delivery/web` | 零命中 |
 | `delivery`（全目录） | 零命中 |
-| `runtime/node/backend/src` | 零命中 |
+| `core/runtime/node/backend/src` | 零命中 |
 
 配套读数：`zh-CN.json` 总 5100 key，`chat.toolCall.cua.*` **115 个**（上一轮「约 70」为低估），`cua.stop` 存在；`WebRemoteControlPanel.tsx:9` 注释自述「（SettingsPage / UsageSettings / BrowserCuaSettings）一律用中文字面量而非 i18n」；`cua` 命中全在 settings 页（`CuaSettings` / `CUA_GATE_KEYS` / `SettingsPage`），无过程展示或停止按钮。
 
@@ -398,13 +398,13 @@ node scripts/ci/check-license-tiers.js
 
 | 事实 | 证据 |
 |---|---|
-| `.ai/GOVERNANCE-LEDGER.md` 不存在、`works/record/ai/` 真身存在 | `wrapup-probe-1109.txt`：OLD=false / NEW=true |
+| `.ai/GOVERNANCE-LEDGER.md` 不存在、`core/works/record/ai/` 真身存在 | `wrapup-probe-1109.txt`：OLD=false / NEW=true |
 | 指针是 6 处引用面，不是一行 | `PROPOSAL-ARTIFACT-INDEX.json:177`、`RULES-REGISTRY.json`、`[DESIGN-LAY-008] 目录层级重设计执行路线图.md`、`check-proposal-index.js:18`、`artifactCheckers.test.js:275-277`，另 `.workbuddy/memory/2026-11-09.md` |
 | **守卫空转** | `check-proposal-index.js:18` `DECISION_LEDGER_REL='.ai/GOVERNANCE-LEDGER.md'`；`:235` `if (!ledger \|\| !exists(DECISION_LEDGER_REL)) return;` ⇒ 因 `.ai/` 不存在直接返回，`:236-246` 的日期顺序检查**从未执行** ⇒ 期 1 追加那行台账没有被机器验过 |
 | 若改对守卫不会新增红 | 真实台账 3 行日期 `2026-08-17 → 2026-08-17 → 2026-11-09` 单调递增，模拟 `ledger-out-of-order=0` |
 
 ⇒ **为什么本轮不改**：
-1. 只改 JSON `:177` ⇒ JSON 说 `works/record/ai/`、守卫仍查 `.ai/`，制造「看起来修好了」的**隐形不一致**，比现状（两边一致地错）更隐蔽；
+1. 只改 JSON `:177` ⇒ JSON 说 `core/works/record/ai/`、守卫仍查 `.ai/`，制造「看起来修好了」的**隐形不一致**，比现状（两边一致地错）更隐蔽；
 2. 一起改 ⇒ 必须动 `check-proposal-index.js` 与 `artifactCheckers.test.js` 两个 JS 文件，破本提案「零代码 diff」承诺，且属**动仪器**（守卫是量尺，不是被量对象），按仓库纪律应另出提案评审；
 3. 连带 `RULES-REGISTRY.json` 与 `[DESIGN-LAY-008]` 也须一并处置，超出「收尾」范围。
 
@@ -420,7 +420,7 @@ node scripts/ci/check-license-tiers.js
 | `PROPOSAL-ARTIFACT-INDEX.json` / `RULES-REGISTRY.json` / `[DESIGN-LAY-008]` / `check-proposal-index.js` / `artifactCheckers.test.js` | **未改**（Q10，另案） |
 | `FEATURE-OWNERSHIP.json` / `SOURCING-PROVENANCE.json` / 前端组件 / 守卫 | **未改** |
 
-**`git status` 复核（收尾开工前）**：`M works/record/ai/GOVERNANCE-LEDGER.md`（期 1 追加行）、`?? [DESIGN-ARCH-207]…md`（本提案，未跟踪）；其余目标文件干净 ⇒ 本轮收尾没有把改动扩散到任何新文件。
+**`git status` 复核（收尾开工前）**：`M core/works/record/ai/GOVERNANCE-LEDGER.md`（期 1 追加行）、`?? [DESIGN-ARCH-207]…md`（本提案，未跟踪）；其余目标文件干净 ⇒ 本轮收尾没有把改动扩散到任何新文件。
 
 **收尾守卫复跑（2026-11-09，实跑非估计）**：
 

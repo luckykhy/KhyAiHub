@@ -1,17 +1,17 @@
 # [OPS-MAN-117] 还原完整性对账 · 运行时接线（让 khy restore 横幅诚实）
 
-> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
+> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `core/scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
 
 > 本文件为手写维护文档（此层是 bundled 运行时接线，无 `--gen-doc` 生成器）。
-> 裁决逻辑改在 `runtime/node/backend/src/services/restoreCompletenessCheck.js`，
-> 接线改在 `runtime/node/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot` /
+> 裁决逻辑改在 `core/runtime/node/backend/src/services/restoreCompletenessCheck.js`，
+> 接线改在 `terminal/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot` /
 > `handleRestore`。
 
 ## 这一层闭合什么：把 OPS-095 的能力真正接进运行时 restore
 
 OPS-MAN-095 早已诊断出「快照头 `fileCount` 是个死字段」并写好对账裁决逻辑
-（`scripts/lib/restoreCompletenessVerifier.js`），还 LIVE 验证过口径——**但它只被
-一个 dev CLI（`scripts/restore-verify-complete.js`）消费，从未接进真正的运行时还原
+（`core/scripts/lib/restoreCompletenessVerifier.js`），还 LIVE 验证过口径——**但它只被
+一个 dev CLI（`core/scripts/restore-verify-complete.js`）消费，从未接进真正的运行时还原
 命令 `khy restore`**。于是运行时 `handleRestore` 依旧只把 `header.fileCount`
 **原样打印**（“共 N 个文件 · 目录布局原样”），陌生机器上的普通用户要额外跑一条
 dev 脚本才能知道「数量真吻合吗」——绝大多数人不会跑。= **能力存在、没接线的代码**。

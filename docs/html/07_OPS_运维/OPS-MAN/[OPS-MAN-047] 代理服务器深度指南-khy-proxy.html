@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-047] 代理服务器深度指南-khy-proxy.md -->
 <title>代理服务器深度指南（khy proxy） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,12 +25,12 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>07_OPS_运维<span class="sep">›</span>OPS-MAN<span class="sep">›</span>代理服务器深度指南（khy proxy）</div>
       <header class="hero reveal"><h1>代理服务器深度指南（khy proxy）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#代理服务器深度指南-khy-proxy">代理服务器深度指南（`khy proxy`）</a></li><li class="lvl-2"><a href="#一-它和-khy-gateway-khy-claude-的关系">一、它和 `khy gateway` / `khy claude` 的关系</a></li><li class="lvl-2"><a href="#二-生命周期与状态">二、生命周期与状态</a></li><li class="lvl-2"><a href="#三-多租户-client-与-token">三、多租户：`client` 与 `token`</a></li><li class="lvl-2"><a href="#四-https-证书-cert">四、HTTPS 证书：`cert`</a></li><li class="lvl-2"><a href="#五-上游订阅-clash-vpn-subscription-sub">五、上游订阅（Clash / VPN）：`subscription` / `sub`</a></li><li class="lvl-2"><a href="#六-tls-指纹旁路-tls">六、TLS 指纹旁路：`tls`</a></li><li class="lvl-2"><a href="#七-ide-模型代理切换-switch-center-统一-与-trae-switch-兼容">七、IDE 模型代理切换：`switch-center`（统一）与 `trae-switch`（兼容）</a></li><li class="lvl-2"><a href="#八-cursor2api-集成-cursor2api">八、cursor2api 集成：`cursor2api`</a></li><li class="lvl-2"><a href="#九-相关文档">九、相关文档</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#代理服务器深度指南-khy-proxy">代理服务器深度指南（`khy proxy`）</a></li><li class="lvl-2"><a href="#一-它和-khy-gateway-khy-claude-的关系">一、它和 `khy gateway` / `khy claude` 的关系</a></li><li class="lvl-2"><a href="#二-生命周期与状态">二、生命周期与状态</a></li><li class="lvl-3"><a href="#入站协议与端点">入站协议与端点</a></li><li class="lvl-3"><a href="#安全默认">安全默认</a></li><li class="lvl-2"><a href="#三-多租户-client-与-token">三、多租户：`client` 与 `token`</a></li><li class="lvl-2"><a href="#四-https-证书-cert">四、HTTPS 证书：`cert`</a></li><li class="lvl-2"><a href="#五-上游订阅-clash-vpn-subscription-sub">五、上游订阅（Clash / VPN）：`subscription` / `sub`</a></li><li class="lvl-2"><a href="#六-tls-指纹旁路-tls">六、TLS 指纹旁路：`tls`</a></li><li class="lvl-2"><a href="#七-ide-模型代理切换-switch-center-统一-与-trae-switch-兼容">七、IDE 模型代理切换：`switch-center`（统一）与 `trae-switch`（兼容）</a></li><li class="lvl-2"><a href="#八-cursor2api-集成-cursor2api">八、cursor2api 集成：`cursor2api`</a></li><li class="lvl-2"><a href="#九-相关文档">九、相关文档</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- 文档分类: OPS-MAN-047 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-047] 代理服务器深度指南-khy-proxy.md --&gt;</p>
 <h1 id="代理服务器深度指南-khy-proxy">代理服务器深度指南（<code>khy proxy</code>）<a class="anchor" href="#代理服务器深度指南-khy-proxy" aria-label="锚点">#</a></h1>
-<blockquote><p><code>khy proxy</code> 是 KHY 的 <strong>HTTP 反向代理服务器</strong>——把网关里可用的模型对外暴露成标准 API（Anthropic / OpenAI 协议）。Claude Code、Codex、各类 IDE 把自己的 base URL 指向它即可用上 KHY 的全部适配器。本文把它的全部子命令讲清楚，命令均可直接照抄。</p>
-<p>默认监听 <code>127.0.0.1:9100</code>（<code>PROXY_PORT</code> 改端口、<code>PROXY_HOST</code> 改绑定地址）。实现：<code>runtime/node/backend/src/cli/handlers/proxy.js</code> + <code>runtime/node/backend/src/services/gateway/proxyServer.js</code>。</p></blockquote>
+<blockquote><p><code>khy proxy</code> 是 KHY 的 <strong>HTTP 反向代理服务器</strong>——把网关里可用的模型对外暴露成标准 API（OpenAI / Anthropic / Responses / Gemini 四种线格式，入站与出站可任意组合互转）。Claude Code、Codex、Gemini CLI、各类 IDE 把自己的 base URL 指向它即可用上 KHY 的全部适配器。本文把它的全部子命令讲清楚，命令均可直接照抄。</p>
+<p>默认监听 <code>127.0.0.1:9100</code>（<code>PROXY_PORT</code> 改端口、<code>PROXY_HOST</code> 改绑定地址）。实现：<code>terminal/src/cli/handlers/proxy.js</code> + <code>core/runtime/node/backend/src/services/gateway/proxyServer.js</code>。</p></blockquote>
 <hr>
 <h2 id="一-它和-khy-gateway-khy-claude-的关系">一、它和 <code>khy gateway</code> / <code>khy claude</code> 的关系<a class="anchor" href="#一-它和-khy-gateway-khy-claude-的关系" aria-label="锚点">#</a></h2>
 <ul><li><strong><code>khy proxy</code></strong> = 对外的 HTTP 服务器（协议转换 + 适配器级联 + 多租户令牌）。</li><li><strong><code>khy gateway</code></strong> = 管理「网关里有哪些来源/模型」（见 [OPS-MAN-003] §8 四类配置模式）。<code>gateway status</code>/<code>gateway model</code> 会自动触发 proxy 的 switch-center 同步（用 <code>SWITCH_CENTER_AUTO_SYNC=false</code> 关）。</li><li><strong><code>khy claude</code></strong> = 一键拉起 Claude Code 并把它的 <code>ANTHROPIC_BASE_URL</code> 指向本代理（见 [OPS-MAN-004]）。</li></ul>
@@ -43,7 +44,14 @@ PROXY_PORT=8080 khy proxy start      <span class="hljs-comment"># 换端口</spa
 <p>客户端接入（把 base URL 指向本代理，用 <code>khy-</code> 开头的令牌鉴权）：</p>
 <pre><code class="language-bash"><span class="hljs-built_in">export</span> ANTHROPIC_BASE_URL=http://127.0.0.1:9100
 <span class="hljs-built_in">export</span> ANTHROPIC_API_KEY=khy-你的token        <span class="hljs-comment"># 或 Authorization: Bearer khy-...</span>
-<span class="hljs-comment"># OpenAI 风格客户端：OPENAI_BASE_URL=http://127.0.0.1:9100/v1</span></code></pre>
+<span class="hljs-comment"># OpenAI 风格客户端：OPENAI_BASE_URL=http://127.0.0.1:9100/v1</span>
+<span class="hljs-comment"># Codex / Responses：base_url=http://127.0.0.1:9100/v1</span>
+<span class="hljs-comment"># Gemini CLI：base URL=http://127.0.0.1:9100（客户端自己拼 /v1beta/models/&lt;m&gt;:generateContent）</span></code></pre>
+<h3 id="入站协议与端点">入站协议与端点<a class="anchor" href="#入站协议与端点" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>入站</th><th>方法 / 路径</th><th>流式</th></tr></thead><tbody><tr><td>OpenAI Chat</td><td><code>POST /v1/chat/completions</code></td><td><code>data: … / [DONE]</code></td></tr><tr><td>Anthropic Messages</td><td><code>POST /v1/messages</code></td><td><code>event: …</code></td></tr><tr><td>Responses API</td><td><code>POST /v1/responses</code></td><td><code>event: response.*</code></td></tr><tr><td>Gemini</td><td><code>POST /v1beta/models/&lt;m&gt;:generateContent</code></td><td>非流式</td></tr><tr><td>Gemini</td><td><code>POST /v1beta/models/&lt;m&gt;:streamGenerateContent?alt=sse</code></td><td>Gemini SSE（无 <code>[DONE]</code>）</td></tr><tr><td>计数</td><td><code>POST /v1/messages/count_tokens</code>、<code>POST /v1beta/models/&lt;m&gt;:countTokens</code></td><td>本地近似值，不上游</td></tr></tbody></table>
+<p>出站协议由上游配置决定：<code>RELAY_API_SERVICE_TYPE</code> / 端点形态选择 <code>openai</code>、<code>anthropic</code>、<code>responses</code> 或 <code>gemini</code>；<code>apiFormat: gemini</code> 的 cc-switch 卡片会自动桥接到 Gemini 原生线格式。错误体按入站协议回写（OpenAI <code>{error:{message}}</code>、Anthropic <code>{type:'error',…}</code>、Gemini <code>{error:{code,status,…}}</code>）。</p>
+<h3 id="安全默认">安全默认<a class="anchor" href="#安全默认" aria-label="锚点">#</a></h3>
+<ul><li>只绑 loopback（<code>127.0.0.1</code>）。要暴露到局域网必须同时满足 <code>KHY_PROXY_ALLOW_NONLOCAL=1</code> 与启用 HTTPS。</li><li>鉴权始终强制；<code>proxy_server_auth.json</code> 以属主可见权限落盘（Windows 走 <code>icacls</code>，失败降级不阻断启动）。</li><li>自身经本地代理（可选，默认关）：<code>KHY_SELF_VIA_PROXY=1 KHY_SELF_PROXY_MODEL=api:&lt;pool&gt;:&lt;model&gt; khy ai &quot;…&quot;</code>。代理进程内 <code>KHY_PROXY_SERVER_ACTIVE=1</code> 会禁用该通路，且带 <code>x-khy-self-proxy: 1</code> 的请求若被路由回 relay/pool 上游会直接 400，避免套娃。</li></ul>
 <p><strong>配置 / 状态文件</strong>：<code>~/.khyquant/proxy.json</code>（配置）、<code>~/.khyquant/proxy_server_runtime.json</code>（运行时/PID）、<code>~/.khyquant/proxy_certs/</code>（自签证书）；多租户令牌库 <code>proxy_server_auth.json</code>（位于数据主目录，默认 <code>~/.khy/</code>）。</p>
 <hr>
 <h2 id="三-多租户-client-与-token">三、多租户：<code>client</code> 与 <code>token</code><a class="anchor" href="#三-多租户-client-与-token" aria-label="锚点">#</a></h2>
@@ -97,7 +105,7 @@ khy proxy cursor2api token status | <span class="hljs-built_in">set</span> &lt;t
 <ul><li>[OPS-MAN-004] claude-code-代理配置 —— 用 <code>khy claude</code> 一键把 Claude Code 指向本代理。</li><li>[OPS-MAN-045] 账号池与多租户-深度指南 —— 令牌铸造与账号池的关系。</li><li>[OPS-MAN-003] ai-管理-访问与登录 §8 —— 网关四类配置模式总览。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-046] 旗舰特性目录-vault-notify-mesh-insights-forge-image2web.html"><div class="dir">← 上一篇</div><div class="ttl">旗舰特性目录 — vault / notify / mesh / insights / forge / image2web</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-048] 本地模型微调-khy-train.html"><div class="dir">下一篇 →</div><div class="ttl">本地模型微调（khy train）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

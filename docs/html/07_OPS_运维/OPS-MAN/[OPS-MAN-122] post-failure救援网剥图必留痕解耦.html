@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-122] post-failure救援网剥图必留痕解耦.md -->
 <title>[OPS-MAN-122] post-failure 救援网：剥图必留痕与「OCR 无文本」分支解耦 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -72,7 +73,7 @@
 <p>· <code>KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR</code>（OPS-118，prep 期底线路径是否执行）<br>  · <code>KHY_VISION_STRIP_IMAGE_FLOOR</code>（OPS-120，prep 期 OCR 说明缺席时最小底线）<br>  · <code>KHY_VISION_RESCUE_STRIP_FLOOR</code>（OPS-122，post-failure 救援网 OCR 无文本时剥图 + 留痕）。</p>
 <ul><li><strong>门关即回退</strong>：证明本轮改动是纯 additive 的解耦。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶 + 接线：<code>node --test runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js</code>（4/4）：<ul><li>A) 救援网触发 + OCR 无文本 + 底线门<strong>开</strong>（默认）→ 剥图 + 注入底线（<code>[图像无法读取]</code> +</li></ul></li></ul>
+<ul><li>纯叶 + 接线：<code>node --test core/runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js</code>（4/4）：<ul><li>A) 救援网触发 + OCR 无文本 + 底线门<strong>开</strong>（默认）→ 剥图 + 注入底线（<code>[图像无法读取]</code> +</li></ul></li></ul>
 <p>「绝不能说没有收到图片」）+ 下游文本适配器据实作答；</p>
 <ul><li>B) 底线门<strong>关</strong>（<code>KHY_VISION_RESCUE_STRIP_FLOOR=off</code>）→ <strong>逐字节回退</strong>（裸图存活到下游、无痕）；</li><li>C) OCR <strong>有文本</strong> → 走既有 OCR 文本注入，救援底线不登场（无回归）。</li></ul>
 <p>tesseract/eng/Pillow 或空白图意外出字时干净 skip）：PIL 渲染真 PNG（无字渐变，让<strong>真 tesseract</strong><br>  读空），模型 <code>gpt-4o</code>（视觉可用 → keep → 图保留到主级联），DI 一个<strong>逐字节镜像生产实现</strong><br>  （base64 → <code>saveBase64ToTemp</code> → 真 tesseract）的 <code>extractImageOcrDetails</code>，双适配器级联<br>  （#1 运行时 404 拒图触发 <code>_visionFallback</code>，#2 记录型文本适配器承接续跑），断言：修复点剥图 + 留痕<br>  （<code>[图像无法读取]</code>），下游文本适配器据实作答；并附门关逐字节回退分支（裸图存活到下游）。</p>
@@ -81,7 +82,7 @@
 <p>OPS-118 判据「安全代码被藏进<strong>装饰门</strong>」→ OPS-120「安全代码被藏进<strong>功能门</strong>」→ 本轮 OPS-122<br>把同一「剥图 ⟹ 必留痕」不变量追到<strong>第三个站点</strong>：prep 期两条底线（118/120）都假设走<br>describe 级联失败路径，而<strong>主级联失败后的 vision-fallback 救援网</strong>是另一条正交控制流——其空 OCR<br>分支历史上只发状态提示就 break，裸图静默漂到下游被丢弃。判据 = 找「OCR-<strong>成功</strong>分支已无条件剥图 +<br>留痕」而「OCR-<strong>无文本</strong> / 抛错分支只 emitStatus 就 break」的<strong>同一不变量在同一救援网内的不对称</strong>；<br>修法 = 用独立 default-on 门把空 OCR 分支补成与成功分支同款「剥图 + 留痕」，并保留逐字节回退。<br>方法论：相同提示词每轮新收获 = 沿同一 consumer / 同一症状（「谎称没收到图」）找下一条<strong>正交站点</strong><br>的断桥。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-121] readFile二进制文件读前防护·接线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-121] readFile 二进制/压缩文件读前防护 · 接线（止住把 tar.gz 当文本注入模型导致卡死）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-123] readFile按格式路由到提取器·接线.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-123] readFile 按格式路由到已存在提取器 · 接线（让 khy 真正「读」各种格式，而非拒绝/卡死）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

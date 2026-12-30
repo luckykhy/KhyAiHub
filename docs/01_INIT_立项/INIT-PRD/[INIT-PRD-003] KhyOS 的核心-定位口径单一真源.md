@@ -80,7 +80,7 @@
 | **内核** | `kernel/` | **不占核心席位**。它是「操作系统」定位的**实验分支**：128 个 `.c/.h`（46 `.c` + 82 `.h`）在位，但**零构建产物**（无 `.iso` / `.bin` / `.img`，`kernel/iso/` 仅有 `boot/`），CI 为 `continue-on-error`，仓库自评「教学/实验/爱好级」。**见第四节的冲突登记** |
 | **khyquant** | `software/khyquant/` | **内置默认示例应用**，非项目本身（`README.md` / `AGENTS.md` / `068` §1.1 三处同述）。判据：删掉它，Khy-OS 仍是 Khy-OS |
 | **平台前端** | `apps/ai-frontend/` | L3，平台自带管理界面。经 Web API 消费核心，本身不是核心 |
-| **桌面端 / 移动端** | `apps/khyos-desktop/`、`electron/` | 应用层，经 bridge / API 消费核心 |
+| **桌面端 / 移动端** | `desktop/`、`electron/` | 应用层，经 bridge / API 消费核心 |
 | **工具集** | `services/backend/src/tools/`（102 个子目录） | **漏斗下的实现**。工具是核心能力的**内容**，不是核心机制本身——机制是漏斗（统一出口 + 权限裁决），工具可增删 |
 | **IDE 桥接** | `extensions/bridges/` | `kind: ide-bridge` 类拓展，可卸载 |
 

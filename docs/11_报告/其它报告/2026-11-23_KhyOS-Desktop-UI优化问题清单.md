@@ -1,9 +1,9 @@
 # KhyOS Desktop UI 优化问题清单
 
-> 建立：2026-11-23 | 来源：UI 评审（截图 + `apps/khyos-desktop` 源码静态走查）
+> 建立：2026-11-23 | 来源：UI 评审（截图 + `desktop` 源码静态走查）
 > 口径：问题条目 = 一个可独立执行、可独立验收的任务。派发到子会话（StepFun）执行，
 > **完成后回填本清单**（结论、实际改动文件、门禁结果），完成后从待办清单移除。
-> 仓库：`D:\Portable\1-code\Khyaihub`；范围：`apps/khyos-desktop`（Electron + React + Tailwind 4）。
+> 仓库：`D:\Portable\1-code\Khyaihub`；范围：`desktop`（Electron + React + Tailwind 4）。
 
 ## 0. 总览
 
@@ -51,11 +51,11 @@
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/theme/globals.css
+- desktop/src/renderer/theme/globals.css
   （@theme L63-72 / :root 暗色 L213-214 / .theme-zai-light 浅色 L354-355）
-- apps/khyos-desktop/src/renderer/components/composer/Composer.tsx
+- desktop/src/renderer/components/composer/Composer.tsx
   （L631-633 sendDisabled 单一真源；L1444-1449 发送按钮）
-- apps/khyos-desktop/tests/uiSendButtonDisabledState.test.cjs（新建，13 条断言）
+- desktop/tests/uiSendButtonDisabledState.test.cjs（新建，13 条断言）
 
 关键改动：新增 --color-primary-disabled-bg / -fg 语义令牌并在 @theme / :root / .theme-zai-light
 三层同登记（@theme 默认取暗色值，遵循本文件双主题惯例）；发送按钮弃用 disabled:opacity-40，
@@ -69,7 +69,7 @@
       check-agent-rules（显式路径）✅ passed, no violations
       check-gov-rules ✅
       check-repo-layout ❌（dangling-task 104>101、domain-direction 202>199、
-        shadow-dir-subtree runtime/node/backend/.khy —— 全部来自工作树既有脏改，
+        shadow-dir-subtree core/runtime/node/backend/.khy —— 全部来自工作树既有脏改，
         输出零处提及 khyos-desktop，本任务零贡献）
 
 对比度实测（WCAG 2.2 相对亮度实算；算法先用现状数字校准：#9c4116@40% 叠浅色面板
@@ -80,7 +80,7 @@
 
 遗留：① check-repo-layout 三项红归属他人（.khy 影子目录 / commandSchema.js+prompts.js
         跨域 require / docs 失效 npm 目标引用），需归属方处理；
-      ② 新测试文件尚未登记进 apps/khyos-desktop/package.json 的 test 脚本（编排方统一登记）；
+      ② 新测试文件尚未登记进 desktop/package.json 的 test 脚本（编排方统一登记）；
       ③ 本机 git/npm 不在 PATH，子任务改用 D:\Portable\2-tools\git-portable 与
         node 直跑 npm-cli.js 完成等效验证，--changed 类门禁按守卫提示改为显式路径扫描。
 ```
@@ -105,26 +105,26 @@
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/utils/useModelCatalog.ts（265 行，CRLF）
+- desktop/src/renderer/utils/useModelCatalog.ts（265 行，CRLF）
   L138-176 新增选中态单一真源：selectModel（只置状态，供启动恢复）、
   subscribeModelSelection / getModelSelection / useSelectedModel（useSyncExternalStore 订阅）、
   chooseModel（selectModel + 既有 persistModelSelection 落盘通道）、
   纯函数 pickDefaultModelId(persistedId, options)。原有 persistModelSelection /
   loadPersistedModelSelection / reconcileModelSelection / useModelCatalog / groupByProvider 未动。
-- apps/khyos-desktop/src/renderer/App.tsx（994 行，CRLF）
+- desktop/src/renderer/App.tsx（994 行，CRLF）
   L184  const selectedModel = useSelectedModel() —— 取代原 useState，不再存第二份状态
   L199-217 恢复 effect 增加 persistedIdRef + persistedModelLoaded，恢复走 selectModel(id)（不回写）
   L250-263 首屏自动选择 effect：autoSelectNotifiedRef once 守卫；门槛为
     「持久化未加载完 / 采集中 / 已选中 / 无可用模型」时 return；chooseModel(id) 落盘 +
     addToast({type:'info', title:'已自动选择模型「…」，可随时点击模型按钮更换'})
   L269-270 handleModelChange 改走 chooseModel。stale 对账 effect（228-242）与主界面渲染未动。
-- apps/khyos-desktop/src/renderer/components/ui/EmptyState.tsx（216 行，CRLF）
+- desktop/src/renderer/components/ui/EmptyState.tsx（216 行，CRLF）
   L81-83 接 useModelCatalog() + useSelectedModel() 真源，needsModelPrompt = !catalog.loading && !selectedId
   L118-128 输入卡上方引导块，文案按有无选项二分布局
     （有选项 →「先选一个模型即可开始」；无选项 → 复用既有 key chat.error.noAvailableModel）
   L150-213 ModelPromptPicker：primary 按钮复用 chat.toolbar.model.label，弹层经 groupByProvider
     与 composer 同源，选中走 chooseModel(o.id) 落盘，空目录分支诚实显示 error || t(...)
-- apps/khyos-desktop/tests/uiEmptyStateModelPrompt.test.cjs（新建，237 行 CRLF，17 条断言）
+- desktop/tests/uiEmptyStateModelPrompt.test.cjs（新建，237 行 CRLF，17 条断言）
   纯逻辑层（esbuild 转译后单测 pickDefaultModelId / 选中态存储 / chooseModel 落盘通道）
   + 源码契约层（引导门槛与位置、二分布局、primary 按钮、App 自动选择与 once 守卫、单一真源）
   + 硬边界层（复用 key 在 zh-CN.json 真实存在、无「已就绪」式承诺、空目录不给空面板）
@@ -148,7 +148,7 @@
       archDebtScan（R4）✅ 本任务 4 个文件全部 clean，行数 216/265/994/237 远低于 2500
       CRLF/BOM 字节核验 ✅ 4 文件全 CRLF、无 BOM、无混合换行
       check-repo-layout ❌（4 条 spawnSync git ENOENT（git 不在本会话 PATH）+
-        B8 影子目录 runtime/node/backend/.khy，今日 12:50 创建、早于本会话 14:46，
+        B8 影子目录 core/runtime/node/backend/.khy，今日 12:50 创建、早于本会话 14:46，
         内含 khyquant/data/khy-quant.db，归属外，未擅自清理；
         2 条 warning functional-unit 277 / entry-buffer 2435 均低于基线 290/2470）
 
@@ -186,7 +186,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（读数对比度修正轮亦已完成，见文末「修正轮记录」）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/composer/Composer.tsx
+- desktop/src/renderer/components/composer/Composer.tsx
   L133  ContextUsageButton 触发按钮：foreground-muted → foreground-subtle，tabular-nums、
         hover affordance、aria-haspopup="dialog" 原样（可点读数按读数渲染）
   L231  BackgroundTasksButton 触发按钮：同上，补 tabular-nums（3s 轮询刷新不抖动）
@@ -195,11 +195,11 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
         发送按钮 shrink-0 whitespace-nowrap 原样，窄窗换行让位行为零退化
   L1366-1380 / L1390 / L1406 注释重写为层次说明（色阶 + 间距分层、不画线、两类令牌各自取值）
   P0-1 成果未动：L633 sendDisabled、L1446-1454 发送按钮禁用态逐字保持
-- apps/khyos-desktop/tests/uiComposerToolbarHierarchy.test.cjs（新建，220 行 CRLF，15 条断言）
+- desktop/tests/uiComposerToolbarHierarchy.test.cjs（新建，220 行 CRLF，15 条断言）
   H1 读数/控件前景令牌分层（含互不串色）；H2 globals.css 三层同登记 + 工具类存在 +
   工具栏行无硬编码色值；H3 簇间距 gap-3 + 行内无 border-t/border-b；H4 换行结构不退化 +
   P0-1 不回归
-- apps/khyos-desktop/src/renderer/theme/globals.css：未改（foreground-subtle/-muted 已三层登记，
+- desktop/src/renderer/theme/globals.css：未改（foreground-subtle/-muted 已三层登记，
   .text-foreground-subtle 与 .gap-3 工具类均已存在）
 
 门禁：npm run typecheck ✅（既有 4 / 实际 4，0 新增）
@@ -211,7 +211,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-change-safety（显式路径 2 文件，含便携 Python）✅ no safety findings，密钥检查实跑零命中
       check-agent-rules ✅ no violations (2 files)
       check-gov-rules ✅ exit 0
-      check-repo-layout ❌（shadow-dir-subtree runtime/node/backend/.khy；dangling-task 104/101；
+      check-repo-layout ❌（shadow-dir-subtree core/runtime/node/backend/.khy；dangling-task 104/101；
         domain-direction 202/199 —— --list 全量清单核对，khyos-desktop / 新测试 / Composer.tsx
         命中数均为 0；两条 warning functional-unit 277<290、entry-buffer 2434<2470 均低于基线）
       变异验证：把字数读数改回 muted → 测试 13 过 2 红（正是「字数读数」与「互不串色」两条），
@@ -269,11 +269,11 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/state/permissionSlice.ts（L94-116 追加，BOM/CRLF 保留）
+- desktop/src/renderer/state/permissionSlice.ts（L94-116 追加，BOM/CRLF 保留）
   新增 AGENT_MODE_RANK（confirm 0 < plan 1 < autoEdit 2 < fullAccess 3，按「逐步确认严格程度」
   排序；等级 id 真源仍是 ModeSelector 的 AGENT_MODES，不另造一套）与纯函数
   isAgentModeElevation(from, to)；未知 id 保守按提升处理。原 slice 逻辑一字未动。
-- apps/khyos-desktop/src/renderer/components/composer/ModeSelector.tsx（全文重写，93→228 行）
+- desktop/src/renderer/components/composer/ModeSelector.tsx（全文重写，93→228 行）
   L28-33 新增 AGENT_MODE_IMPACT：四档各一句真实后果（fullAccess =「文件写入与命令执行不再
   逐步确认，请仅在可信任务中使用」）；
   L45-104 新增 AgentModeConfirmOverlay：复用 CheckpointRewindDialog 同款浮层形态与语义令牌
@@ -283,7 +283,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   requestModeChange（提升→挂起不落盘；降级/同级→直接提交）、cancelModeConfirm（warning toast）；
   L164-174 Shift+Tab 循环同走确认闸，弹层打开时忽略循环；
   L196-215 菜单中会被判为提升的档位标「需确认」（warning 色），与只读读数区分。
-- apps/khyos-desktop/tests/uiAgentModeConfirm.test.cjs（新建，137 行 CRLF，12 条断言）
+- desktop/tests/uiAgentModeConfirm.test.cjs（新建，137 行 CRLF，12 条断言）
   行为级（typescript 转译装载 permissionSlice）：rank 与 AGENT_MODES 四项一一对应、
   6 条提升为 true、6 条降级/同级为 false、未知 id 保守为 true；
   源码级：闸接线（菜单与 Shift+Tab 都过 requestModeChange、onModeChange 仅提交路径调用一次、
@@ -296,7 +296,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-agent-rules（显式路径扫 3 文件）✅ EXIT=0, no violations
       check-gov-rules ✅
       npm run check:node-syntax ✅ 736 个 JS 文件全过
-      check-repo-layout ❌（shadow-dir-subtree runtime/node/backend/.khy 建于今日 12:50:23，
+      check-repo-layout ❌（shadow-dir-subtree core/runtime/node/backend/.khy 建于今日 12:50:23，
         早于本会话启动 14:46，非本任务所建；另 4 条 git ENOENT 扫描失败属环境无 git 二进制；
         全量输出无一提及 ModeSelector / permissionSlice / 新测试文件）
 
@@ -331,7 +331,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/message/AppHeader.tsx（202 → 225 行，CRLF）
+- desktop/src/renderer/components/message/AppHeader.tsx（202 → 225 行，CRLF）
   L3-5   import 增加 useAppSelector 与 type-only 的 Message
   L7-15  AppHeaderProps 移除 modelName、新增 sessionTitle（host loadSession 的 res.title 为真源）
   L17-32 新增导出纯函数 resolveSessionHeaderTitle(sessionTitle, firstUserText)：
@@ -343,10 +343,10 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
          原始 id 仅存于二级 span（# + 8 位短显、text-foreground-subtle 读数档、
          title="会话 ID：${sessionId}" 全量提示）。删掉原「模型 label · 会话 id」组合。
          未动 canary 行、溢出菜单全部动作（含「复制会话 ID」）、CRLF 行尾
-- apps/khyos-desktop/src/renderer/App.tsx（994 → 995 行）
+- desktop/src/renderer/App.tsx（994 → 995 行）
   L888-894 <AppHeader> 去掉 modelName={modelDisplayName}、新增 sessionTitle={sessionTitle}；
          P0-2 改动原样保留；modelDisplayName 仍供两处 Composer 使用，无未用变量
-- apps/khyos-desktop/tests/uiSessionTitle.test.cjs（新建，CRLF，13 条断言）
+- desktop/tests/uiSessionTitle.test.cjs（新建，CRLF，13 条断言）
   双层契约，同 uiAgentModeConfirm.test.cjs 成例：① 行为级——用仓内 typescript 正规转译
   抽块装载 resolveSessionHeaderTitle 真身做 7 组断言（优先级、≤20 字截断加省略号、
   正好 20 字不截、空白折叠、中性兜底、emoji 代理对、签名 arity）；
@@ -369,7 +369,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-agent-rules ✅ exit 0, no violations (2 files)
       check-gov-rules ✅ exit 0
       check-repo-layout ❌（本任务文件域零贡献：--list=dangling-task 在 khyos-desktop 0 命中、
-        --list=domain-direction 0 命中；shadow-dir-subtree 命中 runtime/node/backend/.khy，
+        --list=domain-direction 0 命中；shadow-dir-subtree 命中 core/runtime/node/backend/.khy，
         属他人脏树的 B8 影子目录，非本任务文件）
 
 关键设计判断：「选择模型」动作的归宿取第一选项 —— 输入区 Composer 工具栏本就有模型选择器
@@ -401,7 +401,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/layout/WorkspaceSidebar.tsx
+- desktop/src/renderer/components/layout/WorkspaceSidebar.tsx
   （7 处单行新增 title，0 净增行，1827→1827 行，CRLF 保持）
     :1106 项目名 → title={folder.name}
     :1276 活动任务标题 → title={task.title}
@@ -413,7 +413,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
     :1792 账户菜单 MenuItem 标签 → title={label}
   :1159 的推断项目路径 sub-row 原本已带 title={folder.projectPath}，未动。
   未改任何截断策略、行高与样式；git diff 确认仅上述 7 个 hunk。
-- apps/khyos-desktop/tests/uiSidebarTitleTooltip.test.cjs（新建，247 行 CRLF，6 条断言）
+- desktop/tests/uiSidebarTitleTooltip.test.cjs（新建，247 行 CRLF，6 条断言）
   源码扫描契约：引号/花括号深度感知的 JSX 开标签提取、子节点表达式/文本分类
   （纯图标/纯标点判装饰性豁免）、title 非空、title 标识符必须被渲染子节点覆盖（禁说明性 prose）、
   7 个已知站点的精确 title 表达式钉住。
@@ -427,7 +427,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-agent-rules（scoped）✅ passed, no violations
       check-gov-rules ✅
       check-repo-layout ❌（dangling-task 104>101、unresolved-require 1、domain-direction 202>199、
-        shadow-dir-subtree runtime/node/backend/.khy —— --list 全量清单中本任务两文件 0 命中；
+        shadow-dir-subtree core/runtime/node/backend/.khy —— --list 全量清单中本任务两文件 0 命中；
         cross-layer-require 37=37、functional-unit 277<290、entry-buffer 2434<2470 均在基线内）
       R4 ✅ 文件 1827 行，改动前后一致
 
@@ -442,7 +442,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 **现象**：`ui/EmptyState.tsx:93-96` 渲染 120px「／」水印，`text-foreground/[0.04]`；
 浅色暖渐变上仍可辨，截图右上那道斜线观感像没清干净的画布。
 
-**建议**：先查品牌几何真源 `works/brand/khy-brand-geometry.js`（PALETTE 与主标构造）判断斜杠是否属品牌形；
+**建议**：先查品牌几何真源 `core/works/brand/khy-brand-geometry.js`（PALETTE 与主标构造）判断斜杠是否属品牌形；
 属则复用 `components/ui/BrandMark.tsx` 的品牌形并把不透明度调到"明确是装饰"，不属则移除；
 保持 `pointer-events-none` 与 `select-none`。**不允许保留"既像装饰又像 bug"的中间态。**
 
@@ -453,12 +453,12 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/ui/EmptyState.tsx
+- desktop/src/renderer/components/ui/EmptyState.tsx
   删除右上角水印 div（text-[120px] 的「／」字符 + text-foreground/[0.04] 叠加，原 4 行），
   原位替换为 8 行判据注释（真源举证 + 结论 + 未来若加装饰必须复用 <BrandMark> 的指引）。
   未触碰 P0-2 的模型引导块（现 L122-128）与 ModelPromptPicker（现 L158-216）；
   外层 relative 类按最小改动原则保留。文件 220 行。
-- apps/khyos-desktop/tests/uiEmptyStateWatermark.test.cjs（新建，92 行，8 条断言）
+- desktop/tests/uiEmptyStateWatermark.test.cjs（新建，92 行，8 条断言）
   ① 判据举证：真源 markParts() 路径与 BrandMark 组件中无斜杠字形
   ② 验收核心：剥注释后断言无「／」字符水印、无 ≥40px 字号文字字形（阈值避开合法微文案
      text-[10px]）、无 text-foreground/[0.0x] 极低透明度叠加
@@ -467,7 +467,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   ④ 外科手术验证：问候语 / 输入卡 / 快捷卡片 / P0-2 门槛渲染路径未被动
 
 判据链（为什么是「移除」而不是「复用品牌形」）：
-  works/brand/khy-brand-geometry.js 的主标是**内核环**（四段弧叶 + 菱形内核 + K 形负槽），
+  core/works/brand/khy-brand-geometry.js 的主标是**内核环**（四段弧叶 + 菱形内核 + K 形负槽），
   几何真源中没有任何斜杠笔画；BrandMark.tsx 是其副本，同样无斜杠。
   EmptyState.tsx 原注释自述该「／」是「ZCode 首页的大号水印」—— 外来产品的装饰习惯，
   不属于 Khy OS 品牌形。故按「不属品牌形 → 移除而非调透明度」处理，
@@ -480,7 +480,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-change-safety（显式路径 2 文件）✅ exit 0（仅本机无 Python 的环境 warning）
       check-agent-rules ✅ 通过，2 文件零违规
       check-gov-rules ✅ 通过
-      check-repo-layout ❌（共享脏树：runtime/node/backend/.khy 影子树、dangling-task 104 vs 101、
+      check-repo-layout ❌（共享脏树：core/runtime/node/backend/.khy 影子树、dangling-task 104 vs 101、
         domain-direction 202 vs 199 —— --list 全量展开后 khyos-desktop 命中数
         dangling-task 120 行 0 处 / domain-direction 218 行 0 处 / shadow-dir 17 行 0 处）
       R4 ✅ 两文件分别 220 / 92 行，远低于 2500
@@ -506,11 +506,11 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/pet/KhyPet.tsx
+- desktop/src/renderer/components/pet/KhyPet.tsx
   （L85-95 PET_FORM_EXPLANATIONS；L130-140 CONTENT_TOP；L207-218 clampIntoView；
    L258-268 默认锚点；L424-430 避让目标；L524-527 拖拽边界；
    L595/604/612/620/631/637/643 字号 9/10px→11px；L602 形态按钮 title）
-- apps/khyos-desktop/tests/uiKhyPetOverlay.test.cjs（新建，8 条断言，CRLF）
+- desktop/tests/uiKhyPetOverlay.test.cjs（新建，8 条断言，CRLF）
 
 关键改动：用**几何闸**替代 z-index 手法 —— 新增 CONTENT_TOP=48（镜像 layout/TitleBar.tsx:11 的
   TITLEBAR_HEIGHT，注释写明是几何约束不是压层手法），所有写位置的路径（挂载恢复 / 默认锚点 /
@@ -529,10 +529,10 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-change-safety --changed ❌（字面命令因共享脏树 166 个改动文件判 changed-count-error，
         flagged 全是他人 gateway/prompts/docs；scoped 跑法仅扫本任务两文件 ✅ EXIT=0。
         另注：git 不在 PATH 时该命令只扫 0 个文件，属环境假绿，必须先入 git 路径）
-      check-repo-layout ❌（shadow-dir-subtree runtime/node/backend/.khy 今日 12:50 由其他进程创建；
+      check-repo-layout ❌（shadow-dir-subtree core/runtime/node/backend/.khy 今日 12:50 由其他进程创建；
         dangling-task 104>101；domain-direction 202>199 —— --list 展开后与本任务文件 0 命中）
 
-遗留：① 新测试文件未登记进 apps/khyos-desktop/package.json 的 test 脚本（编排方统一登记）；
+遗留：① 新测试文件未登记进 desktop/package.json 的 test 脚本（编排方统一登记）；
       ② 未在真实 Electron 窗口做视觉验证（无显示环境），几何正确性由契约测试 + 与 TitleBar
         高度的一致性锁定，建议在桌面端实际把浮窗拖到顶部确认一次；
       ③ 本机无 Python 解释器，出厂件明文密钥检查（check_builtin_keys.py）无法运行（warning，
@@ -552,7 +552,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 **建议**：grep 全库列出面向用户的品牌串，分三类（应用名 / 工作区与包名 / 外部生态名）；
 定唯一产品名写法（建议「Khy OS」）写入共享常量（如 `renderer/shared/brand.ts`），用户可见处一律取它；
 定位通知标题的注入路径（`main`/`host` 侧）改为产品名常量或中性来源名；
-触及产品名即触发章程 B6 → 必跑 `node scripts/ci/check-copyright-readiness.js`（0 error），
+触及产品名即触发章程 B6 → 必跑 `node core/scripts/ci/check-copyright-readiness.js`（0 error），
 并核对 `docs/10_规范/registry/COPYRIGHT.json` 与证据材料命名一致；版本只建议 PATCH，不自行 bump。
 
 **验收**：全库已无面向用户的手写品牌串（外部生态名除外）；三守卫 + 版权就绪检查全绿。
@@ -562,16 +562,16 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 第一阶段（已完成，2026-11-23）：
 改动文件：
-- apps/khyos-desktop/src/renderer/shared/brand.ts（新建）：品牌名单一真源
+- desktop/src/renderer/shared/brand.ts（新建）：品牌名单一真源
   export const APP_BRAND_NAME = 'Khy OS'；注释落命名依据（PyPI khy-os / npm @khy-os/khy-os
   官方分发名 + BrandMark aria-label 与 pet-fortune.json 同款写法；软著登记名与产品 UI 名不互绑），
   并声明技术标识与外部生态名不进来。
-  **后续由编排方迁到 apps/khyos-desktop/src/shared/brand.ts** —— src/shared/ 是跨进程共享层
+  **后续由编排方迁到 desktop/src/shared/brand.ts** —— src/shared/ 是跨进程共享层
   （renderer 与 main/host 都 import，参照 shared/commandGroup.ts、shared/fileAssociation.ts），
   主进程侧才能用同一个真源。
-- apps/khyos-desktop/src/renderer/components/pet/KhyPet.tsx（2 处）：L35 import、
+- desktop/src/renderer/components/pet/KhyPet.tsx（2 处）：L35 import、
   L568 aria-label fallback 'Khy OS' → APP_BRAND_NAME
-- apps/khyos-desktop/tests/uiBrandStrings.test.cjs（新建，约 200 行 CRLF，4 条契约）
+- desktop/tests/uiBrandStrings.test.cjs（新建，约 200 行 CRLF，4 条契约）
   brand.ts 真源存在且取值正确；KhyPet 接入真源且自身零手写；
   全 renderer（.ts/.tsx，注释按字节位置挖空保留行号）的 Khy?OS / ZCode 命中与 PENDING 清单
   **双向一致**（清单外新字面量红、清单内收口未删条目亦红 → 清单只能收敛）；
@@ -583,7 +583,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   WorkspaceSidebar、TitleBar、FileAssociationSettings、CommandCenter、AppHeader、ModeSelector、
   Composer 的 dispatch 栈）；main/host 全部 webContents.send 通道（ai 流 / env / theme /
   remote / amoo / agentbus）；main 侧无 Electron Notification 调用；settings.taskNotifications
-  开关无任何消费方；runtime/node 的 notificationPort.emitNotification 全部 6 处调用点标题均为中文；
+  开关无任何消费方；core/runtime/node 的 notificationPort.emitNotification 全部 6 处调用点标题均为中文；
   crossPlatformNotifier 的 title 由调用方传入、无 ZCode 字面量；src 下所有 'ZCode' 均在注释里。
   最可能：(a) 截图里那道「ZCode」通知来自本机**另行安装的 ZCode 原版应用**的操作系统通知，
   与 KhyOS Desktop 代码无关；(b) 已被替换的旧路径残留。
@@ -593,14 +593,14 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       node --test uiBrandStrings.test.cjs ✅ 4/4
       node --test brandMark + khyPet + uiSidebarTitleTooltip ✅ 31/31
       check-copyright-readiness ✅ **0 error / 7 warning**（7 条均为存量/环境：
-        2 处 name-consistency 不一致在 assets/khyos/khyos-desktop.html 与 entries/apk-unpack/
+        2 处 name-consistency 不一致在 assets/khyos/khyos-desktop.html 与 core/entries/apk-unpack/
         DeepSeek Harness，非本任务文件；C-M3 因仓库无 upstream 分支未检提交署名；
         其余 5 条为已核验通过类。我的改动未新增 finding，「Khy OS」不是占位名）
       check-change-safety（显式 3 文件）✅ 零 finding（1 条 warning：本机无可用 Python，
         出厂件明文密钥检查未跑 —— 属环境阻塞，我的文件为 .ts/.tsx/.cjs 源码，不含密钥形态）
       check-agent-rules ✅ 零违规
       check-repo-layout ⚠️ 共享脏树存量红，本任务 3 文件零贡献（--list 全量展开 124 行中
-        apps/khyos-desktop 零命中）
+        desktop 零命中）
       check-gov-rules ✅ 通过
 
 品牌串盘点结论（分类）：
@@ -612,9 +612,9 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   c) 外部生态名 / 历史引用（保留，不得冒充本产品名）：插件市场生态 label 'ZCode'
      （与 DeepSeek Harness / Codex 并列，pending 文案自明「编目尚未收录该生态」）；
      i18n 的 zcode.* 错误码 key（键名非文案，value 已中文化）；
-     runtime/node 的 zcodeAdapter.js（外部应用 ~/.zcode 配置适配）、ccSwitch/constants.js
+     core/runtime/node 的 zcodeAdapter.js（外部应用 ~/.zcode 配置适配）、ccSwitch/constants.js
      [APPS.ZCODE]、channelApiService.js 的 ZCode 渠道表、zcodeCatalogImporter.js；
-     apps/khyos-desktop/zcode-analysis/（只读参考产物）；docs/[ZC-ALIGN-*] 对齐文档。
+     desktop/zcode-analysis/（只读参考产物）；docs/[ZC-ALIGN-*] 对齐文档。
 
 第二阶段 A（已完成，2026-11-23）：渲染层收口
   真源迁移：src/shared/brand.ts 为唯一真源（编排方就位）；src/renderer/shared/brand.ts 改为
@@ -638,7 +638,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
     agent-rules ✅、gov-rules ✅、**版权就绪 0 error / 7 warning**（name-consistency 2 处不一致在
     assets/khyos/khyos-desktop.html 与 apk-unpack 的 html，均非本任务文件，编排方决策区）、
     check-repo-layout ❌ 但我的范围零贡献（--list 举证：dangling-task 104 条无一在我范围；
-    domain-direction 对 apps/khyos-desktop 零命中；shadow-dir 在 runtime/node/backend/.khy）
+    domain-direction 对 desktop 零命中；shadow-dir 在 core/runtime/node/backend/.khy）
   保留未改：PluginMarketplace.tsx:189 ZCode 生态 label（外部生态名）；注释中的 KhyOS
     （Composer:626/1100、EnvironmentsPage:202、Terminal:11、EmptyState:126 等，非用户可见）；
     package.json productName、agentbusProtocol displayName、assets html 标题、runtime/**、docs/**
@@ -737,7 +737,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/ui/EmptyState.tsx（244 行，CRLF 保持）
+- desktop/src/renderer/components/ui/EmptyState.tsx（244 行，CRLF 保持）
   L105-119 新增局部 renderActionPill(item)：两组共用的既有 pill 样式（类名与改前逐字一致），
          点击统一走 handleCard(item)；仅跳转类追加 muted 语义令牌尾缀「→ 自动化」
          （与侧边导航该路由同词汇，WorkspaceSidebar.tsx:886）
@@ -746,7 +746,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
          （均 gap-2）：prompt 组经 QUICK_ACTIONS.map（保留该字面以不破 P1-7 测试契约）
          + toAutomations ? null 排除，跳转组经 filter((item) => item.toAutomations).map(renderActionPill)
   未触碰：P0-2 模型引导块与 ModelPromptPicker、P1-7 判据注释、QUICK_ACTIONS 文案、handleCard 分支
-- apps/khyos-desktop/tests/uiEmptyStateTypography.test.cjs（新建，187 行 CRLF，11 条契约）
+- desktop/tests/uiEmptyStateTypography.test.cjs（新建，187 行 CRLF，11 条契约）
   副标题文案未动且含「重构」、容器 max-w 像素 ≥ 单行估算 + 余量且不用 xs/sm 窄档、带 text-balance；
   快捷动作恰为两组容器且组间 gap > 组内 gap、分组由 toAutomations 旗标派生且渲染区无写死 id、
   跳转 pill 带去处提示、QUICK_ACTIONS 六条文案逐字未动、单一 onClick 入口与 handleCard 分支原样、
@@ -769,7 +769,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-repo-layout ❌（共享脏树，我的两个文件零贡献，举证：
         --list=dangling-task 全量 104 条 bullet 均为 npm 脚本名、零处提及我的文件；
         --list=domain-direction 全量 202 条 bullet 中 khyos-desktop 零条目；
-        shadow-dir-subtree 命中 runtime/node/backend/.khy（他人脏树，
+        shadow-dir-subtree 命中 core/runtime/node/backend/.khy（他人脏树，
         本任务临时探针只落 B8 许可的 works/data/khy/T4-transient/tmp/））
       反向验证（一次性探针，已落 T4-transient/tmp）：旧形态下宽度门（384px<482px）、两组件门、
         去处提示门、text-balance 门**全部会红** —— 证明测试非空断言
@@ -777,7 +777,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 
 遗留：① 新测试文件待登记进 package.json 的 test 脚本（编排方统一登记）；
       ② check-repo-layout 红灯与 --changed 假绿（git 不在 PATH）需在装有 git 的环境复跑对账；
-      ③ 共享脏树实测 720 个条目（其中 34 个在 apps/khyos-desktop 下，均为并发任务产物）。
+      ③ 共享脏树实测 720 个条目（其中 34 个在 desktop 下，均为并发任务产物）。
 ```
 
 ---
@@ -804,7 +804,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   统一到一个父容器，那要改 MessageBubble.tsx / EmptyState.tsx（归属外），故选 b。
 
 改动文件：
-- apps/khyos-desktop/src/renderer/components/composer/Composer.tsx
+- desktop/src/renderer/components/composer/Composer.tsx
   L1237-1263 新增：P2-11 注释 + reducedMotion 状态（fail-soft 读
         matchMedia('(prefers-reduced-motion: reduce)')）+ MediaQueryList change 订阅。
         内联而不 import pacedProgress.ts 的 prefersReducedMotion()，避免给 App 首屏冷闭包
@@ -812,9 +812,9 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   L1276-1280 outerClass 底部分支改为 `bg-panel px-4 py-3${reducedMotion ? '' : ' animate-slide-up'}`
         —— 卡片分支字节不变（C1 的 ring-1 断言不受影响）
   L1209-1218 新增：底部形态挂载即聚焦的 effect（variant !== 'bottom' 守卫，挂载级 []）
-- apps/khyos-desktop/src/renderer/App.tsx（L966-974 仅注释）：在底部区挂载点说明路线 b 的
+- desktop/src/renderer/App.tsx（L966-974 仅注释）：在底部区挂载点说明路线 b 的
   裁定与职责划分（逻辑零改动，messageCount 切换条件原样保留）
-- apps/khyos-desktop/tests/uiComposerTransition.test.cjs（新建，127 行 CRLF 无 BOM，9 条断言）
+- desktop/tests/uiComposerTransition.test.cjs（新建，127 行 CRLF 无 BOM，9 条断言）
   G1 挂载条件 / G2 位置过渡且不引动画库 / G3 reduced-motion 分支 / G4 焦点交接 /
   G5 重试信号唯一消费 / G6 发送时序
 
@@ -832,7 +832,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-gov-rules ✅ exit 0
       typecheck ⚠️ 唯一新增错误在 KhyPet.tsx:569（并发宠物/品牌任务的在途半成品），**非本任务文件**；
         本任务两个文件零错误 —— 编排方后续复核确认该处为中途态、最终已修
-      check-repo-layout ⚠️ 脏树红（影子目录 runtime/node/backend/.khy、dangling-task 104 vs 101、
+      check-repo-layout ⚠️ 脏树红（影子目录 core/runtime/node/backend/.khy、dangling-task 104 vs 101、
         domain-direction 202 vs 199）—— --list 全量展开检索本任务路径零命中；
         本任务三个文件含零条 `npm run` 引用 → 对各项 finding 零贡献
 
@@ -864,7 +864,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 ```
 状态：已完成（2026-11-23）
 改动文件：
-- apps/khyos-desktop/src/renderer/components/layout/WorkspaceSidebar.tsx（1827 → 1856 行，R4 内）
+- desktop/src/renderer/components/layout/WorkspaceSidebar.tsx（1827 → 1856 行，R4 内）
   L15-17   新增 import { KEY_BINDINGS, keyLabelFor } from '../../shared/keymap'
   L859-863 顶部导航区注释更新：徽标只给有绑定的入口、一律 keyLabelFor 派生
   L871     新建任务徽标：硬编码 'Ctrl+N' → {keyLabelFor('newTask')}（位置与 className 不变）
@@ -873,7 +873,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
   L1419-1437 账户区上方新增 <details>「全局快捷键」汇总块：KEY_BINDINGS.map 逐条渲染
             b.label + b.keys，复用仓内既有 details 形态（KeyManagerPage:564 /
             PluginMarketplace:1137 同款 cursor-pointer select-none），颜色全用语义令牌
-- apps/khyos-desktop/tests/uiSidebarShortcutHints.test.cjs（新建，8 组源码扫描断言）
+- desktop/tests/uiSidebarShortcutHints.test.cjs（新建，8 组源码扫描断言）
 
 真实注册已查清（真源唯一）：main 侧无 accelerator 注册（src/main/index.ts:75 注释明示
   accelerators 移至 renderer），唯一真源 = renderer/shared/keymap.ts 的 KEY_BINDINGS（12 条），
@@ -896,7 +896,7 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
       check-change-safety（显式路径 2 文件）✅ 0 error（仅本机无 Python 的环境 warning）
       check-agent-rules ✅ passed
       check-gov-rules ✅ passed
-      check-repo-layout ❌（共享脏树既有红：shadow-dir-subtree 命中 runtime/node/backend/.khy；
+      check-repo-layout ❌（共享脏树既有红：shadow-dir-subtree 命中 core/runtime/node/backend/.khy；
         dangling-task 104 vs 基线 101；domain-direction 202 vs 基线 199
         —— --list=dangling-task 与 --list=domain-direction 展开后本任务两文件各 0 命中）
 
@@ -929,11 +929,11 @@ hover 反馈区分；窄窗换行时状态簇整体让位、发送按钮不被�
 
 ## 附录 A：测试登记收口（2026-11-23）
 
-本轮 UI 优化产出的契约测试此前只落在磁盘上，未登记进 `apps/khyos-desktop/package.json` 的
+本轮 UI 优化产出的契约测试此前只落在磁盘上，未登记进 `desktop/package.json` 的
 `test` 脚本——仓库自己的 `_test_note` 警告过「node --test 对缺失路径静默跳过，登记在脚本里
 不等于被执行」。已单独收口：
 
-- `apps/khyos-desktop/package.json`：仅在 test 脚本第二段（纯 `node --test` 的 cjs 组）末尾追加
+- `desktop/package.json`：仅在 test 脚本第二段（纯 `node --test` 的 cjs 组）末尾追加
   `tests/uiAgentModeConfirm.test.cjs`、`tests/uiKhyPetOverlay.test.cjs`、
   `tests/uiSendButtonDisabledState.test.cjs` 三条，沿用既有「按批次追加、组内排序」约定，
   既有条目顺序零改动，未动依赖与脚本名。

@@ -38,7 +38,7 @@ npm 的 `package.json engines.node=">=20"` 只是**建议性**的——npm 默�
 
 **全 additive · 门 `KHY_NPM_NODE_PREFLIGHT`（default-on）· 关字节回退。**
 
-### 1. 纯叶子 `packaging/npm/scripts/nodeVersionPreflight.js`
+### 1. 纯叶子 `packaging/npm/core/scripts/nodeVersionPreflight.js`
 
 把 pip `check_node()` 的**语义镜像**到 npm 侧：纯函数、零 IO、绝不抛。
 
@@ -61,7 +61,7 @@ handoff」行为。
 
 ### 3. 随包发布
 
-`packaging/npm/package.json` 的 `files[]` 补 `scripts/nodeVersionPreflight.js`——否则
+`packaging/npm/package.json` 的 `files[]` 补 `core/scripts/nodeVersionPreflight.js`——否则
 启动器 require 到一个未发布的文件，`bin/khy.js` 的 try/catch 会吞成「preflight skipped」
 （安全，但预检失效）。
 
@@ -75,7 +75,7 @@ handoff」行为。
 ## 验证
 
 ```
-node --check packaging/npm/scripts/nodeVersionPreflight.js packaging/npm/bin/khy.js
+node --check packaging/npm/core/scripts/nodeVersionPreflight.js packaging/npm/bin/khy.js
 npm run test:node-preflight     # 叶子契约 19/19
 node --test "packaging/npm/test/*.test.js"   # 全 npm 包 28/28(含既有 devenv 9)
 ```

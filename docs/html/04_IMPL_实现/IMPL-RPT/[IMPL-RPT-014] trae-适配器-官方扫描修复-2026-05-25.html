@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-014] trae-适配器-官方扫描修复-2026-05-25.md -->
 <title>Trae 适配器官方登录态扫描修复报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -155,7 +156,7 @@ console.log(c.authBlobAnalysis.schemeHint); // trae-custom-encrypted
 <table><thead><tr><th>方向</th><th>触发条件</th><th>实施内容</th></tr></thead><tbody><tr><td>sandbox token 直读</td><td>确认 sandbox 将 token 写入可读文件/DB</td><td>新增读取路径到 <code>readTraeToken()</code></td></tr><tr><td><code>x-cloudide-token</code> 协议适配</td><td>确认 <code>host</code> 字段典型值</td><td><code>callTraeByHttp</code> 新增 Trae 原生协议分支</td></tr><tr><td>扩展 API token 导出</td><td>确认 AuthenticationProvider 可用</td><td>提供用户安装的轻量 Trae 扩展</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-013] khy-claude-认证冲突修复.html"><div class="dir">← 上一篇</div><div class="ttl">KHY 与 Claude Code 认证冲突修复</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-015] 修复记录时间线.html"><div class="dir">下一篇 →</div><div class="ttl">KHY OS 修复记录时间线</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -3,14 +3,14 @@
 
 > **需求来源**：用户原话——「还有khy不知道什么算开始」。
 > **定位**：把「开工了吗」从**状态自述**改成**系统盖章的时刻 + 开工后的活动记录 → 四值裁决**。与 [`[DESIGN-ARCH-201]`](%5BDESIGN-ARCH-201%5D%20完成裁决-回合任务项目三级可复算判定.md) 对称：那个回答「干完了吗」，这个回答「真的开工了吗」。
-> **状态**：已落地。纯叶子 `runtime/node/backend/src/cli/startVerdict.js`、盖章与校验 `runtime/node/backend/src/cli/hqStore.js`、门与呈现 `runtime/node/backend/src/cli/handlers/hq.js`。
+> **状态**：已落地。纯叶子 `terminal/src/cli/startVerdict.js`、盖章与校验 `terminal/src/cli/hqStore.js`、门与呈现 `terminal/src/cli/handlers/hq.js`。
 > **不改**：不追溯给存量任务补开戳（假戳比没戳更坏）；不新增命令（`khy hq task set <ID> doing` 仍是唯一开工入口）；不新增规则 ID。
 
 ---
 
 ## 1. 问题：`doing` 是一个谁都能写的状态
 
-2026-11-04 实测（`works/record/ai/hq/PROGRESS.json`，30 条任务）：
+2026-11-04 实测（`core/works/record/ai/hq/PROGRESS.json`，30 条任务）：
 
 | 事实 | 后果 |
 |---|---|
@@ -89,11 +89,11 @@ unknown      状态缺失/无法识别，或 doing/review 连基线都没有
 
 | 判据 | 证据 |
 |---|---|
-| 纯叶子确定性 | `runtime/node/backend/tests/cli/startVerdict.test.js`（18 例：基线优先级、活动识别、四值矩阵、存量封顶、项目折叠） |
-| 盖章真的落盘 | `runtime/node/backend/tests/cli/hqStartGate.test.js`（E2E：`task set doing` → `started_at`/`started_by`/`start_note_count` 入账） |
+| 纯叶子确定性 | `core/runtime/node/backend/tests/cli/startVerdict.test.js`（18 例：基线优先级、活动识别、四值矩阵、存量封顶、项目折叠） |
+| 盖章真的落盘 | `core/runtime/node/backend/tests/cli/hqStartGate.test.js`（E2E：`task set doing` → `started_at`/`started_by`/`start_note_count` 入账） |
 | 备注能把 declared 推到 started | 同上（`task note` 后 `evaluateStart → started`，且不改写开工时刻） |
-| 被门拒绝时无戳 | `runtime/node/backend/tests/cli/hqReviewGate.test.js`（缺 `scope_guard` 拒绝后 `started_at === undefined`） |
+| 被门拒绝时无戳 | `core/runtime/node/backend/tests/cli/hqReviewGate.test.js`（缺 `scope_guard` 拒绝后 `started_at === undefined`） |
 | 呈现与项目折叠 | 同上 E2E：`buildStatus` 与 `hq close --json` 的 `startCounts` 按差值断言（沙箱拷的是真实任务板，绝对值会随数据漂移） |
 | 打回清戳 | `hqStartGate.test.js` 第二例：`doing -> todo` 后三字段消失 |
 
-运行方式：`node --test runtime/node/backend/tests/cli/hqStartGate.test.js`；`cd runtime/node/backend && node node_modules/jest/bin/jest.js tests/cli/startVerdict.test.js`。
+运行方式：`node --test core/runtime/node/backend/tests/cli/hqStartGate.test.js`；`cd core/runtime/node/backend && node node_modules/jest/bin/jest.js tests/cli/startVerdict.test.js`。

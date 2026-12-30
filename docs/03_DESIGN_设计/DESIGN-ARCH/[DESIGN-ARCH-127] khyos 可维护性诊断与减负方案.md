@@ -9,7 +9,7 @@
 > **文档定位**：回答「khy-os 难以维护」这一判断，**把它从主观抱怨变成可测量数字**，并给出一份**不新增检查器**的减负方案。
 > **前置检索结论**：本方案**不重复**既有规范，尤其不覆盖 `[DESIGN-PROCESS-003]`（PROCESS-011，2026-09-22 新立）的「一致性裁决」职责，也不重复 `[RESEARCH-017]`（防止越改越差）的「写入前拦截 + 逐文件棘轮」——本方案补的是它两者都未触及的**第三块**：**成本本身**。
 > **生成时间**：2026-09-22
-> **证据基础**：本机实跑（`scripts/ci/check-touch-cost.js`，可复现；初版为 `_产物/touch-cost-probe.js`，已迁入版本控制）
+> **证据基础**：本机实跑（`core/scripts/ci/check-touch-cost.js`，可复现；初版为 `_产物/touch-cost-probe.js`，已迁入版本控制）
 
 ---
 
@@ -34,7 +34,7 @@
 ## 1. 现状证据（全部本机实跑，可复现）
 
 > 复现命令：`node _产物/touch-cost-probe.js`（只读、零依赖、确定性）
-> ⚠ `_产物/` 是 gitignore 的暂存区，**本方案实施第 1 步必须把它迁入 `scripts/lib/`**（见 §6）。
+> ⚠ `_产物/` 是 gitignore 的暂存区，**本方案实施第 1 步必须把它迁入 `core/scripts/lib/`**（见 §6）。
 
 ### 证据 1 — 基线事实
 
@@ -44,7 +44,7 @@
 | 规则数 | **88**（`meta.ruleCount` 与 `rules.length` 一致，健康） |
 | 规则卡 | **88**（与登记表 1:1，无缺卡无多卡，健康） |
 | 文档 `.md` / `.html` | **906 / 895** |
-| `scripts/ci/` 检查器 | **80** |
+| `core/scripts/ci/` 检查器 | **80** |
 | `package.json` scripts | **248** |
 | `gate=advisory`（永不执行） | **15** |
 
@@ -65,7 +65,7 @@
 | 9 | `AGENTS.md` 标记行 + 正文 | 必须 | 改代码者不必跳文件 |
 | 10 | `AGENTS.html` | 必须 | 孪生件 |
 | 11 | `package.json` 别名 | 必须 | `check-wiring`：零接线判 **error** |
-| 12 | `scripts/ci/checker.js` | 必须 | 执行器本体 |
+| 12 | `core/scripts/ci/checker.js` | 必须 | 执行器本体 |
 | 13 | 测试用例 | 必须 | 防空转断言 |
 
 **其中 5 项是生成物（#2 #4 #7 #8 #10）**，本可自动派生 —— 这是最大的压缩空间。
@@ -165,7 +165,7 @@ FE-004    P2  前端 CSS 与样式架构规范
 |---|---|
 | `docs/**/*.md` | **10,924,209** |
 | `services/backend/src/**/*.js` | 29,824,127 |
-| `scripts/ci/**/*.js` | 988,817 |
+| `core/scripts/ci/**/*.js` | 988,817 |
 
 文档 : 后端代码 = **1 : 2.7**。对一个「AI 平台操作系统」而言，**规范文档体量已接近代码的三分之一**。
 
@@ -250,11 +250,11 @@ FE-004    P2  前端 CSS 与样式架构规范
 
 | 落点 | 内容 | 状态 |
 |---|---|---|
-| `scripts/lib/ruleScaffold.js` | **纯叶子**：零 IO、确定性、绝不抛、可单测。`auditRule(ruleEntry, ctx)` → 返回「哪几处触点缺失」的**判定对象**，不落盘 | ✓ 已落地（2026-09-22） |
-| `scripts/ci/check-rule-scaffold.js` | 走盘层：采集磁盘事实喂给叶子，输出缺口报告（**只报不改**） | ✓ 已落地 |
-| `scripts/lib/touchCostProbe.js` | **纯叶子**：6 个 `measure*` 纯函数，计算四类维护成本读数 | ✓ 已落地 |
-| `scripts/ci/check-touch-cost.js` | 走盘层：采集 git/文件系统事实，渲染读数 | ✓ 已落地 |
-| `scripts/ci/scaffold-rule.js` | 走盘层：`--check`（只报缺口）/ `--apply`（幂等落盘） | ⏸ **刻意缓建**，理由见下 |
+| `core/scripts/lib/ruleScaffold.js` | **纯叶子**：零 IO、确定性、绝不抛、可单测。`auditRule(ruleEntry, ctx)` → 返回「哪几处触点缺失」的**判定对象**，不落盘 | ✓ 已落地（2026-09-22） |
+| `core/scripts/ci/check-rule-scaffold.js` | 走盘层：采集磁盘事实喂给叶子，输出缺口报告（**只报不改**） | ✓ 已落地 |
+| `core/scripts/lib/touchCostProbe.js` | **纯叶子**：6 个 `measure*` 纯函数，计算四类维护成本读数 | ✓ 已落地 |
+| `core/scripts/ci/check-touch-cost.js` | 走盘层：采集 git/文件系统事实，渲染读数 | ✓ 已落地 |
+| `core/scripts/ci/scaffold-rule.js` | 走盘层：`--check`（只报缺口）/ `--apply`（幂等落盘） | ⏸ **刻意缓建**，理由见下 |
 
 > **为什么 `--apply` 那一半刻意缓建**：本仓所有通过评审的机制都是「检测 + 报告 + 建议」，
 > **没有一个是自动改写文件的**（`archDebtScan` 的 `--update-baseline` 被明令禁用即为此理）。
@@ -283,8 +283,8 @@ FE-004    P2  前端 CSS 与样式架构规范
 
 **强度守恒验收**（已实测）：
 ```bash
-node --test scripts/tests/ruleScaffold.test.js     # 19 pass / 0 fail
-node --test scripts/tests/touchCostProbe.test.js   # 18 pass / 0 fail
+node --test core/scripts/tests/ruleScaffold.test.js     # 19 pass / 0 fail
+node --test core/scripts/tests/touchCostProbe.test.js   # 18 pass / 0 fail
 npm run check:rule-scaffold                        # 90 条规则 → 5 条 gap + 15 条 advisory（恒 exit 0）
 npm run check:touch-cost                           # 四项读数（恒 exit 0）
 npm run check:wiring                               # ✓ 90 个检查器全部接线
@@ -350,7 +350,7 @@ console.log('advisory 剩余:', j.rules.filter(r=>r.gate==='advisory').length)" 
 
 **强度守恒验收**：
 ```bash
-node scripts/docs/verify_docs_site.js    # 必须仍「✓ 全部通过」——被豁免的集合要显式登记
+node core/scripts/docs/verify_docs_site.js    # 必须仍「✓ 全部通过」——被豁免的集合要显式登记
 ```
 > ⚠ **必须显式登记豁免集**（文件路径清单 + 理由），否则等于给全体开绿灯。
 > ⚠ 本措施**必须排在 M1 之后**：M1 让孪生件生成变便宜，M3 只减少必须生成的**数量**。
@@ -404,18 +404,18 @@ node _产物/touch-cost-probe.js --json | node -e "
 
 ### 第 1 步「标记」（**本方案交付即可做，零风险**）—— ✓ 已完成 2026-09-22
 
-- [x] 把 `_产物/touch-cost-probe.js` 迁入 **`scripts/lib/touchCostProbe.js`**（纳入版本控制）
+- [x] 把 `_产物/touch-cost-probe.js` 迁入 **`core/scripts/lib/touchCostProbe.js`**（纳入版本控制）
       ⚠ `_产物/` 是 gitignore 暂存区，**不迁就等于没交付**
-- [x] `scripts/ci/` 加薄壳 `check-touch-cost.js`（只走盘 + 打印）
+- [x] `core/scripts/ci/` 加薄壳 `check-touch-cost.js`（只走盘 + 打印）
 - [x] `package.json` 加别名 `check:touch-cost` / `check:touch-cost:json`
 - [x] 本方案文档落 `docs/03_DESIGN_设计/DESIGN-ARCH/`
-- [x] 生成 `.html` 孪生件（`node scripts/docs/build_docs_site.js`）
+- [x] 生成 `.html` 孪生件（`node core/scripts/docs/build_docs_site.js`）
 - [x] 回写 `DESIGN-ARCH/00_INDEX_*.md`（**二级目录索引：不回写也不红，但 CP-3 要求**）
 - [x] `docs/00_INDEX_文档索引.md` **不改**（`STAGE_DIR_RE` 只扫 `01`–`09`）
 
 ### 第 2 步「迁移」（M1 落地）—— ✓ 检测半边已完成；`--apply` 刻意缓建
 
-- [x] `scripts/lib/ruleScaffold.js`（纯叶子）+ `scripts/ci/check-rule-scaffold.js`（走盘，**只报不改**）
+- [x] `core/scripts/lib/ruleScaffold.js`（纯叶子）+ `core/scripts/ci/check-rule-scaffold.js`（走盘，**只报不改**）
 - [x] 接线四处（见 §7）—— `TOOLING-009` / `TOOLING-010` 均在 `rules:gate:commit` 里实测被 spawn
 - [x] 测试：19 + 18 项单测全绿；**两条执行器各自的破坏用例均被捕获**（防空转断言）
 - [ ] `--apply`（幂等落盘）：**刻意缓建** → 理由见 M1 表格下方说明
@@ -434,7 +434,7 @@ node _产物/touch-cost-probe.js --json | node -e "
 两处都不是设计缺陷，而是**本仓既有的隐式契约**，不写下来必被重踩：
 
 **（1）finding 输出必须用「聚合方言」，否则静默失效。**
-`ruleguard` 认两种方言（`scripts/ruleguard/lib/run.js`）：
+`ruleguard` 认两种方言（`core/scripts/ruleguard/lib/run.js`）：
 - 逐项：`[ERROR] <file> <finding>:<line>` —— 定宽 6 字符标签 + **必须带 file:line**；
 - 聚合：`- [warn] <消息…> (id: <finding>)` —— **无 file:line**，用于「计数/盘点」型发现。
 
@@ -467,7 +467,7 @@ node _产物/touch-cost-probe.js --json | node -e "
    `<!-- RULES-REGISTRY: TOOLING-009, TOOLING-010 -->`
    （解析器认逗号分隔，不是写两行——写两行只有最后一行会生效）
 4. `npm run docs:rules-cards` 重生成（**先修登记表再生成**，否则错误扩散），
-   **再** `node scripts/docs/build_docs_site.js` 出规则卡的 `.html` 孪生件
+   **再** `node core/scripts/docs/build_docs_site.js` 出规则卡的 `.html` 孪生件
    ⚠ **生成器的顺序是刚性的**：规则卡 `.md` 由 `gen-rules-cards.js` 出，
    规则卡 `.html` 由 `build_docs_site.js` 出；**只跑前者会让 `check:rule-scaffold` 报 `.html` 缺失**
 

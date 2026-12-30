@@ -183,4 +183,4 @@ StepOS 真机日志显示第三方应用未运行时会拦截 `BOOT_COMPLETED`�
 - 手机重启：v4 首次 reboot 暴露 StepOS 拦截 `BOOT_COMPLETED`；v5 增加无障碍服务开机锚点后 reboot 恢复健康；v6 加有界重试后最终 reboot 再次通过（bridge 自动启动，AgentBus 就绪后 `HEALTHY`）。
 - 真机未测：35 分钟锁屏、Wi‑Fi/移动网络切换、持续 AgentBus 故障、超过 5 分钟低内容 SSE、接受后断 ADB 的 history 对账、401/connection-refused 真机重试。
 - 最终 APK：`app-debug-amoo-keepalive-v6-signed.apk`，220,776,064 bytes，SHA-256 `F0A9F77B30D26464DFF3D77C4ADCCF76028731FAD757BBA0E12658311BE7ED6F`，已安装并完成 reboot 验收。
-- 证据：`works/evidence/amoo-keepalive-20261202/`。
+- 证据：`core/works/evidence/amoo-keepalive-20261202/`。

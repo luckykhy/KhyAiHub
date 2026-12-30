@@ -1,15 +1,15 @@
 # [OPS-MAN-119] 还原「解密前」兼容性预检 · 运行时接线（让套件不兼容不再谎报口令错）
 
-> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
+> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `core/scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
 
 > 本文件为手写维护文档（此层是 bundled 运行时接线，无 `--gen-doc` 生成器）。
-> 裁决逻辑改在 `runtime/node/backend/src/services/restorePreflightCheck.js`，
-> 接线改在 `runtime/node/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
+> 裁决逻辑改在 `core/runtime/node/backend/src/services/restorePreflightCheck.js`，
+> 接线改在 `terminal/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
 
 ## 这一层闭合什么：把 OPS-105 / OPS-110 的能力真正接进运行时 restore
 
 OPS-MAN-105（快照格式兼容）与 OPS-MAN-110（加密套件可解密性）早已写好两个 dev 纯叶
-（`scripts/lib/snapshotFormatCompat.js` / `scripts/lib/cryptoSuiteCompat.js`），能据快照头
+（`core/scripts/lib/snapshotFormatCompat.js` / `core/scripts/lib/cryptoSuiteCompat.js`），能据快照头
 判断「本机 khy 到底解不解得开这个快照」——**但它们只被 dev CLI 消费，从未接进真正的
 运行时还原命令 `khy restore`**。运行时 `_restoreFromSnapshot` 在解密前唯一的守卫只是
 `header.crypto` 是否存在，然后直接 `decrypt()`。而 `decrypt()`：

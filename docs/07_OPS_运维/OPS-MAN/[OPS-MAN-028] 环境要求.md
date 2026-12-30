@@ -1,19 +1,18 @@
 <!-- 文档分类: OPS-MAN-028 | 阶段: 运维 | 原路径: docs/指南/环境要求.md -->
 # 环境要求
 
-> **pip 安装后，先读哪篇？**
->
-> | 你的目的 | 看这篇 |
-> | --- | --- |
-> | 第一次装完，想最快跑起来 | [OPS-MAN-027] 快速开始 |
-> | 想按成长阶梯一步步进阶 | [OPS-MAN-043] 从 0 到高手 |
-> | 想知道装完到底能干什么 | [OPS-MAN-023] 完整功能清单 |
-> | 想按需开启某个具体功能 | [OPS-MAN-024] 按需配置体验 |
-> | 还原源码树 / 自研内核全功能 | [OPS-MAN-037] 完整还原与全功能开启 |
-> | **本文** | 安装与运行的软硬件门槛 |
+> **入口在 README「快速开始（一页通）」**——本文是门槛速查：
+> 装之前扫一眼，或 `khy preflight` 报红时回来查修复。
 
 本文分两层：**用户最低运行要求**（纯 `pip install khy-os` 用户都要看）与
 **维护 / 构建要求**（只在你要打包、构建内核镜像时才需要，普通用户可跳过）。
+
+## 这些门槛背后是什么
+
+Khy-OS 的运行时是「Python 启动器 + Node.js 后端」两层结构：pip 装的是前者，后端随包分发。
+所以门槛只有两条——**Python 管安装、Node 管运行**。Node 缺失时启动器会自动下载便携版
+（22.12.0），所以真正会卡住的只有「首次启动要联网拉依赖」这一次；装好之后日常使用可离线
+（云端 AI 除外）。本地大模型推理另算内存/显存，云端 API Key 方式无此要求。
 
 ---
 
@@ -26,15 +25,36 @@
 | 项目 | 要求 | 说明 / 权威源 |
 | --- | --- | --- |
 | Python | `>= 3.8` | pip 安装门槛，权威源 `pyproject.toml` 的 `requires-python` |
-| Node.js | `>= 20` | 后端运行时硬性 engines 约束，权威源 `runtime/node/backend/package.json`。**缺失时会自动下载便携版**（见下） |
+| Node.js | `>= 20` | 后端运行时硬性 engines 约束，权威源 `core/runtime/node/backend/package.json`。**缺失时会自动下载便携版**（见下） |
 | npm | PATH 中可用 | 首次启动用它安装后端依赖 |
 
 > **Node 缺失会自动补齐**：如果系统没有 Node ≥ 20，启动器会自动下载便携版
 > **Node 22.12.0** 到 `~/.khyquant/node`（Windows 为 `%LOCALAPPDATA%\khy\node`，回退
-> `~/.khyquant/node`），不污染系统全局环境。
-> - 想换版本：设置 `KHY_NODE_VERSION=22.12.0`（取你需要的版本号）。
+> `~/.khyquant/node`），不污染系统全局环境。版本号真源：
+> `core/runtime/substrate/platform/khy_platform/node_provisioner.py:56` 的
+> `DEFAULT_NODE_VERSION = "22.12.0"`。
+> - 想换版本：设置 `KHY_NODE_VERSION=<版本号>`（如 `22.12.0`）。
 > - 想禁用自动下载（例如离线、受控环境）：设置 `KHY_AUTO_INSTALL_NODE=0`，
 >   此时你需要自己事先装好 Node ≥ 20。
+
+### 1.4 Docker 构建要求
+
+Docker 镜像基于 `python:3.12-slim` + Node.js 22（`Dockerfile` 的 `ARG NODE_MAJOR=22`）。
+构建时**必须**通过 `--build-arg` 钉住 pip 包版本，不传则构建直接失败：
+
+```bash
+docker compose build --build-arg KHY_OS_VERSION=1.3.3
+```
+
+Docker Compose 部署的端口（容器内固定，宿主侧可配）：
+
+| 服务 | 容器内端口 | 宿主默认 | 环境变量 |
+|---|---|---|---|
+| backend API | 3000 | 13000 | `KHY_HTTP_PORT` |
+| ai-backend | 9090 | 19090 | `KHY_AI_PORT` |
+| web 前端 | 80 | 8080 | `KHY_WEB_PORT` |
+
+生产部署**务必**覆盖 `JWT_SECRET`（`docker-compose.yml` 用 `${JWT_SECRET:?...}` 强制要求）。
 
 ### 1.2 硬件与网络
 
@@ -117,8 +137,8 @@ khy gateway status
 快速检查：
 
 ```bash
-bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan
+bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan
 ```
 
-> 注意：`extensions/scripts/khy-portable/khytogo/` 属**源码树**脚本。纯 `pip install` 的用户安装目录里没有它——
+> 注意：`extensions/core/scripts/khy-portable/khytogo/` 属**源码树**脚本。纯 `pip install` 的用户安装目录里没有它——
 > 先 `khy restore`（还原可读源码树）或 `git clone` 仓库后，再在源码树根目录执行。

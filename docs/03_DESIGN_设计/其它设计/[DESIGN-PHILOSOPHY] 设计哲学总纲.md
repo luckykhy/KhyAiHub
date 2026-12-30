@@ -74,7 +74,7 @@ catch {
 
 ### 机器守卫
 ```bash
-node scripts/ci/check-leaf-contract.js --changed
+node core/scripts/ci/check-leaf-contract.js --changed
 ```
 
 ---

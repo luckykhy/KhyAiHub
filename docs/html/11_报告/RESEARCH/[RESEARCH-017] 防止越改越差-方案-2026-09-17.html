@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RESEARCH-017] 防止越改越差-方案-2026-09-17.md -->
 <title>防止 khy-os「越改越差」——写入前拦截 + 逐文件棘轮 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -46,7 +47,7 @@
   （allow / require-strong-review）：SECURITY-003 声明的「拒绝」实际只是事后提醒，编辑已发生。</code></pre>
 <p>即：<strong>SECURITY-003 名义上是&quot;拒绝&quot;，实际是&quot;事后唠叨&quot;</strong>。这正是「小模型搞破坏」的直接通道。</p>
 <h3 id="证据-2-棘轮只能拦-翻倍级-恶化">证据 2 — 棘轮只能拦「翻倍级」恶化<a class="anchor" href="#证据-2-棘轮只能拦-翻倍级-恶化" aria-label="锚点">#</a></h3>
-<p><code>scripts/ci/debt-ledger.json</code> 的 <code>_why</code> 自述：</p>
+<p><code>core/scripts/ci/debt-ledger.json</code> 的 <code>_why</code> 自述：</p>
 <blockquote><p>容忍度是实际的 5.6x……红着的门等于没有门。</p></blockquote>
 <p>今日实测台账：开放条目 9 条，累计债务 <strong>15934 处</strong>。典型一例：</p>
 <pre><code>standards.consoleLog     4584 → 3000   dueBy 2026-12-31
@@ -91,7 +92,7 @@ standards.nestingDepth   8703 → 8707   ← target 反而比 measured 更差（
 <p><strong>副作用是正面的</strong>：它把&quot;还债&quot;的激励放对了地方 —— 你想改一个脏文件，就得顺手把它弄干净，<br>而不是像现在这样随便改、脏债原样留下。</p>
 <blockquote><p>全仓棘轮<strong>不废弃</strong>，两者并存：全仓棘轮拦「别人搬走文件、新增未登记目录」这类全局破坏，<br>逐文件棘轮拦「每次 +3 行」的漂移。</p></blockquote>
 <h4 id="l1-实现状态-2026-09-17-已落地">L1 实现状态（2026-09-17 已落地）<a class="anchor" href="#l1-实现状态-2026-09-17-已落地" aria-label="锚点">#</a></h4>
-<ul><li><strong>脚本</strong>：<code>scripts/ci/check-file-ratchet.js</code>（AST-free、零依赖、秒级）。</li><li><strong>配置</strong>：<code>scripts/ci/file-ratchet.config.json</code>（caps / softMetrics / exceptions）。</li><li><strong>指标模型</strong>：HARD（变差即红）= <code>maxFuncLines</code> / <code>maxNesting</code> / <code>consoleCount</code> /</li></ul>
+<ul><li><strong>脚本</strong>：<code>core/scripts/ci/check-file-ratchet.js</code>（AST-free、零依赖、秒级）。</li><li><strong>配置</strong>：<code>core/scripts/ci/file-ratchet.config.json</code>（caps / softMetrics / exceptions）。</li><li><strong>指标模型</strong>：HARD（变差即红）= <code>maxFuncLines</code> / <code>maxNesting</code> / <code>consoleCount</code> /</li></ul>
 <p><code>debuggerCount</code> / <code>todoCount</code>；SOFT（只报告）= <code>lines</code> / <code>dupBlock</code>。<br>  lint 指标（原提案表里的 <code>lintErrors/lintWarnings</code>）默认不内置，避免每文件跑全量 eslint<br>  拖慢门禁；现有 pr-gate 的 lint 步骤已覆盖该维度，故不重复。</p>
 <ul><li><strong>判定</strong>：M/R 文件比 base 与 head 的同一指标，任一 HARD 变差 → error；A 文件按 <code>caps</code> 绝对上限卡。</li><li><strong>接线</strong>：<ul><li><code>pr-gate.yml</code> 在 report-only lint 步骤后新增<strong>阻断</strong>步骤 <code>Check per-file change ratchet</code></li></ul></li></ul>
 <p>（无 <code>continue-on-error</code>，<code>GIT_BASE_REF = PR base.sha</code>）。</p>
@@ -107,7 +108,7 @@ standards.nestingDepth   8703 → 8707   ← target 反而比 measured 更差（
 <ul><li><code>npm run health:snapshot</code> → 产出 <code>{ commit, date, metrics{} }</code>，追加到时间序列。</li><li>劣化发生时输出：<strong>「上次绿在 &lt;sha&gt;，差 &lt;n&gt; 项」</strong>，让回溯有锚点。</li><li>每次绿灯的发展分支的 commit sha 都能成为回滚点。</li></ul>
 <hr>
 <h2 id="3-分阶段落地建议">3. 分阶段落地建议<a class="anchor" href="#3-分阶段落地建议" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>阶段</th><th>内容</th><th>交付物</th><th>估时</th><th>状态</th></tr></thead><tbody><tr><td>Phase 0</td><td>写入前硬拦截</td><td><code>WeakModelEditGuard</code>（PreToolUse 硬底）+ 第 8 条断言升级为 error</td><td>半天</td><td>✓ 已落地</td></tr><tr><td>Phase 1</td><td>健康向量采集（先采集不阻断）</td><td><code>health-metrics.js</code> + <code>health:snapshot</code></td><td>1–2 天</td><td>□ 待实施</td></tr><tr><td>Phase 2</td><td>逐文件回归对比，pr-gate 增阻断步骤</td><td><code>scripts/ci/check-file-ratchet.js</code> + pr-gate 阻断接线</td><td>2–3 天</td><td>✓ 已落地</td></tr><tr><td>Phase 3</td><td>测试计数棘轮，test-baseline 转半阻断</td><td>改 pr-gate L363</td><td>1 天</td><td>□ 待实施</td></tr><tr><td>Phase 4</td><td>pre-commit 钩子 + 健康时间序列看板</td><td><code>.husky/pre-commit</code> 跑 <code>rules:gate:commit</code></td><td>1 天</td><td>□ 待实施</td></tr></tbody></table>
+<table><thead><tr><th>阶段</th><th>内容</th><th>交付物</th><th>估时</th><th>状态</th></tr></thead><tbody><tr><td>Phase 0</td><td>写入前硬拦截</td><td><code>WeakModelEditGuard</code>（PreToolUse 硬底）+ 第 8 条断言升级为 error</td><td>半天</td><td>✓ 已落地</td></tr><tr><td>Phase 1</td><td>健康向量采集（先采集不阻断）</td><td><code>health-metrics.js</code> + <code>health:snapshot</code></td><td>1–2 天</td><td>□ 待实施</td></tr><tr><td>Phase 2</td><td>逐文件回归对比，pr-gate 增阻断步骤</td><td><code>core/scripts/ci/check-file-ratchet.js</code> + pr-gate 阻断接线</td><td>2–3 天</td><td>✓ 已落地</td></tr><tr><td>Phase 3</td><td>测试计数棘轮，test-baseline 转半阻断</td><td>改 pr-gate L363</td><td>1 天</td><td>□ 待实施</td></tr><tr><td>Phase 4</td><td>pre-commit 钩子 + 健康时间序列看板</td><td><code>.husky/pre-commit</code> 跑 <code>rules:gate:commit</code></td><td>1 天</td><td>□ 待实施</td></tr></tbody></table>
 <p>Phase 0 单独成 bulletin：它是唯一的「时间顺序翻转」，也是成本最低、收益最高的一步，<br>不必等其他阶段。</p>
 <hr>
 <h2 id="4-明确的反模式-不要做">4. 明确的反模式（不要做）<a class="anchor" href="#4-明确的反模式-不要做" aria-label="锚点">#</a></h2>
@@ -121,13 +122,13 @@ standards.nestingDepth   8703 → 8707   ← target 反而比 measured 更差（
 <ul><li>[x] T2/T3 改 <code>flagRegistry.js</code> → 工具返回错误，<strong>文件内容未变</strong>（<code>git diff</code> 为空）。（Phase 0 已验证）</li><li>[x] 上述行为在 <code>KHY_PERMISSION_MODE=bypass/yolo</code>、<code>KHY_SYSCALL_GATEWAY=off</code> 下同样成立。（Phase 0 已验证）</li><li>[x] <code>check-weak-model-guard</code> 的 <code>guard-declared-deny-unconsumed</code> 消失（拒绝信号已有消费者）。（Phase 0 已验证）</li><li>[x] 构造「在既有文件加 console.log / 加长函数」的 PR → <code>check-file-ratchet</code> 退出码 1，且精确定位到该文件。（L1 已验证）</li><li>[x] 构造「新增带 debugger 的文件」的 PR → <code>check-file-ratchet</code> over-cap 退出码 1。（L1 已验证）</li><li>[ ] 构造「弄坏 1 个测试」的 PR → test job 红；不变的情况 → 绿。（L2 待实施）</li><li>[ ] pre-commit 在 &lt;15s 内返回（快档），不拖慢本地循环。（Phase 4 待实施）</li></ul>
 <hr>
 <h2 id="附-本次诊断所用命令-可复核">附：本次诊断所用命令（可复核）<a class="anchor" href="#附-本次诊断所用命令-可复核" aria-label="锚点">#</a></h2>
-<pre><code class="language-bash">node scripts/ci/check-weak-model-guard.js      <span class="hljs-comment"># 0 error / 1 warning ← 证据 1</span>
-node scripts/ci/check-debt-ledger.js           <span class="hljs-comment"># open 9 / 累计 15934 处 ← 证据 2</span>
-node scripts/ruleguard/index.js coverage       <span class="hljs-comment"># 73 规则 / 91.8% ← 证据 5</span>
-node scripts/ci/check-wiring.js                <span class="hljs-comment"># 74 检查器全部接线（豁免 9）</span></code></pre>
+<pre><code class="language-bash">node core/scripts/ci/check-weak-model-guard.js      <span class="hljs-comment"># 0 error / 1 warning ← 证据 1</span>
+node core/scripts/ci/check-debt-ledger.js           <span class="hljs-comment"># open 9 / 累计 15934 处 ← 证据 2</span>
+node core/scripts/ruleguard/index.js coverage       <span class="hljs-comment"># 73 规则 / 91.8% ← 证据 5</span>
+node core/scripts/ci/check-wiring.js                <span class="hljs-comment"># 74 检查器全部接线（豁免 9）</span></code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-016] HQ丢弃-多机协作保留-方案-2026-09-17.html"><div class="dir">← 上一篇</div><div class="ttl">丢弃 HQ + 保留多机协作：可行方案（修订版）</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-018] 5-3-1架构符合性调研与迁移设计-2026-09-28.html"><div class="dir">下一篇 →</div><div class="ttl">[RESEARCH-018] 5-3-1 架构理论框架符合性调研与迁移设计</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

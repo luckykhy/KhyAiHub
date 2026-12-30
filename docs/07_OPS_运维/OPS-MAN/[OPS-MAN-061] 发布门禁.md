@@ -26,8 +26,8 @@ Khy OS 是 Python launcher + Node backend + 多前端 + 打包 的组合系统�
 ```bash
 npm run gate:release            # tier=must:最小硬门槛(默认)
 npm run gate:release:all        # must + recommended:完整彩排(含测试集 + pip 纯度审计)
-node scripts/release/release-gate.js --json        # 机器可消费 JSON,退出码同上
-node scripts/release/release-gate.js --keep-going  # 不在首个失败停,跑完全部再汇总(诊断用)
+node core/scripts/release/release-gate.js --json        # 机器可消费 JSON,退出码同上
+node core/scripts/release/release-gate.js --keep-going  # 不在首个失败停,跑完全部再汇总(诊断用)
 ```
 
 **退出码**：`0` = 自动化门禁 GO（确定性检查全过）；`1` = NO-GO（存在 must 阶段失败）。
@@ -94,6 +94,6 @@ node scripts/release/release-gate.js --keep-going  # 不在首个失败停,跑�
 这样它既能在 CI 里阻断确定性缺陷，又不会谎称「已覆盖全部彩排」。全平台矩阵（macOS /
 Linux / Windows × 新装 / 升级 / 缺依赖 / 弱网 / 端口冲突）的自动化是后续迭代项。
 
-**相关文件**：`scripts/release/release-gate.js`（运行器）·
-`scripts/release/lib/releaseGateStages.js`（阶段与判定纯叶子）·
-`scripts/tests/release-gate.test.js`（契约测试）。
+**相关文件**：`core/scripts/release/release-gate.js`（运行器）·
+`core/scripts/release/lib/releaseGateStages.js`（阶段与判定纯叶子）·
+`core/scripts/tests/release-gate.test.js`（契约测试）。

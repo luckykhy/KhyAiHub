@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-107] TUI组件实现提示词.md -->
 <title>[DESIGN-ARCH-107] TUI 组件实现提示词 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -51,9 +52,9 @@
 <p><strong>验收标准</strong>：</p>
 <ul><li>[ ] 宽度计算使用 <code>cols - 1</code></li><li>[ ] 高度限制在 <code>max(4, vrows - 10)</code></li><li>[ ] 光标样式按 Vim 模式切换</li><li>[ ] IME 候选窗跟随光标位置</li><li>[ ] Shell 模式可通过 <code>!</code> 前缀激活</li><li>[ ] 长粘贴自动折叠为占位符</li><li>[ ] Prompt 历史支持 <code>↑/↓</code> 和 <code>Ctrl+R</code></li><li>[ ] 所有增强都在环境变量门控下</li><li>[ ] <code>hq_check.py</code> 全绿</li></ul>
 <p><strong>工程铁律</strong>：</p>
-<ol><li>零盘符硬编码：一切路径从脚本自身位置推算</li><li>向后兼容：新增环境变量默认 off</li><li>JS 风格：2 空格缩进、单引号、分号、CommonJS</li><li>不改 <code>platform/khy_platform/__init__.py</code></li><li>改完必跑 <code>python scripts/hq_check.py</code></li><li>布局计算使用 <code>effectiveCols.js</code> 和 <code>viewportHeight.js</code> 作为 SSOT</li></ol>
+<ol><li>零盘符硬编码：一切路径从脚本自身位置推算</li><li>向后兼容：新增环境变量默认 off</li><li>JS 风格：2 空格缩进、单引号、分号、CommonJS</li><li>不改 <code>platform/khy_platform/__init__.py</code></li><li>改完必跑 <code>python core/scripts/hq_check.py</code></li><li>布局计算使用 <code>effectiveCols.js</code> 和 <code>viewportHeight.js</code> 作为 SSOT</li></ol>
 <p><strong>回填</strong>：</p>
-<pre><code class="language-bash">python scripts/update_status.py task T-079-01 <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;PromptFrame 输入框增强：宽度 cols-1、高度限制、IME 跟随、Shell 模式、粘贴折叠、Prompt 历史&quot;</span></code></pre></blockquote>
+<pre><code class="language-bash">python core/scripts/update_status.py task T-079-01 <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;PromptFrame 输入框增强：宽度 cols-1、高度限制、IME 跟随、Shell 模式、粘贴折叠、Prompt 历史&quot;</span></code></pre></blockquote>
 <hr>
 <h3 id="t-079-04-streamingblock-流式输出增强">T-079-04: StreamingBlock 流式输出增强<a class="anchor" href="#t-079-04-streamingblock-流式输出增强" aria-label="锚点">#</a></h3>
 <blockquote><p><strong>角色</strong>：khy-os TUI 高级工程师，熟悉 Ink 渲染模型、流式输出架构、反阶梯机制。</p>
@@ -69,9 +70,9 @@
 <p><strong>验收标准</strong>：</p>
 <ul><li>[ ] 流式输出不出现阶梯伪影</li><li>[ ] liveBudget 正确计算并限制高度</li><li>[ ] Thinking section 可折叠且有独立预算</li><li>[ ] Body timeline 有序且无重复</li><li>[ ] 复制输出不包含 <code>\n</code>（软换行对齐 opencode）</li><li>[ ] 归一化缓存命中率 &gt; 80%</li><li>[ ] <code>hq_check.py</code> 全绿</li></ul>
 <p><strong>工程铁律</strong>：</p>
-<ol><li>零盘符硬编码</li><li>向后兼容：新增环境变量默认 off</li><li>JS 风格：2 空格缩进、单引号、分号、CommonJS</li><li>不改 <code>platform/khy_platform/__init__.py</code></li><li>改完必跑 <code>python scripts/hq_check.py</code></li><li>流式归一化只用于全宽文本块：表格、边框等精确布局仍使用硬换行</li></ol>
+<ol><li>零盘符硬编码</li><li>向后兼容：新增环境变量默认 off</li><li>JS 风格：2 空格缩进、单引号、分号、CommonJS</li><li>不改 <code>platform/khy_platform/__init__.py</code></li><li>改完必跑 <code>python core/scripts/hq_check.py</code></li><li>流式归一化只用于全宽文本块：表格、边框等精确布局仍使用硬换行</li></ol>
 <p><strong>回填</strong>：</p>
-<pre><code class="language-bash">python scripts/update_status.py task T-079-04 <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;StreamingBlock 流式输出增强：反阶梯架构、高度预算、归一化缓存、Markdown 流式渲染&quot;</span></code></pre></blockquote>
+<pre><code class="language-bash">python core/scripts/update_status.py task T-079-04 <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;StreamingBlock 流式输出增强：反阶梯架构、高度预算、归一化缓存、Markdown 流式渲染&quot;</span></code></pre></blockquote>
 <hr>
 <h3 id="t-079-06-输出表格无框模式">T-079-06: 输出表格无框模式<a class="anchor" href="#t-079-06-输出表格无框模式" aria-label="锚点">#</a></h3>
 <blockquote><p><strong>角色</strong>：khy-os TUI 高级工程师，熟悉 CLI 表格渲染、CJK 字符处理、ANSI 转义序列。</p>
@@ -87,19 +88,19 @@
 <p><strong>验收标准</strong>：</p>
 <ul><li>[ ] 默认使用无框模式</li><li>[ ] 无框模式有 2 空格缩进 + dim 分隔线</li><li>[ ] 全框模式使用 <code>╭─╮│╰─╯</code></li><li>[ ] <code>KHY_TABLE_BORDERS</code> 正确切换模式</li><li>[ ] CJK 字符宽度计算正确（中文 2 列）</li><li>[ ] ANSI 转义序列不计入宽度</li><li>[ ] 复制无框表格不包含边框字符</li><li>[ ] <code>hq_check.py</code> 全绿</li></ul>
 <p><strong>工程铁律</strong>：</p>
-<ol><li>零盘符硬编码</li><li>向后兼容：<code>KHY_TABLE_BORDERS</code> 默认 <code>minimal</code></li><li>JS 风格：2 空格缩进、单引号、分号、CommonJS</li><li>不改 <code>platform/khy_platform/__init__.py</code></li><li>改完必跑 <code>python scripts/hq_check.py</code></li><li>表格宽度计算使用 <code>padToWidth()</code> 而非 <code>.length</code></li></ol>
+<ol><li>零盘符硬编码</li><li>向后兼容：<code>KHY_TABLE_BORDERS</code> 默认 <code>minimal</code></li><li>JS 风格：2 空格缩进、单引号、分号、CommonJS</li><li>不改 <code>platform/khy_platform/__init__.py</code></li><li>改完必跑 <code>python core/scripts/hq_check.py</code></li><li>表格宽度计算使用 <code>padToWidth()</code> 而非 <code>.length</code></li></ol>
 <p><strong>回填</strong>：</p>
-<pre><code class="language-bash">python scripts/update_status.py task T-079-06 <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;输出表格无框模式：空白对齐、CJK 宽度计算、环境变量切换&quot;</span></code></pre></blockquote>
+<pre><code class="language-bash">python core/scripts/update_status.py task T-079-06 <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;输出表格无框模式：空白对齐、CJK 宽度计算、环境变量切换&quot;</span></code></pre></blockquote>
 <hr>
 <h2 id="通用工程铁律-所有任务适用">通用工程铁律（所有任务适用）<a class="anchor" href="#通用工程铁律-所有任务适用" aria-label="锚点">#</a></h2>
-<ol><li><strong>零盘符硬编码</strong>：一切路径从脚本自身位置推算（<code>hq_common.py</code> 已封装）</li><li><strong>向后兼容</strong>：所有增强都在环境变量门控下，默认 off</li><li><strong>JS 风格</strong>：2 空格缩进、单引号、分号、CommonJS</li><li><strong>不改 <code>platform/khy_platform/__init__.py</code></strong></li><li><strong>改完必跑</strong> <code>python scripts/hq_check.py</code></li><li><strong>软换行只用于全宽文本块</strong>：表格、边框等需要精确布局的组件仍使用硬换行</li></ol>
+<ol><li><strong>零盘符硬编码</strong>：一切路径从脚本自身位置推算（<code>hq_common.py</code> 已封装）</li><li><strong>向后兼容</strong>：所有增强都在环境变量门控下，默认 off</li><li><strong>JS 风格</strong>：2 空格缩进、单引号、分号、CommonJS</li><li><strong>不改 <code>platform/khy_platform/__init__.py</code></strong></li><li><strong>改完必跑</strong> <code>python core/scripts/hq_check.py</code></li><li><strong>软换行只用于全宽文本块</strong>：表格、边框等需要精确布局的组件仍使用硬换行</li></ol>
 <hr>
 <h2 id="验证命令">验证命令<a class="anchor" href="#验证命令" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">&lt;!-- IMPL-STATUS: todo --&gt;
 &lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
 &gt; **标记依据**：14 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 <span class="hljs-comment"># 全量检查</span>
-python scripts/hq_check.py
+python core/scripts/hq_check.py
 
 <span class="hljs-comment"># 单组件测试</span>
 node services/backend/src/cli/tui/ink-components/PromptFrame.js
@@ -112,7 +113,7 @@ npx eslint services/backend/src/cli/tui/ink-components/*.js</code></pre>
 <p><em>基于 <code>[DESIGN-ARCH-079] TUI界面设计规范.md</code> 第 12 节生成</em><br><em>最后更新：2026-09-08</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-106] 项目规范化总纲.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-106] 项目规范化总纲</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-108] CC-TUI复刻执行提示词.html"><div class="dir">下一篇 →</div><div class="ttl">CC TUI 复刻工程 — AI 执行提示词</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

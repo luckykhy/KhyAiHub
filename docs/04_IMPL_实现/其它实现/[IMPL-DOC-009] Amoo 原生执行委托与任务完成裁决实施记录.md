@@ -52,4 +52,4 @@
 
 ## 4. 证据
 
-`works/evidence/amoo-native-execution-20261203/`（验收完成后补全）。
+`core/works/evidence/amoo-native-execution-20261203/`（验收完成后补全）。

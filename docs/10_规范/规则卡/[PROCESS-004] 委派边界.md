@@ -15,7 +15,7 @@ status: active
 ssot: "docs/10_规范/其它规范/[DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.md"
 formerly: 无
 owner: governance-team
-enforcement: "scripts/ci/check-delegation-boundary.js / runtime/node/backend/src/services/externalAgentDirective.js"
+enforcement: "core/scripts/ci/check-delegation-boundary.js / core/runtime/node/backend/src/services/externalAgentDirective.js"
 ---
 
 # [PROCESS-004] 委派边界
@@ -25,7 +25,7 @@ enforcement: "scripts/ci/check-delegation-boundary.js / runtime/node/backend/src
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.md。
 
 ## 约束

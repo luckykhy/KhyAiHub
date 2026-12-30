@@ -182,10 +182,10 @@ daemon（ai-manage-daemon.js）：
 | # | 文件 | 行 | 改动 | 归属 |
 |---|---|---|---|---|
 | A1 | `services/backend/server.js` | `784-799` / `857-900` / `1040-1051` / `1156-1184` | 后台初始化全量 fire-and-forget；`/api/health` 只反映进程存活；新增 `/api/ready` | 3.1 |
-| A2 | `services/backend/scripts/ai-manage-daemon.js` | `669` / `695-700` / `784` | 等待判据改 `/api/health`；业务就绪异步补探 | 3.1 |
+| A2 | `services/backend/core/scripts/ai-manage-daemon.js` | `669` / `695-700` / `784` | 等待判据改 `/api/health`；业务就绪异步补探 | 3.1 |
 | A3 | `services/backend/server.js` | `1173-1183` | AKShare 标的同步**移出启动链**（已有每日 2:00 定时任务 `:1057-1068`，冷启那次是冗余的） | 3.1 |
 | B1 | `services/backend/src/services/domain/messaging/mcp/index.js` | `446-450` | 加整段墙钟上限；失败降级为「可选工具」语义 | 3.2 |
-| B2 | `services/backend/scripts/ai-manage-daemon.js` | `997-1003` | `startup-timeout` 人类可读段改写；`phase==='ready'` 时明示「启动已成功」 | 3.2 |
+| B2 | `services/backend/core/scripts/ai-manage-daemon.js` | `997-1003` | `startup-timeout` 人类可读段改写；`phase==='ready'` 时明示「启动已成功」 | 3.2 |
 | B3 | 调用 MCP `auto-connect` 的展示层（`aiManagementServer.js` 附近） | 【待定位】 | `✗` → `!` + 「可选工具，不影响使用」 | 3.2 |
 | C1 | `services/backend/src/cli/bootPhaseLine.js` | `55` | `PERCENT_TICK_MS` 250 → 120 | 3.3 |
 | C2 | `services/backend/src/cli/tui/ink-components/BootScreen.js` | `56` | `FRAME_MS` 核对规范后微调 | 3.3 |
@@ -330,7 +330,7 @@ grep -rn "'/api/health'\|\"/api/health\"\|/health" --include=*.js --include=*.vu
 | # | 文件 | 改动 |
 |---|------|------|
 | **A1** | `services/backend/server.js` | 新增 **`/api/ready`**（业务就绪，`_bootBusinessReady` 标志位，200/503）；`/healthz` 保持纯存活（不触 DB）；后台初始化完成后置位 |
-| **A2** | `services/backend/scripts/ai-manage-daemon.js` | `probeWebBackendHealth` 探测路径 `/api/health` → **`/healthz`**（存活级，快） |
+| **A2** | `services/backend/core/scripts/ai-manage-daemon.js` | `probeWebBackendHealth` 探测路径 `/api/health` → **`/healthz`**（存活级，快） |
 | **A2b** | `services/backend/src/cli/handlers/gatewayManageDaemon.js` | ~~`_collectManageHealth` 的 `apiReachable` 改探 `/healthz`~~ → **此项已撤回（原改动是错的）**，见下方更正说明 |
 
 > **Q1 的实际取向**：没有「改 `/api/health` 语义」（选项 A 的高风险动作），而是
@@ -364,7 +364,7 @@ grep -rn "'/api/health'\|\"/api/health\"\|/health" --include=*.js --include=*.vu
 |---|------|------|
 | **B1** | `services/backend/src/services/domain/messaging/mcp/autoConnect.js` | 新增两个**纯函数**（措辞真源）：`formatConnectFailure(failure, progress)` / `formatConnectFailureSummary(failures)` |
 | **B2** | `services/backend/src/services/aiManagementServer.js` | 两处失败文案改**引用**上面的真源（`✗` → `!` + 「可选工具，不影响使用」）；**不内联字符串**（避免措辞出现第二源） |
-| **B3** | `services/backend/scripts/ai-manage-daemon.js` | `startup-timeout` 的**人类可读段**改写：`phase==='ready'` 时明示「启动早已成功，此处仅因 Ns 内无会话接入而回收」；**machine key `startup-timeout` 一字未动** |
+| **B3** | `services/backend/core/scripts/ai-manage-daemon.js` | `startup-timeout` 的**人类可读段**改写：`phase==='ready'` 时明示「启动早已成功，此处仅因 Ns 内无会话接入而回收」；**machine key `startup-timeout` 一字未动** |
 
 ### 10.3.1 A3 / Q2（AKShare 冷启同步移出启动链）—— **已实施，且实测推翻了方案的 29s 数字**
 
@@ -503,4 +503,4 @@ findPython() 首次调用：  TRUST=1 → spawns=1 / 1618ms
 ## 十一、参考
 
 - 上游设计：[DESIGN-ARCH-169]（就绪信号后置，已实施） · [DESIGN-ARCH-115]（启动节拍真源） · [DESIGN-PERF-003]（首帧阻塞） · [DESIGN-PERF-004]（运行期节拍）
-- 关键代码：`services/backend/server.js` · `services/backend/scripts/ai-manage-daemon.js` · `services/backend/src/cli/handlers/gatewayManageDaemon.js` · `services/backend/src/services/domain/messaging/mcp/index.js` · `services/backend/src/cli/bootPhaseLine.js` · `services/backend/src/cli/startupBeats.js`
+- 关键代码：`services/backend/server.js` · `services/backend/core/scripts/ai-manage-daemon.js` · `services/backend/src/cli/handlers/gatewayManageDaemon.js` · `services/backend/src/services/domain/messaging/mcp/index.js` · `services/backend/src/cli/bootPhaseLine.js` · `services/backend/src/cli/startupBeats.js`

@@ -7,8 +7,8 @@
 > 状态：已实现过，实现已不在仓库（2026-10-18 校正，见上方标记校正说明）
 > 关联代码（**已随搬迁消失，下列为历史记录**）：`packaging/self-heal/templates/{entry.js,self_healer.js}`、`packaging/self-heal/build.sh`
 > 关联测试：`packaging/self-heal/test/self-heal.test.js`（16 用例绿，零网络/零真实安装）
-> 区分参照：`packaging/npm/scripts/devenv.js`（源端/开发期静默工具链自愈，**非**本规范范畴）
-> 安全门禁参照：`setup.py` EXCLUDE_PATTERNS、`scripts/release/build-and-audit-pip-purity.sh`
+> 区分参照：`packaging/npm/core/scripts/devenv.js`（源端/开发期静默工具链自愈，**非**本规范范畴）
+> 安全门禁参照：`setup.py` EXCLUDE_PATTERNS、`core/scripts/release/build-and-audit-pip-purity.sh`
 
 ## 1. 问题陈述（自调查痛点）
 
@@ -20,7 +20,7 @@
 3. **源端 Linux 包污染**：把 `.so` / `.dylib` / `__pycache__` / Linux 绝对路径打入分发包，
    目标 Windows/macOS 直接失效。
 
-自调查结论：现有 `packaging/npm/scripts/devenv.js` 是**源端/开发期**跨语言工具链自愈，用
+自调查结论：现有 `packaging/npm/core/scripts/devenv.js` 是**源端/开发期**跨语言工具链自愈，用
 `pip install -q`（**静默**，只装 build/twine/pytest），既不解析 app 的 `requirements.txt`，
 也无进度反馈、无 `--no-cache-dir`。本规范是**目标机/运行期**终端用户自愈，是新机制。
 

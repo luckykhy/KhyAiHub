@@ -24,10 +24,10 @@
 | 上游 | `Fokkyp/SoftwareCopyright-Skill`，SKILL.md 版本 `2.5`（plugin 清单 `2.2.0`） |
 | 钉子 | commit `947d5963194bfda8ce57b8b454b486f13359dee4`（2026-09-24） |
 | 镜像 | `luckykhy/SoftwareCopyright-Skill` HEAD 与上游同 commit，入库时无本地分叉 |
-| 许可证 | MIT（上游根 `LICENSE`，随包留存于 `scripts/copyright/LICENSE`） |
+| 许可证 | MIT（上游根 `LICENSE`，随包留存于 `core/scripts/copyright/LICENSE`） |
 | 借鉴方式 | `vendored`（整包保留、只读不改）—— B-M1 六条前置逐条满足，B-P3 由维护者批准 |
 | 官方包 | 无（npm 与 PyPI 均 404，实测），故依 B-M1 #2 不得走正常依赖安装 |
-| 入库范围 | 26 个上游文件：`SKILL.md` + `agents/` + `references/` + `scripts/` + `tests/` |
+| 入库范围 | 26 个上游文件：`SKILL.md` + `agents/` + `references/` + `core/scripts/` + `tests/` |
 | 未入库 | `生成demo/`（示例产物 433 KB）、`docs/screenshots/`（README 配图 1.3 MB）、`.claude-plugin/plugin.json`（单智能体专属打包清单）、`skills/` 符号链接 |
 | 登记处 | `SOURCING-PROVENANCE.json` 的 `ledger` + `observedVendorDirs`；`FEATURE-OWNERSHIP.json` 的 `software-copyright-materials` 域 |
 
@@ -35,20 +35,20 @@
 —— 上游仓库自身的 `core.autocrlf` 会把工作区渲染成 CRLF，取工作区会写入与上游不同的字节。
 本仓 `core.autocrlf=false` 且 `.gitattributes` 未对这些扩展名设 eol，故磁盘字节 = 提交字节 = 上游字节。
 
-## 二、落点为什么是 `scripts/copyright/`（不是 L6 `tools/`）
+## 二、落点为什么是 `core/scripts/copyright/`（不是 L6 `tools/`）
 
 层级判据上它是「只在开发期被手动调用、不参与运行时」的 L6 形态，**但实测否决了 `tools/`**：
 
 - `.gitignore:184` 忽略 `tools/deepseek-eyes/`，`git ls-files tools` 实测 **0 个跟踪文件**；
 - 埋在一个整目录被忽略的位置，约束在**新克隆机器上不存在**，直接违反多机自举
   与 `[DESIGN-DELIV-001]` D3「新克隆零缺件」；
-- `scripts/` 是 `[DESIGN-LAY-005]` §1.2 的**工程横切层**（「CI 守卫、公共库、维护」），
-  与既有 `scripts/evidence/`（`C-E4` 采集器）同族，且随 git 分发。
+- `core/scripts/` 是 `[DESIGN-LAY-005]` §1.2 的**工程横切层**（「CI 守卫、公共库、维护」），
+  与既有 `core/scripts/evidence/`（`C-E4` 采集器）同族，且随 git 分发。
 
 因此真源目录形状为：
 
 ```plain
-scripts/copyright/
+core/scripts/copyright/
 ├── LICENSE                            # 上游 MIT（B-M1 #4 同路径留存）
 ├── upstream-manifest.json             # 钉子 + 26 个文件的逐文件 sha256 + aggregate
 ├── repo-contract.md                   # 本仓口径覆盖层（§三）
@@ -61,7 +61,7 @@ scripts/copyright/
 
 ## 三、覆盖层：六处本仓口径 > 上游默认
 
-覆盖层载体是 `scripts/copyright/repo-contract.md`（**本仓自有文件，可自由编辑**）；
+覆盖层载体是 `core/scripts/copyright/repo-contract.md`（**本仓自有文件，可自由编辑**）；
 vendored 树依 B-M1 #5 不可改，所以任何口径修正**只能写在外层**。
 上游的选材脚本确实带前端偏好（`common.py` 的 `FRONTEND_EXTS`、
 `propose_code_selection.py` 的 `selection_tier=frontend`），
@@ -83,8 +83,8 @@ vendored 树依 B-M1 #5 不可改，所以任何口径修正**只能写在外层
 
 ## 四、使用方式（任何智能体生成材料前）
 
-1. 读 `scripts/copyright/vendor/software-copyright-materials/SKILL.md`（工作流与门禁）；
-2. **同时**读 `scripts/copyright/repo-contract.md`，冲突以覆盖层为准；
+1. 读 `core/scripts/copyright/vendor/software-copyright-materials/SKILL.md`（工作流与门禁）；
+2. **同时**读 `core/scripts/copyright/repo-contract.md`，冲突以覆盖层为准；
 3. `<PYTHON>` 取本仓实测可用的 Python（当前 3.11.9），`<SKILL_DIR>` 取上表的 vendor 目录；
 4. 逐阶段执行上游脚本，门禁一律停下等人；
 5. 正式产物落 `evidence/06_申报材料/`，并按 `C-MAT1` 复核四动作（名称/版本/截图/选材）。
@@ -95,7 +95,7 @@ vendored 树依 B-M1 #5 不可改，所以任何口径修正**只能写在外层
 
 ## 五、机器判据（并入 `PROCESS-010` 现有 S1 门，不新建规则）
 
-执行器仍是 `scripts/ci/check-copyright-readiness.js`（`npm run check:copyright`，
+执行器仍是 `core/scripts/ci/check-copyright-readiness.js`（`npm run check:copyright`，
 `STAGE='S1'` 恒 exit 0、只记录不阻断）。本篇新增四条 finding：
 
 | finding | 判什么 | 原发严重度 |
@@ -121,7 +121,7 @@ vendored 树依 B-M1 #5 不可改，所以任何口径修正**只能写在外层
   （`[DESIGN-LAY-002]` 归类矩阵），`npm run docs:build` 会在 `vendor/**/*.md` 旁就地产出孪生面。
   钉子按 `upstream-manifest.json` 的 `files[]` **逐文件**比对，不是按「目录里每个字节」比对，
   所以这些 `.html` 不算改动上游文件；巡检时也不得把它们当孤儿文件清理（HK-4）；
-- **整删可回滚**：`scripts/copyright/` 四件套可一次删除即完全退出，不留悬空引用
+- **整删可回滚**：`core/scripts/copyright/` 四件套可一次删除即完全退出，不留悬空引用
   （守卫对缺失目录只报 error finding，S1 下不阻断）。
 
 ## 七、B-P2 借鉴提案（六字段，登记于 `FEATURE-OWNERSHIP.json` 与本节前）
@@ -133,12 +133,12 @@ vendored 树依 B-M1 #5 不可改，所以任何口径修正**只能写在外层
    （仓外 `registration.json` vs 仓内 `COPYRIGHT.json`）需人手工 `sync_name.py` 同步；
 4. **许可证与代码性质**：MIT，核实位置 = 上游根 `LICENSE`（已同路径留存）；
 5. **借鉴方式**：`vendored`，判定依据 = B-M1 六条前置逐条满足（见 §一）；
-6. **落点与现有实现对比**：落点 `scripts/copyright/`；
+6. **落点与现有实现对比**：落点 `core/scripts/copyright/`；
    既有同类实现搜索结论 —— 仓内只有**登记侧**件（`COPYRIGHT.json`、`COPYRIGHT-MATERIALS.json`、
-   `scripts/ci/check-copyright-readiness.js`、`scripts/evidence/collect-contribution.js`），
+   `core/scripts/ci/check-copyright-readiness.js`、`core/scripts/evidence/collect-contribution.js`），
    **无**材料生成器；`khy skill` 相关命令管的是运行时技能包，不是本工具。
    故本提案是**补齐缺失环节**，不与之并存两份。
-7. **验收方式**：`node scripts/ci/check-copyright-readiness.js` 输出含
+7. **验收方式**：`node core/scripts/ci/check-copyright-readiness.js` 输出含
    `copyright-vendored-skill-ok`（26/26 一致）且无 `copyright-overlay-*` finding；
    改动 `vendor/` 内任一文件后该 finding 翻成 `copyright-vendored-skill`。
 
@@ -150,7 +150,7 @@ vendored 树依 B-M1 #5 不可改，所以任何口径修正**只能写在外层
 - 引用不重复：`[DESIGN-SOURCING-001]`（B-M1/B-P2/B-P3 判定逻辑）、
   `[DESIGN-LAY-005]`（横切层与落点门槛）、`[DESIGN-PROCESS-002]`（S1~S4 阶段）、
   `PROCESS-014`（规则棘轮）、`[DESIGN-DELIV-001]` D3；
-- 载体：`scripts/copyright/repo-contract.md`（可编辑覆盖层）+ `AGENTS.md` 规则 9（约束入口）。
+- 载体：`core/scripts/copyright/repo-contract.md`（可编辑覆盖层）+ `AGENTS.md` 规则 9（约束入口）。
 
 *创建：2026-09-29（vendored 入库当日）。人的意愿：用户原话要求「不是装到 ZCode，
 而是把这套 skill 变成 Khy OS 仓库的约束，让任何来改代码的智能体都必须遵守」。*

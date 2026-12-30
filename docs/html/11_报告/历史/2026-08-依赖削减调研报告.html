@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 2026-08-依赖削减调研报告.md -->
 <title>Khy-OS 依赖削减调研报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -87,7 +88,7 @@ npm <span class="hljs-built_in">test</span> -- --runInBand</code></pre>
 <ul><li>交付状态：阶段一调研与本轮阶段二低风险削减已完成；后续 P2 架构项保留为独立性能专项。</li><li><code>npm ls --all --json</code>：仅 1 个已知问题引用，即根 workspace junction 与 backend <code>file:./vendor/shared</code> 发布布局并存导致的 <code>@khy/shared@1.6.5 invalid</code>；无缺失依赖，且 shared 物理安装无重复。</li><li>Jest：除各执行项记录的定向回归外，P1-23 通过 21 suites / 232 tests，P1-24 通过 8 suites / 77 tests。</li><li><code>node:test</code>：P1-23 <code>reqUserId</code> 5/5，P1-24 bridge upload/download 2/2；P1-25 模型诊断 16/16；两类 runner 保持隔离。</li><li><code>node --check</code>：server、OpenTelemetry、Ink runtime、daily scheduler 与 SQLite adapter 全部通过。</li><li>默认安装树：<code>npm install --package-lock-only --ignore-scripts</code> 后审计 1,107 包；<code>npm prune --ignore-scripts</code> 移除 89 包。P1-25 两个原生包自身从默认树移除 98,757,369 bytes（94.18 MiB）。</li><li>最终根 <code>node_modules</code>（prune 后）：167,939,123 bytes；此前旧安装树为 958,278,359 bytes，旧树包含未由当前 lockfile 保持的残留内容，不能将全部差值归因于单项改造。</li><li>CLI <code>--help</code> 10 次中位数：173.77 ms；相对 P1-24 验收基线 168.10 ms 为 +3.37%，低于 5% 停止阈值。</li><li>当前 npm 审计口径：1,107 包，3 moderate，0 high/critical。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/历史/2026-08-项目规模报告.html"><div class="dir">← 上一篇</div><div class="ttl">Khy-OS 项目规模报告</div></a><a class="next" href="../../../../docs/html/11_报告/历史/2026-09-根目录补丁存档-归档记录.html"><div class="dir">下一篇 →</div><div class="ttl">2026-09 根目录补丁存档-归档记录</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

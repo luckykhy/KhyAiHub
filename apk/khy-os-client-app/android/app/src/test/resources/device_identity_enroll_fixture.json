@@ -1,0 +1,11 @@
+{
+  "ticket": "KHY-PAIR-2026-12-23-ABCD1234",
+  "deviceId": "d8e32686bbefd39f",
+  "ts": 1766500000000,
+  "sha256HexTicket": "0f42892f3ee583b4b5e8b72be0aa4d083551ea8f36197e899881df6e593fdf85",
+  "payload": "enroll|d8e32686bbefd39f|1766500000000|0f42892f3ee583b4b5e8b72be0aa4d083551ea8f36197e899881df6e593fdf85",
+  "publicKeySpkiBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsQ2nzi4Z8UKVZWfWF+dzyNst6o0EHIgGFLNQggARGnlyN0MUG7s7FAL9UOE304MTb5Ikq1uU0DA0GMhwj/BVXA==",
+  "privateKeyPkcs8Base64": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgQYAPnGz+ECkAUoXroGXtI7vO9RLtdRx9Q6V0bB6TyeqhRANCAASxDafOLhnxQpVlZ9YX53PI2y3qjQQciAYUs1CCABEaeXI3QxQbuzsUAv1Q4TfTgxNvkiSrW5TQMDQYyHCP8FVc",
+  "signatureBase64": "MEYCIQCJ5iMwIYHdVdXXF3Vs1rQPs0xTArmTFsYifIoz1iupSQIhAOAgPr6r73wtk8er+NBm1slUQC54gRlDOq0ftFnD3UKa",
+  "note": "Node crypto fixture: sha256(der)[0..8] hex deviceId; ECDSA P-256 DER signature over enrollSigningPayload"
+}

@@ -3,7 +3,7 @@ name: 内外 API 边界
 id: API-001
 domain: API
 nature: 约束为主
-scope: runtime/node/backend 的全部 API surface（内部 adapter 与外部 REST/SSE/WS/兼容 API）
+scope: core/runtime/node/backend 的全部 API surface（内部 adapter 与外部 REST/SSE/WS/兼容 API）
 priority: P1
 trigger: 把内部对象暴露为公开响应，或新增外部 API surface 时
 constraint: "内部 adapter 结果与外部 REST/SSE/WS/兼容 API 必须明确边界；外部变更不得以内部对象形状作为隐式契约。"
@@ -24,7 +24,7 @@ owner: backend-team
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/10_规范/DESIGN-API/[DESIGN-API-002] 外部错误信封与版本弃用政策.md §1。
 
 ## 约束

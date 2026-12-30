@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RESEARCH-029] amootool四项目调研与khyos-GUI与Amoo集成方案-2026-11-16.md -->
 <title>[RESEARCH-029] amootool 四项目调研与 khy-os GUI / Amoo 集成方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#research-029-amootool-四项目调研与-khy-os-gui-amoo-集成方案">[RESEARCH-029] amootool 四项目调研与 khy-os GUI / Amoo 集成方案</a></li><li class="lvl-2"><a href="#1-结论摘要">1. 结论摘要</a></li><li class="lvl-2"><a href="#2-四个项目是什么">2. 四个项目是什么</a></li><li class="lvl-3"><a href="#2-1-android-agent-kit-子模块-按四层结构">2.1 android-agent-kit 子模块（按四层结构）</a></li><li class="lvl-3"><a href="#2-2-amoo-dsh-phone-dsh-hiao-对外三张面">2.2 amoo-dsh / phone-dsh（hiao）对外三张面</a></li><li class="lvl-3"><a href="#2-3-命名澄清">2.3 命名澄清</a></li><li class="lvl-2"><a href="#3-khy-os-现状与缺口">3. khy-os 现状与缺口</a></li><li class="lvl-2"><a href="#4-集成方案-按优先级">4. 集成方案（按优先级）</a></li><li class="lvl-3"><a href="#p0-用-android-agent-kit-补-android-gui-不动手机-apk-纯桌面侧">P0 — 用 android-agent-kit 补 Android GUI（不动手机 APK，纯桌面侧）</a></li><li class="lvl-3"><a href="#p1-hiao-8898-作为第二手机目标-带治理的执行层">P1 — hiao `:8898` 作为第二手机目标（带治理的执行层）</a></li><li class="lvl-3"><a href="#p1-agentbus-车道体验补齐">P1 — agentbus 车道体验补齐</a></li><li class="lvl-3"><a href="#p2-kit-方法论反哺桌面-cua">P2 — kit 方法论反哺桌面 CUA</a></li><li class="lvl-2"><a href="#5-安全要点">5. 安全要点</a></li><li class="lvl-2"><a href="#6-合规与工程约束">6. 合规与工程约束</a></li><li class="lvl-2"><a href="#7-待决问题">7. 待决问题</a></li><li class="lvl-2"><a href="#8-附录-关键文件索引">8. 附录：关键文件索引</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="research-029-amootool-四项目调研与-khy-os-gui-amoo-集成方案">[RESEARCH-029] amootool 四项目调研与 khy-os GUI / Amoo 集成方案<a class="anchor" href="#research-029-amootool-四项目调研与-khy-os-gui-amoo-集成方案" aria-label="锚点">#</a></h1>
-<blockquote><p>日期：2026-11-16　状态：调研结论（未实施）<br>调研对象：<code>D:\Portable\amootool\</code> 下 4 个下载归档（解压于 <code>D:\Portable\amootool-extract\</code>）<br>对照对象：本仓 <code>apps/khyos-desktop/</code>、<code>runtime/node/backend/</code>、<code>delivery/mobile/</code><br>方法：双路只读调研（归档侧读 README/SPEC/docs；仓内摸 agentbus/amoo/GUI 现状），交叉比对后成文<br>定位：为「khy-os 如何更好地使用 GUI 与 amoo」给出接入点与优先级，不替代任何设计真源</p></blockquote>
+<blockquote><p>日期：2026-11-16　状态：调研结论（未实施）<br>调研对象：<code>D:\Portable\amootool\</code> 下 4 个下载归档（解压于 <code>D:\Portable\amootool-extract\</code>）<br>对照对象：本仓 <code>desktop/</code>、<code>core/runtime/node/backend/</code>、<code>core/delivery/mobile/</code><br>方法：双路只读调研（归档侧读 README/SPEC/docs；仓内摸 agentbus/amoo/GUI 现状），交叉比对后成文<br>定位：为「khy-os 如何更好地使用 GUI 与 amoo」给出接入点与优先级，不替代任何设计真源</p></blockquote>
 <hr>
 <h2 id="1-结论摘要">1. 结论摘要<a class="anchor" href="#1-结论摘要" aria-label="锚点">#</a></h2>
 <p>四个包里真正对 khy-os 有增量的是两个：</p>
@@ -55,11 +56,11 @@
 <h3 id="2-3-命名澄清">2.3 命名澄清<a class="anchor" href="#2-3-命名澄清" aria-label="锚点">#</a></h3>
 <ul><li><strong>amoo</strong> = STEPX Neo 设备内置智能体助手（Step AOS 生态），闭源商业产品。</li><li><strong>amoo-bridge-lite</strong> = 给 amoo 体系提供「手」的轻量能力桥（刻意收敛到只读 UI）。</li><li><strong>amoo-dsh / hiao</strong> = 给 amoo 体系提供「脑 + 手」的自管 agent 运行时，兼容 amoobridge 协议。</li><li><strong>desktop agentbus</strong>（本仓）= 桌面主进程经 adb forward 直连手机 Amoo 特权服务的车道，</li></ul>
 <p>协议 v3（4 字节大端长度 + JSON 信封，<code>chat.send/abort/history</code>、<code>sessions.reset</code>）。</p>
-<ul><li><strong>内核态 AgentBus</strong>（<code>runtime/boot/kernel/src/agentbus.c</code>，COM2 + COBS）与本主题无关。</li></ul>
+<ul><li><strong>内核态 AgentBus</strong>（<code>core/runtime/boot/kernel/src/agentbus.c</code>，COM2 + COBS）与本主题无关。</li></ul>
 <hr>
 <h2 id="3-khy-os-现状与缺口">3. khy-os 现状与缺口<a class="anchor" href="#3-khy-os-现状与缺口" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>缺口</th><th>现状证据</th></tr></thead><tbody><tr><td><strong>Android GUI 能力缺位</strong></td><td>手机 APK lite 无无障碍/截图；<code>runtime/node/backend/src/tools/AmooBridgeTool/index.js</code> 只有散落的 adb 原语（<code>uiautomator dump</code>/<code>input tap</code>），未封装成 agent 工具；<code>PhoneBridgeTool</code> 当前约 32 工具无 GUI 项</td></tr><tr><td>agentbus 车道全靠 env，UI 零配置</td><td><code>apps/khyos-desktop/src/main/agentbus/agentbusProtocol.ts:76-91</code> 只有 <code>KHY_AGENTBUS_*</code>；<code>AgentbusSection.tsx</code> 无串号输入框</td></tr><tr><td>agentbus 结果恒标「未验证」</td><td><code>apps/khyos-desktop/src/main/agentbus/index.ts</code> 结果带 <code>unverified: true</code>，无验证手段</td></tr><tr><td>agentbus 等待期进度不走秒</td><td><code>works/record/ai/audit-khy-os.md:1208</code>（<code>pullResult</code> 只在事件/挂载触发）</td></tr><tr><td>桌面 CUA 有 verify 相位但无具体算法</td><td><code>runtime/node/backend/src/tools/ComputerUseTool</code> + <code>services/domain/desktop/computerUse</code>（observe→think→act→verify，最多 30 轮）</td></tr><tr><td>浏览器未 agent 化</td><td><code>renderer/components/browser/BrowserPane.tsx</code> 是给人用的；无 CDP / <code>webContents.debugger</code> 接线</td></tr></tbody></table>
-<p>桌面 GUI 基础本身完整：<code>runtime/node/backend/src/services/domain/desktop/desktopControl/</code><br>含 screenCapture / inputController / windowController / formFiller / uiInspector /<br>a11yTreeProvider / workflowRecorder / voiceBridge，全部经 <code>safetyGate.js</code> 授权<br>（<code>KHY_DESKTOP_CONTROL</code> 默认 off；<code>ask</code> 会话首次审批、<code>strict</code> 每次审批；<br><code>KHY_DESKTOP_MAX_ACTUATIONS</code> 默认 500 熔断）。缺的是「点得准、点完能验证」的算法层。</p>
+<table><thead><tr><th>缺口</th><th>现状证据</th></tr></thead><tbody><tr><td><strong>Android GUI 能力缺位</strong></td><td>手机 APK lite 无无障碍/截图；<code>core/runtime/node/backend/src/tools/AmooBridgeTool/index.js</code> 只有散落的 adb 原语（<code>uiautomator dump</code>/<code>input tap</code>），未封装成 agent 工具；<code>PhoneBridgeTool</code> 当前约 32 工具无 GUI 项</td></tr><tr><td>agentbus 车道全靠 env，UI 零配置</td><td><code>desktop/src/main/agentbus/agentbusProtocol.ts:76-91</code> 只有 <code>KHY_AGENTBUS_*</code>；<code>AgentbusSection.tsx</code> 无串号输入框</td></tr><tr><td>agentbus 结果恒标「未验证」</td><td><code>desktop/src/main/agentbus/index.ts</code> 结果带 <code>unverified: true</code>，无验证手段</td></tr><tr><td>agentbus 等待期进度不走秒</td><td><code>core/works/record/ai/audit-khy-os.md:1208</code>（<code>pullResult</code> 只在事件/挂载触发）</td></tr><tr><td>桌面 CUA 有 verify 相位但无具体算法</td><td><code>core/runtime/node/backend/src/tools/ComputerUseTool</code> + <code>services/domain/desktop/computerUse</code>（observe→think→act→verify，最多 30 轮）</td></tr><tr><td>浏览器未 agent 化</td><td><code>renderer/components/browser/BrowserPane.tsx</code> 是给人用的；无 CDP / <code>webContents.debugger</code> 接线</td></tr></tbody></table>
+<p>桌面 GUI 基础本身完整：<code>core/runtime/node/backend/src/services/domain/desktop/desktopControl/</code><br>含 screenCapture / inputController / windowController / formFiller / uiInspector /<br>a11yTreeProvider / workflowRecorder / voiceBridge，全部经 <code>safetyGate.js</code> 授权<br>（<code>KHY_DESKTOP_CONTROL</code> 默认 off；<code>ask</code> 会话首次审批、<code>strict</code> 每次审批；<br><code>KHY_DESKTOP_MAX_ACTUATIONS</code> 默认 500 熔断）。缺的是「点得准、点完能验证」的算法层。</p>
 <hr>
 <h2 id="4-集成方案-按优先级">4. 集成方案（按优先级）<a class="anchor" href="#4-集成方案-按优先级" aria-label="锚点">#</a></h2>
 <h3 id="p0-用-android-agent-kit-补-android-gui-不动手机-apk-纯桌面侧">P0 — 用 android-agent-kit 补 Android GUI（不动手机 APK，纯桌面侧）<a class="anchor" href="#p0-用-android-agent-kit-补-android-gui-不动手机-apk-纯桌面侧" aria-label="锚点">#</a></h3>
@@ -74,14 +75,14 @@
 <p>落地要点：</p>
 <ul><li>优先内嵌 <code>uidref/js</code>、<code>screendiff/js</code>（零依赖），避免引入 Python 运行时；</li></ul>
 <p>screenpoint/pointparse 若暂不移植，先跑 <code>uidref/http_api.py</code>（本机回环 <code>:8770</code>）当 sidecar。</p>
-<ul><li>工具落点候选：<code>runtime/node/backend/src/tools/AndroidUiTool/</code>，门控沿用既有风格</li></ul>
+<ul><li>工具落点候选：<code>core/runtime/node/backend/src/tools/AndroidUiTool/</code>，门控沿用既有风格</li></ul>
 <p>（如 <code>KHY_ANDROID_UI_TOOL</code>），写操作默认回计划、需 <code>confirm</code>。</p>
 <ul><li>端口与 adb 路径走 <code>constants/serviceDefaults.js</code> + env，不硬编码（规则 1）。</li><li>vendored 代码按 <code>[DESIGN-SOURCING-001]</code> 登记借鉴来源，放 <code>vendor/</code> 类目录，</li></ul>
 <p>不进软著登记材料候选（<code>PROCESS-010</code> C-X3）。</p>
 <h3 id="p1-hiao-8898-作为第二手机目标-带治理的执行层">P1 — hiao <code>:8898</code> 作为第二手机目标（带治理的执行层）<a class="anchor" href="#p1-hiao-8898-作为第二手机目标-带治理的执行层" aria-label="锚点">#</a></h3>
-<p><code>runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js</code> 现在只有<br>StepBridge 一个 profile。新增 hiao profile：</p>
+<p><code>core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js</code> 现在只有<br>StepBridge 一个 profile。新增 hiao profile：</p>
 <ul><li><code>adb forward tcp:18998 tcp:8898</code>（具体端口走 serviceDefaults/env）；</li><li>Bearer 令牌来自手机 <code>/sdcard/hiao/token.txt</code>；</li><li>获得 ui_tap / ui_swipe / shot 的<strong>审批 + 租约 + 审计链</strong>能力，替代裸 adb 点屏；</li><li><code>agent_task</code> 可把整任务委托给手机端 agent；</li><li><code>POST /mcp</code> 可让 khy-os 把手机当 MCP 服务端消费。</li></ul>
-<p>接入前先确认与 <code>scripts/ci/check-no-shizuku-dependency.js</code> 无冲突（hiao 不用 Shizuku，<br>预期干净），并按 <code>DESIGN-ARCH-211/212</code> 的授权 broker 口径评估是否需登记。</p>
+<p>接入前先确认与 <code>core/scripts/ci/check-no-shizuku-dependency.js</code> 无冲突（hiao 不用 Shizuku，<br>预期干净），并按 <code>DESIGN-ARCH-211/212</code> 的授权 broker 口径评估是否需登记。</p>
 <h3 id="p1-agentbus-车道体验补齐">P1 — agentbus 车道体验补齐<a class="anchor" href="#p1-agentbus-车道体验补齐" aria-label="锚点">#</a></h3>
 <ol><li>设置页加串号选择 + 状态展示：复用 <code>agentbusTransport.ts:455-486</code> 已有的设备表只读</li></ol>
 <p>解析，保持「不替用户挑设备」的既有约定；</p>
@@ -113,10 +114,10 @@
 <p><strong>归档侧</strong></p>
 <ul><li><code>D:\Portable\amootool-extract\android-agent-kit-main\android-agent-kit-main\README.md</code>（四层结构）、<code>docs\AUDIT.md</code>、<code>uidref\http_api.py</code>、<code>uidref\js\</code>、<code>screendiff\js\</code></li><li><code>D:\Portable\amootool-extract\amoo-dsh-main\amoo-dsh-main\phone-dsh\docs\AMOO-INTEGRATION.md</code>（三张面）、<code>phone-dsh\specs\CONTRACT.md</code>、<code>docs\USER-GUIDE.md</code></li><li><code>D:\Portable\amootool-extract\amoo-bridge-lite-main\amoo-bridge-lite-main\README.md</code>、<code>ROADMAP.md</code></li><li><code>D:\Portable\amootool-extract\amoo-dsh-main\amoo-dsh-main\docs\ARCHITECTURE.md</code>（内部 RPC 形状，仅参考）</li></ul>
 <p><strong>本仓侧</strong></p>
-<ul><li><code>apps/khyos-desktop/src/main/agentbus/</code>（transport / protocol / round / client）</li><li><code>apps/khyos-desktop/src/main/agentbusBridge.ts</code>、<code>src/preload/agentbus.ts</code></li><li><code>apps/khyos-desktop/src/renderer/components/amoon/AgentbusSection.tsx</code>、<code>AmooSecretaryPane.tsx</code></li><li><code>runtime/node/backend/src/tools/AmooBridgeTool/index.js</code>、<code>PhoneBridgeTool/index.js</code></li><li><code>runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js</code></li><li><code>runtime/node/backend/src/services/domain/desktop/desktopControl/safetyGate.js</code></li><li><code>runtime/node/backend/src/tools/ComputerUseTool/</code>、<code>services/domain/desktop/computerUse/</code></li><li><code>docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-200] 对标 stepx 的 amoo 深度配合.md</code></li><li><code>works/record/ai/audit-khy-os.md:1208</code></li></ul>
+<ul><li><code>desktop/src/main/agentbus/</code>（transport / protocol / round / client）</li><li><code>desktop/src/main/agentbusBridge.ts</code>、<code>src/preload/agentbus.ts</code></li><li><code>desktop/src/renderer/components/amoon/AgentbusSection.tsx</code>、<code>AmooSecretaryPane.tsx</code></li><li><code>core/runtime/node/backend/src/tools/AmooBridgeTool/index.js</code>、<code>PhoneBridgeTool/index.js</code></li><li><code>core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js</code></li><li><code>core/runtime/node/backend/src/services/domain/desktop/desktopControl/safetyGate.js</code></li><li><code>core/runtime/node/backend/src/tools/ComputerUseTool/</code>、<code>services/domain/desktop/computerUse/</code></li><li><code>docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-200] 对标 stepx 的 amoo 深度配合.md</code></li><li><code>core/works/record/ai/audit-khy-os.md:1208</code></li></ul>
       </article>
-      <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-028] 大模型应用开发动手做AIAgent-方法论对khyos的价值-2026-11-04.html"><div class="dir">← 上一篇</div><div class="ttl">[RESEARCH-028] 《大模型应用开发：动手做 AI Agent》方法论对 khyos 的价值</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/00_INDEX_RESEARCH-总目录.html"><div class="dir">下一篇 →</div><div class="ttl">RESEARCH</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-028] 大模型应用开发动手做AIAgent-方法论对khyos的价值-2026-11-04.html"><div class="dir">← 上一篇</div><div class="ttl">[RESEARCH-028] 《大模型应用开发：动手做 AI Agent》方法论对 khyos 的价值</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-030] khyaihub-rust-anything重写适用性评估-2026-12-06.html"><div class="dir">下一篇 →</div><div class="ttl">[RESEARCH-030] khyaihub 是否适合 rust-anything 重写</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

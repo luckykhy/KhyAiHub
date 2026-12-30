@@ -1,17 +1,19 @@
 {
   "$schemaNote": "数据事实单一真源登记表（规则 LAYOUT-008，语义真源 docs/10_规范/DESIGN-LAY/[DESIGN-LAY-009] 数据单一真源与影子副本归并规范.md）。本表只登记「真源在哪、怎么取值、谁是授权镜像、影子副本到哪里找」，**一律不登记值本身** —— 值运行时从真源文件读。本表若也存一份值，它自己就成了第二真源，本守卫立刻失去意义。",
   "version": 1,
-  "updated": "2026-11-02",
+  "updated": "2026-12-30",
   "scan": {
     "$note": "语料范围：代码与 JSON。文档里的数值主张由 DOCS-006 / DOCS-007 负责，本表不重复判（两份真源各自负责一件事，比互相覆盖更稳）。测试目录不进语料 —— 测试固定规范值是防护，不是第二真源（与 AGENTS.md 端点检查豁免同款理由）。",
     "include": [
-      "runtime/",
-      "delivery/",
-      "apps/",
-      "scripts/",
-      "tools/",
-      "works/ship/",
-      "entries/",
+      "core/runtime/",
+      "terminal/",
+      "core/delivery/",
+      "web/",
+      "desktop/",
+      "apk/",
+      "core/scripts/",
+      "core/works/ship/",
+      "core/entries/",
       "docs/10_规范/registry/"
     ],
     "exclude": [
@@ -128,44 +130,49 @@
       "title": "版本态机读真源"
     },
     {
-      "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+      "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
       "kind": "code",
       "title": "服务默认值单一真源（端点与端口）"
     },
     {
-      "path": "delivery/channel/khyquant/frontend/src/constants/serviceDefaults.js",
+      "path": "core/delivery/channel/khyquant/frontend/src/constants/serviceDefaults.js",
       "kind": "code",
       "title": "前端侧服务默认值（跨包镜像，事实的授权镜像见 facts[]）"
     },
     {
-      "path": "runtime/node/backend/src/services/gateway/providerPresets.js",
+      "path": "core/runtime/node/backend/src/services/gateway/providerPresets.js",
       "kind": "code",
       "title": "供应商预设端点真源"
     },
     {
-      "path": "runtime/node/backend/src/utils/flagRegistry/index.js",
+      "path": "core/runtime/node/backend/src/utils/flagRegistry/index.js",
       "kind": "code",
       "title": "KHY_* flag 中央注册表真源"
     },
     {
-      "path": "runtime/node/backend/src/services/domain/catalog/capabilityMatrix/index.js",
+      "path": "core/runtime/node/backend/src/services/domain/catalog/capabilityMatrix/index.js",
       "kind": "code",
       "title": "能力矩阵真源"
     },
     {
-      "path": "runtime/node/backend/src/utils/dataHome.js",
+      "path": "core/runtime/node/backend/src/utils/dataHome.js",
       "kind": "code",
       "title": "数据家寻址解析器真源（B8 根因修复处）"
     },
     {
-      "path": "scripts/release/canary-manifest.json",
+      "path": "core/scripts/release/canary-manifest.json",
       "kind": "json",
       "title": "源码金丝雀 marker 台账真源（[DESIGN-ARCH-199]；file→marker→sha256 按批次追加，stamp/verify/report 与取证流程的唯一消费源；APK 层值与其接收人映射刻意不入此文件，落 works/data/khy/canary/ledger.jsonl——两层载体分离，公开面不携带身份语义）"
     },
     {
       "path": "docs/10_规范/registry/KNOWN-EXCEPTIONS.json",
       "kind": "json",
-      "title": "网络绑定与对外监听例外登记表（D6/T6；id/target/kind/value/owner/reason/expiry/reverify，消费者 scripts/ci/check-core-boundary.js --lan）"
+      "title": "网络绑定与对外监听例外登记表（D6/T6；id/target/kind/value/owner/reason/expiry/reverify，消费者 core/scripts/ci/check-core-boundary.js --lan）"
+    },
+    {
+      "path": "apk/khy-os-client-app/assets/market_sources.json",
+      "kind": "json",
+      "title": "手机内置插件源清单（serviceDefaults 的授权镜像）"
     }
   ],
   "facts": [
@@ -173,19 +180,19 @@
       "id": "ai-backend-port",
       "title": "AI 管理后端默认端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "AI_BACKEND_DEFAULT_PORT"
       },
       "mirrors": [
         {
-          "path": "delivery/channel/web/ai-frontend/backendDiscovery.mjs",
+          "path": "web/ai-frontend/backendDiscovery.mjs",
           "kind": "js-const",
           "pointer": "DEFAULT_BACKEND_PORT",
           "reason": "前端是独立 npm 包，不能 require 后端常量；该文件自身注释也承认这是镜像。镜像须与真源锁步。"
         },
         {
-          "path": "runtime/node/ai-backend/server.js",
+          "path": "core/runtime/node/ai-backend/server.js",
           "kind": "js-const",
           "pointer": "PORT",
           "reason": "ai-backend 与 backend 是并列的独立包（各自 package.json、各自版本轨道），不能跨包 require。"
@@ -201,9 +208,9 @@
           "api-port"
         ],
         "paths": [
-          "runtime/node/backend/",
-          "runtime/node/ai-backend/",
-          "delivery/"
+          "core/runtime/node/backend/",
+          "core/runtime/node/ai-backend/",
+          "core/delivery/"
         ],
         "exclude": [
           "**/tests/**",
@@ -218,19 +225,19 @@
       "id": "web-frontend-port",
       "title": "AI 前端 dev-server 基准端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "WEB_FRONTEND_PORT"
       },
       "mirrors": [
         {
-          "path": "delivery/channel/khyquant/frontend/src/constants/serviceDefaults.js",
+          "path": "core/delivery/channel/khyquant/frontend/src/constants/serviceDefaults.js",
           "kind": "js-const",
           "pointer": "AI_FRONTEND_BASE_PORT",
           "reason": "前端独立包，不能 import 后端常量；基准端口允许漂移但基准值必须一致。"
         },
         {
-          "path": "delivery/channel/web/ai-frontend/frontendRuntime.mjs",
+          "path": "web/ai-frontend/frontendRuntime.mjs",
           "kind": "js-const",
           "pointer": "DEFAULT_FRONTEND_PORT",
           "reason": "前端独立包的 dev-server 解析器，与 backendDiscovery.mjs 同属不可 import 的一侧。"
@@ -245,8 +252,8 @@
           "DEFAULT_FRONTEND_PORT"
         ],
         "paths": [
-          "runtime/node/backend/",
-          "delivery/"
+          "core/runtime/node/backend/",
+          "core/delivery/"
         ],
         "exclude": [
           "**/tests/**",
@@ -259,13 +266,13 @@
       "id": "web-frontend-port-window",
       "title": "AI 前端端口漂移扫描窗口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "WEB_FRONTEND_PORT_WINDOW"
       },
       "mirrors": [
         {
-          "path": "delivery/channel/khyquant/frontend/src/constants/serviceDefaults.js",
+          "path": "core/delivery/channel/khyquant/frontend/src/constants/serviceDefaults.js",
           "kind": "js-const",
           "pointer": "AI_FRONTEND_SCAN_WINDOW",
           "reason": "前端独立包，扫描窗口须与后端基准端口窗口同量级。"
@@ -278,8 +285,8 @@
           "KHY_FRONTEND_PORT_WINDOW"
         ],
         "paths": [
-          "runtime/node/backend/",
-          "delivery/"
+          "core/runtime/node/backend/",
+          "core/delivery/"
         ],
         "exclude": [
           "**/tests/**",
@@ -291,7 +298,7 @@
       "id": "bridge-port",
       "title": "协作 bridge server 默认端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "BRIDGE_DEFAULT_PORT"
       },
@@ -301,8 +308,8 @@
           "BRIDGE_DEFAULT_PORT"
         ],
         "paths": [
-          "runtime/node/backend/src/",
-          "runtime/node/backend/scripts/"
+          "core/runtime/node/backend/src/",
+          "core/scripts/"
         ],
         "exclude": [
           "**/tests/**",
@@ -316,7 +323,7 @@
       "id": "remote-control-port",
       "title": "移动端远程控制默认端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "REMOTE_DEFAULT_PORT"
       },
@@ -327,9 +334,9 @@
           "KHY_REMOTE_PORT"
         ],
         "paths": [
-          "runtime/node/backend/src/",
-          "runtime/node/backend/scripts/",
-          "apps/khyos-desktop/src/"
+          "core/runtime/node/backend/src/",
+          "core/scripts/",
+          "desktop/src/"
         ],
         "exclude": [
           "**/tests/**",
@@ -342,7 +349,7 @@
       "id": "phone-bridge-port",
       "title": "手机桥接默认端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "PHONE_BRIDGE_DEFAULT_PORT"
       },
@@ -354,7 +361,7 @@
           "BRIDGE_PORT"
         ],
         "paths": [
-          "runtime/node/backend/src/services/domain/network/"
+          "core/runtime/node/backend/src/services/domain/network/"
         ],
         "exclude": [
           "**/tests/**",
@@ -368,13 +375,13 @@
       "id": "inference-server-port",
       "title": "本地推理服务默认端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "INFERENCE_SERVER_PORT"
       },
       "mirrors": [
         {
-          "path": "runtime/node/backend/inference_server.py",
+          "path": "core/runtime/node/backend/inference_server.py",
           "kind": "py-const",
           "pointer": "DEFAULT_PORT",
           "reason": "Python 进程不能 require JS 常量，只能自己读同一个环境变量名并带同一个默认值。"
@@ -385,7 +392,7 @@
           "INFERENCE_SERVER_PORT"
         ],
         "paths": [
-          "runtime/node/backend/"
+          "core/runtime/node/backend/"
         ],
         "exclude": [
           "**/tests/**",
@@ -414,22 +421,22 @@
       "id": "ollama-port",
       "title": "Ollama 默认端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "DEFAULT_OLLAMA_PORT"
       },
       "mirrors": [
         {
-          "path": "delivery/channel/mobile/khy-os-client-app/lib/core/config/endpoint_defaults.dart",
+          "path": "apk/khy-os-client-app/lib/core/config/endpoint_defaults.dart",
           "kind": "text-const",
           "pointer": "kDefaultOllamaBaseUrl",
           "reason": "手机端 Dart 包无法 import 后端常量；该文件自述是「第三方服务默认端点的单一真源」，镜像须与后端端口锁步。"
         },
         {
-          "path": "delivery/extension/tools/khy-markdown/khyos-md-bridge.js",
+          "path": "core/delivery/extension/tools/khy-markdown/khyos-md-bridge.js",
           "kind": "js-const",
           "pointer": "OLLAMA_DEFAULT_PORT",
-          "reason": "delivery/extension 是独立交付层，不能跨层 require 后端常量（LAYOUT 跨层 require 红线）；故此处具名声明为授权镜像，由守卫强制与后端端口锁步。"
+          "reason": "core/delivery/extension 是独立交付层，不能跨层 require 后端常量（LAYOUT 跨层 require 红线）；故此处具名声明为授权镜像，由守卫强制与后端端口锁步。"
         }
       ],
       "detect": {
@@ -440,9 +447,9 @@
           "OLLAMA_DEFAULT_PORT"
         ],
         "paths": [
-          "runtime/node/backend/",
-          "runtime/node/ai-backend/",
-          "delivery/"
+          "core/runtime/node/backend/",
+          "core/runtime/node/ai-backend/",
+          "core/delivery/"
         ],
         "exclude": [
           "**/tests/**",
@@ -457,7 +464,7 @@
       "id": "backend-port",
       "title": "后端 Express 监听端口",
       "ssot": {
-        "path": "runtime/node/backend/src/constants/serviceDefaults.js",
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
         "kind": "js-const",
         "pointer": "BACKEND_PORT"
       },
@@ -469,9 +476,12 @@
           "KHY_BACKEND_PORT"
         ],
         "paths": [
-          "runtime/node/backend/",
-          "delivery/",
-          "apps/"
+          "core/runtime/node/backend/",
+          "terminal/",
+          "core/delivery/",
+          "web/",
+          "desktop/",
+          "apk/"
         ],
         "exclude": [
           "**/tests/**",
@@ -486,7 +496,7 @@
       "id": "amoo-tool-contract",
       "title": "Amoo / 手机桥工具名与风险契约（纯数据投影）",
       "ssot": {
-        "path": "runtime/node/backend/src/services/domain/network/amoo/amooToolContract.json",
+        "path": "core/runtime/node/backend/src/services/domain/network/amoo/amooToolContract.json",
         "kind": "json-count",
         "pointer": "/tools"
       },
@@ -496,7 +506,7 @@
         "paths": []
       },
       "exempt": true,
-      "exemptReason": "**豁免影子副本判定**，理由：契约文件是五份工具清单的**投影**，不是它们任何一份的副本。投影源分别是 amooBridgePolicy.BRIDGE_TOOLS（PC 执行闸 22 项）、phoneBridgeCatalog 的目录（32 项）、协作桥 contracts.TOOL_SPECS（12 项 wire 工具）、手机端 Tools.NAMES（48 项）与 LoopModes.KNOWN_TOOLS（36 项）——五份清单分属四棵树（backend / delivery-extension / delivery-mobile / android），**物理上无法 import**（跨层 require 是 LAYOUT 红线，跨语言更无共享模块），故投影必须落成一份独立文件。豁免的边界：契约**不新增任何可调用能力**（不进 BRIDGE_TOOLS、不进手机端 Tools.NAMES、不进桥的 12 项 wire 面），各端清单仍是各自执行面的真源；锁步由 runtime/node/backend/src/services/domain/network/amoo/amooToolContract.test.js 的比对测试承担（口径 **D1-1 部分**：契约 + 比对测试已落地，**D1-2 三端从契约读、删各自 local 常量尚未做**，不得记为完成）。本条只登记「真源在哪」，不登记工具名与风险档的值本身。",
+      "exemptReason": "**豁免影子副本判定**，理由：契约文件是五份工具清单的**投影**，不是它们任何一份的副本。投影源分别是 amooBridgePolicy.BRIDGE_TOOLS（PC 执行闸 22 项）、phoneBridgeCatalog 的目录（32 项）、协作桥 contracts.TOOL_SPECS（12 项 wire 工具）、手机端 Tools.NAMES（48 项）与 LoopModes.KNOWN_TOOLS（36 项）——五份清单分属四棵树（backend / delivery-extension / delivery-mobile / android），**物理上无法 import**（跨层 require 是 LAYOUT 红线，跨语言更无共享模块），故投影必须落成一份独立文件。豁免的边界：契约**不新增任何可调用能力**（不进 BRIDGE_TOOLS、不进手机端 Tools.NAMES、不进桥的 12 项 wire 面），各端清单仍是各自执行面的真源；锁步由 core/runtime/node/backend/src/services/domain/network/amoo/amooToolContract.test.js 的比对测试承担（口径 **D1-1 部分**：契约 + 比对测试已落地，**D1-2 三端从契约读、删各自 local 常量尚未做**，不得记为完成）。本条只登记「真源在哪」，不登记工具名与风险档的值本身。",
       "note": "登记为真源的是**这份契约文件本身**（它是什么、覆盖什么、谁读它）；契约内容与各端清单的关系见 exemptReason。detect.identifiers 留空：本仓事实的影子副本扫描靠标识符锚点，而工具名清单是**集合**（随端演进增删），用标识符锚会把正常的清单增删误判成影子副本；集合漂移改由契约比对测试判（那条测试会因任一端多出/少掉一个工具名而红）。"
     },
     {
@@ -526,6 +536,98 @@
         "identifiers": []
       },
       "note": "词表是「定义在哪」而不是「值在哪」，故只锁长度：capabilities 实际条数必须等于 meta.capabilityCount（declaredPointer 自洽判据）。mirrors 留空的理由：[DESIGN-ARCH-221] §9.1 的 plugin-sdk 分发副本随 khy.terminal.json 方案一并撤销（[DESIGN-ARCH-226] §4.2 裁决一），生态分发形态待第 6 段定案后补 mirror 与字节级比对。内容级（改一条能力的语义/枚举）本 fact 看不见，靠 check-core-boundary 的 terminal-capability-gap 与人工评审。"
+    },
+    {
+      "id": "market-source-stepfun",
+      "title": "StepFun 插件市场源地址",
+      "ssot": {
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
+        "kind": "js-const",
+        "pointer": "STEPFUN_OPENCLAW_MARKET_BASE_URL"
+      },
+      "mirrors": [
+        {
+          "path": "apk/khy-os-client-app/assets/market_sources.json",
+          "kind": "json-pointer",
+          "pointer": "/sources/0/baseUrls/0",
+          "reason": "Flutter APK 是独立包，运行期不能 require 后端常量；内置源清单随包分发，须与 serviceDefaults 锁步。"
+        }
+      ],
+      "detect": {
+        "identifiers": [
+          "STEPFUN_OPENCLAW_MARKET_BASE_URL"
+        ]
+      },
+      "note": "手机直连市场内置源授权镜像；另以 Dart/Node 契约测试逐项比对，避免只锁单个常量而漏掉列表其它元素。"
+    },
+    {
+      "id": "market-source-open-vsx",
+      "title": "Open VSX 插件市场源地址",
+      "ssot": {
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
+        "kind": "js-const",
+        "pointer": "VSCODE_OPEN_VSX_BASE_URL"
+      },
+      "mirrors": [
+        {
+          "path": "apk/khy-os-client-app/assets/market_sources.json",
+          "kind": "json-pointer",
+          "pointer": "/sources/1/baseUrls/0",
+          "reason": "Flutter APK 是独立包，运行期不能 require 后端常量；内置源清单随包分发，须与 serviceDefaults 锁步。"
+        }
+      ],
+      "detect": {
+        "identifiers": [
+          "VSCODE_OPEN_VSX_BASE_URL"
+        ]
+      },
+      "note": "手机直连市场内置源授权镜像；另以 Dart/Node 契约测试逐项比对，避免只锁单个常量而漏掉列表其它元素。"
+    },
+    {
+      "id": "market-source-kimi-raw",
+      "title": "Kimi GitHub raw 基址",
+      "ssot": {
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
+        "kind": "js-const",
+        "pointer": "KIMI_CODE_RAW_BASE_URL"
+      },
+      "mirrors": [
+        {
+          "path": "apk/khy-os-client-app/assets/market_sources.json",
+          "kind": "json-pointer",
+          "pointer": "/sources/2/rawBaseUrl",
+          "reason": "Flutter APK 是独立包，运行期不能 require 后端常量；内置源清单随包分发，须与 serviceDefaults 锁步。"
+        }
+      ],
+      "detect": {
+        "identifiers": [
+          "KIMI_CODE_RAW_BASE_URL"
+        ]
+      },
+      "note": "手机直连市场内置源授权镜像；另以 Dart/Node 契约测试逐项比对，避免只锁单个常量而漏掉列表其它元素。"
+    },
+    {
+      "id": "market-source-mcp-registry",
+      "title": "MCP Registry 源地址",
+      "ssot": {
+        "path": "core/runtime/node/backend/src/constants/serviceDefaults.js",
+        "kind": "js-const",
+        "pointer": "MCP_REGISTRY_BASE_URL"
+      },
+      "mirrors": [
+        {
+          "path": "apk/khy-os-client-app/assets/market_sources.json",
+          "kind": "json-pointer",
+          "pointer": "/sources/3/baseUrls/0",
+          "reason": "Flutter APK 是独立包，运行期不能 require 后端常量；内置源清单随包分发，须与 serviceDefaults 锁步。"
+        }
+      ],
+      "detect": {
+        "identifiers": [
+          "MCP_REGISTRY_BASE_URL"
+        ]
+      },
+      "note": "手机直连市场内置源授权镜像；另以 Dart/Node 契约测试逐项比对，避免只锁单个常量而漏掉列表其它元素。"
     }
   ]
 }

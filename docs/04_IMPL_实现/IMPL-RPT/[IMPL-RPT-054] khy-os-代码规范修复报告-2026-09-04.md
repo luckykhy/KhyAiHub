@@ -50,7 +50,7 @@
 
 **问题**：739 个 console.log/warn/error 语句未包装在 DEV 检查中
 
-**修复工具**：`scripts/frontend/cleanup-console.js`
+**修复工具**：`core/scripts/frontend/cleanup-console.js`
 
 **修复结果**：
 - 处理文件：322 个
@@ -63,7 +63,7 @@
 
 **问题**：864 个硬编码颜色值未使用 CSS 变量
 
-**修复工具**：`scripts/frontend/fix-hardcoded-colors.js`
+**修复工具**：`core/scripts/frontend/fix-hardcoded-colors.js`
 
 **修复结果**：
 - 处理文件：331 个
@@ -86,7 +86,7 @@
 
 **问题**：22 个废弃服务文件的注释包含乱码
 
-**修复工具**：`scripts/backend/fix-deprecated-encoding.js`
+**修复工具**：`core/scripts/backend/fix-deprecated-encoding.js`
 
 **修复结果**：
 - 总文件数：24 个

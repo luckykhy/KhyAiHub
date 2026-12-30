@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: stage4-verification.md -->
+<title>阶段 4 报告 — 验证与截图 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>tui-command-palette<span class="sep">›</span>阶段 4 报告 — 验证与截图</div>
+      <header class="hero reveal"><h1>阶段 4 报告 — 验证与截图</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#阶段-4-报告-验证与截图">阶段 4 报告 — 验证与截图</a></li><li class="lvl-2"><a href="#1-截图">1. 截图</a></li><li class="lvl-2"><a href="#2-机器断言-tools-assert-panel-js">2. 机器断言（`tools/assert-panel.js`）</a></li><li class="lvl-2"><a href="#3-真-app-键盘流程-tools-app-flow-js">3. 真 App 键盘流程（`tools/app-flow.js`）</a></li><li class="lvl-3"><a href="#3-1-这条探针抓出来的三个真缺陷-都已修">3.1 这条探针抓出来的三个真缺陷（都已修）</a></li><li class="lvl-3"><a href="#3-2-探针本身的两个坑-写下来免得下次再踩">3.2 探针本身的两个坑（写下来免得下次再踩）</a></li><li class="lvl-3"><a href="#3-3-一个被探针纠正的-规格理解">3.3 一个被探针纠正的「规格理解」</a></li><li class="lvl-2"><a href="#4-单测">4. 单测</a></li><li class="lvl-2"><a href="#5-既有测试">5. 既有测试</a></li><li class="lvl-2"><a href="#6-npm-run-check">6. `npm run check:*`</a></li><li class="lvl-2"><a href="#7-门控与棘轮">7. 门控与棘轮</a></li><li class="lvl-2"><a href="#8-清理">8. 清理</a></li><li class="lvl-2"><a href="#9-遗留-不在本次范围内">9. 遗留（不在本次范围内）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="阶段-4-报告-验证与截图">阶段 4 报告 — 验证与截图<a class="anchor" href="#阶段-4-报告-验证与截图" aria-label="锚点">#</a></h1>
+<h2 id="1-截图">1. 截图<a class="anchor" href="#1-截图" aria-label="锚点">#</a></h2>
+<p>工具链（<code>core/works/record/ai/tui-command-palette/tools/</code>）：</p>
+<pre><code>ink 真渲染 → ANSI 帧 → SVG（像素级字符网格）→ Edge headless → PNG</code></pre>
+<ul><li><code>render-frames.js</code>：<strong>真 ink</strong>（<code>inkRuntime</code> + <code>debug:true</code> 让 ink 每帧写「完整帧」），</li></ul>
+<p>用假的 stdout 接住字节；画面 = 真的两块：<code>&lt;CompletionMenu&gt;</code> + <code>&lt;PromptFrame&gt;</code>（无边框形态）。</p>
+<ul><li><code>ansi2svg.js</code>：ANSI → SVG。<strong>不用 HTML</strong>：HTML 里等宽字体的字宽取决于本机装了什么字体，</li></ul>
+<p>字符网格会漂（CJK 宽窄也不受控）；SVG 里每个字符自己带 x 坐标，格宽由我们定 ⇒ 跨机器可复现。</p>
+<ul><li><code>shots.js</code>：一次产完全部场景 + 每张图的账本/画面对照。</li></ul>
+<table><thead><tr><th>截图</th><th>场景</th><th>账本</th><th>画面</th></tr></thead><tbody><tr><td><code>shots/01-home-80.png</code></td><td><code>/</code> 首页（分组 + 最近使用）· 80 列</td><td>18</td><td>19（含输入行）</td></tr><tr><td><code>shots/02-filter-80.png</code></td><td><code>/mo</code> 过滤 · 80 列</td><td>15</td><td>16</td></tr><tr><td><code>shots/03-param-80.png</code></td><td><code>/mode </code> 参数提示模式 · 80 列</td><td>7</td><td>8</td></tr><tr><td><code>shots/04-home-160.png</code></td><td><code>/</code> 首页 · 160 列</td><td>18</td><td>19</td></tr><tr><td><code>shots/05-filter-160.png</code></td><td><code>/mo</code> 过滤 · 160 列</td><td>15</td><td>16</td></tr><tr><td><code>shots/06-home-80-selected.png</code></td><td>首页选中第 6 条（浅灰底 + 加粗白字）· 80 列</td><td>18</td><td>19</td></tr></tbody></table>
+<blockquote><p>账本 = <code>menuRowCount()</code>；画面 = 实际画出的行数（含输入行那一行，故比账本多 1）。<br><strong>账本必须 == 画出的菜单行数</strong> —— 少扣一行 = 主内容槽多报一行 = 备用缓冲区下整片转录被抹掉（BUG-59/60）。</p></blockquote>
+<p>每张图旁边有同名 <code>.md</code>（纯文本画面 + 账本/画面对照）与 <code>.svg</code>（可再编辑）。</p>
+<h2 id="2-机器断言-tools-assert-panel-js">2. 机器断言（<code>tools/assert-panel.js</code>）<a class="anchor" href="#2-机器断言-tools-assert-panel-js" aria-label="锚点">#</a></h2>
+<p><strong>36/36 通过</strong>（5 个场景 × 7 类判据）：</p>
+<table><thead><tr><th>判据</th><th>内容</th></tr></thead><tbody><tr><td>A1</td><td>无分页字样（<code>第 N/M 页</code> / <code>匹配 N 条</code>）</td></tr><tr><td>A2</td><td>选中行不是蓝底反色（legacy 的 <code>\x1b[46m</code> 一律不出现）</td></tr><tr><td>A2b</td><td>选中行<strong>确实是</strong>浅灰底（<code>\x1b[100m</code> 出现）</td></tr><tr><td>A3</td><td>命令列起始列固定（内容区第 6 列，逐行一致）</td></tr><tr><td>A3b</td><td>说明列起始列固定（内容区第 44 列，逐行一致）</td></tr><tr><td>A4</td><td>说明列起始列在 80 与 160 列下<strong>相同</strong>（都是 44）</td></tr><tr><td>A5</td><td>输入行没有 <code>&gt;/_</code> 残影（提示符 <code>› </code> + 块状光标）</td></tr><tr><td>A6</td><td>账本 == 画出的菜单行数</td></tr></tbody></table>
+<blockquote><p>列位置的量法不靠「猜哪一段是说明」：拿<strong>行模型里的命令名与说明</strong>去画面里定位，<br>定位到的列号处处一致 —— 猜错了会立刻暴露成 FAIL，不会静默通过。</p></blockquote>
+<h2 id="3-真-app-键盘流程-tools-app-flow-js">3. 真 App 键盘流程（<code>tools/app-flow.js</code>）<a class="anchor" href="#3-真-app-键盘流程-tools-app-flow-js" aria-label="锚点">#</a></h2>
+<p>挂载<strong>真的 <code>&lt;App&gt;</code></strong>（假 stdin/stdout + 真 ink），从 ink 的字节流里读回屏上的事实。<br><strong>9/9 通过</strong>（连跑 3 次稳定）：</p>
+<table><thead><tr><th>#</th><th>断言</th><th>屏上事实</th></tr></thead><tbody><tr><td>①</td><td>敲 <code>/</code> → 面板出现</td><td>底栏「命令 · 260 条」</td></tr><tr><td>①b</td><td>底栏有关闭提示</td><td>「Esc 关闭」</td></tr><tr><td>①c</td><td>旧的分页字样消失</td><td>无「第 N/M 页」/「匹配 N 条」</td></tr><tr><td>②</td><td>过滤生效</td><td>候选收敛且<strong>前缀命中项排在关键字命中项之前</strong></td></tr><tr><td>③</td><td>Esc → 清过滤、退回首页</td><td>输入行回到 <code>› /</code>，面板仍在</td></tr><tr><td>④</td><td>→ → 分组跳转</td><td>底栏上方的完整说明行换成另一组的命令</td></tr><tr><td>⑤</td><td>Enter → <strong>补全</strong>而不是执行</td><td>输入行变成 <code>› /model</code>，转录区没有命令执行痕迹</td></tr><tr><td>⑥</td><td><code>/mode </code> → 参数提示模式</td><td>底栏「取值 · N 个」</td></tr><tr><td>⑥b</td><td>Tab → 循环枚举值</td><td>高亮行（浅灰底）从 show 移到 init</td></tr></tbody></table>
+<h3 id="3-1-这条探针抓出来的三个真缺陷-都已修">3.1 这条探针抓出来的三个真缺陷（都已修）<a class="anchor" href="#3-1-这条探针抓出来的三个真缺陷-都已修" aria-label="锚点">#</a></h3>
+<p>前面几轮的单测与静态断言全绿，但<strong>真 App 里按键盘，什么都没发生</strong>——三处原因：</p>
+<table><thead><tr><th>#</th><th>缺陷</th><th>症状</th><th>修法</th></tr></thead><tbody><tr><td>D1</td><td><strong>面板键盘语义写进了死模块</strong></td><td><code>appKeyHandler.js</code> 里有完整的「Enter 补全 / Esc 清过滤 / ←→ 跳组 / Tab 循环」实现，但<strong>真 App 从未 import 它</strong>（全仓只有它自己的测试引用）⇒ 规格里的键盘语义一条都没生效</td><td>抽成纯函数 <code>src/cli/tui/commandPanelKeys.js</code>，<strong>App.js 的内联按键处理</strong>与 <code>appKeyHandler.js</code> 共用同一份</td></tr><tr><td>D2</td><td><strong>Tab 被「切侧栏」分支吃掉</strong></td><td>App.js 里 <code>if (key.tab &amp;&amp; !key.shift)</code>（展开/收起侧栏）<strong>早于</strong>菜单处理且无条件 ⇒ 面板里按 Tab 永远切侧栏，Tab 补全/循环形同虚设</td><td>加 <code>&amp;&amp; !completion.active</code>：菜单开着时 Tab 归菜单</td></tr><tr><td>D3</td><td><strong>提示符被 flex 压扁</strong></td><td>输入行较长时（正文 + 右侧提示条占满宽度），提示符 <code>'› '</code> 的尾部空格被裁掉 ⇒ 屏幕上是挤在一起的「›/model」</td><td>提示符包一层 <code>flexShrink: 0</code> 的 Box，宽度钉死</td></tr></tbody></table>
+<blockquote><p>D1 是这次最值钱的发现：<strong>单测覆盖了一个真 App 根本没走的模块，测得再绿也不算数。</strong><br>「决策（纯函数，可单测）」与「执行（React 侧句柄）」分开，正是为了让「决策」有单测、<br>而「执行」必须靠端到端探针兜底。</p></blockquote>
+<h3 id="3-2-探针本身的两个坑-写下来免得下次再踩">3.2 探针本身的两个坑（写下来免得下次再踩）<a class="anchor" href="#3-2-探针本身的两个坑-写下来免得下次再踩" aria-label="锚点">#</a></h3>
+<ol><li><strong>取帧不能读「整个 stdout buffer」</strong>：ink 是增量重画，buffer 里叠着所有历史帧，</li></ol>
+<p>取出来是「第一帧 + 最后一帧」的拼接。正解是 <code>rt.setRenderStdout(stdout)</code> 登记<br>   <strong>同一个对象</strong>（ink 的实例 WeakMap 按对象身份查键），再读 <code>inst.lastOutput</code>。</p>
+<ol><li><strong>固定 sleep 不可靠</strong>：ink 的 <code>lastOutput</code> 是<strong>渲染完成后</strong>才更新的，而 App 是个重组件，</li></ol>
+<p>一次按键到落屏可以超过 350ms —— 固定 sleep 会抓到<strong>上一帧</strong>（实测同一探针有时拿到<br>   过滤态、有时拿到首页态，断言随机翻车）。正解是等「连续两帧相同且满足谓词」。</p>
+<h3 id="3-3-一个被探针纠正的-规格理解">3.3 一个被探针纠正的「规格理解」<a class="anchor" href="#3-3-一个被探针纠正的-规格理解" aria-label="锚点">#</a></h3>
+<p>② 的断言原写「过滤后只剩匹配项」，实测发现面板的过滤是<strong>前缀 + 关键字</strong>：<br><code>/daemon</code>、<code>/remote</code> 的<strong>说明</strong>里含 <code>mo</code>，也会被召回（相关度 1，排在相关度 3 的<br>前缀命中项之后）。这是既有 <code>rankSlashCommands</code> 的语义（<code>/help</code> 全文搜索也靠它），<br>面板继承之。断言因此改成断言<strong>次序</strong>（前缀命中项必须全部排在关键字命中项之前），<br>而不是「一条杂项都不许有」。</p>
+<h2 id="4-单测">4. 单测<a class="anchor" href="#4-单测" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>文件</th><th>条数</th><th>覆盖</th></tr></thead><tbody><tr><td><code>src/cli/tui/commandPanel.test.js</code></td><td><strong>22/22</strong></td><td>分组排序 / 最近使用持久化 / 说明截断与 … / 参数模式枚举 / 窗口锚定与分组跳转 / 门控回退 / 全表体检</td></tr><tr><td><code>src/cli/tui/commandPanelKeys.test.js</code></td><td><strong>17/17</strong></td><td>键盘决策纯函数：←→/PageUp/Down 分组跳转、Enter 三种情形（首页执行 / 写全执行 / 写全但高亮不在它身上执行它自己 / 没写全补全 / 带尾随空格仍算写全）、Esc 两种、Tab 两种、门控关恒 null、非面板路不接管、命令名表判定</td></tr><tr><td><code>src/cli/tui/ink-components/appKeyHandler.test.js</code></td><td>3</td><td>既有</td></tr></tbody></table>
+<p>均为 node:test，<strong>不加载 ink</strong>（§0.9.6①）。</p>
+<h2 id="5-既有测试">5. 既有测试<a class="anchor" href="#5-既有测试" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>套件</th><th>改前</th><th>改后（门控开）</th><th>说明</th></tr></thead><tbody><tr><td><code>npm run test:tui</code></td><td>7 套件 / 16 用例红</td><td><strong>6 套件 / 11 用例红</strong></td><td>我改到的 <code>keyHandlerFreshClosure</code> 已修好；<code>ccOverlayFit</code> 在面板路下由红转绿</td></tr><tr><td><code>src/cli/**</code>（node:test）</td><td>—</td><td>392 用例，3 红</td><td><code>terminalStructure</code> / <code>toolLinesHybrid</code> / <code>transcriptLinesHybrid</code> —— 与菜单无关</td></tr></tbody></table>
+<p><strong>归因方法</strong>：用 <code>KHY_MENU_PANEL=0</code>（门控关 = 本次改动对渲染路径是 no-op）复跑同一批套件：</p>
+<table><thead><tr><th>读数</th><th>套件 / 用例红</th></tr></thead><tbody><tr><td>门控开（本次改动生效）</td><td>6 套件 / 11 用例</td></tr><tr><td>门控关（改动 no-op）</td><td><strong>7 套件 / 14 用例</strong></td></tr></tbody></table>
+<ul><li>门控关时<strong>多红</strong>一个 <code>ccOverlayFit</code>（3 个用例）⇒ 面板路让它<strong>由红转绿</strong>，不是我的锅。</li><li><code>liveFrameGeometry</code> / <code>inkRenderSmoke</code> / <code>ccHelpMenuOverlay</code> / <code>transcriptLinesZones</code> /</li></ul>
+<p><code>taskListPanel</code> / <code>terminalStructure</code>：<strong>门控开关都红</strong>（失败用例集合一致）⇒ 既有失败，<br>  来自本仓其它在途改动（ProcessGroup 头行、FooterBar 进程内存段、TaskPanel 计划图标、<br>  转录用户标记 <code>❯→›</code>、CcHelpMenu 网格）。</p>
+<h2 id="6-npm-run-check">6. <code>npm run check:*</code><a class="anchor" href="#6-npm-run-check" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>检查</th><th>结果</th></tr></thead><tbody><tr><td><code>check:gov-rules</code> / <code>check:rules</code> / <code>check:cycle-deps</code> / <code>check:no-emoji</code> / <code>check:native-registry</code> / <code>check:delivery</code> / <code>check:tui-gates</code></td><td><strong>PASS</strong></td></tr><tr><td><code>check:layout</code></td><td>FAIL — <code>entry-buffer</code> 2475 &gt; 基线 2463。<strong>我的 5 个新文件不在违规清单里</strong>（已 grep 核对；<code>src/cli/tui/</code> 目录的 <code>khy.module.json</code> 已覆盖）；增量来自本仓其它在途新增文件</td></tr><tr><td><code>check:wiring</code></td><td>FAIL — 6 条豁免过期（<code>security-scan.js</code> 等，2026-12-14 到期），与本次改动无关</td></tr><tr><td><code>check:scc-gate</code></td><td>FAIL — 巨型环 225 &gt; 棘轮 213。<strong>我的新文件不在环里</strong>（grep 核对为 0 命中）；破环杠杆在 <code>services/aiManagementChatHttp.js → cli/toolResultSummary.js</code></td></tr></tbody></table>
+<h2 id="7-门控与棘轮">7. 门控与棘轮<a class="anchor" href="#7-门控与棘轮" aria-label="锚点">#</a></h2>
+<ul><li>新增门控 <code>KHY_MENU_PANEL</code>（默认开）已登记进 <code>runtime/node/backend/src/cli/tui/AGENTS.md</code> §1.2 子功能门控表。</li><li><code>check:tui-gates</code>：<strong>242 unique tokens / limit 242 —— 刚好顶格，零余量</strong>。</li></ul>
+<p>为此把 <code>recentCommandsStore</code> 原本的 <code>KHY_RECENT_COMMANDS_FILE</code> 文件级 env 开关去掉了<br>  （数据家 <code>KHY_DATA_HOME</code> 已是全局覆盖点，测试隔离改走函数入参），把额度还回 1 个。<br>  ⚠ <strong>后续再加 TUI 门控前先清一个死门控</strong>（flag 债务台账 owns 的 ≤40 收敛）。</p>
+<h2 id="8-清理">8. 清理<a class="anchor" href="#8-清理" aria-label="锚点">#</a></h2>
+<ul><li>临时探针目录 <code>runtime/node/backend/.tmp-probe/</code>（4 个脚本）已删除。</li><li>截图工具留在 <code>core/works/record/ai/tui-command-palette/tools/</code>（工作记录区，不进 CI 链）。</li></ul>
+<h2 id="9-遗留-不在本次范围内">9. 遗留（不在本次范围内）<a class="anchor" href="#9-遗留-不在本次范围内" aria-label="锚点">#</a></h2>
+<ol><li><strong>首页下半屏看不到</strong>：面板一次最多 14 行内容，260 条命令分七组 ⇒ 首页只露 3 个组头。</li></ol>
+<p>往下的组靠 ↓ 走（窗口锚组头）。要做「一屏看全组头」，得把分组预览从 4 条降到 2 条 —— 那是取舍，等反馈。</p>
+<ol><li><strong><code>/help &lt;cmd&gt;</code> 的备注行</strong>：备注已在卡上（<code>备注: 对齐 Claude Code /xxx</code>），但卡片是<strong>打印</strong>到转录的，</li></ol>
+<p>不是浮层 —— 浮层化不在本次范围。</p>
+<ol><li><strong>门控额度零余量</strong>（见 §7）。</li><li><strong><code>appKeyHandler.js</code> 仍是死模块</strong>：本次只是让它与真路径共用同一份决策，没有接线。</li></ol>
+<p>谁将来把 App 的按键处理迁进它，行为不会变 —— 但「两份实现」的风险只剩一份了。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../core/works/record/ai/tui-command-palette/stage3-input-coordination.html"><div class="dir">← 上一篇</div><div class="ttl">阶段 3 报告 — 输入框与菜单协同</div></a><a class="next" href="../../../../../core/works/record/CLAUDE.html"><div class="dir">下一篇 →</div><div class="ttl">Maintainability metadata — read core/works/record/ai/ first</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../";window.__KHY_CUR__="core/works/record/ai/tui-command-palette/stage4-verification.html";</script>
+<script src="../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

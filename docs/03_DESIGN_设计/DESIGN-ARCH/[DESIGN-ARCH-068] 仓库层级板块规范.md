@@ -6,7 +6,7 @@
 >
 > **定位**：本文管**代码侧**的目录层级与板块划分。**文档侧**的命名与索引铁律真源是 `[MGMT-STD-001] 项目文档结构与索引铁律规范`，本文只声明「轴」，不复制也不覆盖其编号规则。
 >
-> **守卫**：`scripts/ci/check-repo-layout.js`（`npm run check:layout`）。本文的层级清单与根目录白名单在该脚本内以常量落地；改本文须同步改守卫，否则守卫会失效而无人察觉。
+> **守卫**：`core/scripts/ci/check-repo-layout.js`（`npm run check:layout`）。本文的层级清单与根目录白名单在该脚本内以常量落地；改本文须同步改守卫，否则守卫会失效而无人察觉。
 >
 > **谁该读**：任何要新增文件、新增目录、新增任务入口的人或 AI。动手前先在此定位「我这东西属于哪一层」。
 
@@ -54,7 +54,7 @@ L5 内部的契约（目录形状、manifest、发现与激活、删除语义）
 
 | 目录 | 职责 |
 | --- | --- |
-| `scripts/` | 工程任务：CI 守卫、公共库、测试、文档站、发布、维护。**便携版 / 安装 / 诊断 / 基准 / ISO 已按 [DESIGN-ARCH-069] §1.6 迁为拓展**，见 `extensions/scripts/` |
+| `core/scripts/` | 工程任务：CI 守卫、公共库、测试、文档站、发布、维护。**便携版 / 安装 / 诊断 / 基准 / ISO 已按 [DESIGN-ARCH-069] §1.6 迁为拓展**，见 `extensions/core/scripts/` |
 | `packaging/` | 打包清单与**板块切分**（见第二节） |
 | `docs/` | 全部文档（两轴命名见第三节） |
 | `_source/` | 加密源码快照与恢复说明 |
@@ -73,11 +73,11 @@ L5 内部的契约（目录形状、manifest、发现与激活、删除语义）
 
 | 目录 | 性质 | 说明 |
 | --- | --- | --- |
-| `electron/` | ~~根级 Electron 桌面壳~~ **已退役（Q10，2026-10-02）** | 退役裁决见 [DESIGN-LAY-008] §21.4（R4 判词经复审更正：曾有 `electron:dev` 活入口，中搓下线后重搓删除）。桌面端唯一产物线为 `apps/khyos-desktop/`。存证：`.khy/feedback/q10-electron-retire-20261002/` |
+| `electron/` | ~~根级 Electron 桌面壳~~ **已退役（Q10，2026-10-02）** | 退役裁决见 [DESIGN-LAY-008] §21.4（R4 判词经复审更正：曾有 `electron:dev` 活入口，中搓下线后重搓删除）。桌面端唯一产物线为 `desktop/`。存证：`.khy/feedback/q10-electron-retire-20261002/` |
 | `tests/` | 测试债务登记 | 目前只含 `DEBT.md`（已知失败用例登记，真源见其内「最后更新」日期）。内容属文档性质，**待迁 `docs/05_TEST_测试/`**；迁移完成前按根级例外登记，避免 `layer-registry` 每次报警 |
 
 **新增例外目录的门槛**：必须在 §1.4 表格补一行说明「为什么不能归入 L0-L6 或 §1.2 横切」，
-再同步补 `scripts/ci/check-repo-layout.js` 的 `CROSSCUTTING`。只改脚本不改本文即视为违规。
+再同步补 `core/scripts/ci/check-repo-layout.js` 的 `CROSSCUTTING`。只改脚本不改本文即视为违规。
 
 ---
 
@@ -93,7 +93,7 @@ L5 内部的契约（目录形状、manifest、发现与激活、删除语义）
 | `L4 → L2` | HTTP + 少量进程调用 | `software/khyquant/` → 后端 API |
 | `L4 → L1` | 打包清单 | `software/khyquant/setup.py`、`MANIFEST.in` |
 | `L2 → L4`，**仅限纯 re-export 壳** | 整个文件就一句 `module.exports = require('…/khyquant/…')` | 57 处，见 §2.1 |
-| 横切 → 任意层 | 路径引用 | `scripts/`、`packaging/` 按路径操作各层 |
+| 横切 → 任意层 | 路径引用 | `core/scripts/`、`packaging/` 按路径操作各层 |
 
 **禁止边**（守卫 `cross-layer-require` 盯的就是这些）：
 
@@ -101,7 +101,7 @@ L5 内部的契约（目录形状、manifest、发现与激活、删除语义）
 - **`L3 → L4`、`L4 → L3`**：两个前端之间不得互相 import。
 - **`L2 → L3`**：后端不得反向 import 前端源码（打包脚本按路径复制产物不算）。
 - **`L2 → L4` 的非壳引用**：带逻辑的跨目录 import 一律禁止，只有上表那种一行别名壳被容忍。
-- **任何层 → `L5` / `L6`**：`extensions/`、`tools/` 是叶子，只被 `scripts/` 触达。L5 改为随包分发的内置拓展后**这条不变**：核**不 import 拓展**，只按 `[DESIGN-ARCH-069]` 的契约发现并激活它们（路径 + `require` 拓展自己声明的入口，不是对 `extensions/` 的静态依赖）；反向的 `拓展 → L2` 也只走注入的 `ctx`，不走深层相对路径。
+- **任何层 → `L5` / `L6`**：`extensions/`、`tools/` 是叶子，只被 `core/scripts/` 触达。L5 改为随包分发的内置拓展后**这条不变**：核**不 import 拓展**，只按 `[DESIGN-ARCH-069]` 的契约发现并激活它们（路径 + `require` 拓展自己声明的入口，不是对 `extensions/` 的静态依赖）；反向的 `拓展 → L2` 也只走注入的 `ctx`，不走深层相对路径。
 - **跨 workspace 的深层相对路径**：形如 `require('../../../<别的包>/src/...')` 一律禁止，应走 workspace 包名。
 
 ### 2.1 实测存量（基线，本轮不修）
@@ -156,7 +156,7 @@ require('../../services/session/sessionForestService')
 //   真身在 services/backend/src/services/session/（应为 ../services/…）
 ```
 
-**现状处理**：三类都记入 `scripts/ci/repo-layout-baseline.json`，**只允许下降不允许上升**。全量清单用 `npm run check:layout -- --list=unresolved-require`（或 `--list=cross-layer-require`）打印。真修是独立一轮工作，不在本规范的引入范围内。
+**现状处理**：三类都记入 `core/scripts/ci/repo-layout-baseline.json`，**只允许下降不允许上升**。全量清单用 `npm run check:layout -- --list=unresolved-require`（或 `--list=cross-layer-require`）打印。真修是独立一轮工作，不在本规范的引入范围内。
 
 ---
 
@@ -220,24 +220,24 @@ docs/
 
 | 域 | 含义 | 落地脚本 |
 | --- | --- | --- |
-| `check:` | CI 守卫，会亮红灯 | `scripts/ci/*` |
-| `docs:` | 文档站构建与体检 | `scripts/docs/*` |
-| `test:` | 测试 | `scripts/tests/*`、各 workspace |
-| `gate:` | 发布门 | `scripts/release/*` |
-| `restore:` | 源码恢复流程 | `scripts/restore/*` |
-| `portable:` | 便携版构建打包 | `extensions/scripts/khy-portable/*` |
-| `maintainer:` | 维护映射表相关 | `scripts/ci/print-maintainer-map.js` |
-| `maintenance:` | 生成类维护动作 | `scripts/maintenance/*` |
-| `bench:` | 性能基准 | `extensions/scripts/khy-diagnostics/bench/*` |
-| `hooks:` / `verify:` | 安装与自检 | `extensions/scripts/khy-installer/*` |
+| `check:` | CI 守卫，会亮红灯 | `core/scripts/ci/*` |
+| `docs:` | 文档站构建与体检 | `core/scripts/docs/*` |
+| `test:` | 测试 | `core/scripts/tests/*`、各 workspace |
+| `gate:` | 发布门 | `core/scripts/release/*` |
+| `restore:` | 源码恢复流程 | `core/scripts/restore/*` |
+| `portable:` | 便携版构建打包 | `extensions/core/scripts/khy-portable/*` |
+| `maintainer:` | 维护映射表相关 | `core/scripts/ci/print-maintainer-map.js` |
+| `maintenance:` | 生成类维护动作 | `core/scripts/maintenance/*` |
+| `bench:` | 性能基准 | `extensions/core/scripts/khy-diagnostics/bench/*` |
+| `hooks:` / `verify:` | 安装与自检 | `extensions/core/scripts/khy-installer/*` |
 
 ### 5.1 两条硬规则
 
-1. **每个入口必须指向一个已存在的脚本文件。** 引入本规范时实测：文档与 CI 共引用 174 个 `npm run` 目标，其中 145 个在任何 `package.json` 里都不存在——27 个 `scripts/ci/*`、9 个 `scripts/docs/*`、18 个 `scripts/restore/*` 全部不可发现、不可执行，`[OPS-MAN-169]` 那份「做完的定义」验收清单整份跑不通。守卫规则 `dangling-task` 就是为此而设。
+1. **每个入口必须指向一个已存在的脚本文件。** 引入本规范时实测：文档与 CI 共引用 174 个 `npm run` 目标，其中 145 个在任何 `package.json` 里都不存在——27 个 `core/scripts/ci/*`、9 个 `core/scripts/docs/*`、18 个 `core/scripts/restore/*` 全部不可发现、不可执行，`[OPS-MAN-169]` 那份「做完的定义」验收清单整份跑不通。守卫规则 `dangling-task` 就是为此而设。
 
 2. **不为单个测试文件建入口。** 「跑某一个测试」用 `npm run test:one -- <path>`，不再为每个场景登记一个 `test:<场景名>`。此前积累了约 100 个这类目标（`test:ocr-*`、`test:vision-*`、`test:restore-*`、`test:maintainer-*`），全部有名无实。
 
-**补齐后的现状（2026-08-15）**：根 `package.json` 现有约 90 条 curated 入口，`dangling-task` 从 145 降至 **119**；余下 119 个里约 95 个是第 2 条刻意不提供的 `test:<单场景>`，其余是旧名（`restore-plan` → `restore:plan`、`triage` → `maintainer:triage`、`gen-triage-doc` → `maintenance:triage-doc` 等）与**至今无实现**的目标（`maintenance:generate` 等）。两类都只登记进基线、**不伪造入口**。`check:quality-gates` 已由 `scripts/quality-gate/index.js` 实现，不再属于缺失入口。旧名→新名对照表见 `[OPS-MAN-174] 任务入口总表` 第九节。
+**补齐后的现状（2026-08-15）**：根 `package.json` 现有约 90 条 curated 入口，`dangling-task` 从 145 降至 **119**；余下 119 个里约 95 个是第 2 条刻意不提供的 `test:<单场景>`，其余是旧名（`restore-plan` → `restore:plan`、`triage` → `maintainer:triage`、`gen-triage-doc` → `maintenance:triage-doc` 等）与**至今无实现**的目标（`maintenance:generate` 等）。两类都只登记进基线、**不伪造入口**。`check:quality-gates` 已由 `core/scripts/quality-gate/index.js` 实现，不再属于缺失入口。旧名→新名对照表见 `[OPS-MAN-174] 任务入口总表` 第九节。
 
 完整入口清单见 `[OPS-MAN-174] 任务入口总表`。
 
@@ -254,7 +254,7 @@ docs/
           说明性文件一律不得留在根目录（白名单除外）
 
 2. 是工程任务脚本吗？
-   └ 是 → scripts/<域>/，并在根 package.json 登记 <域>:<动作> 入口
+   └ 是 → core/scripts/<域>/，并在根 package.json 登记 <域>:<动作> 入口
 
 3. 是运行时代码吗？
    └ 内核 → kernel/          Python 启动/共享 → platform/
@@ -274,10 +274,10 @@ docs/
 npm run check:layout                                    # 本规范的强制执行者
 npm run check:layout -- --list=unresolved-require        # 打印某条发现的全量清单
 npm run check:layout -- --update-baseline                # 修完一批后下调基线（绝不上调）
-node --test scripts/tests/check-repo-layout.test.js
+node --test core/scripts/tests/check-repo-layout.test.js
 ```
 
-`scripts/ci/check-repo-layout.js` 的八条规则：
+`core/scripts/ci/check-repo-layout.js` 的八条规则：
 
 | id | 规则 | 级别 |
 | --- | --- | --- |
@@ -292,9 +292,9 @@ node --test scripts/tests/check-repo-layout.test.js
 
 `docs-index-first` 只管「每个目录有没有就近索引」，管不到「主入口漏没漏链」——后者是 `docs-index-complete`。
 该规则对 `02_CONCEPTS_概念入门/` 与 `09_STORY_修仙学AI/` **豁免**：这两个小白向目录的可达性由
-`scripts/docs/check_beginner_docs.js`（禁孤儿页/禁死链/禁死胡同）保证，比主索引点名更强；主索引只链其目录入口。
+`core/scripts/docs/check_beginner_docs.js`（禁孤儿页/禁死链/禁死胡同）保证，比主索引点名更强；主索引只链其目录入口。
 
-五条 warning 规则用 `scripts/ci/repo-layout-baseline.json` 记录已知违规数，**只降不升**（与仓库既有的 `frontend-size-baseline.json`、duplication 基线同一套路）。超过基线即自动升为 error。
+五条 warning 规则用 `core/scripts/ci/repo-layout-baseline.json` 记录已知违规数，**只降不升**（与仓库既有的 `frontend-size-baseline.json`、duplication 基线同一套路）。超过基线即自动升为 error。
 
 本守卫**刻意全仓扫描**，不接受 `--changed`：层级是仓库的全局属性，只看改动集会漏掉「别人搬走了索引文件」这类破坏。
 
@@ -309,7 +309,7 @@ git grep -I -o -h --untracked -E 'npm run [a-zA-Z0-9:_-]+' | sort -u
 **CI 接线**：`.github/workflows/pr-gate.yml` 的 `Check repo layout` 步骤跑
 
 ```bash
-node scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
+node core/scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
 ```
 
 三条 error 级规则阻断合并；五条 warning 级规则由基线棘轮把关（超基线自动升 error）。因为守卫不接受 `--changed`，该步骤**不需要** `GIT_BASE_REF` 环境变量，与相邻的 `check-change-safety` / `check-agent-rules` 步骤不同。维护归属登记在 `docs/14_维护者/registry/维护映射表.json` 的 `repo-layout` area（`verify` 字段即上面两条命令）。

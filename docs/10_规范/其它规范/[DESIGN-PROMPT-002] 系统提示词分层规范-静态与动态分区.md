@@ -1,4 +1,4 @@
-<!-- 文档分类: DESIGN-PROMPT-002 | 阶段: 规范 | 真源: services/backend/src/constants/promptSectionTaxonomy.js | 守卫: scripts/ci/check-prompt-taxonomy.js -->
+<!-- 文档分类: DESIGN-PROMPT-002 | 阶段: 规范 | 真源: services/backend/src/constants/promptSectionTaxonomy.js | 守卫: core/scripts/ci/check-prompt-taxonomy.js -->
 <!-- IMPL-STATUS: todo -->
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：7 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
@@ -7,7 +7,7 @@
 > **用途**：给 khy-os 主系统提示词的**每一段**规定唯一的层级归属、唯一的落点、以及唯一的 cacheKey 纪律。
 > **性质**：规范性（normative）。本文件解释规范；规范的**可执行真源**是
 > `services/backend/src/constants/promptSectionTaxonomy.js`，由
-> `scripts/ci/check-prompt-taxonomy.js`（`npm run check:prompt-taxonomy`）强制。
+> `core/scripts/ci/check-prompt-taxonomy.js`（`npm run check:prompt-taxonomy`）强制。
 > **关系**：本文补的是 [DESIGN-PROMPT-001] Prompt Engineering 规范缺的那条轴——**分区轴**。
 > [DESIGN-OTHER-003] 是结构导览图，不承担规范职责（其静态/动态清单已与实现脱节，见 §11）。
 
@@ -265,7 +265,7 @@ sensitive_data                small_model_structured_flow
 | `services/backend/src/constants/prompts.js` | 实现（`getSystemPrompt` 装配器） |
 | `services/backend/src/constants/promptCacheOrder.js` | 易变段清单 + 重排实现（①②③④ 的收敛点） |
 | `services/backend/src/constants/systemPromptSections.js` | 段缓存与 cacheKey 机制 |
-| `scripts/ci/check-prompt-taxonomy.js` | 守卫：`npm run check:prompt-taxonomy`，已接入 `npm run check:structure` |
+| `core/scripts/ci/check-prompt-taxonomy.js` | 守卫：`npm run check:prompt-taxonomy`，已接入 `npm run check:structure` |
 
 ### 10.1 守卫校验的九类断言
 

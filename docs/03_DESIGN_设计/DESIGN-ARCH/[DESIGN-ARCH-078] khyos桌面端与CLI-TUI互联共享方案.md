@@ -3,7 +3,7 @@
 > **标记依据**：13 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # [DESIGN-ARCH-078] khyos桌面端与CLI-TUI互联共享方案
 
-> **定位**：裁决 `apps/khyos-desktop`（Electron 桌面端）与 `khy` CLI/TUI（`src/cli/` REPL + Ink TUI）之间「建立联系与共享」的目标架构与分阶段落地路径的**设计方案**。
+> **定位**：裁决 `desktop`（Electron 桌面端）与 `khy` CLI/TUI（`src/cli/` REPL + Ink TUI）之间「建立联系与共享」的目标架构与分阶段落地路径的**设计方案**。
 > **适用边界**：只定义两端互联的通道选择、真源归属、发现机制与实施阶段；不替代 `[DESIGN-LAY-005]`（层级依赖方向）、`[DESIGN-GOV-001]`（治理总纲）、`[DESIGN-ARCH-071]`（通道决策矩阵）——冲突时以各单一真源为准，本文是它们在「桌面端 ↔ TUI」场景下的应用与细化。
 > **证据基准**：本文所有 file:line 均来自 2026-09-06 实际代码勘察，落地时如代码已漂移，以代码为准并回改本文。
 
@@ -15,7 +15,7 @@
 
 | 端 | 形态 | 与后端的关系 | 会话/配置真相源 |
 |---|---|---|---|
-| **桌面端** `apps/khyos-desktop` | Electron + Vite（主进程 `electron/main.js`） | **零耦合**：无 HTTP/WS/SSE、不读任何 `_runtime.json`、不 require 后端代码、不在 pnpm workspace（根 `package.json:9-10` 只含 `services/backend`、`services/ai-backend`） | 主进程直读两个 SQLite：`Tools/cc-switch/.cc-switch/cc-switch.db`（供应商，`main.js:18-20`）与自有 `apps/khyos-desktop/data/sessions.db`（仅会话元数据+pid，`main.js:151-173`）；直接 spawn `Tools/claude/claude.exe`（`main.js:240-291`，注入 provider 的 ANTHROPIC_* env） |
+| **桌面端** `desktop` | Electron + Vite（主进程 `electron/main.js`） | **零耦合**：无 HTTP/WS/SSE、不读任何 `_runtime.json`、不 require 后端代码、不在 pnpm workspace（根 `package.json:9-10` 只含 `services/backend`、`services/ai-backend`） | 主进程直读两个 SQLite：`Tools/cc-switch/.cc-switch/cc-switch.db`（供应商，`main.js:18-20`）与自有 `desktop/data/sessions.db`（仅会话元数据+pid，`main.js:151-173`）；直接 spawn `Tools/claude/claude.exe`（`main.js:240-291`，注入 provider 的 ANTHROPIC_* env） |
 | **CLI/TUI** `src/cli/` | REPL（`repl.js`）+ Ink 终端组件（`tui/ink-components/`） | **CH-2 服务层直调**（同进程 require），AI 对话走 gateway 服务 | 数据家目录（`.khy/`）下的 sessions/conversations，由服务层统一读写 |
 | **主后端** `services/backend/server.js` | Express + WS（同端口，`BACKEND_PORT = PORT \|\| 3000`，`constants/serviceDefaults.js:86`） | — | 端口被占时 `listenWithAutoPort` 顺延，实际坐标落盘 `backend_runtime.json` |
 | **AI 守护进程** `services/aiManagementServer`（9090） | 由 `daemonManager.js` 以 detached 后台进程运行（`daemonManager.js:4-8`） | — | `daemon.pid`（`daemonManager.js:17`）+ `ai_manage_runtime.json`（`:21-22`） |
@@ -72,7 +72,7 @@
 ## 2. 总体架构
 
 ```text
-┌─────────────────────────── Electron 桌面端（L3, apps/khyos-desktop）───────────────────────────┐
+┌─────────────────────────── Electron 桌面端（L3, desktop）───────────────────────────┐
 │  渲染进程 (Vue)  ──window.api IPC──>  主进程                                                    │
 │                                        ├─ backendDiscovery.js   ← CH-1 只读发现（三合法来源）     │
 │                                        ├─ HTTP 客户端 ────────→ 主后端 :3000 (CH-4)              │
@@ -97,7 +97,7 @@
 
 ## 3. 服务发现与生命周期（P0）
 
-### 3.1 发现链（新文件 `apps/khyos-desktop/electron/backendDiscovery.js`）
+### 3.1 发现链（新文件 `desktop/electron/backendDiscovery.js`）
 
 照抄仓库既有先例 `apps/ai-frontend/backendDiscovery.mjs` 的做法：前端是独立包、不能 import 后端代码，
 所以**镜像** `serviceDefaults` 的解析优先级并加 lock-step 注释。主后端发现链：
@@ -180,7 +180,7 @@ token 用量统一从后端 tokenUsageService 端点读取（CH-4），桌面端
 | 阶段 | 交付物 | 验收 |
 |---|---|---|
 | **P0 对齐** | ① 修 preload 漂移（Settings.vue 四个文件方法）② `electron/backendDiscovery.js`（主后端发现链 + lock-step 注释）③ 启动体检：三服务状态灯 | 桌面端启动后正确显示 3000/9090/9222 三灯；杀掉后端灯变红并给出拉起按钮 |
-| **P1 会话读通** | 桌面端会话列表/详情改调后端端点；`data/sessions.db` 标记为缓存 | 桌面端能看到 TUI 创建的会话；`node scripts/ci/check-agent-rules.js --changed` 0 error |
+| **P1 会话读通** | 桌面端会话列表/详情改调后端端点；`data/sessions.db` 标记为缓存 | 桌面端能看到 TUI 创建的会话；`node core/scripts/ci/check-agent-rules.js --changed` 0 error |
 | **P2 会话写通 + 供应商归一** | resume（方案 A）→ aiChatConsumer（方案 B）；provider 写路径切 ccSwitch 正门；用量走 API | 桌面端发起的对话在 `khy` 侧可续；改供应商后 CLI 立即可见 |
 | **P3 实时共享** | 桌面端 bridge WS 客户端：输出镜像/远程发消息/审批卡片；或先嵌移动页验证 | 桌面端实时看到 TUI 流式输出；手机与桌面端同时在线互不踩踏 |
 | **P4 生命周期收口** | 一键拉起/停止三服务；异常路径（端口顺延、pid 失效、桥 token 过期）全覆盖 | 端口占用→顺延→桌面端自动跟随新坐标，全程无手工配置 |
@@ -218,14 +218,14 @@ token 用量统一从后端 tokenUsageService 端点读取（CH-4），桌面端
 ## 9. 维护与验证
 
 ```powershell
-node scripts/ci/check-gov-rules.js
+node core/scripts/ci/check-gov-rules.js
 npm run check:layout
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
-- 桌面端新增文件后，同步维护 `apps/khyos-desktop/CLAUDE.md` 与 `.ai/MAP.md` 的入口点表。
+- 桌面端新增文件后，同步维护 `desktop/CLAUDE.md` 与 `.ai/MAP.md` 的入口点表。
 - 修改发现链时，必须同步三处镜像：`apps/ai-frontend/backendDiscovery.mjs`、
-  本文 §3.1、`apps/khyos-desktop/electron/backendDiscovery.js`。
+  本文 §3.1、`desktop/electron/backendDiscovery.js`。
 
 ---
 
@@ -235,9 +235,9 @@ node scripts/ci/check-agent-rules.js --changed
 
 | 项 | 交付物 | 验证 |
 |---|---|---|
-| P0-② 发现链 | `apps/khyos-desktop/electron/backendDiscovery.js`（ESM、零依赖、只读；数据家候选镜像 `dataHome.js`，端口镜像 `serviceDefaults`/`bridgeServer` 并带 lock-step 注释） | 冒烟脚本 `apps/khyos-desktop/scripts/smoke-discovery.mjs`：便携根经 `.portable` 识别、`backend_runtime.json` 读出 `{apiPort:3000,pid}`、`daemon.pid` 读出 `{port:9090,pid}`、失效 PID 如实报 `false` |
+| P0-② 发现链 | `desktop/electron/backendDiscovery.js`（ESM、零依赖、只读；数据家候选镜像 `dataHome.js`，端口镜像 `serviceDefaults`/`bridgeServer` 并带 lock-step 注释） | 冒烟脚本 `desktop/core/scripts/smoke-discovery.mjs`：便携根经 `.portable` 识别、`backend_runtime.json` 读出 `{apiPort:3000,pid}`、`daemon.pid` 读出 `{port:9090,pid}`、失效 PID 如实报 `false` |
 | P0-③ 状态灯+拉起 | `main.js` 新增 `probeHttp`（任意 HTTP 响应判活）/`getServicesStatus`/`startBackendService`（CH-3 正门 `cmd /c khy.bat server start`，detached + windowsHide）+ IPC `services:status`/`services:startBackend`；`Dashboard.vue` 三服务状态灯 + 一键启动按钮（活动重置型轮询，60s 上限后如实报错并给下一步） | `node --check` ×3 通过；`vite build` 通过；`khy.bat server start` 实测 exit 0（幂等分支「已在运行 (端口 3000)」） |
-| P0-① preload 漂移 | 范围扩大并全修：Settings.vue 四个文件方法 + **App.vue 七个窗口控制方法**（无框窗口的最小化/最大化/关闭此前全部静默失效）；preload 按「渲染层实际调用形态」暴露（裸调平铺顶层），并新增回归守卫 `apps/khyos-desktop/scripts/check-api-drift.mjs` | 漂移守卫输出 `NO-DRIFT`（22 个调用点全对齐） |
+| P0-① preload 漂移 | 范围扩大并全修：Settings.vue 四个文件方法 + **App.vue 七个窗口控制方法**（无框窗口的最小化/最大化/关闭此前全部静默失效）；preload 按「渲染层实际调用形态」暴露（裸调平铺顶层），并新增回归守卫 `desktop/core/scripts/check-api-drift.mjs` | 漂移守卫输出 `NO-DRIFT`（22 个调用点全对齐） |
 
 **顺带修复的既有缺陷（非本方案引入，均阻断 P0 验收）**
 
@@ -247,7 +247,7 @@ node scripts/ci/check-agent-rules.js --changed
 4. `domain/config/ccSwitch/store.js:42` 从无关模块导入 `PROTOCOLS/APPS/DATA_FILE/SCHEMA_VERSION`（全 undefined → `path.join` 即崩）→ 改从同目录 `./constants` 导入。
 5. `platform/khy_platform/cli.py` 的 `_KNOWN_COMMANDS` 建议表过期：对合法命令 `server` 给出误导建议「khy where」→ 补 `server/daemon/bridge/mobile/md/resume`。
 
-**验证工具沉淀**：`services/backend/scripts/check-routes-load.js`（3 秒内 require 全部 52 个路由模块暴露加载期崩溃——上述 2/3/4 任何一个都能被它秒抓，修复后输出 `ALL-ROUTES-LOAD-OK`）。
+**验证工具沉淀**：`services/backend/core/scripts/check-routes-load.js`（3 秒内 require 全部 52 个路由模块暴露加载期崩溃——上述 2/3/4 任何一个都能被它秒抓，修复后输出 `ALL-ROUTES-LOAD-OK`）。
 
 **遗留观察**：`/api/health` 返回 503 `{"status":"degraded"}`（服务在监听、子系统预热/降级中）——状态灯语义取「有响应即在线」不受影响；degraded 的具体成因属后端健康检查自身议题，另行跟进。
 

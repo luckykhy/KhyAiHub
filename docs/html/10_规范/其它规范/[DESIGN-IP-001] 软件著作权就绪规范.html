@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-IP-001] 软件著作权就绪规范.md -->
 <title>[DESIGN-IP-001] 软件著作权就绪规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -40,7 +41,7 @@
 <table><thead><tr><th>组</th><th>范围</th><th>强制级别</th></tr></thead><tbody><tr><td><code>C-M</code></td><td>Model：人机角色定位（人的意愿、AI 边界）</td><td>红线，无条件</td></tr><tr><td><code>C-E</code></td><td>Evidence：证据留痕（设计意图与参与范围）</td><td>红线，无条件</td></tr><tr><td><code>C-X</code></td><td>eXplainability：可解释性（人必须能解释）</td><td>红线，无条件</td></tr><tr><td><code>C-MAT</code></td><td>Material：登记材料就绪（名称、版本、模块、标识）</td><td>强制</td></tr></tbody></table>
 <p><strong>执行方式分三级</strong>（与 <code>check-agent-rules.js</code> 的判定惯例一致）：</p>
 <ul><li><code>ERROR</code> —— 挡回 CI / 挡回 PR；</li><li><code>WARN</code> —— 记录并提示，<code>--strict-warnings</code> 时挡回；</li><li><code>人工</code> —— 无机器信号可判，由评审按判断标准兜底（必须在 PR 或设计文档里留下判断依据）。</li></ul>
-<blockquote><p><strong>执行器（2026-09-21 落地，S1 观察者档）</strong>。规则 <code>PROCESS-010</code> 的登记已由 <code>gate=manual</code><br>升级为 <code>gate=pr</code>，执行器 <code>scripts/ci/check-copyright-readiness.js</code>，入口 <code>npm run check:copyright</code>。<br>它只做<strong>可机器判</strong>的那部分（7 项检查 + 材料生成器在位性 4 条 finding，后者判 <code>[DESIGN-IP-002]</code> 的<br>vendored 树与覆盖层），按 <code>PROCESS-006</code> 的 <strong>S1 阶段</strong>落地 ——<br><strong>恒 exit 0、只记录不阻断</strong>：<code>error</code> 级 finding 按 <code>degradeForStage()</code> 降为 WARN，<br>不参与放行判定（这满足 <code>PROCESS-008</code> PP-3「S1/S2 必须旁路记录，禁止阻断」）。<br>升阶是人的决定：S1（≥200 样本）→ S2 → S3（真阻断），一次只升一阶（PP-6）。<br>升阶只需改执行器的 <code>STAGE</code> 常量，<strong>不需要改任何接线</strong> —— 预提交钩子与 PR 门都读同一个常量。</p>
+<blockquote><p><strong>执行器（2026-09-21 落地，S1 观察者档）</strong>。规则 <code>PROCESS-010</code> 的登记已由 <code>gate=manual</code><br>升级为 <code>gate=pr</code>，执行器 <code>core/scripts/ci/check-copyright-readiness.js</code>，入口 <code>npm run check:copyright</code>。<br>它只做<strong>可机器判</strong>的那部分（7 项检查 + 材料生成器在位性 4 条 finding，后者判 <code>[DESIGN-IP-002]</code> 的<br>vendored 树与覆盖层），按 <code>PROCESS-006</code> 的 <strong>S1 阶段</strong>落地 ——<br><strong>恒 exit 0、只记录不阻断</strong>：<code>error</code> 级 finding 按 <code>degradeForStage()</code> 降为 WARN，<br>不参与放行判定（这满足 <code>PROCESS-008</code> PP-3「S1/S2 必须旁路记录，禁止阻断」）。<br>升阶是人的决定：S1（≥200 样本）→ S2 → S3（真阻断），一次只升一阶（PP-6）。<br>升阶只需改执行器的 <code>STAGE</code> 常量，<strong>不需要改任何接线</strong> —— 预提交钩子与 PR 门都读同一个常量。</p>
 <p>凡标 <code>人工</code> 的条目（<code>C-M4</code> 痕迹内容是否成立、<code>C-X1</code> 随机抽 3 处能解释）<strong>故意不设执行器</strong>：<br>机器只能验证「文件存在」，判不了语义是否成立；给它们设守卫只会制造形式主义。</p>
 <p><strong>已建的机器判据</strong>：<code>C-M3</code>（只查新增提交，不碰历史 88 条）、<code>C-X3</code>（第三方/生成物不进材料）、<br><code>C-MAT3</code>（无占位名）、<code>C-MAT2</code>（名称与版本一致）、<code>C-X2</code>（<code>.vue</code> 样式块占比）、<br><code>C-E4</code>（自留底档存在）、<code>C-MAT1</code> 的工具链在位性（vendored 材料生成器未被改动 + 本仓覆盖层在场，<br>见 <code>[DESIGN-IP-002]</code> §五）。判据真源是执行器与两个登记 JSON，本节只做指针。</p>
 <p>⚠ <strong>精度纪律</strong>：低精度守卫比没有守卫更糟（误报会被整体无视）。改动执行器后必须与官方筛查<br>脚本 <code>scan_copyright_readiness.py</code> 的对应指标<strong>对账</strong>（实测基准：<code>.vue</code> style≥50% 命中 20；<br>全量 AI 署名 88/251）。对不上就先修守卫，不要先改判据。</p></blockquote>
@@ -137,7 +138,7 @@
 <ul><li>软件全称、简称、版本号<strong>一经确定不得随意改动</strong>；</li><li>三者必须同时出现在：申请材料、源程序页眉、说明书封面、软件界面标题、README；</li><li>版本号变更遵循 <code>PROCESS-002</code>（多轨道版本同步）与 <code>[DESIGN-SEMVER-001]</code>。</li></ul>
 <p><strong>四处落点（改名称/版本必须同改，缺一处即漂移）</strong>：</p>
 <table><thead><tr><th>落点</th><th>位置</th><th>角色</th></tr></thead><tbody><tr><td>机器可读真源</td><td><code>docs/10_规范/registry/COPYRIGHT.json</code> 的 <code>name</code> / <code>shortName</code> / <code>version</code></td><td><strong>守卫读这一份</strong>（<code>npm run check:copyright</code> 据此比对界面标题与 README）</td></tr><tr><td>定名依据</td><td><code>[MGMT-OTHER-006] 软著申报定名与材料方案</code></td><td>语义真源：语料、被淘汰候选、版本号论证</td></tr><tr><td>人的意愿痕迹</td><td><code>evidence/01_人类贡献/决策记录.md</code> 的 <code>D-名*</code></td><td>逐字原话 + 连带义务（C-M4）</td></tr><tr><td>递交件</td><td><code>evidence/06_申报材料/</code>（<code>递交核对表.md</code> 逐件状态）</td><td>将随申请出去的东西，不与 <code>docs/</code> 混放</td></tr></tbody></table>
-<blockquote><p>生成工具链<strong>已入仓</strong>（2026-09-29 由 vendored 方式落地）：真源<br><code>scripts/copyright/vendor/software-copyright-materials/</code>（上游 <code>Fokkyp/SoftwareCopyright-Skill@947d596</code>，<br>MIT，逐字不改）+ 本仓口径覆盖层 <code>scripts/copyright/repo-contract.md</code>，<br>契约与借鉴判定见 <code>[DESIGN-IP-002]</code>。<strong>入口是 AGENTS.md 规则 9，不是装进某一个智能体的插件目录</strong><br>—— 读 AGENTS.md 的任何智能体（Claude Code / Codex / Cursor / Kiro / ZCode）都必须按该契约生成材料。<br>仓外 <code>D:/Portable/软著交付/Khy-OS/</code> 退化为<strong>导出壳</strong>（排版后的登记材料）；<br>该处另有一份 <code>registration.json</code>，与 <code>COPYRIGHT.json</code> 是<strong>两份字段真源</strong>——同步它需跑<br><code>sync_name.py --apply</code>（会重写仓外十余份文档），故由人执行。名称/版本一律以 <code>COPYRIGHT.json</code> 为准。</p></blockquote>
+<blockquote><p>生成工具链<strong>已入仓</strong>（2026-09-29 由 vendored 方式落地）：真源<br><code>core/scripts/copyright/vendor/software-copyright-materials/</code>（上游 <code>Fokkyp/SoftwareCopyright-Skill@947d596</code>，<br>MIT，逐字不改）+ 本仓口径覆盖层 <code>core/scripts/copyright/repo-contract.md</code>，<br>契约与借鉴判定见 <code>[DESIGN-IP-002]</code>。<strong>入口是 AGENTS.md 规则 9，不是装进某一个智能体的插件目录</strong><br>—— 读 AGENTS.md 的任何智能体（Claude Code / Codex / Cursor / Kiro / ZCode）都必须按该契约生成材料。<br>仓外 <code>D:/Portable/软著交付/Khy-OS/</code> 退化为<strong>导出壳</strong>（排版后的登记材料）；<br>该处另有一份 <code>registration.json</code>，与 <code>COPYRIGHT.json</code> 是<strong>两份字段真源</strong>——同步它需跑<br><code>sync_name.py --apply</code>（会重写仓外十余份文档），故由人执行。名称/版本一律以 <code>COPYRIGHT.json</code> 为准。</p></blockquote>
 <blockquote><p>✗ 反例：申请表写「智能问答系统 V1.0」，源码页眉写「RAGDemo V0.1」，<br>说明书封面写「企业知识库助手」，界面标题写「ChatBot」——四份材料四个名字。</p></blockquote>
 <h3 id="c-mat3-界面标识与软件全称一致">C-MAT3 界面标识与软件全称一致<a class="anchor" href="#c-mat3-界面标识与软件全称一致" aria-label="锚点">#</a></h3>
 <p>软件界面、窗口标题、关于页中的产品名，必须与登记的软件全称一致。<br>不得长期停留在 <code>Demo</code>、<code>test</code>、<code>main window</code>、<code>未命名</code> 等占位名称。</p>
@@ -157,7 +158,7 @@
 [ ] 6. 提交信息说清目的并引用了文档编号吗？               （C-E3）
 [ ] 7. 混入第三方/vendor/生成代码了吗？                   （C-X3）
 [ ] 8. 软件名称与版本号在各处一致吗？                     （C-MAT2/C-MAT3）
-        → node scripts/ci/check-copyright-readiness.js   （0 error 才算过；它比对界面标题与 README）
+        → node core/scripts/ci/check-copyright-readiness.js   （0 error 才算过；它比对界面标题与 README）
 [ ] 9. 这次改动会让已就位的材料失效吗？                   （C-MAT1）
         → 改了界面标题/版本串/命令输出 → 相关截图重拍；改了模块增删 → 60 页选材复核</code></pre>
 <h2 id="附录-b-人工评审清单-pr-作者自查-评审人逐项确认">附录 B：人工评审清单（PR 作者自查 + 评审人逐项确认）<a class="anchor" href="#附录-b-人工评审清单-pr-作者自查-评审人逐项确认" aria-label="锚点">#</a></h2>
@@ -198,7 +199,7 @@
 <p>v1.1.0 修订要点：删除原「AI 不得自行决定架构方向、算法选型、数据模型」与<br>「不得在无人逐文件审查的情况下批量生成整个模块」两条限制，改为以<br><strong>「人的意愿是否作为导向」为唯一判据</strong>——人表达了目标与约束，AI 自行决定架构与算法即属允许范围。<br>本期 <code>gate=manual</code> 无执行器，先定判据、后建执行器。）*</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-I18N-001] 国际化规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-I18N-001] 国际化规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-IP-002] 软著材料生成器与在仓契约.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-IP-002] 软著材料生成器与在仓契约</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

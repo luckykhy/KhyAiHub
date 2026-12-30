@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-140] 规则与规范依托全景盘点与补全提案.md -->
 <title>[DESIGN-ARCH-140] 规则与规范依托全景盘点与补全提案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,7 +30,7 @@
 <p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
 <blockquote><p><strong>标记依据</strong>：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。</p></blockquote>
 <h1 id="design-arch-140-规则与规范依托全景盘点与补全提案">[DESIGN-ARCH-140] 规则与规范依托全景盘点与补全提案<a class="anchor" href="#design-arch-140-规则与规范依托全景盘点与补全提案" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>状态</strong>：提案（待评审拍板）<br><strong>范围</strong>：全仓 91 条登记规则 + 80 个检查器的「依托」现状盘点与缺口补全 —— 回答「每条规则凭什么被执行」<br><strong>上游依赖</strong>：<code>[DESIGN-ARCH-111]</code>（ruleguard 绑定层，门成员资格从登记表派生）、<code>[DESIGN-MEM-007]</code> §3.F（四层依托模型的首次提出，本文将其泛化为全仓标准）、<code>npm run rules:coverage</code> / <code>rules:manifest</code>（本文全部数字的来源）<br><strong>数据时点</strong>：2026-09-23 14:28，<code>node scripts/ruleguard/index.js coverage</code>（exit=0）与 <code>manifest</code> 实测输出</p></blockquote>
+<blockquote><p><strong>状态</strong>：提案（待评审拍板）<br><strong>范围</strong>：全仓 91 条登记规则 + 80 个检查器的「依托」现状盘点与缺口补全 —— 回答「每条规则凭什么被执行」<br><strong>上游依赖</strong>：<code>[DESIGN-ARCH-111]</code>（ruleguard 绑定层，门成员资格从登记表派生）、<code>[DESIGN-MEM-007]</code> §3.F（四层依托模型的首次提出，本文将其泛化为全仓标准）、<code>npm run rules:coverage</code> / <code>rules:manifest</code>（本文全部数字的来源）<br><strong>数据时点</strong>：2026-09-23 14:28，<code>node core/scripts/ruleguard/index.js coverage</code>（exit=0）与 <code>manifest</code> 实测输出</p></blockquote>
 <hr>
 <h2 id="0-一句话结论">0. 一句话结论<a class="anchor" href="#0-一句话结论" aria-label="锚点">#</a></h2>
 <p>仓库的依托基建<strong>本身是全的</strong>（登记表 → ruleguard → 三个门档，91 条规则 79 条 enforced = 86.8%），真正无依托的不是「忘了接线」，而是<strong>四类结构化缺口</strong>：8 条 manual 规则、4 条 carrier 规则（运行时代码承载无检查器）、38 个「检查器在执行但登记表未收录」的盲区 ID、11 个零接线检查器 + 31 个未被任何规则登记的检查器。本文用四层依托模型逐条处置前两类（12 条全部给出去向），后两类给批处理战役规则 —— <strong>不盲补、不凑数</strong>。</p>
@@ -61,14 +62,14 @@
 <h2 id="6-反模式-这条路别走">6. 反模式（这条路别走）<a class="anchor" href="#6-反模式-这条路别走" aria-label="锚点">#</a></h2>
 <ol><li><strong>为凑 86.8%→100% 写弱正则检查器</strong> —— 语义判断类规则（MEMORY-001 的归档判定、PROCESS-001 的意图）被正则假覆盖后，绿灯不再是绿灯，红灯疲劳会埋掉真红。manual + 豁免台账是合法终态。</li><li><strong>38 个盲区 ID 一把梭全补登</strong> —— 里面混着「文档编号被误当规则 ID」的伪规则（PTX- 族已被 coverage 自动排除是先例），不归因的补登是把错误固化进登记表。</li><li><strong>给 carrier 规则补检查器而不是补测试</strong> —— 载体是运行时行为（goal 验收、压缩保留、瀑布选取），静态扫描器查不了「行为对不对」，只有合同测试能钉。</li><li><strong>把 manual 规则从登记表删掉「消灭缺口」</strong> —— 删规则 = 删约束，覆盖率数字变好、约束消失，方向反了。</li></ol>
 <h2 id="7-验收方式">7. 验收方式<a class="anchor" href="#7-验收方式" aria-label="锚点">#</a></h2>
-<ul><li>全部数字可复现：<code>node scripts/ruleguard/index.js coverage</code> / <code>manifest</code>（登记表：<code>docs/10_规范/registry/rules-registry.json</code>）。</li><li>终态目标：enforced 79→约 87（A 类 4 条升级 + C 类补登数）、manual 8→2（MEMORY-001 挂接后 partial、MEMORY-004/PROCESS-001 豁免留册）、carrier 4 全部带 E3 测试、盲区 38→0、零接线检查器 11→0。</li><li>每期不动既有 79 条 enforced 规则的任何行为；<code>check:rules</code> / <code>rules:coverage</code> 全程 exit=0。</li></ul>
+<ul><li>全部数字可复现：<code>node core/scripts/ruleguard/index.js coverage</code> / <code>manifest</code>（登记表：<code>docs/10_规范/registry/rules-registry.json</code>）。</li><li>终态目标：enforced 79→约 87（A 类 4 条升级 + C 类补登数）、manual 8→2（MEMORY-001 挂接后 partial、MEMORY-004/PROCESS-001 豁免留册）、carrier 4 全部带 E3 测试、盲区 38→0、零接线检查器 11→0。</li><li>每期不动既有 79 条 enforced 规则的任何行为；<code>check:rules</code> / <code>rules:coverage</code> 全程 exit=0。</li></ul>
 <h2 id="8-待核实项">8. 待核实项<a class="anchor" href="#8-待核实项" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>#</th><th>项</th><th>状态</th></tr></thead><tbody><tr><td>1</td><td>PROCESS-001 的 P0+manual 组合为何通过 coverage 的 P0 红线（manual 豁免通道在哪个判定分支）</td><td><strong>未核</strong> —— S1 裁决前置，需读 ruleguard coverage 判定源码</td></tr><tr><td>2</td><td><code>check-wiring.js</code> 的扫描范围为何未拦住 11+31 个孤儿检查器（是范围不含 <code>services/backend/scripts/</code>，还是已有豁免台账）</td><td><strong>未核</strong> —— D 类处置前置</td></tr><tr><td>3</td><td><code>check-rule-scaffold.js</code> 现有断言面与 PROCESS-101 constraint 的重合度（决定补登即生效还是需先扩断言）</td><td><strong>未核</strong> —— S1 动作前置</td></tr><tr><td>4</td><td>AGENT-001 合同测试所需的行为拍照（AgentTool 现行为基线）</td><td><strong>未核</strong> —— S2 动作前置</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>项</th><th>状态</th></tr></thead><tbody><tr><td>1</td><td>PROCESS-001 的 P0+manual 组合为何通过 coverage 的 P0 红线（manual 豁免通道在哪个判定分支）</td><td><strong>未核</strong> —— S1 裁决前置，需读 ruleguard coverage 判定源码</td></tr><tr><td>2</td><td><code>check-wiring.js</code> 的扫描范围为何未拦住 11+31 个孤儿检查器（是范围不含 <code>services/backend/core/scripts/</code>，还是已有豁免台账）</td><td><strong>未核</strong> —— D 类处置前置</td></tr><tr><td>3</td><td><code>check-rule-scaffold.js</code> 现有断言面与 PROCESS-101 constraint 的重合度（决定补登即生效还是需先扩断言）</td><td><strong>未核</strong> —— S1 动作前置</td></tr><tr><td>4</td><td>AGENT-001 合同测试所需的行为拍照（AgentTool 现行为基线）</td><td><strong>未核</strong> —— S2 动作前置</td></tr></tbody></table>
 <h2 id="9-变更日志">9. 变更日志<a class="anchor" href="#9-变更日志" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>日期</th><th>版本</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-23</td><td>0.1</td><td>初稿：coverage/manifest 实测盘点 + 四层依托标准泛化 + A/B 类 12 条逐条处置 + C/D 类批处理战役 + 四期计划</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-139] 网关零尝试(NO_ATTEMPT)与钉选残留第6次复发修复方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-139] 网关零尝试(NOATTEMPT)与钉选残留第 6 次复发修复方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-140] khy启动卡顿定位与首帧前置方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-140] khy 启动卡顿定位与首帧前置方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -15,13 +15,13 @@
 
 - 全部入口都在**仓库根**跑（`cd` 到 `C:\khy-os` 或仓库根）。
 - 加参数用 `--` 透传：`npm run check:layout -- --list=dangling-task`。
-- workspace 专属脚本（如 `arch:god`）不在根 surface 上，须带 `--workspace runtime/node/backend`。
+- workspace 专属脚本（如 `arch:god`）不在根 surface 上，须带 `--workspace core/runtime/node/backend`。
 
 ---
 
 ## 二、`check:` —— CI 守卫（会亮红灯）
 
-真源脚本目录 `scripts/ci/`。这一组是「做完的定义」：任一红即未完成。
+真源脚本目录 `core/scripts/ci/`。这一组是「做完的定义」：任一红即未完成。
 
 | 入口 | 脚本 | 守住什么 | 何时跑 |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@
 | `check:version-sync` | `check-version-sync.js` | 红线 R3：pip / npm / backend 三处版本号一致 | 发布前、改任一 `version` 后 |
 | `check:change-safety` | `check-change-safety.js --changed` | 改动面失控、误删、跨区域散射 | 每一步改动之后（三守卫之一） |
 | `check:agent-rules` | `check-agent-rules.js --changed` | `AGENTS.md` 工程规则 1–4（零硬编码 / 状态透明 / 活动式超时 / 无滚动区 UI） | 同上（三守卫之二） |
-| `check:leaf-contract` | `check-leaf-contract.js --changed` | 纯叶子契约（无副作用、可单测） | 改 `runtime/node/backend/src/services/**` 叶子后 |
+| `check:leaf-contract` | `check-leaf-contract.js --changed` | 纯叶子契约（无副作用、可单测） | 改 `core/runtime/node/backend/src/services/**` 叶子后 |
 | `check:node-syntax` | `check-node-syntax.js` | 全仓 JS 语法可解析 | 大批量改 JS 后 |
 | `check:python-syntax` | `run-python.js check-python-syntax.py` | 全仓 Python 语法可解析 | 改 `platform/` / `software/khyquant/` 后 |
 | `check:duplication` | `check-duplication.js` | 重复代码块不超基线 | 抽取/复制代码后 |
@@ -76,16 +76,16 @@
 
 | 入口 | 展开 | 说明 |
 | --- | --- | --- |
-| `test:one` | `node --test` | **跑单个文件用它**：`npm run test:one -- scripts/tests/xxx.test.js` |
-| `test:scripts` | `node --test "scripts/tests/**/*.test.js"` | 工程脚本测试 |
-| `test:docs` | `node --test "scripts/docs/**/*.test.js"` | 文档站脚本测试 |
-| `test:backend` | `npm run test:all --workspace runtime/node/backend` | 后端全量 |
+| `test:one` | `node --test` | **跑单个文件用它**：`npm run test:one -- core/scripts/tests/xxx.test.js` |
+| `test:scripts` | `node --test "core/scripts/tests/**/*.test.js"` | 工程脚本测试 |
+| `test:docs` | `node --test "core/scripts/docs/**/*.test.js"` | 文档站脚本测试 |
+| `test:backend` | `npm run test:all --workspace core/runtime/node/backend` | 后端全量 |
 | `test:frontend` | `npm test --prefix apps/ai-frontend` | 前端 |
 | `test:all` | `test:scripts` → `test:docs` → `test:backend` | 提交前 |
 
 > **刻意不提供** ~95 个 `test:<单场景>` 目标（`test:ocr-*`、`test:vision-*`、`test:restore-*`、`test:maintainer-*` 等）。它们只是「跑某一个测试文件」，全部由 `test:one` 覆盖。文档里对它们的残留引用由 `dangling-task` 基线跟踪，逐步清理，**不通过伪造入口来消灭告警**。
 
-> **通配符必须加引号**：Node 22+ 把 `--test` 的位置参数当 **glob 模式**而非目录。写裸目录（`node --test scripts/tests/`）会被当成 entry point，报 `Cannot find module`；不加引号则由 shell 先展开，Windows 上行为不一致。故上表两条写作 `node --test "…/**/*.test.js"`。
+> **通配符必须加引号**：Node 22+ 把 `--test` 的位置参数当 **glob 模式**而非目录。写裸目录（`node --test core/scripts/tests/`）会被当成 entry point，报 `Cannot find module`；不加引号则由 shell 先展开，Windows 上行为不一致。故上表两条写作 `node --test "…/**/*.test.js"`。
 
 ---
 
@@ -124,7 +124,7 @@
 `restore:verify-complete` `restore:recourse` `restore:navigate` `restore:ledger`
 `restore:provenance` `restore:trace` `restore:effect-probe` `restore:field-attribution`
 
-每条 1:1 指向 `scripts/restore/restore-<名>.js`。整套流程的语义、顺序与授权要求见 `_source/` 下的恢复说明与 `docs/07_OPS_运维/` 的恢复类手册——本表只登记入口，不复制流程。
+每条 1:1 指向 `core/scripts/restore/restore-<名>.js`。整套流程的语义、顺序与授权要求见 `_source/` 下的恢复说明与 `docs/07_OPS_运维/` 的恢复类手册——本表只登记入口，不复制流程。
 
 ---
 
@@ -132,11 +132,11 @@
 
 | 域 | 入口 | 用途 |
 | --- | --- | --- |
-| `portable:` | `build:dev` `build:runtime` `plan:dev` `plan:runtime` `package` `package:runtime` `package:dev` `verify` `repair` | 便携版构建、打包、体检、修复（`extensions/scripts/khy-portable/*`） |
-| `hooks:` | `hooks:install` | 安装 git 钩子（`extensions/scripts/khy-installer/install-git-hooks.js`） |
+| `portable:` | `build:dev` `build:runtime` `plan:dev` `plan:runtime` `package` `package:runtime` `package:dev` `verify` `repair` | 便携版构建、打包、体检、修复（`extensions/core/scripts/khy-portable/*`） |
+| `hooks:` | `hooks:install` | 安装 git 钩子（`extensions/core/scripts/khy-installer/install-git-hooks.js`） |
 | `verify:` | `verify:install` | 安装完整性自检 |
-| `bench:` | `startup` `startup-probe` `ab-compare` `git-spawn` | 性能基准（`extensions/scripts/khy-diagnostics/bench/*`） |
-| `doctor:` | `hydration` `model-types` | 诊断（`extensions/scripts/khy-diagnostics/*`） |
+| `bench:` | `startup` `startup-probe` `ab-compare` `git-spawn` | 性能基准（`extensions/core/scripts/khy-diagnostics/bench/*`） |
+| `doctor:` | `hydration` `model-types` | 诊断（`extensions/core/scripts/khy-diagnostics/*`） |
 
 ---
 
@@ -151,7 +151,7 @@
 | `gen-triage-doc` | `npm run maintenance:triage-doc` | 生成动作归入 maintenance 域；脚本一直存在（`diagnostics/triage.js --gen-doc`），此前只是没有入口 |
 | `verify-install` | `npm run verify:install` | 同上 |
 | `hydration-doctor` | `npm run doctor:hydration` | 归入 doctor 域 |
-| `maintainer:check` | `npm run maintainer:map` + `node --test scripts/tests/maintainerMapDocCoverage.test.js` | 原目标从未定义；等价能力拆成两条 |
+| `maintainer:check` | `npm run maintainer:map` + `node --test core/scripts/tests/maintainerMapDocCoverage.test.js` | 原目标从未定义；等价能力拆成两条 |
 | `bench` | 选具体一条 `bench:*` | 无「全部基准」聚合入口 |
 | `test:<单场景>` | `npm run test:one -- <path>` | 见第四节 |
 
@@ -159,7 +159,7 @@
 `check:khyos-pins`、`check:pip-packaging`、`check:small-model:safety`、
 `check:maintainer:safety`、`check:maintainer:bootstrap`、`check:ai-chat-ui-control-request`、
 `maintenance:generate`、`docs:pdf:onboarding`、`dev:frontend`、`dev:install`、`deploy`。
-`arch:god` 存在但只定义在 `runtime/node/backend/package.json`，须带 `--workspace runtime/node/backend`。
+`arch:god` 存在但只定义在 `core/runtime/node/backend/package.json`，须带 `--workspace core/runtime/node/backend`。
 
 ---
 

@@ -238,7 +238,7 @@ TUI 的 `result` 构造补上 `loopResult` 的终态字段，并至少做两件�
 | ✗ 别做 | 为什么 |
 |---|---|
 | **用「把 `conversationMessages` 直接赋给 `_chatState.messages`」实现回写** | 会把 TUI 的**显示历史**与模型的**工作历史**合并成一个真源。二者语义不同（显示历史需要保留用户看到的完整原文），合并后用户会看到界面历史被摘要顶掉，且丢证据 |
-| **为「让功能变正确」新增 `KHY_AUTO_CONTINUE` 之类 env 门** | `scripts/ci/check-tui-gates.js` 的 `MAX_GATES = 237` 是**只降不升**的棘轮；且 `utils/selectGates.js:18` 明写「只有当开关对应一种真实的用户可见权衡时才值得加门」。回滚能力用**可选参数**（`undefined` → 老行为）即可，既不加门、又保住 B-P1 豁免 |
+| **为「让功能变正确」新增 `KHY_AUTO_CONTINUE` 之类 env 门** | `core/scripts/ci/check-tui-gates.js` 的 `MAX_GATES = 237` 是**只降不升**的棘轮；且 `utils/selectGates.js:18` 明写「只有当开关对应一种真实的用户可见权衡时才值得加门」。回滚能力用**可选参数**（`undefined` → 老行为）即可，既不加门、又保住 B-P1 豁免 |
 | **在 `useQueryBridge` 里就地写续跑 `while` 循环** | 见 §5。逻辑进叶子/纯函数，App 层只负责取数据传进去（`[DESIGN-ARCH-132]` §6 同款纪律）|
 | **只补 UI 文案（「达到上限」）就算修好了** | 文案只解决「可见性」（二期），不解决「压缩不接续」（一期）。二者都要做，但**一期才是长任务能不能活下去的关键** |
 
@@ -333,9 +333,9 @@ npm run check:changed
 | 语法 | `node --check` × 2 个改动文件 | exit=0 |
 | **新单测** | `node --test tests/cli/aiConversationOps.compactWriteback.test.js` | **`# tests 10 / # pass 10 / # fail 0`** |
 | notice 形状 | `node --test tests/cli/tui/noticeShape.test.js` | 2/2 绿（确认 `role:'notice'` 是正确形状） |
-| 纯叶子契约 | `node scripts/ci/check-leaf-contract.js services/backend/src/cli/aiConversationOps.js` | `Leaf-contract check passed` |
-| 适用规则 | `node scripts/ruleguard/index.js apply <两个文件>` | 正常输出，无新增违规 |
-| 门预算 | `node scripts/ci/check-tui-gates.js` | 226/220 FAIL —— **既有红，非本次引入**（本次 **零新增 env 门**） |
+| 纯叶子契约 | `node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/aiConversationOps.js` | `Leaf-contract check passed` |
+| 适用规则 | `node core/scripts/ruleguard/index.js apply <两个文件>` | 正常输出，无新增违规 |
+| 门预算 | `node core/scripts/ci/check-tui-gates.js` | 226/220 FAIL —— **既有红，非本次引入**（本次 **零新增 env 门**） |
 
 **改动的回归面实测**：`reconcileTurnHistory` 的调用方**唯一** —— `cli/tui/hooks/useQueryBridge.js:3069`，经 `ai.js:660` 转发导出。第三参旧形态在别处不存在 ⇒ 无第三方回归面。
 

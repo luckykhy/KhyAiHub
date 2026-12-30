@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-DOC-006] 文档数值主张校验规范.md -->
 <title>[DESIGN-DOC-006] 文档数值主张校验规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -28,9 +29,9 @@
       <article class="doc-body">
 <p>&lt;!-- DOCS-NUMBERS-EXEMPT: 本文以「过期数值」为题材举例，文中出现的旧值是反例而非当前主张 --&gt;</p>
 <p>&lt;!-- IMPL-STATUS: done --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-19 · DOCS-007 自举：本文所述机制已实现 --&gt;</p>
-<blockquote><p><strong>标记依据</strong>：本文规范的是 scripts/ci/check-doc-numbers.js，该脚本已落地并接入 ruleguard（DOCS-007 / doc-numbers-guard / S1 观察者），反向验证通过（注入 MAX_GATES=999 → 计数 0→1 并正确指认真值 237）。</p></blockquote>
+<blockquote><p><strong>标记依据</strong>：本文规范的是 core/scripts/ci/check-doc-numbers.js，该脚本已落地并接入 ruleguard（DOCS-007 / doc-numbers-guard / S1 观察者），反向验证通过（注入 MAX_GATES=999 → 计数 0→1 并正确指认真值 237）。</p></blockquote>
 <h1 id="design-doc-006-文档数值主张校验规范">[DESIGN-DOC-006] 文档数值主张校验规范<a class="anchor" href="#design-doc-006-文档数值主张校验规范" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>规则 ID</strong>：<code>DOCS-007</code>　<strong>域</strong>：DOCS　<strong>门档</strong>：pr　<strong>优先级</strong>：P1<br><strong>执行面</strong>：<code>scripts/ci/check-doc-numbers.js</code>（S1 观察者，恒 exit 0）<br><strong>本文是语义真源</strong>；机器可读登记在 <code>docs/10_规范/registry/RULES-REGISTRY.json</code><br>与 <code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>。</p>
+<blockquote><p><strong>规则 ID</strong>：<code>DOCS-007</code>　<strong>域</strong>：DOCS　<strong>门档</strong>：pr　<strong>优先级</strong>：P1<br><strong>执行面</strong>：<code>core/scripts/ci/check-doc-numbers.js</code>（S1 观察者，恒 exit 0）<br><strong>本文是语义真源</strong>；机器可读登记在 <code>docs/10_规范/registry/RULES-REGISTRY.json</code><br>与 <code>docs/10_规范/registry/FEATURE-OWNERSHIP.json</code>。</p>
 <p>与 <a href="[DESIGN-DOC-004]%20%E6%96%87%E6%A1%A3%E5%AE%9E%E7%8E%B0%E7%8A%B6%E6%80%81%E6%A0%87%E6%B3%A8%E8%A7%84%E8%8C%83.html"><code>[DESIGN-DOC-004]</code></a>（路径级）、<br><a href="[DESIGN-DOC-005]%20%E6%96%87%E6%A1%A3%E5%8F%AF%E6%89%A7%E8%A1%8C%E4%B8%BB%E5%BC%A0%E6%A0%A1%E9%AA%8C%E8%A7%84%E8%8C%83.html"><code>[DESIGN-DOC-005]</code></a>（端点级）同范围、互补：<br>这两条判「在不在」，本条判「是多少」。</p></blockquote>
 <!-- RULES-REGISTRY: DOCS-007 -->
 <hr>
@@ -54,7 +55,7 @@
 <hr>
 <h2 id="四-刻意不做的三件事">四、刻意不做的三件事<a class="anchor" href="#四-刻意不做的三件事" aria-label="锚点">#</a></h2>
 <h3 id="4-1-不执行文档里的任何命令">4.1 不执行文档里的任何命令<a class="anchor" href="#4-1-不执行文档里的任何命令" aria-label="锚点">#</a></h3>
-<p>文档写 <code>node scripts/foo.js</code> 就跑它，等于<strong>让一份文档获得执行权</strong>——<br>那不是校验，是攻击面。需重跑才能得到的读数（如 <code>archDebtScan</code> 的 R1/R3、<br><code>check-tui-gates</code> 的 token 计数）须由<strong>白名单注册表</strong>显式登记后才可跑，<br>不在本条射程。</p>
+<p>文档写 <code>node core/scripts/foo.js</code> 就跑它，等于<strong>让一份文档获得执行权</strong>——<br>那不是校验，是攻击面。需重跑才能得到的读数（如 <code>archDebtScan</code> 的 R1/R3、<br><code>check-tui-gates</code> 的 token 计数）须由<strong>白名单注册表</strong>显式登记后才可跑，<br>不在本条射程。</p>
 <p>本条只做<strong>读文件 + 逐字比对</strong>，不 spawn 任何进程。</p>
 <h3 id="4-2-同名多值不判">4.2 同名多值不判<a class="anchor" href="#4-2-同名多值不判" aria-label="锚点">#</a></h3>
 <p>代码里 <code>MAX_GATES</code> 若在两处定义为不同值，说明它有上下文差异<br>（配置 vs 默认值），机器判不出——<strong>跳过而不是猜</strong>。</p>
@@ -68,7 +69,7 @@
 <p><strong>实测可判定率 43/83 ≈ 52%</strong>——即约一半的常量型数值主张机器能判，<br>另一半（同名多值、布尔型、代码里根本没有该常量）<strong>留给人工</strong>。<br>这个比例说明：数值漂移<strong>不是</strong>「全部可机检」，但<strong>有一部分</strong>是，<br>而这一部分恰好是最容易出错的那部分（多个文档引用同一常量却各自记着<br>不同值——它们的过期时刻各不相同，天然会分叉）。</p>
 <hr>
 <h2 id="六-落地阶段与升阶">六、落地阶段与升阶<a class="anchor" href="#六-落地阶段与升阶" aria-label="锚点">#</a></h2>
-<p><code>STAGE = 'S1'</code>：观察者，只记录不阻断、恒 exit 0（<code>[DESIGN-PROCESS-002]</code> PP-1）。<br>升阶须同时改三处：<code>scripts/ci/check-doc-numbers.js</code> 的 <code>STAGE</code>、<br><code>RULES-REGISTRY.json</code> 中 <code>DOCS-007</code> 的 <code>severity</code>、<code>FEATURE-OWNERSHIP.json</code><br>中 <code>doc-numbers-guard</code> 的 <code>stage</code>。一次一阶（PP-6），<strong>由人决定</strong>。</p>
+<p><code>STAGE = 'S1'</code>：观察者，只记录不阻断、恒 exit 0（<code>[DESIGN-PROCESS-002]</code> PP-1）。<br>升阶须同时改三处：<code>core/scripts/ci/check-doc-numbers.js</code> 的 <code>STAGE</code>、<br><code>RULES-REGISTRY.json</code> 中 <code>DOCS-007</code> 的 <code>severity</code>、<code>FEATURE-OWNERSHIP.json</code><br>中 <code>doc-numbers-guard</code> 的 <code>stage</code>。一次一阶（PP-6），<strong>由人决定</strong>。</p>
 <p><code>severity</code> 必须显式写 <code>advisory</code>——<code>check-rollout-stage.js:197</code> 的 PP-3<br>会复算 <code>gateStrength()</code>，未声明时 P1 会派生为 blocking 而报 error。</p>
 <hr>
 <h2 id="七-怎么用">七、怎么用<a class="anchor" href="#七-怎么用" aria-label="锚点">#</a></h2>
@@ -77,7 +78,7 @@ npm run check:doc-numbers:json   <span class="hljs-comment"># 机读</span>
 npm run check:doc-numbers:list   <span class="hljs-comment"># 全量不符清单</span></code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-005] 文档可执行主张校验规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-DOC-005] 文档可执行主张校验规范</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-007] 开发版文档地图与层间关系.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-DOC-007] 开发版文档地图与层间关系</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

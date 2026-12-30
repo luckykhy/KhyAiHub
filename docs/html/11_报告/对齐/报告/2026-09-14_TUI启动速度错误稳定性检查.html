@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 2026-09-14_TUI启动速度错误稳定性检查.md -->
 <title>TUI 启动速度 / 错误 / 稳定性检查（2026-09-14 即时专项） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -35,7 +36,7 @@
 <p><code>KHY_TUI_PRELOAD</code>（Ink ESM 预加载，默认开）。</p>
 <ul><li>无需网络/AI 网关即可启动外壳：网关初始化全部 fail-soft；BootScreen 4 步动画即使网关全挂</li></ul>
 <p>也有 1.5s 安全超时强制进入 ready（<code>App.js:847-895</code>）。</p>
-<ul><li>非交互冒烟（无头渲染）：<code>services/backend/scripts/run-ink-tui-tests.js</code>，跑</li></ul>
+<ul><li>非交互冒烟（无头渲染）：<code>services/backend/core/scripts/run-ink-tui-tests.js</code>，跑</li></ul>
 <p><code>tests/tui/</code> 下 29 个 jest 套件，其中 <code>inkRenderSmoke.test.js</code> 是专为「无人工」设计的渲染冒烟。</p>
 <h2 id="启动速度实测">启动速度实测<a class="anchor" href="#启动速度实测" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>场景</th><th>耗时</th><th>说明</th></tr></thead><tbody><tr><td><code>khy.bat --version</code> 冷启动到退出</td><td>915 ms</td><td>走 Node 快速路径，无 bootstrap init，作为「进程拉起 + CLI 解析」下限</td></tr><tr><td>无头渲染套件（29 个 jest 文件）墙钟</td><td>87,437 ms（jest 自报 Time: 23.858 s，其余为 spawnSync + ESM 编译开销）</td><td>含 4 个失败文件，见下</td></tr><tr><td>无头渲染套件内「mounts and renders a non-empty frame」</td><td><code>inkRenderSmoke.test.js</code> 单文件 14.034 s，<strong>失败</strong></td><td>见下</td></tr></tbody></table>
@@ -71,7 +72,7 @@
 <p>手动计时一轮。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../../docs/html/11_报告/对齐/报告/2026-09-14_claude_code_vs_khyos对齐报告.html"><div class="dir">← 上一篇</div><div class="ttl">2026-09-14 Claude Code vs khy-os 终端对齐报告（第 2 次运行）</div></a><a class="next" href="../../../../../docs/html/11_报告/对齐/报告/2026-09-15_claude_code_vs_khyos对齐报告.html"><div class="dir">下一篇 →</div><div class="ttl">2026-09-15 khy-os 终端对齐自检（khy 单侧）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

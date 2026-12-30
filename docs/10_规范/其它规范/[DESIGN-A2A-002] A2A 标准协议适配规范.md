@@ -240,7 +240,7 @@ MCP」，避免外部 orchestrator 误以为 A2A 是工具通道。
 
 ```bash
 npm run check:protocol-conformance                  # MCP + A2A 全量
-node scripts/ci/check-protocol-conformance.js --a2a
+node core/scripts/ci/check-protocol-conformance.js --a2a
 npm test --workspace services/backend -- tests/services/a2a
 ```
 

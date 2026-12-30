@@ -79,8 +79,8 @@ writeDiffRows.js（buildWriteDiffRows / buildShellDiffRows / planWordDiffPairs �
 | 守卫 | 内容 |
 |------|------|
 | 跨端等价测试 | 同一 `_khyWriteDiff` 输入，断言 ink 与 chalk 渲染器消费的 rows 逐条相等（含新建/删除/编辑三分支、多 hunk、溢出标记） |
-| 色字面量检查 | `scripts/ci/` 新增检查：diff 色 hex 字面量只许出现在 `diffSpec.js` 与 `cli/themes/`，命中他处报 finding；**登记 FEATURE-OWNERSHIP.json 为 S1，只记录不阻断** |
-| 回归 | 既有 `writeDiff.test.js` / `editDiffPreview.test.js` / `displayFormatters.test.js` / `ccMessageProjection` 系列必须全绿；`node scripts/ci/check-agent-rules.js --changed` 零新增 error |
+| 色字面量检查 | `core/scripts/ci/` 新增检查：diff 色 hex 字面量只许出现在 `diffSpec.js` 与 `cli/themes/`，命中他处报 finding；**登记 FEATURE-OWNERSHIP.json 为 S1，只记录不阻断** |
+| 回归 | 既有 `writeDiff.test.js` / `editDiffPreview.test.js` / `displayFormatters.test.js` / `ccMessageProjection` 系列必须全绿；`node core/scripts/ci/check-agent-rules.js --changed` 零新增 error |
 
 ---
 

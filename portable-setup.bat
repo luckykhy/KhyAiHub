@@ -15,7 +15,7 @@ if not exist "%PROJECT_ROOT%\khy.bat" (
     exit /b 1
 )
 
-call "%PROJECT_ROOT%\delivery\extension\scripts\khy-portable\install-path-wrappers.bat" --force --add-to-path
+call "%PROJECT_ROOT%\core\delivery\extension\scripts\khy-portable\install-path-wrappers.bat" --force --add-to-path
 if errorlevel 1 (
     echo.
     echo [FAIL] Command setup failed.
@@ -39,8 +39,8 @@ if errorlevel 1 (
 
 echo.
 echo [3/3] Enabling NTFS transparent compression (best-effort, background)...
-if exist "%PROJECT_ROOT%\scripts\install\enable-ntfs-compression.ps1" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_ROOT%\scripts\install\enable-ntfs-compression.ps1" -ProjectRoot "%PROJECT_ROOT%"
+if exist "%PROJECT_ROOT%\core\scripts\install\enable-ntfs-compression.ps1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_ROOT%\core\scripts\install\enable-ntfs-compression.ps1" -ProjectRoot "%PROJECT_ROOT%"
 ) else (
     echo       Compression helper not found, skipped.
 )

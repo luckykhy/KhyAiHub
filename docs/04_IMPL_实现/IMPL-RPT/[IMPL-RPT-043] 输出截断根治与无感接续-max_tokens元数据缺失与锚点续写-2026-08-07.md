@@ -85,7 +85,7 @@ currentMessage = _maxTokensRecovery.buildContinuationPrompt(_truncationAccumulat
 - `test/upstreamModelProbe.test.js`（jest，13 用例）：新增 `max_output_length` 识别用例。
 - 修复后 preflight 决议验证：agnes/sensenova/stepfun 全部 `maxTokens=65536`，不超服务端上限。
 - 实测：`max_tokens=65536` 对 agnes 返回 200 `finish_reason=stop`，无截断。
-- `node scripts/check-agent-rules.js --changed`：0 error（39 warning 为既有 khyquant 其他文件）。
+- `node core/scripts/check-agent-rules.js --changed`：0 error（39 warning 为既有 khyquant 其他文件）。
 
 ## 五、涉及文件
 

@@ -42,7 +42,7 @@
 - `[OPS-MAN-103]` §验证 写 `npm run test:memory-notice`，**该 script 在 `package.json` 中不存在**（实测 `grep` 零命中）。文档声称的验收手段不可执行 ⇒ 按 `PROCESS-011` 四问，属 T2「实现越界」的镜像（声称超出实现）。
 - **`clear-memory.js` 尾注写的恢复命令 `khy memory distill restore [filename]` 不存在**
   （实测 `package.json` 无该 script；`khy memory` 亦非 CLI 子命令）。
-  真实恢复命令是 `node scripts/memory/restore-memory.js --file <filename>`。
+  真实恢复命令是 `node core/scripts/memory/restore-memory.js --file <filename>`。
   ⇒ 同族失真：**脚本注释与实现背离**。（2026-09-24 新发现，与上一条同类）
 - 本规范**自身**曾犯同类错误：v0.1.2 的 §4 第 0 项曾建议「用 `khy memory` 归档」——
   **该命令不存在**，且真实存在的 `npm run memory:clear` 是**全量清空**工具（影响面见 §4.1）。
@@ -71,7 +71,7 @@
 ### 3.1 分层决策：复用既有 `noticeInbox`，不新造通道
 
 **不要**再往 `onStatus({phase:'init'})` 里塞更长的字符串（那是 F4/F5 的加深）。
-既有 `runtime/node/backend/src/cli/tui/noticeInbox.js` 正是为这个场景设计的：
+既有 `terminal/src/cli/tui/noticeInbox.js` 正是为这个场景设计的：
 
 ```js
 // 契约（noticeInbox.js 头注）
@@ -321,18 +321,18 @@ REPL 侧的**最小改动**：`replSession.js:10340` 分类链中，`init` 阶�
 | # | 文件 | 改动 | 性质 |
 |---|---|---|---|
 | **0** | **`works/data/khy/T1-domains/memory/memory/` 记忆库卫生（**须先定位根因，不能只归档**）** | **阻塞前置**。实测 2 条噪声：`feedback_system----_1c477a3f.md`、`feedback_tool-execution-results_a3d9521e.md`。⚠ **它们会再生**（`.archive/` 已有 Sep-3 同名归档，根目录 Sep-24 又出现）⇒ 只归档治不了。**根因在写入侧，须另立条目**（见下方根因说明） | 数据卫生（**先于 1–4**） |
-| 1 | `runtime/node/backend/src/services/memoryOpsNotice.js` | 扩展 `formatRecallNotice(filenames, ctx)` 加意图子句；新增 `deriveIntentClause(ctx)`；新增 `formatRecallNoticePayload` 返回 `{kind,text}` | 纯叶扩展（**照抄 §3.2.1 原型结构**） |
-| 2 | `runtime/node/backend/src/cli/aiChatCore.js:2333` | 改为：先试 `noticeInbox.push`，未认领回落 `onStatus({...,kind:'memory-notice'})` | 接线 |
-| 3 | `runtime/node/backend/src/cli/replSession.js:10340` | `kind==='memory-notice'` → 走 `_printOnStatusTerminal` | 接线 |
-| 4 | `runtime/node/backend/src/cli/tui/hooks/useQueryBridge.js:2246` | 识别 `kind==='memory-notice'` → 落 `setMessages(role:'notice')`（而非 `safeSetDetail`） | 接线 |
+| 1 | `core/runtime/node/backend/src/services/memoryOpsNotice.js` | 扩展 `formatRecallNotice(filenames, ctx)` 加意图子句；新增 `deriveIntentClause(ctx)`；新增 `formatRecallNoticePayload` 返回 `{kind,text}` | 纯叶扩展（**照抄 §3.2.1 原型结构**） |
+| 2 | `terminal/src/cli/aiChatCore.js:2333` | 改为：先试 `noticeInbox.push`，未认领回落 `onStatus({...,kind:'memory-notice'})` | 接线 |
+| 3 | `terminal/src/cli/replSession.js:10340` | `kind==='memory-notice'` → 走 `_printOnStatusTerminal` | 接线 |
+| 4 | `terminal/src/cli/tui/hooks/useQueryBridge.js:2246` | 识别 `kind==='memory-notice'` → 落 `setMessages(role:'notice')`（而非 `safeSetDetail`） | 接线 |
 | 5 | `package.json` | 新增 `test:memory-notice`（见 §6）**或**订正 `[OPS-MAN-103]` 删掉该行 | 订正 §1.1 失真 |
 | 6 | `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-103] …md` + `.html` | §验证 订正；头部加指向本规范的「已升格」指针 | 孪生件**必须同改** |
 | 7 | `memoryEngine/index.js` + `memoryOpsNotice.js` | **承接 007 MR-R4①**（v0.2.0 曾误写为 R4③，已订正）：`decideUpdate` 判 `supersede` 时产出**同通道**告知语。⚠ **两处前置缺陷**（实测）：① `addStructuredMemory` **只用了 `decision.tier`、丢掉了 `action`** ⇒ 上层永远拿不到 `'supersede'` ⇒ 告知语恒不触发；② 措辞：supersede 是**原地替换**（不改文件名、不归档旧记录），故文案是「**已更新既有…（原记录已被替换）**」，**不是**「已归档」（归档只发生在 forget 路径） | 接线（**2026-09-27 拍板并落地**） |
-| 8 | `runtime/node/backend/src/services/memoryOpsNotice.js`（同第 1 项） | **可选加固**（§3.2.2）：字符串入参 fail-soft；若做，**同步改契约注释** | 加固 |
-| **9** | `runtime/node/backend/src/services/memoryOpsNotice.js` | **V5 过程态真源**：新增 `RECALL_PROCESS_TEXT` 常量 + `formatRecallProcessPayload(stage)`，返 `{phase:'memory-recall', stage, message}`；受 `isNoticeEnabled()` 门控 | 纯叶扩展 |
-| **10** | `runtime/node/backend/src/cli/aiChatCore.js` | **V5 发出点**：`require('../services/memoryEngine')` **成功后**发 `starting`；**`finally`** 里按 §3.5.3 等足最短可视窗口再发 `done` | 接线 |
-| **11** | `runtime/node/backend/src/cli/replSession.js` | **REPL 落点**：`phase==='memory-recall'` ⇒ `spinner.setPhase(...)`，**不停 spinner** | 接线 |
-| **12** | `runtime/node/backend/src/cli/tui/hooks/useQueryBridge.js` | **TUI 落点**：`phase==='memory-recall'` ⇒ 切 `safeSetStatus`；`done` ⇒ 回 `thinking` 并清 detail | 接线 |
+| 8 | `core/runtime/node/backend/src/services/memoryOpsNotice.js`（同第 1 项） | **可选加固**（§3.2.2）：字符串入参 fail-soft；若做，**同步改契约注释** | 加固 |
+| **9** | `core/runtime/node/backend/src/services/memoryOpsNotice.js` | **V5 过程态真源**：新增 `RECALL_PROCESS_TEXT` 常量 + `formatRecallProcessPayload(stage)`，返 `{phase:'memory-recall', stage, message}`；受 `isNoticeEnabled()` 门控 | 纯叶扩展 |
+| **10** | `terminal/src/cli/aiChatCore.js` | **V5 发出点**：`require('../services/memoryEngine')` **成功后**发 `starting`；**`finally`** 里按 §3.5.3 等足最短可视窗口再发 `done` | 接线 |
+| **11** | `terminal/src/cli/replSession.js` | **REPL 落点**：`phase==='memory-recall'` ⇒ `spinner.setPhase(...)`，**不停 spinner** | 接线 |
+| **12** | `terminal/src/cli/tui/hooks/useQueryBridge.js` | **TUI 落点**：`phase==='memory-recall'` ⇒ 切 `safeSetStatus`；`done` ⇒ 回 `thinking` 并清 detail | 接线 |
 | **13** | `renderTheme.js` / `appHostHelpers.js` / `statusLiveActivity.js` | **标签投影**：两处标签表各加 `'memory-recall'`；`deriveLiveActivity` 对该阶段返 `''`（§3.5.4 注） | 接线 |
 
 > ⚠ **第 0 项为何在清单首位**：本规范的全部价值是「让用户知道回忆了什么」。
@@ -396,9 +396,9 @@ REPL 侧的**最小改动**：`replSession.js:10340` 分类链中，`init` 阶�
 #    注意 feedback_tool-execution-results_a3d9521e.md 在 .archive/ 已有同名（Sep-3），
 #    需带时间戳后缀避免覆盖 —— clear-memory.js 已有该逻辑，可参照。
 # 2) 恢复手段（真实存在，已核）：
-node scripts/memory/restore-memory.js                  # 列出可恢复项
-node scripts/memory/restore-memory.js --file <filename> # 精准恢复单文件
-node scripts/memory/restore-memory.js --type feedback   # 按类型恢复
+node core/scripts/memory/restore-memory.js                  # 列出可恢复项
+node core/scripts/memory/restore-memory.js --file <filename> # 精准恢复单文件
+node core/scripts/memory/restore-memory.js --type feedback   # 按类型恢复
 ```
 
 > ⚠ **`khy memory` 不是真实命令**（`/memory` 仅是 REPL 快捷方式，委派给 `memory` 命令，
@@ -576,13 +576,13 @@ node -e "process.env.KHY_MEMORY_NOTICE='0'; const n=require('./services/backend/
 
 # 语法（V5 过程态触碰的 7 个文件，实测 7/7 通过）
 for f in \
-  runtime/node/backend/src/services/memoryOpsNotice.js \
-  runtime/node/backend/src/cli/renderTheme.js \
-  runtime/node/backend/src/cli/repl/statusLiveActivity.js \
-  runtime/node/backend/src/cli/tui/ink-components/appHostHelpers.js \
-  runtime/node/backend/src/cli/aiChatCore.js \
-  runtime/node/backend/src/cli/replSession.js \
-  runtime/node/backend/src/cli/tui/hooks/useQueryBridge.js ; do
+  core/runtime/node/backend/src/services/memoryOpsNotice.js \
+  terminal/src/cli/renderTheme.js \
+  terminal/src/cli/repl/statusLiveActivity.js \
+  terminal/src/cli/tui/ink-components/appHostHelpers.js \
+  terminal/src/cli/aiChatCore.js \
+  terminal/src/cli/replSession.js \
+  terminal/src/cli/tui/hooks/useQueryBridge.js ; do
   node --check "$f" || echo "FAIL $f"
 done
 
@@ -597,7 +597,7 @@ npm run check:wiring
 npm run check:rules
 
 # 落地清单第 7 项（supersede 告知）：须能观察到一次 supersede 产生告知语
-node -e "const m=require('./runtime/node/backend/src/services/domain/memory/memoryEngine'); \
+node -e "const m=require('./core/runtime/node/backend/src/services/domain/memory/memoryEngine'); \
   console.log(typeof m.addStructuredMemory)"   # 前置：确认导出面（smoke）
 
 # 前置 3 复验：_memSurfaced 可填充性（探针已置于 .khyos/diag/）

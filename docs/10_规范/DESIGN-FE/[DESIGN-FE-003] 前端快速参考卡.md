@@ -134,7 +134,7 @@ npm run check:frontend-size            # 体积基线门禁
 npm run frontend:fix-colors            # 预览硬编码颜色（:apply 修复）
 npm run frontend:fix-var               # CSS 变量声明检查（:apply 修复）
 npm run frontend:cleanup-console       # console 残留清理
-node scripts/ci/check-agent-rules.js --changed   # 全仓红线
+node core/scripts/ci/check-agent-rules.js --changed   # 全仓红线
 npm run lint                           # 各前端目录内（error 硬 0）
 ```
 

@@ -24,10 +24,10 @@
 
 | 环节 | 位置 | 说明 |
 |---|---|---|
-| 文案生成 | `runtime/node/backend/src/services/runtimeResourceProbe.js:268` `buildResidencyNotice()` | 无超标项时返回 `null`（静默是常态） |
-| 触发 | `runtime/node/backend/src/bootstrap/prefetch.js:169` `emitFootprintNotice()` | 轻量模式 `runtimeFootprintNotice`(+3.5s)；完整模式 `cleanupService`(+3s) |
+| 文案生成 | `core/runtime/node/backend/src/services/runtimeResourceProbe.js:268` `buildResidencyNotice()` | 无超标项时返回 `null`（静默是常态） |
+| 触发 | `core/runtime/node/backend/src/bootstrap/prefetch.js:169` `emitFootprintNotice()` | 轻量模式 `runtimeFootprintNotice`(+3.5s)；完整模式 `cleanupService`(+3s) |
 | 判据 | `runtimeResourceProbe.js:26` `BUDGET_MODULES = 1000`；`:41-42` `HANDLE_BUDGET_TIMERS = 20` / `HANDLE_BUDGET_WATCHERS = 2` | 单一真源 |
-| 另一消费面 | `runtime/node/backend/src/cli/handlers/init.js:1216` `_residentResourceChecks()` | `khy doctor` 的「驻留资源」段，与启动提示共用 `assessResidency`（刻意「同一把尺」） |
+| 另一消费面 | `terminal/src/cli/handlers/init.js:1216` `_residentResourceChecks()` | `khy doctor` 的「驻留资源」段，与启动提示共用 `assessResidency`（刻意「同一把尺」） |
 
 ### 1.2 判据的出处：它是「首帧目标」，不是「稳态基线」
 
@@ -70,7 +70,7 @@ const readings = over.map((f) => `${f.label} ${f.detail.split('（')[0].trim()}`
 
 ### 1.5 现状：零文档背书、零守卫
 
-本方案之前，`runtimeResourceProbe` 在 `docs/` 与 `scripts/` **全无引用**；
+本方案之前，`runtimeResourceProbe` 在 `docs/` 与 `core/scripts/` **全无引用**；
 `BUDGET_MODULES` 的 1000 只活在代码注释里，**没有任何棘轮守着它**。
 
 ---
@@ -154,7 +154,7 @@ const over = assessResidency(snap).filter((f) => f.exceeded && SESSION_AUDIENCE.
 | # | 铁律 | 可自动判的判据 |
 |---|---|---|
 | R1 | 模块预算只许下调 | 设计锁测试 `assert.equal(MODULE_BUDGET.cli, 1200)` 等三条 |
-| R2 | 净新增 `KHY_*` 门控 = 0 | `node scripts/ci/check-tui-gates.js` 计数不上升 |
+| R2 | 净新增 `KHY_*` 门控 = 0 | `node core/scripts/ci/check-tui-gates.js` 计数不上升 |
 | R3 | 会话提示不得含 `modules` | 合成 `modules.loaded` 超标的快照 ⇒ `buildResidencyNotice()` 不含「模块图」 |
 | R4 | 同一把尺不得分叉 | 同一快照下 `assessResidency` 的 `modules.exceeded` 在 doctor / notice 路径下一致 |
 | R5 | 明细必须带分子分母 | 断言 `/定时器 \d+\/20/`、`/监视 \d+\/2/` 命中 |
@@ -205,7 +205,7 @@ R3（模块图不进提示）· R4（同一把尺：`assessResidency` 未因受�
 ## 9. 复现方式
 
 ```bash
-cd D:/Portable/khy-os/runtime/node/backend
+cd D:/Portable/khy-os/core/runtime/node/backend
 NODE="D:/WorkBuddyData-Intl/.workbuddy-ai/binaries/node/versions/22.22.2-2/node.exe"
 "$NODE" bin/khy.js doctor 2>&1 | grep -A 8 "驻留资源"
 "$NODE" --test tests/runtimeResourceProbe.test.js

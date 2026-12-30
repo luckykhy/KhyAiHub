@@ -4,7 +4,7 @@
 # [DESIGN-ARCH-133] 桌面端基本任务闭环：接入智能体工具循环
 
 > **状态**：**P0 + P1 + P2 已全部落地**（2026-09-23，验收实测见 §10）
-> **范围**：`apps/khyos-desktop/` 一条链路（host → main → preload → renderer）。不含后端新增能力、不含 Web 端、不含 TUI。
+> **范围**：`desktop/` 一条链路（host → main → preload → renderer）。不含后端新增能力、不含 Web 端、不含 TUI。
 > **上游依赖**：
 > - 后端既有能力：`services/backend/src/cli/ai.js`（`chat`）、`services/backend/src/services/tool/toolUseLoopCore.js`（`runToolUseLoop`）、`services/backend/src/tools/**`（100+ 工具）
 > - 同类修复先例：`services/backend/src/services/aiManagementChatHttp.js:214-230`（网页端同病已修，本提案照抄其口径）
@@ -28,9 +28,9 @@
 
 | # | 层 | 病灶 | 证据（file:line） | 性质 |
 |---|---|------|------------------|------|
-| 1 | host | 用单轮文本入口，不跑工具循环 | `apps/khyos-desktop/src/host/index.ts:88`、`:90-97` | **根因** |
-| 2 | main | 有下行 chunk 通道，**无上行 control 响应通道** | `apps/khyos-desktop/src/main/index.ts:903-931` | 断链 |
-| 3 | renderer | `chunkToText()` 只抽文本，非文本 chunk 全部丢弃 | `apps/khyos-desktop/src/renderer/App.tsx:35-44`、`:295-302` | 断链 |
+| 1 | host | 用单轮文本入口，不跑工具循环 | `desktop/src/host/index.ts:88`、`:90-97` | **根因** |
+| 2 | main | 有下行 chunk 通道，**无上行 control 响应通道** | `desktop/src/main/index.ts:903-931` | 断链 |
+| 3 | renderer | `chunkToText()` 只抽文本，非文本 chunk 全部丢弃 | `desktop/src/renderer/App.tsx:35-44`、`:295-302` | 断链 |
 | 4 | renderer | 工具执行面板**数据源恒空**（挂载了，但永远返回 `null`） | `renderer/state/toolExecutionSlice.ts:34` 零调用方；`components/message/ToolExecutionPanel.tsx:63` | 断链 |
 | 5 | renderer | 权限确认面板**零引用**（完整实现，无人挂载） | `renderer/components/message/ElicitationPanel.tsx:10-16` | 断链 |
 | 6 | renderer | 改动列表**硬编码空数组**，注释自己在等一条不存在的事件流 | `renderer/App.tsx:50-51` | 断链 |
@@ -227,12 +227,12 @@ runToolUseLoop(userMessage: string, options: {
 
 | 文件 | 动作 | 说明 |
 |------|------|------|
-| `apps/khyos-desktop/src/host/index.ts` | **改（核心）** | `:88-97` 的 gateway 类型/加载 → 改为加载 `cli/ai.js` 的 `chat`；`:287` 的 `onChunk` 保持；**新增** `onControlRequest`（把请求 `send` 给 main，并返回一个等待 main 回包的 Promise）；`:373` 分支透传 `options.cwd` / `abortSignal` |
-| `apps/khyos-desktop/src/main/index.ts` | 改 | `:903-927` `ai:send` 注入 `cwd: await getWorkspaceRoot()`；host 回包中继新增 `ai.controlRequest` → `webContents.send('ai:controlRequest')`；**新增** `ipcMain.handle('ai:controlResponse')` 转发给 host |
-| `apps/khyos-desktop/src/preload/index.ts` | 改 | `:44-57` 旁新增 `onAiControlRequest` / `aiControlResponse`（白名单必须与 main 同步，否则 D6 红） |
-| `apps/khyos-desktop/src/renderer/App.tsx` | 改 | `:35-44` `chunkToText` → 改为 `dispatchChunk()` 事件分发（保留原文本路径，新增 tool/control 分支）；`:292-303` 订阅改造 |
-| `apps/khyos-desktop/src/renderer/state/messageSlice.ts` | 改 | `:108` 行内新增 tool 事件归并（让 tool 调用作为消息 part 留在会话里） |
-| `apps/khyos-desktop/src/renderer/components/message/ElicitationPanel.tsx` | 改（挂载） | 从零引用变为在 `App.tsx` 挂载，`questions` 来自 `permissionSlice.pendingConfirmations` |
+| `desktop/src/host/index.ts` | **改（核心）** | `:88-97` 的 gateway 类型/加载 → 改为加载 `cli/ai.js` 的 `chat`；`:287` 的 `onChunk` 保持；**新增** `onControlRequest`（把请求 `send` 给 main，并返回一个等待 main 回包的 Promise）；`:373` 分支透传 `options.cwd` / `abortSignal` |
+| `desktop/src/main/index.ts` | 改 | `:903-927` `ai:send` 注入 `cwd: await getWorkspaceRoot()`；host 回包中继新增 `ai.controlRequest` → `webContents.send('ai:controlRequest')`；**新增** `ipcMain.handle('ai:controlResponse')` 转发给 host |
+| `desktop/src/preload/index.ts` | 改 | `:44-57` 旁新增 `onAiControlRequest` / `aiControlResponse`（白名单必须与 main 同步，否则 D6 红） |
+| `desktop/src/renderer/App.tsx` | 改 | `:35-44` `chunkToText` → 改为 `dispatchChunk()` 事件分发（保留原文本路径，新增 tool/control 分支）；`:292-303` 订阅改造 |
+| `desktop/src/renderer/state/messageSlice.ts` | 改 | `:108` 行内新增 tool 事件归并（让 tool 调用作为消息 part 留在会话里） |
+| `desktop/src/renderer/components/message/ElicitationPanel.tsx` | 改（挂载） | 从零引用变为在 `App.tsx` 挂载，`questions` 来自 `permissionSlice.pendingConfirmations` |
 
 > **纪律**：不新建 `agentLoop.tsx` / `desktopAgent.ts` 之类并行实现。改的是"谁被调用"，不是"造一个新东西"。
 
@@ -312,7 +312,7 @@ runToolUseLoop(userMessage: string, options: {
 
 ### ✗ 3. 新增 `KHY_DESKTOP_AGENT` 之类的 env 开关
 
-**为什么不行**：`scripts/ci/check-tui-gates.js` 有 `MAX_GATES = 237`，注释写明 **only moves DOWN**。且按 `[DESIGN-SOURCING-001]` B-P1，「让功能变正确」不构成用户可见权衡——那类回滚能力用**可选参数**（`undefined` → 老行为）即可，既不加 env、又不撞棘轮，**还保住豁免判定**（加了 env 会把本次从"豁免"变成"非豁免"）。
+**为什么不行**：`core/scripts/ci/check-tui-gates.js` 有 `MAX_GATES = 237`，注释写明 **only moves DOWN**。且按 `[DESIGN-SOURCING-001]` B-P1，「让功能变正确」不构成用户可见权衡——那类回滚能力用**可选参数**（`undefined` → 老行为）即可，既不加 env、又不撞棘轮，**还保住豁免判定**（加了 env 会把本次从"豁免"变成"非豁免"）。
 
 ### ✗ 4. 给 `ToolExecutionPanel` 塞 mock 数据让它"看起来在工作"
 
@@ -348,20 +348,20 @@ runToolUseLoop(userMessage: string, options: {
 
 ```bash
 cd "D:/Portable/khy-os"
-node node_modules/.../typescript/bin/tsc -p apps/khyos-desktop/tsconfig.json --noEmit   # 对比改动前后错误数（基线 33 条，见 §8）
-node --test apps/khyos-desktop/tests/desktopUiContract.test.cjs                          # D6 preload↔main 一致 / D9 品牌文本
+node node_modules/.../typescript/bin/tsc -p desktop/tsconfig.json --noEmit   # 对比改动前后错误数（基线 33 条，见 §8）
+node --test desktop/tests/desktopUiContract.test.cjs                          # D6 preload↔main 一致 / D9 品牌文本
 npm run check:frontend-design-tokens                                                     # 禁硬编码色值
 npm run check:changed
 ```
 
-**`file-ratchet` 硬指标注意**：`scripts/ci/file-ratchet.config.json` 的 `caps.consoleCount = 5` 是 **HARD**（变差即红），且其计数器**会先剥离 `//` 行注释再数**。`host/index.ts` 与 `main/index.ts` 已有多个 `console.log`——**P0 新增代码不得再加 `console.log`**，调试信息走已有的 chunk 通道。`lines: 2000` 属 `softMetrics`（只报告），`main/index.ts` 当前 1359 行、余量充足。
+**`file-ratchet` 硬指标注意**：`core/scripts/ci/file-ratchet.config.json` 的 `caps.consoleCount = 5` 是 **HARD**（变差即红），且其计数器**会先剥离 `//` 行注释再数**。`host/index.ts` 与 `main/index.ts` 已有多个 `console.log`——**P0 新增代码不得再加 `console.log`**，调试信息走已有的 chunk 通道。`lines: 2000` 属 `softMetrics`（只报告），`main/index.ts` 当前 1359 行、余量充足。
 
 ### 7.3 交付可见性（最容易白干的一步）
 
-用户看到的是 `apps/khyos-desktop/out/` 的构建产物，**不是源码**。改完必须：
+用户看到的是 `desktop/out/` 的构建产物，**不是源码**。改完必须：
 
 ```bash
-cd "D:/Portable/khy-os/apps/khyos-desktop" && node node_modules/electron-vite/bin/electron-vite.js build
+cd "D:/Portable/khy-os/desktop" && node node_modules/electron-vite/bin/electron-vite.js build
 ```
 
 然后**让用户重启应用**（旧窗口不会热更新）。判定新构建是否生效：查 `out/renderer/index.html` 的 `<script src>` 是否指向本次的新 hash 包。
@@ -372,7 +372,7 @@ cd "D:/Portable/khy-os/apps/khyos-desktop" && node node_modules/electron-vite/bi
 
 | # | 待核实 | 影响 | 核实方式 |
 |---|--------|------|----------|
-| 1 | `ai.chat` 的 `chatOpts.cwd` 是否被 `aiChatCore` 原样透传到 `runToolUseLoop` 的 `chatOpts` | **动摇 P0 前提**（若不透传，工具会在 `apps/khyos-desktop` 下执行，改错目录） | 已核实的部分：`toolUseLoopCore.js:1332` 确认 `effectiveChatOpts` 来自 `chatOpts`；`:9292/9754` 确认它决定执行根。**待核实**：`aiChatCore.js:317` → `runToolUseLoop` 之间是否无过滤地传递。落地第一步先跑一次 `cwd` 探针（工具里打印 `process.cwd()`）。 |
+| 1 | `ai.chat` 的 `chatOpts.cwd` 是否被 `aiChatCore` 原样透传到 `runToolUseLoop` 的 `chatOpts` | **动摇 P0 前提**（若不透传，工具会在 `desktop` 下执行，改错目录） | 已核实的部分：`toolUseLoopCore.js:1332` 确认 `effectiveChatOpts` 来自 `chatOpts`；`:9292/9754` 确认它决定执行根。**待核实**：`aiChatCore.js:317` → `runToolUseLoop` 之间是否无过滤地传递。落地第一步先跑一次 `cwd` 探针（工具里打印 `process.cwd()`）。 |
 | 2 | `ai.abort()` 的调用点是否与 `abortSignal` 接上 | 影响中断体验，不影响 P0 通过 | `main/index.ts:1290` 已存在 `ai:abort`；核对其是否已到 host 层 |
 | 3 | host 进程加载 `cli/ai.js` 时的副作用（是否依赖 CLI 初始化） | 可能影响 host 启动 | 在 host 里 `nodeRequire` 后打印导出表；`ai.js:630-635` 的导出面已确认含 `chat` |
 | 4 | `desktopUiContract.test.cjs` 的 D6 是否逐通道校验 | 新增 IPC 必须两侧同步 | 读该测试的 D6 实现 |
@@ -411,12 +411,12 @@ cd "D:/Portable/khy-os/apps/khyos-desktop" && node node_modules/electron-vite/bi
 
 | 文件 | 改动 |
 |------|------|
-| `apps/khyos-desktop/src/host/index.ts` | 新增 `loadAiChat()` / `loadToolLoop()`；`handleAiGenerate` 由 `gateway.generate` 改为 `runToolUseLoop`（`chat` 传内层函数、`chatOpts.cwd` 传工作区）；新增 `activeAborts` / `pendingToolCalls` + `registerToolCall` / `settleToolCall` / `clearToolCallQueue`；新增 `ai.abort` 消息分支 |
-| `apps/khyos-desktop/src/main/index.ts` | `ai:send` 注入 `cwd: await getWorkspaceRoot()`；host 回包中继扩到 `ai.toolCall` / `ai.toolResult`；`ai:abort` 由「本地丢弃结果」改为**同时向 host 发 `ai.abort`** |
-| `apps/khyos-desktop/src/preload/index.ts` | 新增 `onAiToolCall` / `onAiToolResult` |
-| `apps/khyos-desktop/src/renderer/App.tsx` | 新增工具事件订阅 effect（`startToolExecution` / `updateToolExecution`）——**`startToolExecution` 从此有了第一个调用方** |
-| `apps/khyos-desktop/src/renderer/components/message/ToolExecutionPanel.tsx` | 显示范围由「仅进行中」改为「本轮全部（含已完成）」 |
-| `apps/khyos-desktop/src/renderer/components/composer/Composer.tsx` | 发送前 `clearExecutions()`；顺手修内联返回类型（见 10.2-5） |
+| `desktop/src/host/index.ts` | 新增 `loadAiChat()` / `loadToolLoop()`；`handleAiGenerate` 由 `gateway.generate` 改为 `runToolUseLoop`（`chat` 传内层函数、`chatOpts.cwd` 传工作区）；新增 `activeAborts` / `pendingToolCalls` + `registerToolCall` / `settleToolCall` / `clearToolCallQueue`；新增 `ai.abort` 消息分支 |
+| `desktop/src/main/index.ts` | `ai:send` 注入 `cwd: await getWorkspaceRoot()`；host 回包中继扩到 `ai.toolCall` / `ai.toolResult`；`ai:abort` 由「本地丢弃结果」改为**同时向 host 发 `ai.abort`** |
+| `desktop/src/preload/index.ts` | 新增 `onAiToolCall` / `onAiToolResult` |
+| `desktop/src/renderer/App.tsx` | 新增工具事件订阅 effect（`startToolExecution` / `updateToolExecution`）——**`startToolExecution` 从此有了第一个调用方** |
+| `desktop/src/renderer/components/message/ToolExecutionPanel.tsx` | 显示范围由「仅进行中」改为「本轮全部（含已完成）」 |
+| `desktop/src/renderer/components/composer/Composer.tsx` | 发送前 `clearExecutions()`；顺手修内联返回类型（见 10.2-5） |
 
 ### 10.2 与方案的偏离（逐条给原因）
 
@@ -433,15 +433,15 @@ cd "D:/Portable/khy-os/apps/khyos-desktop" && node node_modules/electron-vite/bi
 
 | 项 | 命令 | 结果 |
 |----|------|------|
-| 类型检查 | `tsc -p apps/khyos-desktop/tsconfig.json --noEmit` | **31 → 20 条**（净减 11，**零新增**）。`host/index.ts` 回到既有 15 条；`Composer.tsx` 8 条清零。中途曾因 `loadToolLoop` 缺类型断言引入 `host/index.ts(137,3)` 一条，已定位并修掉。 |
-| UI 契约 | `node --test apps/khyos-desktop/tests/desktopUiContract.test.cjs` | **26/26 通过**（含 D6 preload↔main 通道一致性、D9 品牌文本、D10 端点禁令） |
-| 设计令牌 | `node scripts/ci/check-frontend-design-tokens.js` | `checked=342 findings=56 exit=0`；findings **全部**在 `apps/ai-frontend` 与 `software/khyquant/frontend`，桌面端**零命中** |
+| 类型检查 | `tsc -p desktop/tsconfig.json --noEmit` | **31 → 20 条**（净减 11，**零新增**）。`host/index.ts` 回到既有 15 条；`Composer.tsx` 8 条清零。中途曾因 `loadToolLoop` 缺类型断言引入 `host/index.ts(137,3)` 一条，已定位并修掉。 |
+| UI 契约 | `node --test desktop/tests/desktopUiContract.test.cjs` | **26/26 通过**（含 D6 preload↔main 通道一致性、D9 品牌文本、D10 端点禁令） |
+| 设计令牌 | `node core/scripts/ci/check-frontend-design-tokens.js` | `checked=342 findings=56 exit=0`；findings **全部**在 `apps/ai-frontend` 与 `software/khyquant/frontend`，桌面端**零命中** |
 | ratchet HARD 指标 | 按 `file-ratchet` 口径（剥 `//` 注释后计数） | `consoleCount`：host **26**（原 27，删掉 `handleAiGenerate` 里那段多行 debug 日志 ⇒ 净 **-1**），其余文件未动 ⇒ 无变差。`maxFuncLines` / `maxNesting` / `debugger` / `todo` 均未触碰 |
 | 产物生效 | 关键词探针扫 `out/**` | `out/host/index.js` 含 `loadToolLoop` / `registerToolCall` / `settleToolCall` / `runToolUseLoop`，且旧标记 `aiGateway 已加载` **已消失**；`out/main/index.js` 含 `ai.toolCall` / `ai.toolResult` / `ai.abort` / `workspaceRoot`；`out/preload/index.js` 含 `onAiToolCall` / `onAiToolResult` |
 
 ### 10.4 构建陷阱（本次踩到，务必记住）
 
-`apps/khyos-desktop` 的 `npm run build` 是**三段**，不是一段：
+`desktop` 的 `npm run build` 是**三段**，不是一段：
 
 ```
 electron-vite build                        → out/main, out/preload, out/renderer

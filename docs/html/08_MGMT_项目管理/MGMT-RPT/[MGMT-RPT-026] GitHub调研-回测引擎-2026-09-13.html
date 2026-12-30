@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-RPT-026] GitHub调研-回测引擎-2026-09-13.md -->
 <title>GitHub 调研 — 回测引擎与策略模拟板块 — 2026-09-13 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -80,12 +81,12 @@
 <h3 id="改动文件清单">改动文件清单<a class="anchor" href="#改动文件清单" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>文件</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>software/khyquant/services/backtestEngine.js</code></td><td>改</td><td>T+1 结算（<code>lockedShares</code>）、成本模型（<code>DEFAULT_COSTS</code>/<code>resolveCosts</code>/滑点/印花税/费用字段）、结果指纹（<code>buildFingerprint</code>）、导出附 <code>buildFingerprint</code>/<code>resolveCosts</code>/<code>DEFAULT_COSTS</code></td></tr><tr><td><code>software/khyquant/routes/backtest.js</code></td><td>改</td><td>回测落库追加 <code>resultFingerprint</code> + <code>execution</code> 到 <code>parameters</code> JSON 字段</td></tr><tr><td><code>software/khyquant/tests/backtestEngine.test.js</code></td><td>新增</td><td>5 个 <code>node:test</code> 用例（成本默认/覆盖、指纹确定性+输入敏感、T+1 锁定、成本降资金）</td></tr></tbody></table>
 <h3 id="检查结果">检查结果<a class="anchor" href="#检查结果" aria-label="锚点">#</a></h3>
-<ul><li><code>require('./software/khyquant/services/backtestEngine.js')</code> + <code>require('./routes/backtest.js')</code>：✓ 加载成功</li><li><code>node --test software/khyquant/tests/backtestEngine.test.js</code>：✓ 5/5 通过</li><li><code>node scripts/ci/check-agent-rules.js backtestEngine.js routes/backtest.js backtestEngine.test.js</code>：✓ 3 文件零违规</li></ul>
+<ul><li><code>require('./software/khyquant/services/backtestEngine.js')</code> + <code>require('./routes/backtest.js')</code>：✓ 加载成功</li><li><code>node --test software/khyquant/tests/backtestEngine.test.js</code>：✓ 5/5 通过</li><li><code>node core/scripts/ci/check-agent-rules.js backtestEngine.js routes/backtest.js backtestEngine.test.js</code>：✓ 3 文件零违规</li></ul>
 <h3 id="未实现项-标-待人工决策-p1-p2">未实现项（标「待人工决策」，P1/P2）<a class="anchor" href="#未实现项-标-待人工决策-p1-p2" aria-label="锚点">#</a></h3>
 <ul><li><strong>P1 基准对齐 + 风险指标补齐（Sortino/Calmar/年化波动率/beta/alpha、vs HS300 或买入持有）</strong>：纯计算层，加在指标段，需先定基准数据源（HS300 指数 K线），留后续</li><li><strong>P1 参数网格 + walk-forward in/out-of-sample</strong>：<code>backtestEngine.run</code> 加 <code>paramsGrid</code> 选项即可（Node 单进程循环批量跑），但优化目标函数与过拟合防护（deflated Sharpe）需单独立项</li><li><strong>P1 涨跌停 ±10%/±20% 成交约束</strong>：依赖数据侧 <code>changePercent</code> 判定，<code>klineDataService</code> 已有该字段，引擎侧只需加「|changePercent| ≥ 阈值时该 bar 不可成交」判定</li><li><strong>P2 多资产组合回测</strong>：<code>routes/backtest.js:53</code> 只跑 <code>symbols[0]</code>，需重构 <code>backtestEngine.run</code> 支持多 symbol 组合结算，重构量大</li><li><strong><code>strategyEngine.js</code> 硬编码佣金/印花税收敛到 <code>DEFAULT_COSTS</code></strong>：本次只统一了主引擎，<code>strategyEngine.js:468/494</code> 的 0.0003/0.001 仍各自硬编码，留后续统一引用</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-025] 模型发现UI与一键链路收敛-2026-09-13.html"><div class="dir">← 上一篇</div><div class="ttl">模型发现 UI + Ollama 一键链路 + ai-backend 死路径收敛 设计方案 — 2026-09-13</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-027] GitHub调研-双机同步-2026-09-14.html"><div class="dir">下一篇 →</div><div class="ttl">GitHub 调研 — 双机流水线与指挥部状态同步板块 — 2026-09-14</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

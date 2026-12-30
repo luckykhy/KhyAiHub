@@ -84,7 +84,7 @@ khy-os 的需求理解**散件齐全、编排缺席**：`taskScale` / `intentGat
 | E6 | 数学分流 | `services/mathSolvePolicy.js`（264 行，正则 + 确定性代入复核） | 正交，聚合层放行 |
 | E7 | 问询 UI（TUI） | `cli/tui/ink-components/QuestionPrompt.js`（755 行多卡 + 多选 + 自动补「可讨论/自由输入」）、纯逻辑 `questionCardModel.js` | **三端最强件**，数据形状 `{questions:[{question,header,options,multiSelect}]}` 作为跨端协议真源 |
 | E8 | 问询 UI（Web） | `apps/ai-frontend/src/views/aiChatEventUtils.js:33,293-295` 能识别 `control_request`/`can_use_tool`，但只渲染只读状态文本 | **最大前端缺口**：协议已通、交互缺席 |
-| E9 | 需求五问 | `scripts/ci/check-agent-feedback.js:212-223`（`auditFiveQuestions`：<40 字判敷衍、缺 `source:` 判 self-answered） | 判据成熟，**只在 CI**；`.khy/feedback/` 有 87 行范本可参考格式 |
+| E9 | 需求五问 | `core/scripts/ci/check-agent-feedback.js:212-223`（`auditFiveQuestions`：<40 字判敷衍、缺 `source:` 判 self-answered） | 判据成熟，**只在 CI**；`.khy/feedback/` 有 87 行范本可参考格式 |
 | E10 | 管线装配点 | `aiChatCore.js:446-500`（步骤 1-2 广播）、`:851-859`（澄清注入）、`:872`（消歧注入）、`:1034-1043`（数学） | 五处散装注入是本次收口对象 |
 
 ## 4. 方案总图
@@ -299,4 +299,4 @@ khy-os 的需求理解**散件齐全、编排缺席**：`taskScale` / `intentGat
 - 规模：`services/backend/src/services/taskScale.js`
 - TUI 问询：`services/backend/src/cli/tui/ink-components/QuestionPrompt.js`、`questionCardModel.js`
 - Web 缺口：`apps/ai-frontend/src/views/aiChatEventUtils.js:33,293-295`
-- 五问判据：`scripts/ci/check-agent-feedback.js:212-223`
+- 五问判据：`core/scripts/ci/check-agent-feedback.js:212-223`

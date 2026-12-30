@@ -33,7 +33,7 @@
 | 解包工具 | Android SDK `cmdline-tools/latest/bin/apkanalyzer`（`manifest print` / `dex packages` / `dex code`） |
 | 客户端 API 工具 | `javap`（对 Maven Central 的 `dev.rikka.shizuku:{api,aidl,provider}:13.1.5` 三个 AAR 逐个核签名） |
 | 真机 | PZ261A / StepOS `pandora` / Android 16 (SDK 36) / arm64-v8a |
-| 复现脚本 | `delivery/mobile/khy-os-client-app/scripts/analyze-shizuku-apk.ps1` |
+| 复现脚本 | `core/delivery/mobile/khy-os-client-app/scripts/analyze-shizuku-apk.ps1` |
 
 脚本三种输入方式，均已实测：
 
@@ -216,8 +216,8 @@ pwsh -File delivery\mobile\khy-os-client-app\scripts\start-shizuku-service.ps1 -
 pwsh -File delivery\mobile\khy-os-client-app\scripts\provision-shell-sidecar.ps1 -FromDevice -Serial <serial>
 
 # 4) 客户端接线回归测试
-node scripts/ci/check-change-safety.js <本次改动文件…>
-node scripts/ci/check-agent-rules.js <本次改动文件…>
+node core/scripts/ci/check-change-safety.js <本次改动文件…>
+node core/scripts/ci/check-agent-rules.js <本次改动文件…>
 ```
 
 ## 9. 未决事项（交人裁决，本文不代劳）

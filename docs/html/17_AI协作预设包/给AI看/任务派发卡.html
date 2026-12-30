@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 任务派发卡.md -->
 <title>任务派发卡 · 发给 AI 当需求 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -38,7 +39,7 @@
 <h2 id="卡-接手先跑的命脉自检-每个新-ai-第一件事">卡 · 接手先跑的命脉自检（每个新 AI 第一件事）<a class="anchor" href="#卡-接手先跑的命脉自检-每个新-ai-第一件事" aria-label="锚点">#</a></h2>
 <pre><code>接手第一步，按顺序确认命脉没退化，把结果如实报我：
 1) 只读体检：node services/backend/bin/khy.js maintain freshness
-2) 守卫是否全绿：跑 scripts/check-*.js（或做一次空提交看 pre-commit 钩子）。
+2) 守卫是否全绿：跑 core/scripts/check-*.js（或做一次空提交看 pre-commit 钩子）。
 3) 版本号是否一致（backend package.json 与发布版本）。
 4) 上帝组件待办有没有恶化：npm --prefix services/backend run arch:god
 任何一项红/异常，先修它，别做新功能。全绿再来找我要任务。</code></pre>
@@ -119,7 +120,7 @@
 2) 新文档回写对应目录 00_INDEX 和 docs/00_INDEX_文档索引.md。</code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/17_AI协作预设包/给AI看/解决提示词-二次评审后.html"><div class="dir">← 上一篇</div><div class="ttl">解决提示词 · 二次评审后的新卡</div></a><a class="next" href="../../../../docs/html/17_AI协作预设包/给AI看/生态核心施工提示词.html"><div class="dir">下一篇 →</div><div class="ttl">生态核心施工提示词 —— 把「一核多终端」从文档变成事实</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

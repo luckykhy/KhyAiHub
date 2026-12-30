@@ -23,7 +23,7 @@
 | 1 | **许可** | 仓库根**无 `LICENSE` 文件**，README 只有 `license-Source-Available` 徽章；商业使用需作者书面许可 | 每一单都是定制品；同一纸条款挡住外部贡献者（`[INIT-PRD-006]` G1，裁决 D-1） |
 | 2 | **支付** | `paymentGatewayService.js`：`DEFAULT_PROVIDER = 'mock'`、`SUPPORTED_PROVIDERS = {'mock'}` | **收不到真钱**；订单、二维码、回调全是本地模拟 |
 | 3 | **首跑** | BUG-017（open）：慢网 pip 装 1.1.7 需 8.8 分钟，装后 bundled `node_modules` 缺失还需首跑补装 | 「首跑 10 分钟」不成立，获客没有载体（`[INIT-PRD-005]` §六） |
-| 4 | **分发** | KhyAiHub 是分发仓，`main` 为 curated 历史，只由 `scripts/release/sync-dist.js` 追加；本地开发在开发仓 | 商业化动作的推进节奏受同步点约束，需先定「哪个仓是商业化发布源」 |
+| 4 | **分发** | KhyAiHub 是分发仓，`main` 为 curated 历史，只由 `core/scripts/release/sync-dist.js` 追加；本地开发在开发仓 | 商业化动作的推进节奏受同步点约束，需先定「哪个仓是商业化发布源」 |
 | 5 | **规模基线** | PyPI 近一日/周/月 5 / 92 / 173；npm 近周/月 12 / 61（2026-09-23） | 真实用户≈作者本人+少数尝鲜者；一切增长动作以此验证 |
 | 6 | **范围** | khyquant 是独立项目、独立著作权主体，只是连接 Khy OS 使用 | **不在本业务流内，另案** |
 
@@ -211,7 +211,7 @@
 | 「在谁面前站得住」 | [`INIT-PRD-005`](%5BINIT-PRD-005%5D%20市场立足点与竞品格局.md) |
 | 「企业要不要做、怎么敲门」 | [`INIT-PRD-006`](%5BINIT-PRD-006%5D%20企业侧切入与验证方案.md) |
 | **「怎么变成生意：收入、漏斗、收款、发许可」** | **本文** |
-| 话术真源（代码） | `runtime/node/backend/src/constants/positioning.js`（本文不改） |
+| 话术真源（代码） | `core/runtime/node/backend/src/constants/positioning.js`（本文不改） |
 | 「现在最该做哪条任务」 | `PROCESS-102`（本文是它的商业维输入） |
 
 ---

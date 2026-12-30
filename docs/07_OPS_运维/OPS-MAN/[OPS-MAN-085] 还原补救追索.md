@@ -1,7 +1,7 @@
 # [OPS-MAN-085] 还原补救追索
 
-> 本文件由 `scripts/restore-recourse.js --gen-doc` 确定性生成，请勿手改；
-> 补救逻辑改在 `scripts/lib/restoreRecoursePlan.js`，再重新生成。
+> 本文件由 `core/scripts/restore-recourse.js --gen-doc` 确定性生成，请勿手改；
+> 补救逻辑改在 `core/scripts/lib/restoreRecoursePlan.js`，再重新生成。
 
 ## 这一层在解决什么
 
@@ -19,7 +19,7 @@
 **最小、有序、安全**的解锁选项，每条标明「谁来做、成本多少、翻到哪一档」。
 
 ```bash
-node scripts/restore-recourse.js --json   # 撞到拒绝的 agent 读这个找出路
+node core/scripts/restore-recourse.js --json   # 撞到拒绝的 agent 读这个找出路
 # needed=false → 已授权，无需补救
 # needed=true  → options 按成本升序，最短解锁路线在最前
 ```

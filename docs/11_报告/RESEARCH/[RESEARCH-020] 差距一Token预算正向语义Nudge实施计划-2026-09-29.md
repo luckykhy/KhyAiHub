@@ -106,7 +106,7 @@
 3. **S2 基线留档**：门关状态跑一次真实回合记录输出，作 before 存证（`repro-before.txt`，即便这是新增不是修复，升档评审要用）。
 4. **S3 接线**：toolUseLoopCore 三处缝 + `_budgetSource`。验证：`node --check` 语法 + 既有 loop 相关测试套件不红（注意：ink 套件有 5 个作者 in-flight 红族，与本改动无关，不背锅也不修）。
 5. **S4 开关门实测**：`KHY_TOKEN_BUDGET_NUDGE=1` 跑 §六验收命令，观察 breadcrumb `token-budget-nudge` ×≤2、最终回复、总用量；门关复跑同命令，diff 输出应逐字节等于 S2。
-6. **S5 规则自检 + 文档**：`node scripts/ci/check-agent-rules.js --changed` 零新增 error；更新 [RESEARCH-019] 差距表 #1 状态为「已实现（默认关）」；CHANGELOG 段按 `### Added` 记（MINOR，是否 bump 由客户按 `PROCESS-005` 决定，**本改动不自动 bump**）。
+6. **S5 规则自检 + 文档**：`node core/scripts/ci/check-agent-rules.js --changed` 零新增 error；更新 [RESEARCH-019] 差距表 #1 状态为「已实现（默认关）」；CHANGELOG 段按 `### Added` 记（MINOR，是否 bump 由客户按 `PROCESS-005` 决定，**本改动不自动 bump**）。
 
 **前置闸门（硬性）**：`toolUseLoopCore.js` 是 `#7` god-file 重构标的。若实施时该文件仍处 ` M`/`A ` in-flight 态（本项目共享 worktree 有活跃重构与 nightly 进程），接线改动**必须等作者重构落定**，或由客户明示允许并行改。叶子（S1）不受此闸门约束，可先行。
 

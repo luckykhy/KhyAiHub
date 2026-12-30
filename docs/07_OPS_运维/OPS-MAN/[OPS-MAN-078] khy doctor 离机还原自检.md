@@ -1,6 +1,6 @@
 # [OPS-MAN-078] `khy doctor` 离机还原自检（真实原因 + 解决方法）
 
-> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
+> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `core/scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
 
 > 送别礼「capstone」角度。pip 与 npm 是唯二离机渠道。一个落到**新机器**的开发者 /
 > 使用者 / 维护者，需要**一条命令**告诉他：装完之后到底哪里不对、怎么一步修好——
@@ -12,7 +12,7 @@ khy 有三块「还原」能力，消费者不同：
 
 | 视角 | 消费者 | 形态 | 位置 |
 |---|---|---|---|
-| 构建期三镜子（restoreReadiness / installIntegrity / hydrationHealth） | 发包守卫 | 发布前门禁 | `scripts/lib/`（**不随 bundle 发布**） |
+| 构建期三镜子（restoreReadiness / installIntegrity / hydrationHealth） | 发包守卫 | 发布前门禁 | `core/scripts/lib/`（**不随 bundle 发布**） |
 | agentRestorePlan | landing agent | JSON + autonomy 标注 | 发布 |
 | **本子系统 freshInstallDoctor** | **人（开发者/用户/维护者）** | **`khy doctor` 里的一段中文报告** | **发布** |
 
@@ -32,7 +32,7 @@ khy 有三块「还原」能力，消费者不同：
 
    > ⚠ **深挖修正（SSOT 对齐）**：早期实现用名单探针（`express` / `.package-lock.json` /
    > `.bin`）判定「已水合」。但 khy 用**提升式（hoisted / workspace）** node_modules——
-   > 真实依赖装在**仓库根** `node_modules`，`runtime/node/backend/node_modules` 只留少量
+   > 真实依赖装在**仓库根** `node_modules`，`core/runtime/node/backend/node_modules` 只留少量
    > 提升残留（如 `ansi-regex` / `@khy`），既无 `express` 也无 `.package-lock.json`。
    > 启动器认它已水合（非空即可），名单探针却会误报「空壳」→ 把健康机器的用户支去白跑
    > `npm install`。现改为注入 `readdir` 做「非空目录」判定，与启动器逐字一致；名单探针
@@ -58,14 +58,14 @@ khy 有三块「还原」能力，消费者不同：
 ```bash
 npm run test:fresh-install-doctor
 # 或
-node --test runtime/node/backend/tests/services/freshInstallDoctor.test.js
+node --test core/runtime/node/backend/tests/services/freshInstallDoctor.test.js
 # 实机观察
 khy doctor            # 应出现「离机还原自检」分类
 ```
 
 ## 相关
 
-- `runtime/node/backend/src/services/freshInstallDoctor.js`（纯断言器 + IO 采集器）
-- `runtime/node/backend/src/cli/handlers/init.js`（`runDoctorChecks` 接线点）
+- `core/runtime/node/backend/src/services/freshInstallDoctor.js`（纯断言器 + IO 采集器）
+- `terminal/src/cli/handlers/init.js`（`runDoctorChecks` 接线点）
 - [OPS-MAN-074] 首启崩溃真实原因加方法归因（运行期崩溃归因，互补）
 - agentRestorePlan（agent 面 JSON 还原方案）

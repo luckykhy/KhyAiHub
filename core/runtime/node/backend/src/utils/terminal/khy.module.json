@@ -1,0 +1,27 @@
+{
+  "_note": "功能单元清单（[RESEARCH-018] §2.3 模板第 3 件 / 5-3-1 §3）。执行器 core/scripts/ci/check-repo-layout.js 的 entry-buffer 规则读本文件的 domain / mayDependOn / fanIn / lifecycle.stage 四个字段，其余字段是给人读的。",
+  "name": "terminal",
+  "domain": "D3",
+  "mayDependOn": [
+    "D3"
+  ],
+  "_mayDependOn_note": "D3 名义边界就是 [D3]（共享底座只准互相依赖）。实测本单元的 require 只有单元内互引（effectiveCols → effectiveDims、effectiveDims/railLayout → sidebarLayout、railLayout → chromeBudget）与 utils 内的 ../mouseButtons；不反向依赖运行时/业务面。",
+  "fanIn": 20,
+  "fanInEvidence": [
+    "terminal/src/cli/tui/ink-components/App.js",
+    "terminal/src/cli/tui/ink-components/PreviewLayout.js",
+    "terminal/src/cli/tui/ink-components/PromptFrame.js",
+    "terminal/src/cli/tui/ink-components/ToolLines.js",
+    "terminal/src/cli/tui/ink-components/Transcript.js",
+    "terminal/src/cli/tui/noticeInbox.js",
+    "core/runtime/node/backend/src/services/sessionWatchdog.js"
+  ],
+  "_fanIn_note": "口径：core/runtime/node/backend/src 内对 utils/terminal/* 的 require/from 引用文件数（不含测试）。本单元是横向复用的终端几何/鼠标/通知底座，故按约 20 个入口登记；新增引用时补证据即可。",
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-21",
+    "provenance": "recorded-after-the-fact",
+    "enteredVia": null,
+    "_stage_note": "2026-12-21 补录存量单元（此前没有 khy.module.json，entry-buffer 按缺件计）。单元 README 已在盘上；同目录测试尚缺（本次只为 frameEraseLedger.js 补了同目录测试），故不申报 stable。"
+  }
+}

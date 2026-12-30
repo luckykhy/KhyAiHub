@@ -17,7 +17,7 @@
 
 | 维度 | 手段 | 覆盖 |
 |---|---|---|
-| 代码 | 自研 `scripts/archDebtScan.js`：require 图 + 行数 + 分层规则 | 全量 812 文件 |
+| 代码 | 自研 `core/scripts/archDebtScan.js`：require 图 + 行数 + 分层规则 | 全量 812 文件 |
 | 耦合 | require 扇入/扇出统计、Tarjan 强连通分量（循环依赖） | 全量 |
 | 历史 | `git log`、仓库根 `*_log.md`、`[*-Unresolved]` 约定标记 | 近 200 提交 + 4 日志 |
 | 文档 | `.ai/` 种子文档路径抽检、文档漂移核对 | MAP/CONTEXT/GUARDS |
@@ -122,7 +122,7 @@ R1 服务层反向依赖 cli ──(惰性 require 规避崩溃)──► R3 巨
 
 ## 4. 工具集成（已交付）：自研架构债静态分析器
 
-`services/backend/scripts/archDebtScan.js`（零外部依赖，纯 Node 内置）。
+`services/backend/core/scripts/archDebtScan.js`（零外部依赖，纯 Node 内置）。
 **为何不用 SonarQube/ESLint**：本仓奉行「零依赖、确定性、CI 离线可跑」纪律
 （同 `khy metadata check`）。自研规则更贴合本仓**分层契约**这一架构语义。
 
@@ -138,7 +138,7 @@ npm run arch:debt            # 人类报告；有超基线新增 → 退出码 1
 npm run arch:debt -- --json  # 机器可读
 npm run arch:debt:baseline   # 重铸基线（承认现状，确定性无时间戳）
 ```
-测试：`tests/scripts/archDebtScan.test.js`（13 用例，合成 fixture，确定性）。
+测试：`tests/core/scripts/archDebtScan.test.js`（13 用例，合成 fixture，确定性）。
 
 ---
 

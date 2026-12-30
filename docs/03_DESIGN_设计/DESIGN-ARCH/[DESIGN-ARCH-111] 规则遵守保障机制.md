@@ -3,7 +3,7 @@
 
 <!-- RULES-REGISTRY: TOOLING-004, TOOLING-005, TOOLING-006, TOOLING-007 -->
 
-> **定位**：本文件回答一个问题——khy-os 已制定大量规则，但项目本身不会主动读取和遵守它们，如何补上这个缺口。它**不新增任何规则**，只新增把既有规则接入执行路径的**绑定层**。规则语义真源仍在 `docs/10_规范/registry/RULES-REGISTRY.json` 与各自 SSOT 文档；既有 52 个 `scripts/ci/check-*.js` 检查器仍是执行器，本文件不改写它们。
+> **定位**：本文件回答一个问题——khy-os 已制定大量规则，但项目本身不会主动读取和遵守它们，如何补上这个缺口。它**不新增任何规则**，只新增把既有规则接入执行路径的**绑定层**。规则语义真源仍在 `docs/10_规范/registry/RULES-REGISTRY.json` 与各自 SSOT 文档；既有 52 个 `core/scripts/ci/check-*.js` 检查器仍是执行器，本文件不改写它们。
 >
 > **适用边界**：本文件定义规则从「声明」到「被检查」之间的接线契约、覆盖率口径、违规处置与验证方法。运行时（AI 会话内）的行为护栏不在本文件范围——`services/backend/src/` 下既有 40+ 个 `*Guard.js` / `*Gate.js` 继续独立工作。发生冲突时，已声明为单一真源的原文优先。
 >
@@ -34,7 +34,7 @@
 | 规则存放 | `docs/10_规范/registry/RULES-REGISTRY.json` v2.1.0，43 条规则 × 16 必填字段 + 16 条可选 `enforcement`；`docs/` 下 642 篇 `.md`，577 篇带 `[XXX-NNN]` 编号 | 字段完整率 100%（`check-gov-rules.js` GOV-TOOL-006 校验通过） | `enforcement` 是自由文本，混装脚本路径、函数名、finding 锚点、运行时代码、纯数据文件五种形态，无法机器解析出「谁执行我」 |
 | 规则→真源可达 | `<!-- RULES-REGISTRY: ID -->` 标记行约定，12 篇 `.md` + 3 个代码文件携带 | 双向可达守卫 `check-rules-registry.js`（TOOLING-007）存在、逻辑正确、已接线（`package.json` 的 `check:rules` + `pr-gate.yml` L109） | 守卫只验「路径存在」，不验「执行器真的在跑这条规则」——`enforcement` 指向一个无人调用的脚本也能通过 |
 | 规则→检查器绑定 | 无 | 16/43（37.2%）声明了 `enforcement`；**27 条零执行器**。其中 `PROCESS-002` 实际由 `check-version-sync.js` 执行但未声明，登记簿**低估**了覆盖率 | 无绑定层：新增一条规则需人工改 5 处（登记表、检查器、`qualityGateStages.js` 硬编码、`package.json` 别名、workflow YAML），无一步被校验 |
-| 检查器接线 | 52 个 `scripts/ci/check-*.js`；pre-commit、CI、`quality-gate`、`release-gate` 四层入口 | pre-commit 只跑 1 个检查器（`check-commit-message.js`），**占检查器总数的 2%**；CI `pr-gate.yml` 跑 11 个；`qualityGateStages.js` 硬编码 16 个 stage | **6 个检查器零接线**（`check-core-safety`、`check-f2e-spec`、`check-f2e-wiring`、`check-frontend-tokens`、`check-traffic-log`、`security-scan`）；18 个仅 `package.json` 有别名、无 CI 无 hook |
+| 检查器接线 | 52 个 `core/scripts/ci/check-*.js`；pre-commit、CI、`quality-gate`、`release-gate` 四层入口 | pre-commit 只跑 1 个检查器（`check-commit-message.js`），**占检查器总数的 2%**；CI `pr-gate.yml` 跑 11 个；`qualityGateStages.js` 硬编码 16 个 stage | **6 个检查器零接线**（`check-core-safety`、`check-f2e-spec`、`check-f2e-wiring`、`check-frontend-tokens`、`check-traffic-log`、`security-scan`）；18 个仅 `package.json` 有别名、无 CI 无 hook |
 | 运行时执行 | `services/backend/src/` 40+ 个单用途 Guard/Policy/Gate；3 个文件带 `RULES-REGISTRY` 标记 | 存在，但彼此不共享注册表、不共享接口、不共享 finding 格式 | 无运行时读者读 `RULES-REGISTRY.json`；登记表是纯 CI/pre-commit 产物 |
 | 编号命名空间 | 无交叉表 | **三套并行 ID**：登记表 ID（`RUNTIME-001`）、`check-gov-rules.js` 仍在发的旧 `GOV-*` ID、标准检查器发的 `DESIGN-*` 文档 ID（`SEC-001`/`FE-004`） | `check-agent-rules.js` **零个** `RUNTIME-` 字面量——它的 finding id 是 kebab-case（`no-hardcoded-endpoint` 等 8 个），登记表 ID 无法从检查器输出反查 |
 | 已知缺陷 | — | 无。登记表在 git 中的规范名是 `docs/10_规范/registry/RULES-REGISTRY.json`（大写），与 `check-gov-rules.js` / `check-rules-registry.js` 的引用一致；Windows 上 `ls` 显示为小写是文件系统大小写不敏感的呈现，非真缺陷。`ruleguard/lib/registry.js` 保留 `rules-registry.json` / `RULES-REGISTRY.json` 双候选探测，仅用于夹具与重命名 checkout 的健壮性 | — |
@@ -69,7 +69,7 @@
 {
   "id": "RUNTIME-001",
   /* ... 既有 16 个字段全部不动 ... */
-  "paths": ["services/**", "apps/**", "platform/**", "software/**", "kernel/**", "tools/**", "scripts/**"],
+  "paths": ["services/**", "apps/**", "platform/**", "software/**", "kernel/**", "tools/**", "core/scripts/**"],
   "gate": "pr"
 }
 ```
@@ -85,9 +85,9 @@
 
 ```jsonc
 {
-  "enforcement": "scripts/ci/check-agent-rules.js",
+  "enforcement": "core/scripts/ci/check-agent-rules.js",
   "exec": {
-    "script": "scripts/ci/check-agent-rules.js",
+    "script": "core/scripts/ci/check-agent-rules.js",
     "args": ["--changed"],
     "findings": ["no-hardcoded-endpoint", "no-hardcoded-prod-domain", "no-hardcoded-abs-path"]
   }
@@ -128,10 +128,10 @@
 
 ## 3. 加载与执行（Loading & Execution）
 
-新增 `scripts/ruleguard/` 作为绑定层，**不改写既有检查器**：
+新增 `core/scripts/ruleguard/` 作为绑定层，**不改写既有检查器**：
 
 ```
-scripts/ruleguard/
+core/scripts/ruleguard/
 ├── index.js          CLI 入口：run / apply / coverage / manifest 四子命令
 ├── lib/
 │   ├── registry.js   加载 + 解析登记簿（大小写容忍、字段缺省派生、归类）
@@ -184,7 +184,7 @@ scripts/ruleguard/
 限制，而不是伪造行号）；`resolveSuppression` 对无 file 的 finding 直接判 `active`。
 
 未匹配到 `exec.findings` 的 finding 归为「未登记 finding」并单列告警（提示登记表漏登）。
-配套守卫：`scripts/tests/ruleguard.test.js` 有一条不变量测试，断言
+配套守卫：`core/scripts/tests/ruleguard.test.js` 有一条不变量测试，断言
 `repo-layout-baseline.json` 枚举的每一类计数都被某条规则认领——这样检查器新增一类
 输出而登记表没跟上的情况会在 CI 显式失败，而不是静默进入 unmapped。
 
@@ -230,10 +230,10 @@ scripts/ruleguard/
 
 ### 4.1 反孤儿检查（本次新增，关闭接线缺口）
 
-新增 `scripts/ci/check-wiring.js`，把「6 个零接线检查器」变成被检查的不变量：
+新增 `core/scripts/ci/check-wiring.js`，把「6 个零接线检查器」变成被检查的不变量：
 
-1. 每个 `scripts/ci/check-*.js` / `validate-*.js` 必须被至少一个门引用（`package.json` 脚本、任一 `.github/workflows/*.yml`、`.githooks/*`、或 `ruleguard` 派生清单）；
-2. 豁免必须显式：`scripts/ci/wiring-exemptions.json` 登记 `{script, reason, until}`，无理由或无到期日的豁免判 error；
+1. 每个 `core/scripts/ci/check-*.js` / `validate-*.js` 必须被至少一个门引用（`package.json` 脚本、任一 `.github/workflows/*.yml`、`.githooks/*`、或 `ruleguard` 派生清单）；
+2. 豁免必须显式：`core/scripts/ci/wiring-exemptions.json` 登记 `{script, reason, until}`，无理由或无到期日的豁免判 error；
 3. 反向检查：`package.json` 里的 `check:*` 别名必须指向真实存在的脚本（防死指针）；
 4. `gate: "pr"` 且 `kind === "enforced"` 的规则，其执行器必须出现在 PR 门的引用集合中。
 
@@ -270,7 +270,7 @@ scripts/ruleguard/
 护栏」。代价是检查器变重（`check-unbypassable-gate.js` 要起 5 个子进程），换来的是
 **它真能发现红线失效**，而不是在文件里 grep 几个关键字就报平安。
 
-对应地，`scripts/tests/check-weak-model-guard.test.js` 用临时 fixture 仓库做负例
+对应地，`core/scripts/tests/check-weak-model-guard.test.js` 用临时 fixture 仓库做负例
 （删红线正则、把 `allow: false` 改 `true`、让 `yolo` 关掉护栏、删掉调用点），
 每条断言只指向一个坏形态；另有一条真仓库冒烟，防止检查器自己退化成永久红灯。
 
@@ -282,7 +282,7 @@ scripts/ruleguard/
 规则在生效，但没有任何一处记录「这个门保护的是哪条规则」。它既不进覆盖率分母，
 也不进「未挂载执行器」清单，纯粹不可见。
 
-实测这类 ID 有 **37 个，分布在 18 个检查器**（`scripts/ci/check-*.js` 自述的
+实测这类 ID 有 **37 个，分布在 18 个检查器**（`core/scripts/ci/check-*.js` 自述的
 `<PREFIX>-<NNN>` 形状 token，减去登记表已有 ID）。这是比「9 条 manual」大得多的
 一类缺口——不是执行缺失，是**登记缺失**：门在保护的东西没人登记过。
 
@@ -306,8 +306,8 @@ scripts/ruleguard/
   交给维护者决定要不要为这 37 条补登记表条目（每条要填 16 个必填字段 + 生成规则卡，
   不是随手能补的量，且 `constraint` 真源在设计文档里，需逐条核对而非抄一句概括）。
 
-配套 `scripts/tests/externalRules.test.js`（10 条）用临时 fixture 验证切分、聚合、
-编码族排除、`scripts/ci` 缺失与不可读文件的健壮性，加一条真仓库冒烟。
+配套 `core/scripts/tests/externalRules.test.js`（10 条）用临时 fixture 验证切分、聚合、
+编码族排除、`core/scripts/ci` 缺失与不可读文件的健壮性，加一条真仓库冒烟。
 
 #### 4.5.1 盲区的处置结果（2026-09-16）
 
@@ -364,7 +364,7 @@ scripts/ruleguard/
   1-7、标题行号是否漂移、数量是否与索引登记一致；并扫描 `.ai/GOVERNANCE-LEDGER.md`
   是否有日期回退（B-L3 只允许追加）。
 
-测试：`scripts/tests/artifactCheckers.test.js`（18 条），用临时 fixture +
+测试：`core/scripts/tests/artifactCheckers.test.js`（18 条），用临时 fixture +
 `RULEGUARD_REPO_ROOT` 环境变量把检查器指向夹具仓库，逐条验证「删字段 / 删工件 /
 行号漂移 / 关系越界 / 台账日期回退」都有对应报错，避免检查器退化成「只要读到了文件就绿」。
 
@@ -376,7 +376,7 @@ scripts/ruleguard/
 ### 5.1 分级处置
 
 - **阻断**（P0/P1）：门失败，输出「问题 + 规则 ID + 文件行号 + 修复建议」，格式遵循 `RUNTIME-002` 的 `{问题一句话}：{原因}，{修复建议}` 模板。
-- **基线棘轮**（P2）：`scripts/ci/ruleguard-baseline.json` 记录每条规则的允许存量数。存量内的 warning 不阻断；超量自动升为阻断。`--update-baseline` 主动收紧，语义与 `check-repo-layout.js --update-baseline` 一致。
+- **基线棘轮**（P2）：`core/scripts/ci/ruleguard-baseline.json` 记录每条规则的允许存量数。存量内的 warning 不阻断；超量自动升为阻断。`--update-baseline` 主动收紧，语义与 `check-repo-layout.js --update-baseline` 一致。
 - **建议**（P3）：仅记录，不输出到 stderr。
 
 ### 5.2 抑制（有迹可循，非静默豁免）
@@ -399,7 +399,7 @@ scripts/ruleguard/
 `.khy/ruleguard/violations.jsonl`（append-only，gitignore 外的 `.khy/` 已按项目约定作为运行时数据目录）：
 
 ```json
-{"ts":"2026-09-15T12:00:00.000Z","gate":"pr","checker":"scripts/ci/check-agent-rules.js","finding":"no-hardcoded-endpoint","rule":"RUNTIME-001","priority":"P1","file":"apps/ai-frontend/src/api/request.js","line":42,"severity":"blocking","suppressed":false,"commit":"d917a35a"}
+{"ts":"2026-09-15T12:00:00.000Z","gate":"pr","checker":"core/scripts/ci/check-agent-rules.js","finding":"no-hardcoded-endpoint","rule":"RUNTIME-001","priority":"P1","file":"apps/ai-frontend/src/api/request.js","line":42,"severity":"blocking","suppressed":false,"commit":"d917a35a"}
 ```
 
 台账是「遵守效果验证」的证据源——它让「规则有没有真被执行、执行了多少次、违规集中在哪」变成可查询的历史数据，而非每次跑完即丢的 stdout。
@@ -412,7 +412,7 @@ scripts/ruleguard/
 
 ### 6.1 负例测试（机制能抓到违规）
 
-`scripts/tests/ruleguard.test.js`，用 `KHY_RULES_REGISTRY_ROOT` 环境变量指向临时夹具仓库（沿用 `check-agent-rules.js` / `check-rules-registry.js` 已有的 fixture-root 模式）：
+`core/scripts/tests/ruleguard.test.js`，用 `KHY_RULES_REGISTRY_ROOT` 环境变量指向临时夹具仓库（沿用 `check-agent-rules.js` / `check-rules-registry.js` 已有的 fixture-root 模式）：
 
 - 夹具里放一个含硬编码端点的文件 ⇒ 断言 `run --mode pr` exit 1 且台账出现 `rule: "RUNTIME-001"`；
 - 同文件加 `khy-allow-RUNTIME-001: reason` ⇒ 断言 exit 0 且台账 `suppressed: true`；
@@ -437,7 +437,7 @@ scripts/ruleguard/
 
 ### 6.5 端到端接线回归
 
-`test:scripts`（已在 `quality-gate` 的 `scriptTests` stage 内）覆盖 `scripts/tests/**/*.test.js`。因此 ruleguard 的测试**自动经过既有质量门**，不需要额外接线。同时 `pr-gate.yml` 新增 `check:rules-registry` 与 `check:wiring` 两步，使 L4 自守卫在 PR 视野内。
+`test:scripts`（已在 `quality-gate` 的 `scriptTests` stage 内）覆盖 `core/scripts/tests/**/*.test.js`。因此 ruleguard 的测试**自动经过既有质量门**，不需要额外接线。同时 `pr-gate.yml` 新增 `check:rules-registry` 与 `check:wiring` 两步，使 L4 自守卫在 PR 视野内。
 
 ---
 
@@ -466,7 +466,7 @@ scripts/ruleguard/
 | 规则重叠导致重复计数 | `docs-index-complete` 同时被 LAYOUT-001 与 DOCS-001 认领，同一条违规在报告中出现两次 | 刻意保留：两条规则确实都覆盖文档索引，重复出现让「哪条规则受影响」可见。若要精确去重需在台账层按 `(rule, finding, file, line)` 合并，本次不做 |
 | `archDebtScan` 降级为 advisory | 它是存量盘点器，无逐条 finding，`blocking` 会让门因既有债务永久亮红 | 已登记 `severity: "advisory"` 并在登记表 `severityNote` 写明原因；**待办**：让它输出 `[ERROR] god-file <file>:<line>` 后升回 `ratchet` |
 | `archDebtScan --changed` 在本机失效 | 它以 `cwd: services/backend` 调 git，而 git 的 `safe.directory` 保护把该目录判为「属主不同」并拒绝操作，改动集取不到 → 诚实失败关闭（未扫描即不假绿） | ruleguard 以仓库根为 cwd spawn 检查器，故**规则遵守门不受影响**；`npm run check:arch-debt:changed` 本身需要 `git config --global --add safe.directory <repo>` 或改为从仓库根调 git，属检查器自身的独立缺陷 |
-| 布局基线在本机工作树被改小 | `scripts/ci/repo-layout-baseline.json` 有未提交改动，把 `dangling-task` 86→0、`cross-layer-require` 38→0，使 5 类计数全部「超基线」升为 error | 非本次改动引入。按该文件自身 `_note` 的约定「绝不上调来让 CI 变绿」，此处是**下调**（更严格），属他人未完成的工作树状态，不应由绑定层代改 |
+| 布局基线在本机工作树被改小 | `core/scripts/ci/repo-layout-baseline.json` 有未提交改动，把 `dangling-task` 86→0、`cross-layer-require` 38→0，使 5 类计数全部「超基线」升为 error | 非本次改动引入。按该文件自身 `_note` 的约定「绝不上调来让 CI 变绿」，此处是**下调**（更严格），属他人未完成的工作树状态，不应由绑定层代改 |
 | SECURITY-002 分类器盲区 | `commandRiskClassifier` 把 `python -c "...rmtree('/etc')"`、`python3 -c "os.remove('/etc/passwd')"`、`find / -delete` 三种不可逆形态判为非 destructive，故在 bypass/yolo 下可静默执行 | 已按 warning 登记为 `gate-classifier-gap`（不阻断，避免门永久亮红），**待办**：扩充 `commandRiskClassifier` 的 Python 内联与 `find -delete` 识别后升为 error |
 | SECURITY-003 声明与实现口径分歧 | 规则文本写「拒绝」，但唯一调用点 `toolUseLoopCore.js` 只投递提醒文案、从不读 `allow`——编辑已发生，护栏实际只是事后顾问 | 已按 warning 登记为 `guard-declared-deny-unconsumed`（不阻断，因为这是**契约漂移**而非实现缺陷，载体自身的注释明确写的是「事后顾问不硬拦」）。需人工裁决：要么把规则文本改成「提醒并要求强模型复核」，要么在调用点补硬拦截 |
 

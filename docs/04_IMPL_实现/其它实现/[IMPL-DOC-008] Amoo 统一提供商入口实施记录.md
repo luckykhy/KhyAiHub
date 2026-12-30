@@ -101,4 +101,4 @@
 
 ## 6. 证据
 
-`works/evidence/amoo-unified-entry-20261203/`；后续 ID 碰撞修复见 `works/evidence/chat-history-id-fix-20261203/`。
+`core/works/evidence/amoo-unified-entry-20261203/`；后续 ID 碰撞修复见 `core/works/evidence/chat-history-id-fix-20261203/`。

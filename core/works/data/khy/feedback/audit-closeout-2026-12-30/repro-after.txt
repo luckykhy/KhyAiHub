@@ -1,0 +1,45 @@
+$ node core/scripts/ci/check-ssot-data.js --strict
+语料 6019 文件 / 事实 17 条 / 授权镜像 12 个
+影子副本 0 · 值矛盾 0 · 镜像失步 0 · 整文件副本 0 · 自相矛盾 0
+
+$ npm run check:build-root
+Summary: 0 error(s), 11 warning(s).
+
+$ node core/scripts/ci/check-build-root.js --audit-clean --strict
+Summary: 0 gap(s).
+
+$ npm run check:hygiene
+count: 0, findings: []
+
+$ node core/scripts/ci/check-repo-layout.js --list=dangling-task
+dangling-task: 70（基线 77，未超基线）
+
+$ node --test core/scripts/tests/check-repo-layout.test.js
+tests 103 / pass 103 / fail 0
+
+$ node --test core/scripts/tests/check-repo-size.test.js
+tests 8 / pass 8 / fail 0
+
+$ node --test core/scripts/tests/buildRootGuard.test.js core/scripts/tests/maintainerMapDocCoverage.test.js
+tests 7 / pass 7 / fail 0
+
+$ npm run check:version-sync
+All version sync checks passed.
+
+$ npm run check:gov-rules
+治理规则检查通过。
+
+$ npm run check:rules
+规则登记体系检查通过。
+
+$ npm run check:path-integrity
+符号链接：健康 4868 个，悬空 0 个。
+
+$ npm run size:audit
+clean audit gap=0；项目体积 7422.4 MB > 1024.0 MB（真实存量，未改阈值）
+
+$ npm run check:delivery
+PASS 8 / GAP 4：Git 对象库损坏、缺 pip 发布物、工作区未提交、任务面棘轮超限。
+
+$ npm run check:structure-lock
+structure-lock-drift-count=21（S1 观察者，未自行批准更新快照）。

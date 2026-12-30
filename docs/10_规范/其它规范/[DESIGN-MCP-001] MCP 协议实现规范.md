@@ -197,7 +197,7 @@ AI 网关（涉及额度与审计），后者需交互式 UI。
 1. 在 `PROTOCOL_CONFORMANCE` 中为该修订补**全部**必需特性行，`required: true`。
 2. 实现它们，逐条把 `implemented` 改成 `true`，并在 `evidence` 里写清代码落点。
 3. 把该修订加入 `SUPPORTED_PROTOCOL_VERSIONS`。
-4. 在 `scripts/ci/check-protocol-conformance.js` 的 `mcpProbes()` 里为**每个**
+4. 在 `core/scripts/ci/check-protocol-conformance.js` 的 `mcpProbes()` 里为**每个**
    `implemented: true` 的特性补一条探针（`behavior` 优先，其次 `source` / `file`）。
 5. 跑 `npm run check:protocol-conformance`，必须全绿。
 
@@ -217,7 +217,7 @@ AI 网关（涉及额度与审计），后者需交互式 UI。
 
 ```bash
 npm run check:protocol-conformance          # MCP + A2A 全量
-node scripts/ci/check-protocol-conformance.js --mcp --json
+node core/scripts/ci/check-protocol-conformance.js --mcp --json
 npm run check:leaf-contract -- services/backend/src/services/domain/messaging/mcp/mcpServerProtocol.js
 ```
 

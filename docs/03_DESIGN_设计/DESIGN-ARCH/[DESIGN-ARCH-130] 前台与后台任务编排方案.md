@@ -266,7 +266,7 @@ const timeoutRegex = /setTimeout\s*\([\s\S]{0,220}?,\s*(\d{3,})\s*\)/g;
    - ⚠ 二级目录索引**不在** `docs-index-complete` 扫描面内（`check-repo-layout.js:327` 的
      `STAGE_DIR_RE = /^0[1-9]_/` 只扫直接子文件）⇒ 回写是 CP-3 要求，不写**不会**变红
    - 主索引 `docs/00_INDEX_文档索引.md` **不必**回写（同上：二级目录不经它逐条点名）
-3. **生成 `.html` 孪生件**：`node scripts/docs/build_docs_site.js`（**不要**用 `npm run docs:build`）
+3. **生成 `.html` 孪生件**：`node core/scripts/docs/build_docs_site.js`（**不要**用 `npm run docs:build`）
    - ⚠ 它会重写全站陈旧孪生件（实测历史 232 个），属**预期且有益**（修断链）
 
 ### 步 2：规则执行器 + 登记（四件必须同批）
@@ -275,10 +275,10 @@ const timeoutRegex = /setTimeout\s*\([\s\S]{0,220}?,\s*(\d{3,})\s*\)/g;
 且 **`exec.script` 指向步 2b 才创建的脚本** ⇒ 违反 `check-wiring`（执行器不存在）。
 ⇒ **步 2 必须把「登记」与「迁移脚本 + 加 `package.json` 别名」成对做完。**
 
-1. 新增 `scripts/lib/bgLaneGuard.js`（**纯叶子**：零 IO、确定性、绝不抛、可单测）
+1. 新增 `core/scripts/lib/bgLaneGuard.js`（**纯叶子**：零 IO、确定性、绝不抛、可单测）
    - 判定逻辑（§3 六问 + §5 F1–F6 判据）单点收在此处
-   - `scripts/ci/` 只负责走盘/读表/打印
-2. 新增 `scripts/ci/check-bg-lane.js`（走盘 + `--changed` + `--scenario=`）
+   - `core/scripts/ci/` 只负责走盘/读表/打印
+2. 新增 `core/scripts/ci/check-bg-lane.js`（走盘 + `--changed` + `--scenario=`）
 3. `package.json` 加别名（**否则 `check-wiring` 判 error「零接线」**）
 4. `docs/10_规范/registry/RULES-REGISTRY.json` 补规则条目
    - `domain` **必须是十域封闭枚举**之一（`check-gov-rules.js:40`）：本方案用 **`PROCESS`**
@@ -288,7 +288,7 @@ const timeoutRegex = /setTimeout\s*\([\s\S]{0,220}?,\s*(\d{3,})\s*\)/g;
 5. 本文件第 3 行的 `<!-- RULES-REGISTRY: PROCESS-012 -->` 标记行（已就位）
    ⇒ 满足 `TOOLING-007` 双向可达（登记表 ↔ 真源文档各自声明）
 6. `npm run docs:rules-cards` 生成规则卡（**禁止手改** `docs/10_规范/规则卡/`）
-7. **棘轮基线**：取值看 `node scripts/ruleguard/index.js run --mode pr --json` 的 `ratchet` 字段，
+7. **棘轮基线**：取值看 `node core/scripts/ruleguard/index.js run --mode pr --json` 的 `ratchet` 字段，
    **不要**数人类可读摘要（P2 规则按 error+warn 全量计数）
 
 ### 步 3：收口（升 S2/S3，需前置条件成立）
@@ -336,7 +336,7 @@ npm run rules:gate:commit 2>&1 | grep "check-bg-lane"
 ## 9. 复现方式（可直接粘贴）
 
 ```bash
-# 探针（原型在 _产物/，属 gitignore 暂存区 —— 步 1 才迁入 scripts/lib/）
+# 探针（原型在 _产物/，属 gitignore 暂存区 —— 步 1 才迁入 core/scripts/lib/）
 node _产物/bg-orchestration/bg-lane-probe.js
 # 期望：场景 A/B/C 全 ok；场景 B 中 2 条 FAIL 即 §1.3 的缺口（真实存在，非误报）
 
@@ -392,9 +392,9 @@ grep -rn "getBackgroundAgent" services/backend/src/ --include="*.js"
 | 同构回归 | `node --test tests/tools/BashOutputTool.test.js` | ✓ 10/10 pass（无回归） |
 | 契约扫描 | `node --test tests/tools/toolContract.sweep.test.js` | ✓ 6/6 pass |
 | 注册表去重 | `node --test tests/toolRegistryDedup.test.js tests/services/toolCatalog.test.js` | ✓ 20/20 pass |
-| **超时守卫** | `node scripts/ci/check-agent-rules.js …/BackgroundAgentOutputTool/index.js` | ✓ **no violations**（活动式等待不触发 `no-hard-timeout-kill`） |
-| 改动后 `AgentTool` | `node scripts/ci/check-agent-rules.js …/AgentTool/index.js` | ✓ no violations |
-| 结构守卫 | `node scripts/ci/check-repo-layout.js` | ✓ 计数**与改动前逐项相同** |
+| **超时守卫** | `node core/scripts/ci/check-agent-rules.js …/BackgroundAgentOutputTool/index.js` | ✓ **no violations**（活动式等待不触发 `no-hard-timeout-kill`） |
+| 改动后 `AgentTool` | `node core/scripts/ci/check-agent-rules.js …/AgentTool/index.js` | ✓ no violations |
+| 结构守卫 | `node core/scripts/ci/check-repo-layout.js` | ✓ 计数**与改动前逐项相同** |
 
 **测试覆盖的关键断言（双向，非空转）**：
 - **应拦**：缺 `agent_id` → error；未知 id → `not found`（**黑洞必须可见**，不得静默成功）；gate off → `disabled`
@@ -420,7 +420,7 @@ grep -rn "getBackgroundAgent" services/backend/src/ --include="*.js"
 
 | 事实 | 实测来源 | 含义 |
 |---|---|---|
-| durable 路径靠**分离进程**存活 | `backgroundTaskLauncher.js:6-8`「spawn the detached scripts/task-runner.js process (**which survives REPL/CLI exit**)」 | 跨会话的**真成本在进程模型**，不在存储 |
+| durable 路径靠**分离进程**存活 | `backgroundTaskLauncher.js:6-8`「spawn the detached core/scripts/task-runner.js process (**which survives REPL/CLI exit**)」 | 跨会话的**真成本在进程模型**，不在存储 |
 | 后台 agent 持有**进程内 promise** | `AgentTool/index.js:701,730` `promise: bgPromise` | REPL 退出 ⇒ promise 随进程消失，**存盘也救不回** |
 | durable store 已是磁盘 JSON | `largeTaskRuntimeStore.js:483` `getDataDir('tasks')/large_task_runtime.json` | 存储层本就能跨会话；缺的是「重放未完成工作」的机制 |
 

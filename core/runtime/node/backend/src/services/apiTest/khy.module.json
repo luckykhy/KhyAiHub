@@ -1,0 +1,29 @@
+{
+  "_note": "功能单元清单（[RESEARCH-018] §2.3 模板第 3 件 / 5-3-1 §3）。执行器 core/scripts/ci/check-repo-layout.js 的 entry-buffer 规则读本文件的 domain / mayDependOn / lifecycle.stage 四个字段，其余字段是给人读的。",
+  "name": "apiTest",
+  "domain": "D2",
+  "mayDependOn": ["D2", "D3"],
+  "_mayDependOn_note": "测试执行壳复用网关 generate/verifyToolCalling；记录存储与建议器只用 dataHome/atomicWriteJson 等共享底座。",
+  "fanIn": 2,
+  "fanInEvidence": [
+    "desktop/src/host/index.ts",
+    "desktop/src/main/apiTests.ts"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-15",
+    "provenance": "recorded-at-creation",
+    "_stage_note": "staged：补齐单元 README、生命周期记录与三份共置测试；桌面端真实链路验证后再评估 stable。"
+  },
+  "contract": {
+    "purpose": "桌面端一键 API 连通性测试：执行 text/stream/tool 三类探针、独立保存脱敏记录、给出疑似测试会话候选。",
+    "ioOwner": "请求只经既有 AI Gateway；记录落 <projectDataHome>/api-tests/records.json（经 utils/dataHome）；永不返回 API Key。",
+    "gates": "stream 必须观察到真实文本分片才算通过；tool 只认 native；清理仅处理 kind=api_test 且非 important 的记录。",
+    "coverage_note": "单元测试在 services/apiTest/apiTest*.test.js。"
+  },
+  "tests": [
+    "core/runtime/node/backend/src/services/apiTest/apiTestRunner.test.js",
+    "core/runtime/node/backend/src/services/apiTest/apiTestStore.test.js",
+    "core/runtime/node/backend/src/services/apiTest/apiTestSuspects.test.js"
+  ]
+}

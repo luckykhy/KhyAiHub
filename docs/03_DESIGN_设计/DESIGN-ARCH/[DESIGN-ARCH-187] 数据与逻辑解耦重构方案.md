@@ -12,10 +12,10 @@
 
 | 代号 | 域 | 物理范围 | 实测规模 | 耦合点数 |
 |---|---|---|---|---|
-| D1-域 | 后端服务层 `services/` | `runtime/node/backend/src/services/**`（含 `domain/` 26 个子域） | 2122 个 `.js` / 约 23.6 万行 | **33** |
-| E-域 | 交互与边缘层 | `runtime/node/backend/src/{cli,tools,utils,skills,agents,routes,controllers,adapters,middleware,observability,coordinator,assistant,buddy,tasks,jobs,bridge,vim,memdir,webRemoteControl,models}` | `cli/` 含中文行 4630、`utils/` 873、`tools/` 405 | **44** |
-| C-域 | 数据与配置层 | `runtime/node/backend/src/{constants,config,data,blueprints,contracts,templates,i18n,plugin-loader}/**` + `runtime/node/backend/config/**` | `constants/` 32 文件 / 10392 行 | **30** |
-| F-域 | 前端与交付层 | `delivery/**`（`channel/khyquant`、`web/ai-frontend`、`web/provider-hub`、`extension`、`mobile`）+ `apps/khyos-desktop` | 四进程 Electron + Vue3 + Flutter + Python/Flask | **32** |
+| D1-域 | 后端服务层 `services/` | `core/runtime/node/backend/src/services/**`（含 `domain/` 26 个子域） | 2122 个 `.js` / 约 23.6 万行 | **33** |
+| E-域 | 交互与边缘层 | `core/runtime/node/backend/src/{cli,tools,utils,skills,agents,routes,controllers,adapters,middleware,observability,coordinator,assistant,buddy,tasks,jobs,bridge,vim,memdir,webRemoteControl,models}` | `cli/` 含中文行 4630、`utils/` 873、`tools/` 405 | **44** |
+| C-域 | 数据与配置层 | `core/runtime/node/backend/src/{constants,config,data,blueprints,contracts,templates,i18n,plugin-loader}/**` + `core/runtime/node/backend/config/**` | `constants/` 32 文件 / 10392 行 | **30** |
+| F-域 | 前端与交付层 | `core/delivery/**`（`channel/khyquant`、`web/ai-frontend`、`web/provider-hub`、`extension`、`mobile`）+ `desktop` | 四进程 Electron + Vue3 + Flutter + Python/Flask | **32** |
 | | **合计** | | | **139** |
 
 ### 0.2 未深审的范围与原因
@@ -25,14 +25,14 @@
 | 范围 | 原因 |
 |---|---|
 | `docs/`（378 份设计文档 + 189 份规范） | 体量超出单次审计；且属 D5 工程档案域，不是耦合发生地。仅 `docs/10_规范/registry/DOMAIN-DEPS.json`、`repo-layout-baseline.json`、`RULES-REGISTRY.json`、`DATA-LOCATIONS.json`、`COPYRIGHT.json`、`FEATURE-OWNERSHIP.json` 作为**判据真源**被读取。 |
-| `scripts/` | 工程脚本域（D5）。仅 `scripts/ci/*.js` 守卫实现被读取以校准机械判据。 |
-| `kernel/`（`runtime/boot/kernel`）、`platform/`（`runtime/substrate/platform`） | D1/D3 边缘，本次未逐文件扫；`platform` 只在 R3 版本轨道语境下被引用。 |
-| `packaging/`（`works/ship`） | 打包面。仅确认新增数据文件不进 R3 九源。 |
-| `works/`（除 `works/ship`） | 工程档案与部署态。 |
+| `core/scripts/` | 工程脚本域（D5）。仅 `core/scripts/ci/*.js` 守卫实现被读取以校准机械判据。 |
+| `kernel/`（`core/runtime/boot/kernel`）、`platform/`（`core/runtime/substrate/platform`） | D1/D3 边缘，本次未逐文件扫；`platform` 只在 R3 版本轨道语境下被引用。 |
+| `packaging/`（`core/works/ship`） | 打包面。仅确认新增数据文件不进 R3 九源。 |
+| `works/`（除 `core/works/ship`） | 工程档案与部署态。 |
 | `evidence/` | 软著申报材料。只在 B6 语境下被引用（截图重拍动作项）。 |
 | `tests/` | 测试套件。文中所有验证命令指向既有测试，但未逐套审计其内容。 |
 
-**后果（诚实标注）**：`delivery/extension` 与 `delivery/mobile` 的测绘深度弱于其他三域（F-域对 `extension` 只抽查了 `repair-portable.js`，`mobile` 只抽查了 `built_in_keys.dart` / `builtin_tools.dart` / `retry_engine.dart` / `dns_resolver.dart`）。若第 5 章的端口字面量扫描规则覆盖到它们，可能出现**计划外工作量**。同理，`src/tools` 下 229 个工具目录只做了 8 个抽样，`schema-in-code` 与 `inline-i18n` 的**真实总量需一次全量扫描才能定量**——本文给出的「49 个文件含内联 JSON Schema」是 Grep 实测数，但「229 个工具目录的 description 文案总量」是估计。
+**后果（诚实标注）**：`core/delivery/extension` 与 `core/delivery/mobile` 的测绘深度弱于其他三域（F-域对 `extension` 只抽查了 `repair-portable.js`，`mobile` 只抽查了 `built_in_keys.dart` / `builtin_tools.dart` / `retry_engine.dart` / `dns_resolver.dart`）。若第 5 章的端口字面量扫描规则覆盖到它们，可能出现**计划外工作量**。同理，`src/tools` 下 229 个工具目录只做了 8 个抽样，`schema-in-code` 与 `inline-i18n` 的**真实总量需一次全量扫描才能定量**——本文给出的「49 个文件含内联 JSON Schema」是 Grep 实测数，但「229 个工具目录的 description 文案总量」是估计。
 
 ### 0.3 三透镜复核结论与本文的回应方式
 
@@ -65,9 +65,9 @@
 
 **集中点（按「改一处会连带多少处漂移」排序）**：
 
-1. **`runtime/node/backend/src/constants/prompts.js`（3251 行）**——本仓最大的单一致耦合集中点。它同时是：40+ 段提示词正文（数据）、17 条中英文意图正则 + 任务规模表 + 规则门（业务规则）、37 处 `process.env` 直读（配置解析）、29 处 `require('../services/')` 横跨 20 个模块（**依赖倒流，D3→D1**）。它已越过 R4 的 2500 行门，且是 B6 软著登记材料。
-2. **`runtime/node/backend/src/services/domain/`**——`os.homedir()` 105 处 / 39 文件，而同目录另有 302 处已正确使用 `getDataHome` 系。两种写法并存是「同进程在不同盘符/cwd 下读写不同数据家」的根因（CLAUDE.md B8）。
-3. **`runtime/node/backend/src/services/accountPool.js`（1476 行）**——4 张表 DDL + `ensureColumn` 的 ALTER + 约 25 条 CRUD SQL + WHERE 条件模板拼接 + 业务调度五层同文件。绕过本仓唯一 ORM 层（`src/models/` + `@khy/shared/models`，22 个 Sequelize model）自建裸 SQL。
+1. **`core/runtime/node/backend/src/constants/prompts.js`（3251 行）**——本仓最大的单一致耦合集中点。它同时是：40+ 段提示词正文（数据）、17 条中英文意图正则 + 任务规模表 + 规则门（业务规则）、37 处 `process.env` 直读（配置解析）、29 处 `require('../services/')` 横跨 20 个模块（**依赖倒流，D3→D1**）。它已越过 R4 的 2500 行门，且是 B6 软著登记材料。
+2. **`core/runtime/node/backend/src/services/domain/`**——`os.homedir()` 105 处 / 39 文件，而同目录另有 302 处已正确使用 `getDataHome` 系。两种写法并存是「同进程在不同盘符/cwd 下读写不同数据家」的根因（CLAUDE.md B8）。
+3. **`core/runtime/node/backend/src/services/accountPool.js`（1476 行）**——4 张表 DDL + `ensureColumn` 的 ALTER + 约 25 条 CRUD SQL + WHERE 条件模板拼接 + 业务调度五层同文件。绕过本仓唯一 ORM 层（`src/models/` + `@khy/shared/models`，22 个 Sequelize model）自建裸 SQL。
 4. **`src/i18n/`（框架完备、5 locales、zh/en 各 131 leaf key）零内部消费**——`src/` 下唯一引用是 `src/index.js:24` 的 re-export。这是「文案层根本没有接口」的结构性事实：services/ 约 100+ 处中文字面量全部不过 `t()`。
 5. **`cli/` 4630 行中文 + `tools/` 229 目录**——产品契约「用户可见字符串用中文」直接诱导把文案写进渲染分支。
 
@@ -126,7 +126,7 @@
 | 11 | `cli/handlers/backtest.js:18-62` | `BUILTIN_STRATEGIES` | hardcoded-business-data | **high** | 三个内置量化策略的**可执行 JS 源码字符串**连同中文名称写死。**实测**：三条策略 code 无反插值，JSON 化安全（透镜已核实）。策略数值（5/20/14、30/70）与实现代码没有分离。 |
 | 12 | `cli/handlers/gateway.js:992-1000,1445-1520` | `API_PROVIDER_ENV_KEYS` / `API_PROVIDER_DISPLAY_NAMES` / `PROTOCOL_LABELS` | hardcoded-business-data | **high** | 10 家公开 API 供应商目录（env key 名、endpoint env key 名、默认 URL、中文显示名）写在 3266 行 handler 里；而 `src/data/publicApis.json` 已是同类资产的正确载体。 |
 | 13 | `cli/handlers/gateway.js:149-158,188-227` | `STRICT_OPERATIONAL_ADAPTERS` + 8 处 `Math.max(parseInt(...))` | env-read-inline | medium | env 默认值与 clamp 边界散落，未走 `utils/envInt` 等单一真源。**注意**：`Math.max(floor, parseInt(env \|\| 'd',10) \|\| d)` 在 `env='0'` 时因 0 falsy 回落默认值，而 `envInt` 返回 0 再 clamp 到 min —— **只有 min>=1 时两者才等价**，不可批量替换。 |
-| 14 | `cli/handlers/gateway.js:225-229` | `AI_MANAGE_DAEMON_SCRIPT` / `KHY_GATEWAY_DEBUG_PROMPT_DEFAULT_FILE` | path-literal | medium | `path.resolve(__dirname,'../../../scripts/...')` 与 `getDataHome()` 拼日志名。同族 `cli/handlers/proxy.js:36-38`。 |
+| 14 | `cli/handlers/gateway.js:225-229` | `AI_MANAGE_DAEMON_SCRIPT` / `KHY_GATEWAY_DEBUG_PROMPT_DEFAULT_FILE` | path-literal | medium | `path.resolve(__dirname,'../../../core/scripts/...')` 与 `getDataHome()` 拼日志名。同族 `cli/handlers/proxy.js:36-38`。 |
 | 15 | `cli/handlers/clean.js:44-62,129-201,372-380` | 清理目标白名单 | hardcoded-business-data | **high** | 删除策略数据（`{rel, why 中文理由, rebuild}`）。注释自陈「黑名单漏写一条就等于删掉用户的凭据」。改一条文案或加一个目标都要开一个会删文件的模块。 |
 | 16 | `cli/handlers/init.js:41-59` | `DEFAULT_KHY_MD` | inline-prompt-template | medium | `khy init` 写入新项目的 CLAUDE.md 全文模板，写在 3118 行 init handler 里。 |
 | 17 | `cli/handlers/config.js:22-70+` | `SUPPORTED_CONFIG_KEYS` / `KEY_ALIASES` / `PROVIDER_TO_ADAPTER` | schema-in-code | medium | 配置 schema 与别名表是数据契约，且必须与 `src/config/settingsWhitelist.js`、`cli/repl/khySettings.js` 一致；目前三处各自维护、无机械校验。 |
@@ -144,7 +144,7 @@
 | 29 | `tools/**`（209 个含中文 JS 文件） | 各工具 `inputSchema` 的 description | inline-i18n | **high** | 工具参数 description 同时面向模型与用户（TUI 会渲染），是 inline-i18n + schema-in-code 复合点；229 个工具目录无统一 schema/文案数据层。 |
 | 30 | `agents/built-in/auditAgent.js:24-100+` | `AUDIT_SYSTEM_PROMPT` | inline-prompt-template | medium | 约 80 行 audit 系统提示。同目录已有 `coordinator.md` / `agentCreator.md` 等 markdown 形态定义（数据），但 15+ 个 `*Agent.js` 是「提示词写在 JS 常量里」——同族资产两种载体，34 个条目分裂。 |
 | 31 | `agents/constraints.js:27-52` | `EXECUTION_DISCIPLINE` / `HARD_PROHIBITIONS` | logic-in-data-file | low | 本域**好样板**（注入而非复制），但红线文案本身成了「散落硬编码」的判据来源，而它自己是 JS 字符串。 |
-| 32 | `webRemoteControl/mobilePage.js:11-31,39-189` | `COPY` + 整页模板 | inline-i18n | **high** | 20 条中文文案 + 整页 HTML/CSS/JS 作为一个模板字符串。注释自称「文案真源：`apps/khyos-desktop/zcode-analysis/i18n-zh.json` 的 `webRemoteControl.*`」。**实测**：该「真源」与 `src/renderer/i18n/zh-CN.json` 键数差 1（5070 vs 5069）且无守卫 —— 「真源」claim 本身是第三份未校验副本。 |
+| 32 | `webRemoteControl/mobilePage.js:11-31,39-189` | `COPY` + 整页模板 | inline-i18n | **high** | 20 条中文文案 + 整页 HTML/CSS/JS 作为一个模板字符串。注释自称「文案真源：`desktop/zcode-analysis/i18n-zh.json` 的 `webRemoteControl.*`」。**实测**：该「真源」与 `src/renderer/i18n/zh-CN.json` 键数差 1（5070 vs 5069）且无守卫 —— 「真源」claim 本身是第三份未校验副本。 |
 | 33 | `bridge/mobilePage.js:16-1372` | `buildMobileHTML` / `KIND_LABELS` / `LABELS` | inline-user-facing-string | **high** | 另一份 1372 行移动/桌面协作页，内联 CSS+JS+中文 UI。与 webRemoteControl 是**两份独立的页面实现**（合计 1561 行），不是重复实现。 |
 | 34 | `webRemoteControl/protocol.js` | 协议常量与消息类型 | schema-in-code | medium | 与 `bridge/protocol`、`src/contracts/mobile/` 三处相关。 |
 | 35 | `routes/aiGatewayAdmin.js:519-536` | `MODEL_SLOT_DEFS` / `shouldWriteClaudeSettings` | hardcoded-config | medium | Claude Code 五个模型槽位 → env key 映射。env key 名是配置契约（R2 邻域），散落在路由文件里；与 `aiManagementGatewayAdmin` 的「同名孪生」并存。 |
@@ -182,7 +182,7 @@
 | 18 | `constants/promptSectionTaxonomy.js:34-443` | `SECTIONS` / `idsByTier()` | schema-in-code | medium | 系统提示的结构 schema 内联在 JS；与 prompts.js 的实际实现、promptAnchors 的 slot 是三处必须手工同步的结构定义。 |
 | 19 | `constants/promptPrefixShape.js:94` | `_shortHash(names.join('<NUL>'))` | magic-number | medium | 源码字符串字面量内含裸 NUL 字节（0x00，offset 3818），使该文件被 `file`/grep 判定为 binary，影响全文检索与 diff 渲染。 |
 | 20 | `constants/positioning.js:20-70` | `POSITIONING` | inline-user-facing-string | medium | 产品定位文案单一真源（tagline/oneLiner/四条 claims），`Object.freeze` 在 JS 里。 |
-| 21 | `constants/gitCoAuthorTrailer.js:17-45` | `DEFAULT_TRAILER` / `isEnabled` | hardcoded-config | **high** | `DEFAULT_TRAILER = 'Co-Authored-By: khy <noreply@khy-os.local>'` 默认开启。**与 B6 / PROCESS-010 正面冲突**：CLAUDE.md 明令「禁止 `Co-Authored-By: <AI>` 署名」，而 `scripts/ci/check-commit-message.js` 的 `AI_NAMES` 词表（claude\|gpt\|anthropic\|…）拦不到 `'khy'`。 |
+| 21 | `constants/gitCoAuthorTrailer.js:17-45` | `DEFAULT_TRAILER` / `isEnabled` | hardcoded-config | **high** | `DEFAULT_TRAILER = 'Co-Authored-By: khy <noreply@khy-os.local>'` 默认开启。**与 B6 / PROCESS-010 正面冲突**：CLAUDE.md 明令「禁止 `Co-Authored-By: <AI>` 署名」，而 `core/scripts/ci/check-commit-message.js` 的 `AI_NAMES` 词表（claude\|gpt\|anthropic\|…）拦不到 `'khy'`。 |
 | 22 | `src/data/bugCases.js:14-227` | `BUG_CASES` + 3 函数 | logic-in-data-file | medium | data/ 目录下的「数据文件」携带查询与导出逻辑。 |
 | 23 | `src/data/publicApis.json` | 消费方 `localBrainService.js:1205-1218` | data-access-in-logic | medium | 同类数据 `curriculum.json` 却有 mtime 热重载的好实现，同一 data/ 目录两种访问范式。 |
 | 24 | `src/blueprints/`（21 JSON） | 装载器 `catalog.js:33-60` | hardcoded-threshold | medium | 数据很好，但装载器内联阈值（`defaultSliceChars` 5000 / `conceptSummaryMaxChars` 1200），并对每条载入的 JSON 追加 `obj._filename = file`（写回数据对象）。 |
@@ -197,38 +197,38 @@
 
 | # | 路径 | 符号 | 耦合类别 | 严重度 | 说明 |
 |---|---|---|---|---|---|
-| 1 | `delivery/web/ai-frontend/vite.config.js:23-52,129-157` | `resolveBackendTarget` / `DAEMON_ONLY_NAMESPACES` | hardcoded-config | **blocking** | 构建配置承担运行时职责：await 解析两个后端目标、内联 10+ 个命名空间路由表、把 `/api` 与 `/ws/cross-platform` 分流。改路由表要改构建配置，改构建配置会触发 Vite 进程内重求值从而影响运行态端口。 |
-| 2 | `delivery/web/ai-frontend/backendDiscovery.mjs:27-46,110-164` | 默认端口 / 数据家优先级链 | hardcoded-config | **high** | 端口 9090/3000、运行时文件名清单、数据家链（env → `~/.khy/.location.json` → `~/.khy` → `~/.khyquant`）、`~PORTABLE~/` 前缀、400ms 超时 —— 全是后端策略的镜像副本。文件头自述 "keep the port in lock-step"（`constants/serviceDefaults.js` 的 `AI_BACKEND_DEFAULT_PORT` 是后端真源）。 |
-| 3 | `delivery/web/ai-frontend/frontendRuntime.mjs:30-37,62-94` | `DEFAULT_FRONTEND_PORT` / `publishFrontendRuntime` | hardcoded-config | **high** | 基准端口 8090、扫描窗口 20、应用 id。**实测修正**：`:32` `FRONTEND_IDENTITY_PATH = '/khy-frontend-identity.json'`，与后端 `aiFrontendLocator.js:32` 同名常量构成跨进程契约（后端逐个端口做身份探测先打该路径）。 |
-| 4 | `delivery/channel/khyquant/frontend/vite.config.js`（7 处） | `defineConfig` / `VitePWA` | hardcoded-config | **high** | 后端 host/port 默认（127.0.0.1:3000）、dev server 8080 + 0.0.0.0、PWA manifest 全量文案与主题色、workbox 缓存预算、chunkSizeWarningLimit、manualChunks 分包表。 |
+| 1 | `core/delivery/web/ai-frontend/vite.config.js:23-52,129-157` | `resolveBackendTarget` / `DAEMON_ONLY_NAMESPACES` | hardcoded-config | **blocking** | 构建配置承担运行时职责：await 解析两个后端目标、内联 10+ 个命名空间路由表、把 `/api` 与 `/ws/cross-platform` 分流。改路由表要改构建配置，改构建配置会触发 Vite 进程内重求值从而影响运行态端口。 |
+| 2 | `core/delivery/web/ai-frontend/backendDiscovery.mjs:27-46,110-164` | 默认端口 / 数据家优先级链 | hardcoded-config | **high** | 端口 9090/3000、运行时文件名清单、数据家链（env → `~/.khy/.location.json` → `~/.khy` → `~/.khyquant`）、`~PORTABLE~/` 前缀、400ms 超时 —— 全是后端策略的镜像副本。文件头自述 "keep the port in lock-step"（`constants/serviceDefaults.js` 的 `AI_BACKEND_DEFAULT_PORT` 是后端真源）。 |
+| 3 | `core/delivery/web/ai-frontend/frontendRuntime.mjs:30-37,62-94` | `DEFAULT_FRONTEND_PORT` / `publishFrontendRuntime` | hardcoded-config | **high** | 基准端口 8090、扫描窗口 20、应用 id。**实测修正**：`:32` `FRONTEND_IDENTITY_PATH = '/khy-frontend-identity.json'`，与后端 `aiFrontendLocator.js:32` 同名常量构成跨进程契约（后端逐个端口做身份探测先打该路径）。 |
+| 4 | `core/delivery/channel/khyquant/frontend/vite.config.js`（7 处） | `defineConfig` / `VitePWA` | hardcoded-config | **high** | 后端 host/port 默认（127.0.0.1:3000）、dev server 8080 + 0.0.0.0、PWA manifest 全量文案与主题色、workbox 缓存预算、chunkSizeWarningLimit、manualChunks 分包表。 |
 | 5 | `.../frontend/src/composables/useDashboardLanAccess.js:18,73-82,109` | `useDashboardLanAccess` | hardcoded-config | **high** | 局域网访问 URL 硬编码端口 8080（与 vite.config `server.port` 是两份事实）；私网前缀判定与优先级权重 1/2/3/99；WebRTC 探测超时 2000ms。 |
 | 6 | `.../frontend/src/utils/connectionMode.js:17-19` | `getDefaultConnectionMode` | hardcoded-config | medium | 域名清单 `'khyquant.top'` / `'khyquant.com'` 与 `serviceDefaults.js:11` 是第二份副本。被 `check-agent-rules.js` 的 `no-hardcoded-prod-domain` 豁免（host 探针）——守卫认为安全，架构上仍是重复真源。 |
-| 7 | `delivery/channel/khyquant/services/multiFreeService.js:73-219` | `MultiFreeService.constructor` / `this.providers` | hardcoded-business-data | **high** | 11 家 provider 完整注册表（显示名、env 变量名含 BAIDU 三别名回退、默认模型 id、priority 1-9、supportsVision、四家 availableModels 目录含 tier）。provider 池的三重身份（配置/数据/策略）无分层。 |
-| 8 | `delivery/channel/khyquant/services/jsDataSources.js:13-124` | `JSDataSources.constructor` / `this.sources` | hardcoded-business-data | **high** | 7 个金融数据源注册表内联在类构造函数；随后 `138-294` 行又在各 fetch 方法里把同一批 URL 重写第二遍（Yahoo 三镜像、网易三镜像）。 |
-| 9 | `delivery/mobile/.../lib/core/config/built_in_keys.dart:14-16,29-62,66-299` | `BuiltInKeys._decode` / `_registry` | logic-in-data-file | **high** | 一个「数据文件」里同时装载：XOR 解码算法（`_k0.._k3` + `_decode`）、7 个编码凭据字节数组、7 家 provider 的 baseUrl + 模型目录。**实测**：仓库内 7 个 `static const List<int>` 均已消毒为空数组（「钥匙已迁出仓库 2026-09-27」）。R2 辖区。 |
-| 10 | `delivery/mobile/.../lib/core/tools/builtin_tools.dart:13-1108` | `createBuiltinTools` | schema-in-code | **high** | 约 20 个 ToolDef 内联在一份 Dart 列表里，每项携带 name、中文 description、inputSchema、execute 闭包。 |
+| 7 | `core/delivery/channel/khyquant/services/multiFreeService.js:73-219` | `MultiFreeService.constructor` / `this.providers` | hardcoded-business-data | **high** | 11 家 provider 完整注册表（显示名、env 变量名含 BAIDU 三别名回退、默认模型 id、priority 1-9、supportsVision、四家 availableModels 目录含 tier）。provider 池的三重身份（配置/数据/策略）无分层。 |
+| 8 | `core/delivery/channel/khyquant/services/jsDataSources.js:13-124` | `JSDataSources.constructor` / `this.sources` | hardcoded-business-data | **high** | 7 个金融数据源注册表内联在类构造函数；随后 `138-294` 行又在各 fetch 方法里把同一批 URL 重写第二遍（Yahoo 三镜像、网易三镜像）。 |
+| 9 | `core/delivery/mobile/.../lib/core/config/built_in_keys.dart:14-16,29-62,66-299` | `BuiltInKeys._decode` / `_registry` | logic-in-data-file | **high** | 一个「数据文件」里同时装载：XOR 解码算法（`_k0.._k3` + `_decode`）、7 个编码凭据字节数组、7 家 provider 的 baseUrl + 模型目录。**实测**：仓库内 7 个 `static const List<int>` 均已消毒为空数组（「钥匙已迁出仓库 2026-09-27」）。R2 辖区。 |
+| 10 | `core/delivery/mobile/.../lib/core/tools/builtin_tools.dart:13-1108` | `createBuiltinTools` | schema-in-code | **high** | 约 20 个 ToolDef 内联在一份 Dart 列表里，每项携带 name、中文 description、inputSchema、execute 闭包。 |
 | 11 | `.../builtin_tools.dart:933-942,953-955,991-992,1042` | 三个搜索 provider 构造器 | hardcoded-config | medium | 三个搜索引擎端点 URL、桌面 UA、Accept-Language、各 provider connect/receive 超时。 |
 | 12 | `.../services/mlAgentService.js:795-823` | `MLAgentService.extractFeatures` | schema-in-code | **high** | 18 特征 schema 以对象字面量写死；同一份列表在 `ml/train_18_features.py:23` 与 `ml/predict.py:45` 各有一份 —— 三份副本靠注释维持同步。 |
 | 13 | `.../services/mlAgentService.js:895-905,923-924,939,1034-1035,1200,1264` | `getDefaultAnalysis` 等 3 方法 | inline-prompt-template | **high** | 分析师叙述模板全文内联：特征重要性得分字面量、预测概率字面量、规则阈值、风险加减分、贝叶斯权重，全部以三元表达式拼进中文句子。 |
-| 14 | `delivery/channel/khyquant/config/referencePrices.js:19-25` | `STATIC_FALLBACK` | hardcoded-business-data | **high** | 15 个 A 股/期货代码静态参考价表 + 三级解析链（Sina → DB → 静态表）+ 5 分钟缓存写在同一个模块。 |
-| 15 | `apps/khyos-desktop/src/host/index.ts:207,224-232,234-264` | `loadTokenUsageService` / `contextWindowLimit` | data-access-in-logic | **blocking** | host 进程用 `nodeRequire(path.join(resolveKhyOsDir(), 'runtime/node/backend/src/constants/…'))` 按字符串路径动态加载后端模块；`:235` 仍有 `\|\| 128000` 字面量兜底。跨包取真源没有模块契约，只有路径约定。 |
-| 16 | `apps/khyos-desktop/src/main/remote/index.ts:45-56,109-110` | `resolveBackendSrc` / `ensureServer` / `lanIPv4` | data-access-in-logic | **blocking** | 以 `path.join(src, 'webRemoteControl','index.js')` / `'constants/serviceDefaults.js'` / `'cli/handlers/mobile.js'` 动态 require 后端模块。 |
-| 17 | `apps/khyos-desktop/src/main/keyManager/agentWriters.ts:32-54,74-108,403-408` | `resolveBackendServicesRoot` / `agentTargetPath` / `agentMatrix` | hardcoded-config | **high** | 四层后端解析候选全是字面路径；agent 目标路径表硬编码 + 六个 env 名 + npm 包名内联。**R2 辖区**：唯一把 relay token 写进外部 live-config 的地方。 |
-| 18 | `apps/khyos-desktop/src/main/settingsStore.ts:31-98` | `DEFAULTS` | schema-in-code | **high** | 全部设置项默认值与 schema 内联在 TS Record（约 30 键）；`:107-113` `cache = {...DEFAULTS, ...parsed}`；`:118-125` `setSetting` 写合并后的全量对象。 |
-| 19 | `apps/khyos-desktop/src/renderer/i18n/zh-CN.json` | vs `zcode-analysis/i18n-zh.json` | hardcoded-business-data | **high** | 两份 345KB 中文文案资产并存。**实测确认**：5070 键 vs 5069 键，差异键唯一且仅存在于 zcode-analysis 版：`workspaceSidebar.showFileTree`（renderer 版无任何独有键）。CLAUDE.md 声称的 `scripts/ci/check-i18n-fidelity.js` 在仓库中不存在。 |
-| 20 | `apps/khyos-desktop/src/main/index.ts:676-677` | `devServerUrl` | hardcoded-config | medium | dev server 端口默认 `'5173'` + URL 模板，在 `keyManagerWindow.ts:33-34` 原样重复一遍。 |
-| 21 | `delivery/web/ai-frontend/src/nav/index.js:47-180` | `NAV` | hardcoded-business-data | medium | 侧边栏完整目录表（path/label/desc/icon/requiredRole）。本域质量最高的数据表之一（单一真源 + 布线测试），但 `icon` 字段引用 Vue 组件使得这张表无法被移成纯 JSON。 |
-| 22 | `delivery/web/ai-frontend/src/api/request.js:10,17,23,118,123,155` | request interceptors | hardcoded-threshold | medium | 超时 30000ms、重试静默延迟 350ms、`RETRYABLE_METHODS`、`AUTH_RETRY_URLS` 三条路径 + 三条中文文案。 |
-| 23 | `delivery/web/ai-frontend/src/api/notify.js:71,74-81,109,139-140` | `notifyError` / `SEVERITY_TO_TOAST_TYPE` | hardcoded-threshold | medium | 去重窗口 3000ms、映射表、duration、消息截断 80 / hint 截断 60、fallback 文案。 |
-| 24 | `delivery/web/ai-frontend/src/views/AIChat.vue:1081,1272-1273,1591,1763-1771,1983` | `WS_WATCHDOG_MS` / `CTX_MIN_*` / `DRAG_HOLD_MS` / `ATTACHMENT_ICONS` / `formatSize` | magic-number | medium | 5584 行单文件视图里散落：WS 看门狗 30000ms、上下文统计最小消息数 2 / 最小字符 200、拖拽长按 350ms、最近模型上限 5 及 localStorage 键、附件类型→图标组件映射表、字节格式化阶梯阈值。 |
+| 14 | `core/delivery/channel/khyquant/config/referencePrices.js:19-25` | `STATIC_FALLBACK` | hardcoded-business-data | **high** | 15 个 A 股/期货代码静态参考价表 + 三级解析链（Sina → DB → 静态表）+ 5 分钟缓存写在同一个模块。 |
+| 15 | `desktop/src/host/index.ts:207,224-232,234-264` | `loadTokenUsageService` / `contextWindowLimit` | data-access-in-logic | **blocking** | host 进程用 `nodeRequire(path.join(resolveKhyOsDir(), 'core/runtime/node/backend/src/constants/…'))` 按字符串路径动态加载后端模块；`:235` 仍有 `\|\| 128000` 字面量兜底。跨包取真源没有模块契约，只有路径约定。 |
+| 16 | `desktop/src/main/remote/index.ts:45-56,109-110` | `resolveBackendSrc` / `ensureServer` / `lanIPv4` | data-access-in-logic | **blocking** | 以 `path.join(src, 'webRemoteControl','index.js')` / `'constants/serviceDefaults.js'` / `'cli/handlers/mobile.js'` 动态 require 后端模块。 |
+| 17 | `desktop/src/main/keyManager/agentWriters.ts:32-54,74-108,403-408` | `resolveBackendServicesRoot` / `agentTargetPath` / `agentMatrix` | hardcoded-config | **high** | 四层后端解析候选全是字面路径；agent 目标路径表硬编码 + 六个 env 名 + npm 包名内联。**R2 辖区**：唯一把 relay token 写进外部 live-config 的地方。 |
+| 18 | `desktop/src/main/settingsStore.ts:31-98` | `DEFAULTS` | schema-in-code | **high** | 全部设置项默认值与 schema 内联在 TS Record（约 30 键）；`:107-113` `cache = {...DEFAULTS, ...parsed}`；`:118-125` `setSetting` 写合并后的全量对象。 |
+| 19 | `desktop/src/renderer/i18n/zh-CN.json` | vs `zcode-analysis/i18n-zh.json` | hardcoded-business-data | **high** | 两份 345KB 中文文案资产并存。**实测确认**：5070 键 vs 5069 键，差异键唯一且仅存在于 zcode-analysis 版：`workspaceSidebar.showFileTree`（renderer 版无任何独有键）。CLAUDE.md 声称的 `core/scripts/ci/check-i18n-fidelity.js` 在仓库中不存在。 |
+| 20 | `desktop/src/main/index.ts:676-677` | `devServerUrl` | hardcoded-config | medium | dev server 端口默认 `'5173'` + URL 模板，在 `keyManagerWindow.ts:33-34` 原样重复一遍。 |
+| 21 | `core/delivery/web/ai-frontend/src/nav/index.js:47-180` | `NAV` | hardcoded-business-data | medium | 侧边栏完整目录表（path/label/desc/icon/requiredRole）。本域质量最高的数据表之一（单一真源 + 布线测试），但 `icon` 字段引用 Vue 组件使得这张表无法被移成纯 JSON。 |
+| 22 | `core/delivery/web/ai-frontend/src/api/request.js:10,17,23,118,123,155` | request interceptors | hardcoded-threshold | medium | 超时 30000ms、重试静默延迟 350ms、`RETRYABLE_METHODS`、`AUTH_RETRY_URLS` 三条路径 + 三条中文文案。 |
+| 23 | `core/delivery/web/ai-frontend/src/api/notify.js:71,74-81,109,139-140` | `notifyError` / `SEVERITY_TO_TOAST_TYPE` | hardcoded-threshold | medium | 去重窗口 3000ms、映射表、duration、消息截断 80 / hint 截断 60、fallback 文案。 |
+| 24 | `core/delivery/web/ai-frontend/src/views/AIChat.vue:1081,1272-1273,1591,1763-1771,1983` | `WS_WATCHDOG_MS` / `CTX_MIN_*` / `DRAG_HOLD_MS` / `ATTACHMENT_ICONS` / `formatSize` | magic-number | medium | 5584 行单文件视图里散落：WS 看门狗 30000ms、上下文统计最小消息数 2 / 最小字符 200、拖拽长按 350ms、最近模型上限 5 及 localStorage 键、附件类型→图标组件映射表、字节格式化阶梯阈值。 |
 | 25 | `.../frontend/src/views/Trading.vue:1327-1336,1339,1343,1707-1719,1727-1737,2409-2421,2889-2901` | `allPeriodOptions` / `getStrategyStatusColor` / `mockStats` | hardcoded-business-data | medium | 周期选项表、admin 设置映射表、策略状态→颜色/文案两张映射表；以及两处完全重复的 mockStats 合成数据块。文件 4981 行。 |
 | 26 | `.../frontend/src/utils/simpleTradingSignalGenerator.js:1-48,88-120` | `generateMockSignals` / `getStrategySeed` | hardcoded-business-data | medium | 整个模块是合成信号数据：随机种子表、各策略信号条数、30 天回看窗口、信号理由文案表。 |
-| 27 | `delivery/channel/khyquant/khy_quant/_bootstrap.py:112-148,164,234` | `_ensure_npm_install` / `_seed_database` | hardcoded-config | medium | npm registry 默认 `https://registry.npmmirror.com`、`.env` 里 `PORT=3000`、应用注册 JSON `"port": 3000`。 |
-| 28 | `delivery/mobile/.../lib/core/tools/retry_engine.dart:16-21,32-44` | `RetryConfig` / `defaultRetryConfig` / `networkRetryConfig` | hardcoded-threshold | medium | maxAttempts 3、initialDelayMs 1000、backoffMultiplier 2.0、熔断阈值 5、冷却 5 分钟；两份具名配置再重复一遍。`_recordFailure` 读的是模块级 `networkRetryConfig` 而非注入的 config（潜在缺陷）。 |
-| 29 | `delivery/mobile/.../lib/core/network/dns_resolver.dart:10-13` | DoH 服务器列表 | hardcoded-config | medium | 四个 DoH 端点内联；同类清单另见 `network_diagnostic.dart:171-174`（四个探测 URL）。 |
+| 27 | `core/delivery/channel/khyquant/khy_quant/_bootstrap.py:112-148,164,234` | `_ensure_npm_install` / `_seed_database` | hardcoded-config | medium | npm registry 默认 `https://registry.npmmirror.com`、`.env` 里 `PORT=3000`、应用注册 JSON `"port": 3000`。 |
+| 28 | `core/delivery/mobile/.../lib/core/tools/retry_engine.dart:16-21,32-44` | `RetryConfig` / `defaultRetryConfig` / `networkRetryConfig` | hardcoded-threshold | medium | maxAttempts 3、initialDelayMs 1000、backoffMultiplier 2.0、熔断阈值 5、冷却 5 分钟；两份具名配置再重复一遍。`_recordFailure` 读的是模块级 `networkRetryConfig` 而非注入的 config（潜在缺陷）。 |
+| 29 | `core/delivery/mobile/.../lib/core/network/dns_resolver.dart:10-13` | DoH 服务器列表 | hardcoded-config | medium | 四个 DoH 端点内联；同类清单另见 `network_diagnostic.dart:171-174`（四个探测 URL）。 |
 | 30 | `.../frontend/src/config/api.js:29-30` | `getWsUrl` | hardcoded-config | low | SSR 分支硬编码 `VITE_BACKEND_HOST` 默认 `'127.0.0.1'` 与 `VITE_BACKEND_PORT` 默认 `'3000'`（端口默认值第四份副本）。 |
 | 31 | `.../frontend/package.json:29` + `ai-frontend/package.json:22` | `@khy/ui-shared` 依赖声明 | hardcoded-config | medium | 两个前端包的 `@khy/ui-shared` 均写死 `"0.1.0"`，与 `ui-shared/package.json` version 构成 R3 G3 三源一致。**任何「提取版本到共享配置文件」的方案都会破坏 npm 依赖声明语义，故本条不建议动**。 |
-| 32 | `apps/khyos-desktop/CLAUDE.md`「开发流程」 | `check-i18n-fidelity.js` 引用 | hardcoded-config | medium | 项目手册指示运行的守卫不存在（全仓仅此一处引用）→ 第 19 条的漂移实际无自动防护。「约定当机制」的典型。 |
+| 32 | `desktop/CLAUDE.md`「开发流程」 | `check-i18n-fidelity.js` 引用 | hardcoded-config | medium | 项目手册指示运行的守卫不存在（全仓仅此一处引用）→ 第 19 条的漂移实际无自动防护。「约定当机制」的典型。 |
 
 ### 1.5 既有好样板（重构必须挂靠，不是新建）
 
@@ -247,13 +247,13 @@
 | 内容型数据解耦范式 | `src/blueprints/`（21 JSON）+ `catalog.js` | 「数据全在 JSON，唯一装载入口在 services」 |
 | 契约数据独立存放 | `src/contracts/`（12 文件）+ `agentclient/acpTypes.js` | 顶层静态 require，schema-in-code 的归位目标 |
 | 数据 map 派生合法集合 | `tools/_toolCategories.js` | `CATEGORIES` 为唯一真源，`VALID_CATEGORIES` 由 `Object.keys` 派生 |
-| 一处登记三处派生 | `apps/khyos-desktop/src/renderer/shared/keymap.ts` | `KEY_BINDINGS` 纯数据表 + 纯函数叶子 |
+| 一处登记三处派生 | `desktop/src/renderer/shared/keymap.ts` | `KEY_BINDINGS` 纯数据表 + 纯函数叶子 |
 | 注入而非复制 | `agents/constraints.js` | 文件头明文「Do not duplicate any line below into an individual agent prompt」 |
 | 数据表落点范本 | `cli/tui/perfTunables.js` | 纯叶子 cadence 真源 + env 覆盖 + 记录「哪些值被放松过」 |
-| 跨包透传而非复制 | `delivery/channel/khyquant/constants/models.js`（14 行） | 「单一真源始终是后端，本文件仅作透传」 |
-| 文案 SSOT + 薄视图 | `delivery/web/ai-frontend/src/components/gateway/gatewayGuide.js` | provider 申请信息经 API 注入，注释明确「此处不硬编码任何域名」 |
-| 永不写死模型名 | `apps/khyos-desktop/src/renderer/utils/useModelCatalog.ts` | 经 preload → host → 后端 providerPresets 动态获取，失败 fail-soft 返回空 |
-| 已有 baseline 门禁范式 | `scripts/ci/check-frontend-tokens.js` + `frontend-tokens.baseline.json` | 先量化现状、再禁止增长、`--write` 显式刷新 |
+| 跨包透传而非复制 | `core/delivery/channel/khyquant/constants/models.js`（14 行） | 「单一真源始终是后端，本文件仅作透传」 |
+| 文案 SSOT + 薄视图 | `core/delivery/web/ai-frontend/src/components/gateway/gatewayGuide.js` | provider 申请信息经 API 注入，注释明确「此处不硬编码任何域名」 |
+| 永不写死模型名 | `desktop/src/renderer/utils/useModelCatalog.ts` | 经 preload → host → 后端 providerPresets 动态获取，失败 fail-soft 返回空 |
+| 已有 baseline 门禁范式 | `core/scripts/ci/check-frontend-tokens.js` + `frontend-tokens.baseline.json` | 先量化现状、再禁止增长、`--write` 显式刷新 |
 
 > **被降级的「样板」**：`src/cli/commands/registry.js` 原被引为「JSON + 惰性加载器 + 签名缓存」范式。**实测否定**：该文件是内联 JS 对象字面量 + 懒 require handler，全文不读 `registry.json`；`registry.json` 在 `src/` 下**零 require 站点**（死数据）。故它**不是**范式依据（见裁定 N）。
 
@@ -287,10 +287,10 @@
 
 - **来源**：透镜 2 [high] / 透镜 3 [high] —— 四域各建一套抽象层（`src/services/di/`+`src/utils/dataCard/`、`src/repos/`、`src/dataAccess/`），都自称「全仓唯一允许 IO 的地方」。
 - **实测前提**：`src/repos`、`src/dataAccess`、`src/services/di`、`src/prompts`、`src/utils/dataCard`、`src/data/prompts`、`src/cli/data`、`src/tools/data`、`src/contracts/models` **今天均不存在**（已逐一核验）。
-- **裁决**：**只建 `runtime/node/backend/src/dataAccess/`**。`backend-services` 的 `src/services/di/` 与 `backend-edge` 的 `src/repos/` **不新建**；它们提出的 DI token 表与仓储文件全部改为 `src/dataAccess/` 下的子模块（`di/`、`repositories/`）。`src/utils/dataCard/` 的三层装载器合并进 `src/dataAccess/loaders/dataCardLoader.js` 的能力内，不单独成目录。
+- **裁决**：**只建 `core/runtime/node/backend/src/dataAccess/`**。`backend-services` 的 `src/services/di/` 与 `backend-edge` 的 `src/repos/` **不新建**；它们提出的 DI token 表与仓储文件全部改为 `src/dataAccess/` 下的子模块（`di/`、`repositories/`）。`src/utils/dataCard/` 的三层装载器合并进 `src/dataAccess/loaders/dataCardLoader.js` 的能力内，不单独成目录。
 - **理由**：`dataAccess` 覆盖面最大（同时覆盖 constants 瘦身、config、data、contracts 四处），且名字不预设「只服务 services」。
 - **不采纳的代价**：`backend-edge` 的 `src/repos/` 提案对 `cli/`、`tools/`、`routes/` 的覆盖更细（16 个仓储），改名后其批次路径需全部改写。
-- **附带硬约束**：`src/dataAccess/` 是新的 `src/` 顶级目录，而 `check-repo-layout.js` 有 `layer-registry` 规则（顶层目录须登记在 `[DESIGN-LAY-005]` 与脚本的 `LAYERS`/`CROSSCUTTING`）。**B0 第一步就是跑一次 `node scripts/ci/check-repo-layout.js` 确认顶级目录允许清单**；若被拒，需先做一次 layout 治理修订——而治理修订本身需人点头，可能阻塞 B0。这是**已知风险 R-08**，不是可以忽略的备注。
+- **附带硬约束**：`src/dataAccess/` 是新的 `src/` 顶级目录，而 `check-repo-layout.js` 有 `layer-registry` 规则（顶层目录须登记在 `[DESIGN-LAY-005]` 与脚本的 `LAYERS`/`CROSSCUTTING`）。**B0 第一步就是跑一次 `node core/scripts/ci/check-repo-layout.js` 确认顶级目录允许清单**；若被拒，需先做一次 layout 治理修订——而治理修订本身需人点头，可能阻塞 B0。这是**已知风险 R-08**，不是可以忽略的备注。
   - **降低阻塞的替代形态**：若 layout 修订阻塞，把抽象层放进既有 D3 根 `src/utils/dataAccess/`，同时把 D6 加进 D3 的 `mayDependOn`。代价是 `utils/` 语义从「叶工具」扩成「数据访问层」，需在 `utils/` 下补 README 说明。
 
 #### 裁定 B —— `prompts.js` 唯一终态：抽 engine 到逻辑层 + 内容留数据层
@@ -320,7 +320,7 @@
 - **来源**：透镜 1 [high] / 透镜 2 [blocking]。
 - **实测证据**：全 `src/` 引用 `constants/commandSchema` 的文件共 **19 个**，其中 **8 个在 `src/services/` 下**（`selfProfile.js`、`knowledgeTeachingService.js:1563-1571`、`selfCapabilityRegistry`、`evolutionPolicy`、`domain/docs/docsFreshness/docsFreshnessRunner`、`domain/catalog/commandCatalog/commandCatalog`、`domain/project/management/parityGuard.js:25,44`）。其中 `parityGuard.js:44` `schema.getRouterSubCommands().manage` **无 typeof 守卫**（导出移除即 TypeError，而 `checkParity` 是活的治理函数）；`knowledgeTeachingService.js:1565` 与 `selfProfile.js:300` 有 typeof 守卫（静默退化成空集 / routerCount=0）。另 `src/cli/router.js:21-25` 顶层解构、`:242-243` 模块加载期调用；`featureCapabilityMap.js:3,5` 同样加载期调用。
 - **裁决**：**注入式**。`constants/commandSchema.js` **保留** `getRouterCommandNames` / `getRouterSubCommands` 导出与签名，内部改为从一个**可注册 accessor** 取值（`parityGuard.js:25` 的 `deps.commandSchema ||` 已是本仓现成先例，直接复用同形状）；真正 lazy require `cli/commandAutoRegistry` 的那一行搬到组装层（`src/cli/router.js` 顶层 init 或 `bootstrap`）第一顺位执行。
-- **理由**：搬迁式会 (a) 让 3 个 services 消费者崩 1 处、静默退化 2 处，而该批 verify 不跑 services 测试，破坏会漏过闸门；(b) 新增 `services→cli` 边，即 `archDebtScan` R1「分层倒挂」的基线类型（`scripts/arch-debt-baseline.json` 43→39），方案没有为这条新边预算棘轮；(c) 若为保 services 消费而 re-export `cli/commandNames`，那仍是 D3→D1 边，与「constants 恢复纯叶」自相矛盾。
+- **理由**：搬迁式会 (a) 让 3 个 services 消费者崩 1 处、静默退化 2 处，而该批 verify 不跑 services 测试，破坏会漏过闸门；(b) 新增 `services→cli` 边，即 `archDebtScan` R1「分层倒挂」的基线类型（`core/scripts/arch-debt-baseline.json` 43→39），方案没有为这条新边预算棘轮；(c) 若为保 services 消费而 re-export `cli/commandNames`，那仍是 D3→D1 边，与「constants 恢复纯叶」自相矛盾。
 - **不采纳的代价**：`constants/commandSchema.js` 不会变成纯数据文件；domain-direction 只降 2 处（`:2194`、`:2229`），不是更多。
 
 #### 裁定 E —— `ENDPOINT_SSOT` 保留既有 env 名，并明确求值时机
@@ -351,14 +351,14 @@
   2. `src/contracts/models/catalog.schema.json` 把 `contextWindow` 显式标为**禁止手写**（`additionalProperties: false`），`_ssot_note` 写明窗口真源是 `constants/modelContextWindows.js`；
   3. `ModelCatalogRepository` 的 seed **必须仍走 `registerModel`**（或在仓储内显式再调一次 `pinModelContextWindow`），并加断言上述 4 条覆写值的测试；
   4. 方案原文「本字段仅作缺失兜底」是**错述**，已从本文删除。
-- **附带（透镜 3 [medium]）**：`catalog.json` 是 `.json`，不在 `scripts/ci/check-model-hardcoding.js` 的 `TEXT_EXTS`（只扫 `.js/.cjs/.mjs`）内，会脱离「模型名单一真源」守卫的扫描面。裁决：给 `catalog.json` 补一条与 `constants/models.js` 的**交叉一致性测试**（id 集合差集只许收缩），而不是改 `TEXT_EXTS`（改守卫扫描面是治理动作，须人点头）。
+- **附带（透镜 3 [medium]）**：`catalog.json` 是 `.json`，不在 `core/scripts/ci/check-model-hardcoding.js` 的 `TEXT_EXTS`（只扫 `.js/.cjs/.mjs`）内，会脱离「模型名单一真源」守卫的扫描面。裁决：给 `catalog.json` 补一条与 `constants/models.js` 的**交叉一致性测试**（id 集合差集只许收缩），而不是改 `TEXT_EXTS`（改守卫扫描面是治理动作，须人点头）。
 
 #### 裁定 G —— D6 域 roots 收窄；`constants` 留 D3；`src/i18n/index.js` 移出数据层
 
 - **来源**：透镜 2 [high] / 透镜 3 [high][medium]。
 - **实测证据**：`src/i18n/index.js:18-21` require fs/path/`../utils/logger`、`:25` `path.join(__dirname,'locales')`、`:45` `_loadLocale()` 做 IO —— 是装载器不是内容。`src/data/cliAnythingTemplates/node_skeleton/index.js:4,6,36,50` 与 `backend.js` 含 require，其中 `:36`、`:50` 指向 `../../../cli/handlers/session.js`（解析后落 `src/cli/`，属 D1 roots）。`DOMAIN-DEPS.json` 中 `D3.roots = [src/utils, src/constants]`、`D3.mayDependOn = [D3]`、`enforced[0] d3-purity from D3 forbidTargets [D1,D2,D4,D5]`；`D1.mayDependOn = [D1,D2,D3]`（无 D6）。
 - **裁决**：
-  1. **D6 roots** = `src/data`（**排除** `src/data/cliAnythingTemplates/**`，它是生成工程的脚手架代码，不是内容资产）、`src/blueprints`、`src/contracts`、`src/templates`、`src/i18n/locales`、`src/cli/themes`、`src/cli/data`、`src/tools/data`、`runtime/node/backend/config/**/*.json`。
+  1. **D6 roots** = `src/data`（**排除** `src/data/cliAnythingTemplates/**`，它是生成工程的脚手架代码，不是内容资产）、`src/blueprints`、`src/contracts`、`src/templates`、`src/i18n/locales`、`src/cli/themes`、`src/cli/data`、`src/tools/data`、`core/runtime/node/backend/config/**/*.json`。
   2. `src/i18n/index.js` **显式移出 D6**，归抽象层（`src/dataAccess/i18n.js` 包装它）。
   3. **`src/constants` 留 D3**，在 `DOMAIN-DEPS.json` 的 `_note` 注明「D6 的默认值载体是 D3 的子集」。理由：它今天受 `d3-purity` 管着 36 处违规，若划入 D6 会把这 36 处从读数里搬走而问题没解决。
   4. **D6 加进 D1/D2/D3 的 `mayDependOn`**，让「逻辑层 → 数据层」成为被登记的合法边；否则只有 `d6-purity` 一条单向规则在做事，读者会误以为 `mayDependOn` 图已经管住这条边。
@@ -367,9 +367,9 @@
 #### 裁定 H —— 新守卫必须接线 + 登记 rollout，且 B1–B10 每批跑三守卫
 
 - **来源**：透镜 3 [medium]×3。
-- **实测证据**：`scripts/ci/check-wiring.js`（TOOLING-005）头部明写「every scripts/ci checker is referenced by >=1 gate surface, or is listed in wiring-exemptions.json with a reason AND an expiry」；`.github/workflows/pr-gate.yml:172` 实跑。`scripts/ci/check-rollout-stage.js`（PROCESS-006）PP-1 禁止新机制直进 S3、PP-3 S1/S2 必须旁路，数据真源 `docs/10_规范/registry/FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms[]`（实测 32 条，含 `check-data-layout`、`domain-direction-guard`、`copyright-readiness-guard` 等同类新机制）。
+- **实测证据**：`core/scripts/ci/check-wiring.js`（TOOLING-005）头部明写「every core/scripts/ci checker is referenced by >=1 gate surface, or is listed in wiring-exemptions.json with a reason AND an expiry」；`.github/workflows/pr-gate.yml:172` 实跑。`core/scripts/ci/check-rollout-stage.js`（PROCESS-006）PP-1 禁止新机制直进 S3、PP-3 S1/S2 必须旁路，数据真源 `docs/10_规范/registry/FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms[]`（实测 32 条，含 `check-data-layout`、`domain-direction-guard`、`copyright-readiness-guard` 等同类新机制）。
 - **裁决**：
-  1. 每个新建 `scripts/ci/check-*.js` **同批**登记进 `FEATURE-OWNERSHIP.json rollout.mechanisms[]`（stage S1、附 rollback 动作），并挂到一个 `check:*` 别名或在 `wiring-exemptions.json` 登记 reason + until。
+  1. 每个新建 `core/scripts/ci/check-*.js` **同批**登记进 `FEATURE-OWNERSHIP.json rollout.mechanisms[]`（stage S1、附 rollback 动作），并挂到一个 `check:*` 别名或在 `wiring-exemptions.json` 登记 reason + until。
   2. **「转硬闸」改为「采集足够样本后由人决定升阶」**（与 PP-1 不冲突）。
   3. **每个批次（B1–B10）都跑** `check-change-safety.js --changed` + `check-agent-rules.js --changed` + `check-repo-layout.js`；B10 才做总验收。
 - **不采纳的代价**：B0 工作量增加约两步；但这是硬规约，没有「不采纳」选项。
@@ -390,7 +390,7 @@
 
 - **来源**：backend-edge 提出的三条裁决请求之二。
 - **裁决**：**不合入**。理由：① `check:tui-gates` 要求 CC TUI 视觉逐字节不变；② 两套 schema 不同（CC 有亮色覆盖组），强行合 schema 会改渲染。只做「色板下沉为 `src/cli/data/ccTheme.json`」。
-- **注意（透镜 3 [low]）**：`npm run check:tui-gates` **只定义在仓库根 `package.json:99`**，`runtime/node/backend/package.json` 中 grep 不到。B6 的 verify 必须写成仓库根相对 `node scripts/ci/check-tui-gates.js`，不能与同批 backend 相对命令混用。
+- **注意（透镜 3 [low]）**：`npm run check:tui-gates` **只定义在仓库根 `package.json:99`**，`core/runtime/node/backend/package.json` 中 grep 不到。B6 的 verify 必须写成仓库根相对 `node core/scripts/ci/check-tui-gates.js`，不能与同批 backend 相对命令混用。
 
 #### 裁定 L —— 内联中文文案的容器是**扩 `src/i18n/locales`**，不另起「文案表」
 
@@ -408,25 +408,25 @@
 - **来源**：透镜 1 [medium] / 透镜 2 [high]。
 - **裁决**：
   1. `webRemoteControl/mobilePage.js`（1561 行）与 `bridge/mobilePage.js`（1372 行）是**真正不同的页面**，只各自把文案归位到 i18n locales，**不合并模板**（合并即行为变更）。整页 HTML/CSS/JS 下沉为 `.html` 资产留待 golden 快照测试就位后的可选批次。
-  2. `src/cli/commands/registry.json` **零 require 站点**（实测 `src/` 下 grep 0 命中）—— 它不是范式样板而是死数据。裁决：**B0 之前先删，或在 B0 显式登记为「待接线」并写进 `khy.module.json`**，不留一份没人读的第二真源。删除前再跑一次全仓 grep（含 `works/` 与 `delivery/`）。
+  2. `src/cli/commands/registry.json` **零 require 站点**（实测 `src/` 下 grep 0 命中）—— 它不是范式样板而是死数据。裁决：**B0 之前先删，或在 B0 显式登记为「待接线」并写进 `khy.module.json`**，不留一份没人读的第二真源。删除前再跑一次全仓 grep（含 `works/` 与 `core/delivery/`）。
   3. `backend-edge` 原引为「仓内既有三种范式之一」的 `cli/commands/registry.js` **降级**；真实范式依据改为 `catalog.js`（readdir+parse+fail-soft）、`learningCurriculum.js`（mtime 热重载）、`utils/dataHome.js`（工厂函数+模块级解析器）。
 
 #### 裁定 O —— 基线数字按实测重写；`check-repo-layout` 的 3 条既有 error 列为 B0 前置
 
 - **来源**：透镜 1 [medium] / 透镜 3 [medium]。
-- **实测读数**（`node scripts/ci/check-repo-layout.js --list=domain-direction`，exit 0）：
+- **实测读数**（`node core/scripts/ci/check-repo-layout.js --list=domain-direction`，exit 0）：
   - `counts: { domain-direction: 195, functional-unit: 263, entry-buffer: 2470 }`
   - `baseline: { domain-direction: 199, functional-unit: 290, entry-buffer: 2470 }`（updated 2026-10-04）
   - `domain-direction` 195 = `d3-purity` 36 + `d2-no-reach-into-d1` 156 + `no-reach-into-archive` 3
   - `prompts.js` 贡献 **22 条目**（非 31），`commandSchema.js` 4 条目
   - **既有 3 条 [error]**：`root-shadow-dir`（`.khy`、`.khyos`）、`root-junk`（`'`、`tmp-cmp`）、`layer-registry`（`gem`、`tmp-cmp`）
 - **裁决**：全文棘轮目标按 **195/263/2470** 写（baseline 199/290/2470 是上限，不是当前值）；**「先清 3 条 error」列为 B0 前置**，否则每批的 `check-repo-layout` 都红，无法作为批次闸门。
-- **附带**：透镜 3 指出 `runtime/node/backend/src/{tools,memdir,skills,config,middleware,observability,bootstrap}` **不在 `DOMAIN-DEPS.json` 任何域的 roots 里**（D4 的 `tools` 根指仓库根 `tools/`，不是 `src/tools`）。`prompts.js` 有 8 处 require 打向这些目录（`:883 ../tools/_toolTimeout`、`:1439/:1463/:1480/:2818/:2826 ../memdir/*`、`:2774 ../skills`、`:2854 ../tools/taskMemorySection`）——**domain-direction 对它们完全失明，会给出假绿**。裁决：补一条 grep 型补充判据（见第 5.1 节 J-07）；「把这些子树补登记为域」是治理动作，须人点头，本文只作前置检查项。
+- **附带**：透镜 3 指出 `core/runtime/node/backend/src/{tools,memdir,skills,config,middleware,observability,bootstrap}` **不在 `DOMAIN-DEPS.json` 任何域的 roots 里**（D4 的 `tools` 根指仓库根 `tools/`，不是 `src/tools`）。`prompts.js` 有 8 处 require 打向这些目录（`:883 ../tools/_toolTimeout`、`:1439/:1463/:1480/:2818/:2826 ../memdir/*`、`:2774 ../skills`、`:2854 ../tools/taskMemorySection`）——**domain-direction 对它们完全失明，会给出假绿**。裁决：补一条 grep 型补充判据（见第 5.1 节 J-07）；「把这些子树补登记为域」是治理动作，须人点头，本文只作前置检查项。
 
 ### 2.1 新的目录结构
 
 ```
-runtime/node/backend/
+core/runtime/node/backend/
 ├── config/                                  # 出厂默认配置（纯 JSON）
 │   ├── models/
 │   │   ├── pricing.json                     # 既有（三级装载样板）
@@ -1350,31 +1350,31 @@ test('no preset ever carries a secret-shaped value (R2)', () => {
 
 **改动清单**：
 1. 清 `check-repo-layout.js` 现有 3 条 error：删 `.khy` / `.khyos` 影子目录（**先确认内容是否需要合并**——历史上 `heal-audit.jsonl` 与 `heal_escalation*.json` 曾只存在于影子树那一侧）、收容 `'` / `tmp-cmp` / `gem`；登记或删除 `gem` / `tmp-cmp` 两个未登记顶层目录。
-2. 跑 `node scripts/ci/check-repo-layout.js`，确认 `src/dataAccess/` 作为新 `src/` 顶级目录是否被 `layer-registry` 接受。**不接受则先做 layout 治理修订（须人点头），或改用 `src/utils/dataAccess/` 替代形态**（见裁定 A）。
+2. 跑 `node core/scripts/ci/check-repo-layout.js`，确认 `src/dataAccess/` 作为新 `src/` 顶级目录是否被 `layer-registry` 接受。**不接受则先做 layout 治理修订（须人点头），或改用 `src/utils/dataAccess/` 替代形态**（见裁定 A）。
 3. 建 `src/dataAccess/{index.js, khy.module.json, di/tokens.js, di/registry.js, loaders/jsonRepository.js}` + 同名同目录测试。**零消费方**。
-4. 建 `scripts/ci/check-data-logic-separation.js`（规则：D6 反向依赖 / services 内 `os.homedir()` / services 内裸 `fs.readFileSync` 读 JSON / denylist 业务字面量 / services 内 `process.env.KHY_* || 默认值`；**基线棘轮模式起步**）。
+4. 建 `core/scripts/ci/check-data-logic-separation.js`（规则：D6 反向依赖 / services 内 `os.homedir()` / services 内裸 `fs.readFileSync` 读 JSON / denylist 业务字面量 / services 内 `process.env.KHY_* || 默认值`；**基线棘轮模式起步**）。
 5. **同批**把新守卫登记进 `FEATURE-OWNERSHIP.json rollout.mechanisms[]`（stage S1 + rollback 动作），并挂 `check:*` 别名或在 `wiring-exemptions.json` 登记 reason + until（TOOLING-005 / PROCESS-006）。
 6. `DOMAIN-DEPS.json` 增加 D6 域（roots 见裁定 G；**排除** `src/data/cliAnythingTemplates/**`），`D1/D2/D3.mayDependOn` 增加 `D6`，`enforced` 增补 `d6-purity`。**改前改后各跑一次 `--list=domain-direction` 取读数对比**，确认不破 199。
-7. `src/cli/commands/registry.json`：删，或显式登记「待接线」并写进 `khy.module.json`（删除前全仓 grep 含 `works/` 与 `delivery/`）。
+7. `src/cli/commands/registry.json`：删，或显式登记「待接线」并写进 `khy.module.json`（删除前全仓 grep 含 `works/` 与 `core/delivery/`）。
 
 **验证命令**：
 ```bash
-node --check runtime/node/backend/src/dataAccess/index.js
-node --check runtime/node/backend/src/dataAccess/di/tokens.js
-node --check runtime/node/backend/src/dataAccess/di/registry.js
-node --check runtime/node/backend/src/dataAccess/loaders/jsonRepository.js
-cd runtime/node/backend && node --test src/dataAccess/*.test.js
-node scripts/ci/check-repo-layout.js                     # 3 条 error 应清零；三项计数不得升于基线
-node scripts/ci/check-repo-layout.js --list=domain-direction
-node scripts/ci/check-wiring.js                          # 新守卫已接线或已登记豁免
-node scripts/ci/check-rollout-stage.js
-node scripts/ci/check-data-logic-separation.js           # 基线模式，0 error
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
-npm run arch:god --workspace runtime/node/backend
+node --check core/runtime/node/backend/src/dataAccess/index.js
+node --check core/runtime/node/backend/src/dataAccess/di/tokens.js
+node --check core/runtime/node/backend/src/dataAccess/di/registry.js
+node --check core/runtime/node/backend/src/dataAccess/loaders/jsonRepository.js
+cd core/runtime/node/backend && node --test src/dataAccess/*.test.js
+node core/scripts/ci/check-repo-layout.js                     # 3 条 error 应清零；三项计数不得升于基线
+node core/scripts/ci/check-repo-layout.js --list=domain-direction
+node core/scripts/ci/check-wiring.js                          # 新守卫已接线或已登记豁免
+node core/scripts/ci/check-rollout-stage.js
+node core/scripts/ci/check-data-logic-separation.js           # 基线模式，0 error
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+npm run arch:god --workspace core/runtime/node/backend
 ```
 
-**回滚**：删除新增目录与脚本（零消费方）；`git checkout -- docs/10_规范/registry/DOMAIN-DEPS.json scripts/ci/repo-layout-baseline.json`（若动过基线）。
+**回滚**：删除新增目录与脚本（零消费方）；`git checkout -- docs/10_规范/registry/DOMAIN-DEPS.json core/scripts/ci/repo-layout-baseline.json`（若动过基线）。
 
 **向后兼容**：纯新增，无任何既有路径变动。
 
@@ -1398,16 +1398,16 @@ npm run arch:god --workspace runtime/node/backend
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：27 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # 迁移前捕获 fixture
-node -e "const m=require('./runtime/node/backend/src/cli/ai.js');console.log(JSON.stringify(m.MODEL_CAPABILITIES))" > /tmp/fx-cap.json
-node -e "const m=require('./runtime/node/backend/src/cli/ai.js');console.log(JSON.stringify(m.EFFORT_PRESETS))" > /tmp/fx-eff.json
+node -e "const m=require('./terminal/src/cli/ai.js');console.log(JSON.stringify(m.MODEL_CAPABILITIES))" > /tmp/fx-cap.json
+node -e "const m=require('./terminal/src/cli/ai.js');console.log(JSON.stringify(m.EFFORT_PRESETS))" > /tmp/fx-eff.json
 # 重构后同命令 diff 必须为空
-node --test runtime/node/backend/src/dataAccess/__tests__/blockedPathPolicy.test.js   # 25 条目 + 路径语料逐条同判
-node --test runtime/node/backend/src/dataAccess/__tests__/modelCapabilities.test.js  # context 回填值不变
-node --check runtime/node/backend/src/constants/modelCapabilities.js
-cd runtime/node/backend && npx jest cli/ai modelContextWindows
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-repo-layout.js
+node --test core/runtime/node/backend/src/dataAccess/__tests__/blockedPathPolicy.test.js   # 25 条目 + 路径语料逐条同判
+node --test core/runtime/node/backend/src/dataAccess/__tests__/modelCapabilities.test.js  # context 回填值不变
+node --check core/runtime/node/backend/src/constants/modelCapabilities.js
+cd core/runtime/node/backend && npx jest cli/ai modelContextWindows
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-repo-layout.js
 ```
 
 **回滚**：还原各 `from` 文件的数据常量段（单文件 `git checkout`）；仓储与 JSON 保留不构成破坏。
@@ -1418,15 +1418,15 @@ node scripts/ci/check-repo-layout.js
 
 ### B2 · 命令面数据
 
-**改动清单**：`cli/aliases.js:20-797` → `src/cli/data/aliases.json` + `AliasRepository`（保留 `resolveAlias`/`getAliasesForCommand`/`getAllAliasKeys`/`ALIAS_MAP` 四导出）；`cli/handlers/clean.js` 清理白名单 → `src/cli/data/cleanupTargets.json` + `CleanupTargetsRepository`；`cli/handlers/config.js` → `src/data/configSchema.json` + `ConfigSchemaRepository`；新建 `scripts/ci/check-config-schema-sync.js`（机械校验与 `src/config/settingsWhitelist.js`、`cli/repl/khySettings.js` 三处一致）。
+**改动清单**：`cli/aliases.js:20-797` → `src/cli/data/aliases.json` + `AliasRepository`（保留 `resolveAlias`/`getAliasesForCommand`/`getAllAliasKeys`/`ALIAS_MAP` 四导出）；`cli/handlers/clean.js` 清理白名单 → `src/cli/data/cleanupTargets.json` + `CleanupTargetsRepository`；`cli/handlers/config.js` → `src/data/configSchema.json` + `ConfigSchemaRepository`；新建 `core/scripts/ci/check-config-schema-sync.js`（机械校验与 `src/config/settingsWhitelist.js`、`cli/repl/khySettings.js` 三处一致）。
 
 **验证命令**：
 ```bash
-node --test runtime/node/backend/src/cli/__tests__/aliases.golden.test.js   # 全部别名键 union 的合并优先级不变
-node --test runtime/node/backend/src/cli/handlers/__tests__/clean.targets.test.js  # targets() 深等 fixture
-node scripts/ci/check-config-schema-sync.js
-node --test runtime/node/backend/src/dataAccess/__tests__/swap.test.js
-node --check runtime/node/backend/src/cli/aliases.js runtime/node/backend/src/cli/handlers/clean.js runtime/node/backend/src/cli/handlers/config.js
+node --test terminal/src/cli/__tests__/aliases.golden.test.js   # 全部别名键 union 的合并优先级不变
+node --test terminal/src/cli/handlers/__tests__/clean.targets.test.js  # targets() 深等 fixture
+node core/scripts/ci/check-config-schema-sync.js
+node --test core/runtime/node/backend/src/dataAccess/__tests__/swap.test.js
+node --check terminal/src/cli/aliases.js terminal/src/cli/handlers/clean.js terminal/src/cli/handlers/config.js
 ```
 
 **回滚**：还原 `aliases.js` / `clean.js` / `config.js` 三文件；JSON 数据文件保留。
@@ -1441,11 +1441,11 @@ node --check runtime/node/backend/src/cli/aliases.js runtime/node/backend/src/cl
 
 **验证命令**：
 ```bash
-node --test runtime/node/backend/src/dataAccess/__tests__/strategy.test.js          # 三条 code 字符串 JSON 往返后 strictEqual
-node --test runtime/node/backend/src/dataAccess/__tests__/apiProviderCatalog.test.js # 无值匹配 /(sk-|AKIA|Bearer |-----BEGIN)/
-python scripts/check_builtin_keys.py                                                # R2 0 命中
-node --check runtime/node/backend/src/cli/handlers/gateway.js runtime/node/backend/src/cli/handlers/backtest.js
-cd runtime/node/backend && npx jest gatewayModelChoices gatewayRuntimeProbes backtest
+node --test core/runtime/node/backend/src/dataAccess/__tests__/strategy.test.js          # 三条 code 字符串 JSON 往返后 strictEqual
+node --test core/runtime/node/backend/src/dataAccess/__tests__/apiProviderCatalog.test.js # 无值匹配 /(sk-|AKIA|Bearer |-----BEGIN)/
+python core/scripts/check_builtin_keys.py                                                # R2 0 命中
+node --check terminal/src/cli/handlers/gateway.js terminal/src/cli/handlers/backtest.js
+cd core/runtime/node/backend && npx jest gatewayModelChoices gatewayRuntimeProbes backtest
 ```
 
 **回滚**：还原 `gateway.js` / `backtest.js`。
@@ -1465,18 +1465,18 @@ cd runtime/node/backend && npx jest gatewayModelChoices gatewayRuntimeProbes bac
 **验证命令**：
 ```bash
 # B4a-c 唯一可接受的判据：固定入参矩阵下全文本逐字节不变
-node --test runtime/node/backend/src/constants/__tests__/prompts.byteEquivalence.test.js
-cd runtime/node/backend && npx jest prompts keyConfigExecute keyConfigGuidance unknownProblemHandler \
+node --test core/runtime/node/backend/src/constants/__tests__/prompts.byteEquivalence.test.js
+cd core/runtime/node/backend && npx jest prompts keyConfigExecute keyConfigGuidance unknownProblemHandler \
   closureProtocol planningDiscipline unifiedMigration systemPromptSectionCache systemPromptSplit systemPromptTier \
   makeSystemPromptShortContext commandSchema commandHelp
-wc -l runtime/node/backend/src/constants/prompts.js     # 须 < 2500
-wc -l runtime/node/backend/src/constants/commandSchema.js
-npm run arch:god --workspace runtime/node/backend       # prompts.js 须移出 arch-debt-baseline.json 的 godFiles
-node scripts/ci/check-copyright-readiness.js            # B6：系统提示词是登记材料，0 error
-node scripts/ci/check-version-sync.js                   # R3 九源恒绿
-node scripts/ci/check-repo-layout.js --list=domain-direction   # 计数只降不升
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
+wc -l core/runtime/node/backend/src/constants/prompts.js     # 须 < 2500
+wc -l core/runtime/node/backend/src/constants/commandSchema.js
+npm run arch:god --workspace core/runtime/node/backend       # prompts.js 须移出 arch-debt-baseline.json 的 godFiles
+node core/scripts/ci/check-copyright-readiness.js            # B6：系统提示词是登记材料，0 error
+node core/scripts/ci/check-version-sync.js                   # R3 九源恒绿
+node core/scripts/ci/check-repo-layout.js --list=domain-direction   # 计数只降不升
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 **回滚**：按子批 `git checkout -- src/constants/prompts.js`（或 `commandSchema.js` 及当批新数据文件）。同名 re-export 保每批独立可退。
@@ -1494,9 +1494,9 @@ node scripts/ci/check-agent-rules.js --changed
 **验证命令**：
 ```bash
 node -e "深比较 resolveAdapterEndpoint 各 key 迁移前后值"
-grep -rn "api.anthropic.com\|api.openai.com\|'9100'\|'9090'" runtime/node/backend/src/services   # 命中 0（白名单除外）
-cd runtime/node/backend && npx jest extractEndpoint gatewayStatus aiBackendPortResilience proxyConfig
-node --check runtime/node/backend/src/constants/serviceDefaults.js
+grep -rn "api.anthropic.com\|api.openai.com\|'9100'\|'9090'" core/runtime/node/backend/src/services   # 命中 0（白名单除外）
+cd core/runtime/node/backend && npx jest extractEndpoint gatewayStatus aiBackendPortResilience proxyConfig
+node --check core/runtime/node/backend/src/constants/serviceDefaults.js
 ```
 
 **回滚**：`git checkout` 四个文件。
@@ -1511,13 +1511,13 @@ node --check runtime/node/backend/src/constants/serviceDefaults.js
 
 **验证命令**：
 ```bash
-cd runtime/node/backend && npx jest models claudeAdapter kiro providerPreset freeModel zenRetired
+cd core/runtime/node/backend && npx jest models claudeAdapter kiro providerPreset freeModel zenRetired
 node -e "迁移前后导出表 JSON.stringify（含键序）相等"
-node --test runtime/node/backend/src/dataAccess/__tests__/catalog.crossCheck.test.js  # id 集合 vs constants/models.js 差集只缩
-node --test runtime/node/backend/src/dataAccess/__tests__/retired.atType.test.js      # typeof at === 'number'
+node --test core/runtime/node/backend/src/dataAccess/__tests__/catalog.crossCheck.test.js  # id 集合 vs constants/models.js 差集只缩
+node --test core/runtime/node/backend/src/dataAccess/__tests__/retired.atType.test.js      # typeof at === 'number'
 # 数据源替换实验：git diff --stat -- src/services 为空的前提下换 JSON，行为随数据变
-git diff --stat -- runtime/node/backend/src/services
-node scripts/ci/check-data-logic-separation.js
+git diff --stat -- core/runtime/node/backend/src/services
+node core/scripts/ci/check-data-logic-separation.js
 ```
 
 **回滚**：删除新增 JSON/schema；`git checkout` 对应 js 文件（数据与代码一对一回退）。
@@ -1532,12 +1532,12 @@ node scripts/ci/check-data-logic-separation.js
 
 **验证命令**：
 ```bash
-cd runtime/node/backend && npx jest contextCompressor aiManagement aiGatewayGenerate toolUseLoop
+cd core/runtime/node/backend && npx jest contextCompressor aiManagement aiGatewayGenerate toolUseLoop
 node -e "不设 env 时配置对象与阈值逐一相等（深比较）"
 # env 覆盖实验：设 KHY_* 后取值变化、不设时不变（证明 getter 仍调用时求值）
-node --test runtime/node/backend/src/services/tool/*.test.js
+node --test core/runtime/node/backend/src/services/tool/*.test.js
 # 求值时机回归：grep 出所有在 require 之后写 process.env 的测试，逐个确认
-grep -rn "process.env.KHY_" runtime/node/backend/src/services/tool/*.test.js | head -40
+grep -rn "process.env.KHY_" core/runtime/node/backend/src/services/tool/*.test.js | head -40
 ```
 
 **回滚**：`git checkout` 对应文件；删除新增常量模块。
@@ -1552,13 +1552,13 @@ grep -rn "process.env.KHY_" runtime/node/backend/src/services/tool/*.test.js | h
 
 **验证命令**：
 ```bash
-cd runtime/node/backend && npx jest accountPool bugCases learn
+cd core/runtime/node/backend && npx jest accountPool bugCases learn
 # 复跑 accountPool 子域 README 记载的显式路径 102 例
-node --test runtime/node/backend/src/services/modelPricing.test.js runtime/node/backend/src/services/gateway/routingMode.test.js
-node --test runtime/node/backend/src/dataAccess/__tests__/sql.snapshot.test.js   # selectIds 的 norm 真/假两分支字节相等
-node scripts/ci/check-repo-layout.js
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
+node --test core/runtime/node/backend/src/services/modelPricing.test.js core/runtime/node/backend/src/services/gateway/routingMode.test.js
+node --test core/runtime/node/backend/src/dataAccess/__tests__/sql.snapshot.test.js   # selectIds 的 norm 真/假两分支字节相等
+node core/scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 **回滚**：`git checkout` 对应 js；删除新增 json/`sql.js`（**先删壳再删数据，顺序不可反**）。
@@ -1573,16 +1573,16 @@ node scripts/ci/check-agent-rules.js --changed
 
 **验证命令**：
 ```bash
-grep -rn "os.homedir()" runtime/node/backend/src/services/domain/<sub>       # 命中 0
-cd runtime/node/backend && npx jest <子域相关>
-node scripts/ci/check-repo-layout.js
-cd runtime/node/backend && node bin/khy.js --version                          # 真实启动一次
+grep -rn "os.homedir()" core/runtime/node/backend/src/services/domain/<sub>       # 命中 0
+cd core/runtime/node/backend && npx jest <子域相关>
+node core/scripts/ci/check-repo-layout.js
+cd core/runtime/node/backend && node bin/khy.js --version                          # 真实启动一次
 khy doctor                                                                    # 对比数据家路径与迁移前一致
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
-**回滚**：`git checkout -- runtime/node/backend/src/services/domain/<sub>`（一批一子域，回退面可控）。
+**回滚**：`git checkout -- core/runtime/node/backend/src/services/domain/<sub>`（一批一子域，回退面可控）。
 
 **向后兼容**：解析结果在已 established 的机器上应同值（这正是 B8 目的）；系统盘保护 / pinned pointer 语义下**新盘场景会改路径**——每批必须真实启动 + `khy doctor`，新装/移动盘场景人工确认。
 
@@ -1594,15 +1594,15 @@ node scripts/ci/check-agent-rules.js --changed
 
 **验证命令**：
 ```bash
-cd runtime/node/backend && npx jest prompt nudge planMode compact
-node --test runtime/node/backend/src/i18n/__tests__/parity.test.js            # zh/en 双向 key 集合相等
-node --test runtime/node/backend/src/dataAccess/__tests__/mobilePageCopy.test.js  # 渲染整页 HTML strictEqual
-node --test runtime/node/backend/src/dataAccess/__tests__/theme.test.js
-node scripts/ci/check-tui-gates.js                                            # 仓库根执行（勿用 backend cwd）
-node scripts/ci/check-copyright-readiness.js                                  # 0 error；受影响截图重拍
-node scripts/ci/check-data-logic-separation.js                                # 中文字面量计数项只降不升
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
+cd core/runtime/node/backend && npx jest prompt nudge planMode compact
+node --test core/runtime/node/backend/src/i18n/__tests__/parity.test.js            # zh/en 双向 key 集合相等
+node --test core/runtime/node/backend/src/dataAccess/__tests__/mobilePageCopy.test.js  # 渲染整页 HTML strictEqual
+node --test core/runtime/node/backend/src/dataAccess/__tests__/theme.test.js
+node core/scripts/ci/check-tui-gates.js                                            # 仓库根执行（勿用 backend cwd）
+node core/scripts/ci/check-copyright-readiness.js                                  # 0 error；受影响截图重拍
+node core/scripts/ci/check-data-logic-separation.js                                # 中文字面量计数项只降不升
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 **回滚**：`git checkout` 对应 services 文件；删除 `src/data/prompts/` 新文件（**壳文件最后删**）。
@@ -1617,16 +1617,16 @@ node scripts/ci/check-agent-rules.js --changed
 
 **验证命令**：
 ```bash
-cd runtime/node/backend && npx jest acp contracts metaplan contentSchema toolPool
-node scripts/ci/check-repo-layout.js                                          # 三项计数均不升
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-gov-rules.js
-node scripts/ci/check-copyright-readiness.js
-node scripts/ci/check-version-sync.js
-npm run arch:god --workspace runtime/node/backend
+cd core/runtime/node/backend && npx jest acp contracts metaplan contentSchema toolPool
+node core/scripts/ci/check-repo-layout.js                                          # 三项计数均不升
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-gov-rules.js
+node core/scripts/ci/check-copyright-readiness.js
+node core/scripts/ci/check-version-sync.js
+npm run arch:god --workspace core/runtime/node/backend
 khy doctor
-cd runtime/node/backend && npm run test:all
+cd core/runtime/node/backend && npm run test:all
 ```
 
 **回滚**：`git checkout` 对应文件；守卫改回基线模式（恢复 `BASELINE_IDS` 计数与 `--warn` 形态）。
@@ -1643,20 +1643,20 @@ cd runtime/node/backend && npm run test:all
 
 | ID | 判据 | 命令 | 现状基线 | 目标 |
 |---|---|---|---|---|
-| **J-01** | 反向依赖归零（D3 不得反向 require D1/D2/D4/D5） | `node scripts/ci/check-repo-layout.js --list=domain-direction` | **195**（`d3-purity` 36 + `d2-no-reach-into-d1` 156 + `no-reach-into-archive` 3）；`prompts.js` 22 条目、`commandSchema.js` 4 条目 | 单调下降；`prompts.js` 的 22 条目应有明确归零计划（**除裁定 C 登记的 1 条 allowlist**） |
-| **J-02** | D6 数据层纯度：数据文件不得 require 逻辑层 | `node scripts/ci/check-repo-layout.js --list=domain-direction`（D6 建域后自动覆盖 D1/D2/D4/D5 目标） | 未建域 | 0。**不另写第二套 grep**——手写模式只匹配 `services/` 会漏 `src/cli` 与 `src/routes`，给出假绿（透镜 3 [medium]） |
-| **J-03** | 逻辑层 grep 不到业务字面量 | `node scripts/ci/check-data-logic-separation.js`（denylist：`api.anthropic.com` \| `api.openai.com` \| `api.deepseek.com` \| `'9100'` \| `'9090'` \| `'gpt-4o'` \| `CREATE TABLE` \| `SELECT .* FROM account_pool` \| `'.khyquant'` \| `'.khy'` \| NIRVANA 邮箱） | 待建 | 白名单外 0 命中；白名单只降不升且每条带 `// TODO(#task)` + 到期日 |
-| **J-04** | 路径单点：逻辑层不得 `os.homedir()` 拼用户家 | `grep -rnE "os\\.homedir\\(\\)" runtime/node/backend/src/services` | `src/services/domain/` 105 处/39 文件；`path.join(os.homedir())` 48 处/13 文件；真正拼 `.khyquant`/`.khy` 5 处；`src/services/` 全量 281、`src` 全量 417 | 白名单只降不升、每条带理由与到期日（**不宣称「白名单为空」**——透镜 3 已证该判据当前不可达） |
-| **J-05** | env 默认值单一真源 | `grep -rnE "process\\.env\\.KHY_[A-Z_]+ *\\|\\|" runtime/node/backend/src/services` | 约 60 处（`toolUseLoopCore`）+ 13 组（`aiManagementServer`）+ 8 处（`cli/handlers/gateway.js`） | 新增 0；存量只降不升 |
-| **J-06** | SQL 不在逻辑层 | `grep -rn "CREATE TABLE\|ALTER TABLE\|SELECT .* FROM" runtime/node/backend/src/services --include=*.js` | `accountPool.js` 4 DDL + ALTER + 约 25 CRUD | 只命中 `domain/account/accountPool/sql.js`（纯字符串数据模块）与 `src/models` ORM 定义 |
-| **J-07** | **补充判据（补 domain-direction 的盲区）**：`constants/` 与 `utils/` 的 require 指定符必须落在已登记 roots 内 | `grep -rn "require('\.\./" runtime/node/backend/src/constants/prompts.js \| grep -vE "tools\|memdir\|skills"` | `prompts.js` 有 8 处打向 `src/tools`、`src/memdir`、`src/skills`——这些目录**不在 `DOMAIN-DEPS.json` 任何域的 roots 里**，J-01 对它们完全失明 | 0。**在此之前，「反向依赖归零」的结论不可信**（透镜 3 [high]） |
-| **J-08** | 归属不成形：每个新增文件带 `khy.module.json` + 同名同目录测试 | `node scripts/ci/check-repo-layout.js` | `functional-unit` **263**（baseline 290）、`entry-buffer` **2470**（baseline 2470） | 两项**不升** |
-| **J-09** | 数据源可替换（核心判据） | `node --test runtime/node/backend/src/dataAccess/__tests__/swap.test.js` | 不存在 | 绿。判据：`git diff --stat -- runtime/node/backend/src/services` 为空的前提下，替换 JSON 或设 env 覆盖，运行时行为随数据而变（观测点：`khy models list` 输出、`GET /api/user-gateway/provider-presets` 输出、路由档位列表） |
-| **J-10** | 数据文件独立可编辑 | `node -e "JSON.parse(require('fs').readFileSync('<file>','utf8'))"` + `node scripts/ci/check-data-logic-separation.js --schemas` | — | 每个新数据文件通过；`src/contracts/**` 可被独立 JSON Schema 校验器跑（无需起后端） |
+| **J-01** | 反向依赖归零（D3 不得反向 require D1/D2/D4/D5） | `node core/scripts/ci/check-repo-layout.js --list=domain-direction` | **195**（`d3-purity` 36 + `d2-no-reach-into-d1` 156 + `no-reach-into-archive` 3）；`prompts.js` 22 条目、`commandSchema.js` 4 条目 | 单调下降；`prompts.js` 的 22 条目应有明确归零计划（**除裁定 C 登记的 1 条 allowlist**） |
+| **J-02** | D6 数据层纯度：数据文件不得 require 逻辑层 | `node core/scripts/ci/check-repo-layout.js --list=domain-direction`（D6 建域后自动覆盖 D1/D2/D4/D5 目标） | 未建域 | 0。**不另写第二套 grep**——手写模式只匹配 `services/` 会漏 `src/cli` 与 `src/routes`，给出假绿（透镜 3 [medium]） |
+| **J-03** | 逻辑层 grep 不到业务字面量 | `node core/scripts/ci/check-data-logic-separation.js`（denylist：`api.anthropic.com` \| `api.openai.com` \| `api.deepseek.com` \| `'9100'` \| `'9090'` \| `'gpt-4o'` \| `CREATE TABLE` \| `SELECT .* FROM account_pool` \| `'.khyquant'` \| `'.khy'` \| NIRVANA 邮箱） | 待建 | 白名单外 0 命中；白名单只降不升且每条带 `// TODO(#task)` + 到期日 |
+| **J-04** | 路径单点：逻辑层不得 `os.homedir()` 拼用户家 | `grep -rnE "os\\.homedir\\(\\)" core/runtime/node/backend/src/services` | `src/services/domain/` 105 处/39 文件；`path.join(os.homedir())` 48 处/13 文件；真正拼 `.khyquant`/`.khy` 5 处；`src/services/` 全量 281、`src` 全量 417 | 白名单只降不升、每条带理由与到期日（**不宣称「白名单为空」**——透镜 3 已证该判据当前不可达） |
+| **J-05** | env 默认值单一真源 | `grep -rnE "process\\.env\\.KHY_[A-Z_]+ *\\|\\|" core/runtime/node/backend/src/services` | 约 60 处（`toolUseLoopCore`）+ 13 组（`aiManagementServer`）+ 8 处（`cli/handlers/gateway.js`） | 新增 0；存量只降不升 |
+| **J-06** | SQL 不在逻辑层 | `grep -rn "CREATE TABLE\|ALTER TABLE\|SELECT .* FROM" core/runtime/node/backend/src/services --include=*.js` | `accountPool.js` 4 DDL + ALTER + 约 25 CRUD | 只命中 `domain/account/accountPool/sql.js`（纯字符串数据模块）与 `src/models` ORM 定义 |
+| **J-07** | **补充判据（补 domain-direction 的盲区）**：`constants/` 与 `utils/` 的 require 指定符必须落在已登记 roots 内 | `grep -rn "require('\.\./" core/runtime/node/backend/src/constants/prompts.js \| grep -vE "tools\|memdir\|skills"` | `prompts.js` 有 8 处打向 `src/tools`、`src/memdir`、`src/skills`——这些目录**不在 `DOMAIN-DEPS.json` 任何域的 roots 里**，J-01 对它们完全失明 | 0。**在此之前，「反向依赖归零」的结论不可信**（透镜 3 [high]） |
+| **J-08** | 归属不成形：每个新增文件带 `khy.module.json` + 同名同目录测试 | `node core/scripts/ci/check-repo-layout.js` | `functional-unit` **263**（baseline 290）、`entry-buffer` **2470**（baseline 2470） | 两项**不升** |
+| **J-09** | 数据源可替换（核心判据） | `node --test core/runtime/node/backend/src/dataAccess/__tests__/swap.test.js` | 不存在 | 绿。判据：`git diff --stat -- core/runtime/node/backend/src/services` 为空的前提下，替换 JSON 或设 env 覆盖，运行时行为随数据而变（观测点：`khy models list` 输出、`GET /api/user-gateway/provider-presets` 输出、路由档位列表） |
+| **J-10** | 数据文件独立可编辑 | `node -e "JSON.parse(require('fs').readFileSync('<file>','utf8'))"` + `node core/scripts/ci/check-data-logic-separation.js --schemas` | — | 每个新数据文件通过；`src/contracts/**` 可被独立 JSON Schema 校验器跑（无需起后端） |
 | **J-11** | 行为等价（每批必跑） | 见各批 verify | — | 关键纯函数迁移前后字节相同：`buildSystemPrompt` / `resolvePrice` / `resolveAdapterEndpoint` / `accountPool` SQL 拼接 / 配置对象深比较。对照模块用 `git show HEAD:` 在真实目录内编译取得 |
-| **J-12** | R4 与巨石 | `npm run arch:god --workspace runtime/node/backend` | `prompts.js` 3251、`commandSchema.js` 2381、`toolUseLoopCore` 10605、`aiGatewayGenerateMethod` 6864、`aiManagementServer` 3781、`claudeAdapter` 3504 | 无新增超 2500 行文件；`prompts.js` 拆后 < 2500 并移出 `arch-debt-baseline.json` 的 `godFiles`；既有巨石行数只降不升 |
-| **J-13** | R2 密钥不泄露 | `python scripts/check_builtin_keys.py` + `node scripts/ci/check-data-logic-separation.js` | 干净 | 0 命中；新数据文件无值匹配 `/(sk-\|AKIA\|Bearer \|-----BEGIN)/`；`blockedPathPolicy` 25 条目 golden 测试绿 |
-| **J-14** | 前端/交付层端口与文案棘轮 | `node scripts/ci/check-frontend-tokens.js`（既有范式）+ 新增端口字面量规则 | `cli/` 4630 行中文、159 处 `OFF_VALUES` | 只减不增；**新增逻辑层文件必须 0 命中** |
+| **J-12** | R4 与巨石 | `npm run arch:god --workspace core/runtime/node/backend` | `prompts.js` 3251、`commandSchema.js` 2381、`toolUseLoopCore` 10605、`aiGatewayGenerateMethod` 6864、`aiManagementServer` 3781、`claudeAdapter` 3504 | 无新增超 2500 行文件；`prompts.js` 拆后 < 2500 并移出 `arch-debt-baseline.json` 的 `godFiles`；既有巨石行数只降不升 |
+| **J-13** | R2 密钥不泄露 | `python core/scripts/check_builtin_keys.py` + `node core/scripts/ci/check-data-logic-separation.js` | 干净 | 0 命中；新数据文件无值匹配 `/(sk-\|AKIA\|Bearer \|-----BEGIN)/`；`blockedPathPolicy` 25 条目 golden 测试绿 |
+| **J-14** | 前端/交付层端口与文案棘轮 | `node core/scripts/ci/check-frontend-tokens.js`（既有范式）+ 新增端口字面量规则 | `cli/` 4630 行中文、159 处 `OFF_VALUES` | 只减不增；**新增逻辑层文件必须 0 命中** |
 
 ### 5.2 每批必跑门禁（回应透镜 3 的系统性缺口）
 
@@ -1664,30 +1664,30 @@ cd runtime/node/backend && npm run test:all
 
 ```bash
 # 每一批（B1..B11）都必须跑，成本近零（pr-gate.yml 本就按 commit 跑）
-node scripts/ci/check-change-safety.js --changed     # 三守卫之一
-node scripts/ci/check-agent-rules.js --changed       # 三守卫之二
-node scripts/ci/check-repo-layout.js                 # 三守卫之三：层级/根目录/索引/任务入口
-node scripts/ci/check-gov-rules.js                   # 治理总纲十板块 + 规则登记表
-npm run arch:god --workspace runtime/node/backend    # 改动文件不得新增超限
+node core/scripts/ci/check-change-safety.js --changed     # 三守卫之一
+node core/scripts/ci/check-agent-rules.js --changed       # 三守卫之二
+node core/scripts/ci/check-repo-layout.js                 # 三守卫之三：层级/根目录/索引/任务入口
+node core/scripts/ci/check-gov-rules.js                   # 治理总纲十板块 + 规则登记表
+npm run arch:god --workspace core/runtime/node/backend    # 改动文件不得新增超限
 ```
 
 **B4（拆 `prompts.js`）与 B10（改用户可见文案）额外必跑**：
 
 ```bash
-node scripts/ci/check-copyright-readiness.js         # B6 软著就绪，0 error；受影响 evidence/03_图片/ 截图重拍
-node scripts/ci/check-version-sync.js                # R3 九源恒绿（本方案零版本 bump）
+node core/scripts/ci/check-copyright-readiness.js         # B6 软著就绪，0 error；受影响 evidence/03_图片/ 截图重拍
+node core/scripts/ci/check-version-sync.js                # R3 九源恒绿（本方案零版本 bump）
 ```
 
-**触及 `runtime/node/backend/**` 的前端批次（F-域批次 3 等）额外必跑**：三守卫 + `npm run arch:god --workspace runtime/node/backend` + `khy doctor`。
+**触及 `core/runtime/node/backend/**` 的前端批次（F-域批次 3 等）额外必跑**：三守卫 + `npm run arch:god --workspace core/runtime/node/backend` + `khy doctor`。
 
-**CC TUI 相关批次（B1/B10）**：`node scripts/ci/check-tui-gates.js` —— **从仓库根执行**，勿用 backend cwd（该脚本只定义在根 `package.json:99`）。
+**CC TUI 相关批次（B1/B10）**：`node core/scripts/ci/check-tui-gates.js` —— **从仓库根执行**，勿用 backend cwd（该脚本只定义在根 `package.json:99`）。
 
-**收口（B11）**：上述全部 + `cd runtime/node/backend && npm run test:all` + `khy doctor`。
+**收口（B11）**：上述全部 + `cd core/runtime/node/backend && npm run test:all` + `khy doctor`。
 
 ### 5.3 明确不承诺的部分（诚实标注）
 
 1. **「逻辑层 grep 不到业务字面量」不可能 100% 达成**：面向用户的中文文案（`ElMessage` 提示、错误文案）天然是数据但散布在视图里；`AIChat.vue` 5584 行、`Trading.vue` 4981 行内的文案抽干需按视图逐个迁移，工程量远超本方案批次。现实目标是**「只减不增」的 baseline 门禁**，不是归零。
-2. **R4 的 2500 行门在本域部分失效**：`archDebtScan.js` 的 `BACKEND_ROOT` 写死，`delivery/` 与 `apps/` 的 `Trading.vue`（4981 行）、`AIChat.vue`（5584 行）在管辖外。本方案对这两个文件只做数据外置、不做拆分；**「所有改动文件 `wc -l` ≤ 2500」不是本方案的判据**（那会被自己的 move 违反）。
+2. **R4 的 2500 行门在本域部分失效**：`archDebtScan.js` 的 `BACKEND_ROOT` 写死，`core/delivery/` 与 `apps/` 的 `Trading.vue`（4981 行）、`AIChat.vue`（5584 行）在管辖外。本方案对这两个文件只做数据外置、不做拆分；**「所有改动文件 `wc -l` ≤ 2500」不是本方案的判据**（那会被自己的 move 违反）。
 3. **「彻底解耦」是多年的棘轮方向，不是本方案的交付物**。本方案的诚实交付物是：一个唯一抽象层 + 一份数据层纯度守卫 + 一套 baseline 棘轮 + 高严重度耦合点的抽样迁移 + 每批可机械验证的行为等价判据。
 4. **159 处 `OFF_VALUES` 不迁移**（唯一主动放弃「彻底」的点）：大爆炸统一 159 处 = 静默行为变更（`flagRegistry` 文件头明确记录「统一词表会给某些 flag 悄悄加/减关闭词」）。改为把 `OFF_WORDS` 抽到纯叶 + `archDebtScan` 新增「新文件不得出现 `const OFF_VALUES = [`」的 trend gate（基线化，只拦新增）。
 5. **`cli/commands/registry.json` 与 `flagRegistry` 的 JSON 化不塞进本方案**：后者改变 require 时序与对象引用身份，且是被频繁修改的 god-file，冲突概率高，单独立项。
@@ -1717,7 +1717,7 @@ node scripts/ci/check-version-sync.js                # R3 九源恒绿（本方�
 | A15 | L1 medium | `promptLocales` 外置 JSON 有键序依赖（`tBlock` 行序、`supportedLocales` 语序） | **采纳并改设计**。JSON 必须脚本机械生成（禁手抄）+ 顺序敏感测试 | B10 |
 | A16 | L1 medium | `modelContextWindows` 外置 JSON 会丢 `Object.freeze` 身份，且处于 `cli/ai.js` 加载期关键路径 | **采纳并改设计**。装载器必须 require 时同步填充 + freeze 一次 + 「不经 bootstrap 直接 `resolveModelContextWindow('gpt-4o') === 128000`」测试 | B1 |
 | A17 | L1 medium | F-域批次 6 verify 未执行 live-config 字节比对（agentWriters 是 R2 辖区） | **采纳并改设计**。提为批次 6 必跑项 | B8（本文 B8/B9 之外单列 F-域批次 6 要求） |
-| A18 | L1 medium | `built_in_keys.dart` 的「拆前二进制快照」不可执行（仓库内已消毒为空）；批次 7 相对路径多上跳两级 | **采纳并改设计**。字节等价判据改为「对本机经 `scripts/gen_keys.py` 生成的 blob 做拆前/拆后比对」；路径改为 `../../../scripts/check_builtin_keys.py`；评估 0 字节 `.bin` 是否值得新增 asset 加载路径 | F-域批次 7 |
+| A18 | L1 medium | `built_in_keys.dart` 的「拆前二进制快照」不可执行（仓库内已消毒为空）；批次 7 相对路径多上跳两级 | **采纳并改设计**。字节等价判据改为「对本机经 `core/scripts/gen_keys.py` 生成的 blob 做拆前/拆后比对」；路径改为 `../../../core/scripts/check_builtin_keys.py`；评估 0 字节 `.bin` 是否值得新增 asset 加载路径 | F-域批次 7 |
 | A19 | L1 low | `settingsStore` 的 DEFAULTS 首次变成非模块级字面量，默认值装载时点被引入写路径 | **采纳并改设计**。保持 `getSettingsStore` 为唯一 await 点 + 「合并后键集合 == 旧 DEFAULTS 键集合」断言 | F-域批次 6 |
 | A20 | L1 low | `freeModelChannels` 与 `zhipuFreeModels` 的 7 模型清单**不存在漂移**，「只登记不统一、等人裁定」是不必要的阻塞 | **采纳并删除错述**。清单当前逐字节一致，权威源已由 `freeModelChannels.js:20` 注释裁定；合并时保留 `zhipuFreeModels` 的门控与 augment 逻辑在 JS 侧 | 1.1 #15、B6 |
 | A21 | L2 high | `cli/commands/registry.js` 不是「JSON + 惰性加载器」，`registry.json` 是死数据 ⇒ 范式依据落空 | **采纳并改设计**。降级该「样板」；范式依据改为 `catalog.js` / `learningCurriculum.js` / `utils/dataHome.js`；`registry.json` B0 删或登记待接线 | 1.5、裁定 N、B0 |
@@ -1728,7 +1728,7 @@ node scripts/ci/check-version-sync.js                # R3 九源恒绿（本方�
 | A26 | L3 high | S0 把 `src/data` 列入 D6 roots + enforced `d6-purity` ⇒ `cliAnythingTemplates/node_skeleton/index.js:36,50` 打向 `src/cli` ⇒ domain-direction 破基线 ⇒ S0 自己 verify 上线即红 | **采纳并改设计**。D6 roots 显式排除 `src/data/cliAnythingTemplates/**`；改 DOMAIN-DEPS 前后各跑一次取读数对比 | 裁定 G、B0 |
 | A27 | L3 medium | S0 的手写 grep 纯度判据只查 `services/`，漏 `src/cli`/`src/routes` ⇒ 假绿 | **采纳并改设计**。判据改用门禁本体 `check-repo-layout.js --list=domain-direction`，不另写第二套 grep | J-02 |
 | A28 | L3 medium | `src/i18n/index.js` 是纯逻辑模块却在 D6 roots 内 ⇒「数据层零 IO」从第一天起是假话 | **采纳并改设计**。D6 root 收紧为 `src/i18n/locales`；`index.js` 归抽象层 | 裁定 G |
-| A29 | L3 medium ×3 | 约 6 个新 `scripts/ci` 检查器无一接线（TOOLING-005）无一登记 rollout（PROCESS-006 PP-1/PP-3）；S8 还要「转硬闸」 | **采纳并改设计**。B0 增加「登记 + 接线」子步骤；「转硬闸」改为「由人决定升阶」 | 裁定 H、B0/B11 |
+| A29 | L3 medium ×3 | 约 6 个新 `core/scripts/ci` 检查器无一接线（TOOLING-005）无一登记 rollout（PROCESS-006 PP-1/PP-3）；S8 还要「转硬闸」 | **采纳并改设计**。B0 增加「登记 + 接线」子步骤；「转硬闸」改为「由人决定升阶」 | 裁定 H、B0/B11 |
 | A30 | L3 medium | S1–S7 不跑 `check-change-safety` / `check-agent-rules`，违规累积到 S8 才暴露 | **采纳并改设计**。三守卫下沉到每一批 | 5.2 |
 | A31 | L3 medium | S6 的 B8 处数与文件数大幅不符实（实测 105/39 vs 48/13 vs 5） | **采纳并修正**。按真实清单裁批；「白名单为空」改为「只降不升 + 带理由与到期日」 | 1.1 #17、J-04 |
 | A32 | L3 medium | `catalog.json` 脱离 `check-model-hardcoding` 扫描面（`TEXT_EXTS` 只扫 `.js/.cjs/.mjs`），新 schema 只校验形状不校验取值 | **采纳并改设计**。补与 `constants/models.js` 的交叉一致性测试，**不改 `TEXT_EXTS`**（改守卫扫描面须人点头） | 裁定 F、B6 |
@@ -1738,7 +1738,7 @@ node scripts/ci/check-version-sync.js                # R3 九源恒绿（本方�
 | A36 | L3 medium | 从未覆盖 `entry-buffer`(2470) 与 `functional-unit`(290) 两条基线棘轮 | **采纳并修正**。写入每一步 verify | 5.1 J-08 |
 | A37 | L3 low | `src/config` 层归属三处口径不一 | **采纳并改设计**。`*.json` 入数据层、`*.js` 入抽象层；`src/config` 整体不进 D6 roots | 裁定 I |
 | A38 | L3 high | F-域批次 0 rollback 处方无作用域 `git clean`（工作区 50 个 untracked），会毁他人在制品；且全套批次未提 R1 | **采纳并改设计**。rollback 一律改显式路径清单；批次 0 补 R1 声明 | 第 4 章 R1 声明 |
-| A39 | L3 medium | F-域批次 3 改后端却只跑前端门禁；10 个批次无 `arch:god` 与 `khy doctor` | **采纳并修正**。凡触及 `runtime/node/backend/**` 的批次补三守卫 + `arch:god` + `khy doctor` | 5.2 |
+| A39 | L3 medium | F-域批次 3 改后端却只跑前端门禁；10 个批次无 `arch:god` 与 `khy doctor` | **采纳并修正**。凡触及 `core/runtime/node/backend/**` 的批次补三守卫 + `arch:god` + `khy doctor` | 5.2 |
 | A40 | L3 medium | R4 判据「所有改动文件 ≤ 2500 行」被自己的 move 违反（Trading.vue 4981、AIChat.vue 5584） | **采纳并修正**。判据改为 `arch:god` 口径 + 「触及的既有 godFiles 行数只降不升」；前端两巨石单列「数据外置后行数下降量」指标 | J-12、5.3 |
 | A41 | L3 medium | 桌面端 `diTokens` 被自己的 risk 判为不成立（跨进程注册表互不可见），却仍作验证判据 | **部分采纳**。桌面端 DI token **降级为「文档约定」**，`verificationCriteria` 中的桌面端部分改述为「`backendModuleMap` 路径表可替换 + 加载期 sentinel 校验」这类可真做的判据 | 5.3 |
 | A42 | L3 low | F-域全套 10 批次无一提及 R1 | **采纳并修正**。第 4 章开头统一声明 | 第 4 章 R1 声明 |
@@ -1765,19 +1765,19 @@ node scripts/ci/check-version-sync.js                # R3 九源恒绿（本方�
 | R-11 | **god-file 现实工作量**：`toolUseLoopCore` 10605 行、`aiGatewayGenerateMethod` 6864 行、`aiManagementServer` 3781 行都是基线巨石，其上的数据抽取每批都要重跑慢测试（`aiManagement*` spawn 真进程） | 按「一族 env / 一族阈值」小批次进，禁止大爆炸 PR；任一批超过 6 轮自循环即停下来重新裁批（B2 上限） | 单批超过 6 轮自循环时 |
 | R-12 | **守卫改造成本与「为过守卫而加白名单」的腐化**：白名单机制本身成为新的维护面与第二真源 | 白名单必须带 `// TODO(#task)` 与到期日、守卫输出白名单清单供人 review、白名单数量本身纳入只降不升棘轮 | 白名单数量上升时 |
 | R-13 | **`flagRegistry` 4017 行 / 224 消费方的 JSON 化**：改变 require 时序与对象引用身份（测试可能依赖引用相等/freeze 身份），且该文件被频繁修改、god-file 拆分冲突概率高 | **不塞进本方案**，单独立项；先加派生视图 parity 测试钉住再动结构 | — |
-| R-14 | **F-域「跨包契约文件」有一个未被验证的假设**：后端构建期愿意多产出一份 JSON 到 `delivery/` 下。这会在 backend 构建流程里加一步，属 backend 辖区改动，超出本域授权 | 前端 loader 设计为「契约文件优先、缺失回落内置默认」，契约未上线前零风险；若后端侧不接，该批次白做但不变更现状 | 后端侧明确不接时 |
+| R-14 | **F-域「跨包契约文件」有一个未被验证的假设**：后端构建期愿意多产出一份 JSON 到 `core/delivery/` 下。这会在 backend 构建流程里加一步，属 backend 辖区改动，超出本域授权 | 前端 loader 设计为「契约文件优先、缺失回落内置默认」，契约未上线前零风险；若后端侧不接，该批次白做但不变更现状 | 后端侧明确不接时 |
 | R-15 | **两份 345KB i18n 资产的覆盖方向**：键数差 1（`workspaceSidebar.showFileTree` 仅存在于 zcode-analysis 版），直接让一方覆盖另一方会造成 1 个键的丢失或新增，而 B6 软著登记材料的界面截图依赖这批文案 | 以 zcode-analysis 为真源时**补键进 renderer 版**（该键名指向真实 UI 元素，缺它说明副本漏搬而非真源多余）；守卫设「键集合严格相等」不留差集白名单；补键属用户可见文案变化，按 B6 重拍受影响截图 | 补键会影响既有截图时 |
 | R-16 | **移动端 `builtin_tools.dart` 拆分后**，Dart 的 tree-shaking 与 `pubspec.yaml` 的 assets 声明要同步改；漏改会在运行期才抛 asset-not-found，而 Flutter 侧没有 `node --check` 级别的快速反馈 | 每批跑 `flutter analyze` + `flutter test`；批次周期最长，排在最后 | — |
-| R-17 | **`built_in_keys.dart` 的 0 字节 `.bin`**：仓库内字节数组已消毒为空，「拆前二进制快照」无物可比；新增一条 asset 加载路径可能不值得 | 字节等价判据改为「对本机经 `scripts/gen_keys.py` 生成的 blob 做拆前/拆后比对」；评估是否改为「仅当文件非空才加载」的既有门 | 0 字节资产被证明仍需单独加载路径时 |
+| R-17 | **`built_in_keys.dart` 的 0 字节 `.bin`**：仓库内字节数组已消毒为空，「拆前二进制快照」无物可比；新增一条 asset 加载路径可能不值得 | 字节等价判据改为「对本机经 `core/scripts/gen_keys.py` 生成的 blob 做拆前/拆后比对」；评估是否改为「仅当文件非空才加载」的既有门 | 0 字节资产被证明仍需单独加载路径时 |
 | R-18 | **端口字面量扫描会大量误报**：WS URL 模板、示例文本、注释、测试 fixtures 里到处都是端口；`check-agent-rules.js` 现有三类豁免不足以覆盖 | 新规则以独立规则 id 落地 + 设计周全的白名单；否则一上线就红、被迫 `--write` 刷基线，门禁形虚设 | 白名单规模超过预期时 |
-| R-19 | **`delivery/extension` 与 `delivery/mobile` 测绘覆盖较弱**，可能有第五份端口/路径副本；端口扫描规则覆盖到它们时会出现计划外工作量 | B0 先做一次全量扫描定量，再裁是否纳入本方案 | 扫描发现计划外耦合点时 |
+| R-19 | **`core/delivery/extension` 与 `core/delivery/mobile` 测绘覆盖较弱**，可能有第五份端口/路径副本；端口扫描规则覆盖到它们时会出现计划外工作量 | B0 先做一次全量扫描定量，再裁是否纳入本方案 | 扫描发现计划外耦合点时 |
 | R-20 | **`constants/gitCoAuthorTrailer.js` 的红线冲突**：默认尾注 `'Co-Authored-By: khy <noreply@khy-os.local>'` 可绕过 `check-commit-message.js` 的 `AI_NAMES` 词表 | **本重构明确不碰它**；单列交人裁定后再处理。若顺手外置成 JSON 等于把红线冲突藏进数据文件 | 任何时候（与人裁定前不动） |
 | R-21 | **模型窗口双真源**：`models/index.js` 内联 `contextWindow` 与 `constants/modelContextWindows.js` 已漂移。若 catalog 直接改以 constants 为 SSOT，有效窗口值会变（识图/上下文预算行为随之变） | 第一期 catalog 不搬窗口字段；漂移清理作为独立任务；若确需保留现值兜底，先跑一次全量 diff 把漂移清单作为数据写进 catalog.json 的注释字段，而不是静默二选一 | 漂移清理立项时 |
 | R-22 | **热重载的静默失败模式**：运营改 JSON 语法错误时 fail-soft 会用旧缓存或空表——「保存即生效」变「保存即静默」 | 本批默认 `hotReload: 'never'` 保行为等价；mtime 模式作 env 门控 opt-in 并配 reload 失败显式日志，不默认开 | 有人要求默认开启热重载时 |
 | R-23 | **JSON 化中文多行文本的 review 噪音**：`config/models/style_templates.js` 用 JS 存中文多行文案是有意识决策，强改 JSON 会让每次文案修订的 diff/审阅成本上升 | **保留纯字面量 JS 数据模块形态**，只靠 purity 守卫（零 require/零 IO/零 env）约束，不强求格式统一 | — |
 | R-24 | **无 DI 容器下的「DI」只是模块级注册表**：测试隔离靠 `resetForTest` 纪律，jest 并行/顺序执行可能出现跨文件状态泄漏 flake | 注册表 API 强制每个测试文件 `afterEach` 重置，并写进 jest setup | 出现 flake 时 |
-| R-25 | **R3 与打包面**：新增数据清单/manifest 类文件若被 `works/ship/modules/modules.json` 或 npm `files` 收进包，可能触碰 G1 四源一致性守卫 | 新增文件前对照 `scripts/ci/check-version-sync.js` 的 specs 数组确认不进 9 源；数据文件不声明版本号 | 任何批次碰了版本轨道文件时 |
-| R-26 | **`delivery/web/ai-frontend` 根有 5 个 `vite.config.js.timestamp-*.mjs` 备份、`src/` 下有 2 个零字节垃圾文件**（名字是 shell 重定向事故残留） | 不构成耦合，但会让任何「扫 src/ 找硬编码」的守卫误报；建议在 F-域批次 0 去噪（删除前 grep 确认无 import） | — |
+| R-25 | **R3 与打包面**：新增数据清单/manifest 类文件若被 `core/works/ship/modules/modules.json` 或 npm `files` 收进包，可能触碰 G1 四源一致性守卫 | 新增文件前对照 `core/scripts/ci/check-version-sync.js` 的 specs 数组确认不进 9 源；数据文件不声明版本号 | 任何批次碰了版本轨道文件时 |
+| R-26 | **`core/delivery/web/ai-frontend` 根有 5 个 `vite.config.js.timestamp-*.mjs` 备份、`src/` 下有 2 个零字节垃圾文件**（名字是 shell 重定向事故残留） | 不构成耦合，但会让任何「扫 src/ 找硬编码」的守卫误报；建议在 F-域批次 0 去噪（删除前 grep 确认无 import） | — |
 
 ---
 

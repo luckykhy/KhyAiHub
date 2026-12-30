@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DOCS-004] README 内容规范.md -->
 <title>[DOCS-004] README 内容规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -32,7 +33,7 @@
 <h1 id="docs-004-readme-内容规范">[DOCS-004] README 内容规范<a class="anchor" href="#docs-004-readme-内容规范" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: DOCS-004 -->
 <blockquote><p><strong>规则卡</strong> · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。</p>
-<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/DESIGN-DOC/[DESIGN-DOC-003] README 内容规范.md。</p></blockquote>
+<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node core/scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/DESIGN-DOC/[DESIGN-DOC-003] README 内容规范.md。</p></blockquote>
 <h2 id="约束">约束<a class="anchor" href="#约束" aria-label="锚点">#</a></h2>
 <p>README 不得成为第二真源：端口/IP/域名/URL、版本号字面量、引擎版本阈值、命令全集、完整目录树、版本同步源清单、规则正文、变更历史与进度台账，一律只能给指针（变量名 / 脚本名 / 规则 ID / 文档编号属指针标识，不算副本），不得给副本；引用代码与文档位置一律给符号名或小节标题，不得给行号 / 节序号（行号是最易漂移的副本）；每条命令必须在写作时实际可执行 —— <code>npm run X</code> 须存在于就近 package.json、<code>khy Y</code> 须真实注册、反引号路径须存在；必答内容按档位递减（T0 七问、T1 五问、T2 三问），必备项是下限不是上限；首屏须答完「这是什么 + 怎么跑」；<code>.html</code> 孪生件由 <code>npm run docs:build</code> 生成，禁止手改；文件名须匹配 check-repo-layout.js 的 README_VARIANT_RE。</p>
 <h2 id="授予权力">授予权力<a class="anchor" href="#授予权力" aria-label="锚点">#</a></h2>
@@ -49,7 +50,7 @@
 <ul><li>1.0.0 (2026-09-17) 初版 / 迁移自 无</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/规则卡/[DOCS-003] AI 指令文件标准.html"><div class="dir">← 上一篇</div><div class="ttl">[DOCS-003] AI 指令文件标准</div></a><a class="next" href="../../../../docs/html/10_规范/规则卡/[DOCS-005] 文档实现状态标注与校验.html"><div class="dir">下一篇 →</div><div class="ttl">[DOCS-005] 文档实现状态标注与校验</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

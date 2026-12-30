@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-GIT-003] Git 自动化治理规范.md -->
 <title>[DESIGN-GIT-003] Git 规范与自动化治理 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -43,7 +44,7 @@
 <table><thead><tr><th>Type</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td><code>feat</code></td><td>新功能</td><td><code>feat(gateway): 新增 DeepSeek 适配器</code></td></tr><tr><td><code>fix</code></td><td>修复 bug</td><td><code>fix(cli): 修复中文别名匹配失败</code></td></tr><tr><td><code>docs</code></td><td>文档更新</td><td><code>docs: 更新 CONTRIBUTING.md</code></td></tr><tr><td><code>style</code></td><td>代码格式（不影响功能）</td><td><code>style: 统一单引号风格</code></td></tr><tr><td><code>refactor</code></td><td>重构（不新增功能/修复 bug）</td><td><code>refactor(services): 拆分 aiGateway</code></td></tr><tr><td><code>perf</code></td><td>性能优化</td><td><code>perf: 优化 RAG 检索速度</code></td></tr><tr><td><code>test</code></td><td>测试相关</td><td><code>test: 补充 gateway 单测</code></td></tr><tr><td><code>chore</code></td><td>构建/工具/依赖变更</td><td><code>chore: 升级 pnpm 到 10.18</code></td></tr><tr><td><code>ci</code></td><td>CI/CD 配置</td><td><code>ci: 添加 PR 安全门禁</code></td></tr><tr><td><code>revert</code></td><td>回滚</td><td><code>revert: 回滚 feat(gateway)</code></td></tr></tbody></table>
 <h3 id="2-3-scope-范围-可选">2.3 Scope 范围（可选）<a class="anchor" href="#2-3-scope-范围-可选" aria-label="锚点">#</a></h3>
 <p>按模块/目录命名：</p>
-<table><thead><tr><th>Scope</th><th>对应目录</th></tr></thead><tbody><tr><td><code>cli</code></td><td><code>services/backend/src/cli/</code></td></tr><tr><td><code>gateway</code></td><td><code>services/backend/src/services/gateway/</code></td></tr><tr><td><code>backend</code></td><td><code>services/backend/</code></td></tr><tr><td><code>frontend</code></td><td><code>apps/ai-frontend/</code></td></tr><tr><td><code>desktop</code></td><td><code>apps/khyos-desktop/</code></td></tr><tr><td><code>mobile</code></td><td><code>apps/khy-os-client-app/</code></td></tr><tr><td><code>kernel</code></td><td><code>kernel/</code></td></tr><tr><td><code>platform</code></td><td><code>platform/</code></td></tr><tr><td><code>docs</code></td><td><code>docs/</code></td></tr><tr><td><code>scripts</code></td><td><code>scripts/</code></td></tr><tr><td><code>ext</code></td><td><code>extensions/</code></td></tr></tbody></table>
+<table><thead><tr><th>Scope</th><th>对应目录</th></tr></thead><tbody><tr><td><code>cli</code></td><td><code>services/backend/src/cli/</code></td></tr><tr><td><code>gateway</code></td><td><code>services/backend/src/services/gateway/</code></td></tr><tr><td><code>backend</code></td><td><code>services/backend/</code></td></tr><tr><td><code>frontend</code></td><td><code>apps/ai-frontend/</code></td></tr><tr><td><code>desktop</code></td><td><code>desktop/</code></td></tr><tr><td><code>mobile</code></td><td><code>apps/khy-os-client-app/</code></td></tr><tr><td><code>kernel</code></td><td><code>kernel/</code></td></tr><tr><td><code>platform</code></td><td><code>platform/</code></td></tr><tr><td><code>docs</code></td><td><code>docs/</code></td></tr><tr><td><code>scripts</code></td><td><code>core/scripts/</code></td></tr><tr><td><code>ext</code></td><td><code>extensions/</code></td></tr></tbody></table>
 <h3 id="2-4-描述规范">2.4 描述规范<a class="anchor" href="#2-4-描述规范" aria-label="锚点">#</a></h3>
 <p><strong>中文 + 动词前置 + 一句话说完</strong>：</p>
 <pre><code class="language-bash">&lt;!-- IMPL-STATUS: todo --&gt;
@@ -172,7 +173,7 @@ PATTERN=<span class="hljs-string">&quot;^(feat|fix|docs|style|refactor|perf|test
   <span class="hljs-built_in">exit</span> 1
 <span class="hljs-keyword">fi</span></code></pre>
 <h3 id="5-2-commit-message-检查脚本">5.2 Commit Message 检查脚本<a class="anchor" href="#5-2-commit-message-检查脚本" aria-label="锚点">#</a></h3>
-<p>创建 <code>scripts/ci/check-commit-message.js</code>：</p>
+<p>创建 <code>core/scripts/ci/check-commit-message.js</code>：</p>
 <pre><code class="language-javascript"><span class="hljs-meta">#!/usr/bin/env node</span>
 <span class="hljs-comment">/**
  * 检查 commit message 是否符合规范
@@ -209,7 +210,7 @@ PATTERN=<span class="hljs-string">&quot;^(feat|fix|docs|style|refactor|perf|test
 
 <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;✓ Commit message 格式正确&#x27;</span>);</code></pre>
 <h3 id="5-3-临时文件清理脚本">5.3 临时文件清理脚本<a class="anchor" href="#5-3-临时文件清理脚本" aria-label="锚点">#</a></h3>
-<p>创建 <code>scripts/maintenance/clean-temp.js</code>：</p>
+<p>创建 <code>core/scripts/maintenance/clean-temp.js</code>：</p>
 <pre><code class="language-javascript"><span class="hljs-meta">#!/usr/bin/env node</span>
 <span class="hljs-comment">/**
  * 清理临时文件
@@ -337,7 +338,7 @@ build/
 <ul><li>[ ] 版本同步检查</li><li>[ ] Agent 规则检查</li><li>[ ] 叶子契约检查</li><li>[ ] 架构债务检查</li><li>[ ] 仓库布局检查</li><li>[ ] 治理规则检查</li><li>[ ] 模式覆盖检查</li><li>[ ] Node/Python 语法检查</li><li>[ ] 依赖漏洞扫描</li><li>[ ] 密钥扫描</li></ul>
 <h3 id="8-3-定期清理-每周">8.3 定期清理（每周）<a class="anchor" href="#8-3-定期清理-每周" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash"><span class="hljs-comment"># 清理临时文件</span>
-node scripts/maintenance/clean-temp.js --apply
+node core/scripts/maintenance/clean-temp.js --apply
 
 <span class="hljs-comment"># 清理已合并的本地分支</span>
 git branch --merged master | grep -v <span class="hljs-string">&quot;master&quot;</span> | xargs git branch -d
@@ -385,7 +386,7 @@ git checkout -b fix/456-alias-conflict
 git checkout -b hotfix/critical-auth-bug</code></pre>
 <h3 id="清理命令">清理命令<a class="anchor" href="#清理命令" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash"><span class="hljs-comment"># 清理临时文件</span>
-node scripts/maintenance/clean-temp.js --apply
+node core/scripts/maintenance/clean-temp.js --apply
 
 <span class="hljs-comment"># 清理已合并分支</span>
 git branch --merged master | grep -v <span class="hljs-string">&quot;master&quot;</span> | xargs git branch -d
@@ -394,7 +395,7 @@ git branch --merged master | grep -v <span class="hljs-string">&quot;master&quot
 git fetch --prune</code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-GIT/[DESIGN-GIT-002] Commit Message 规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-GIT-002] Commit Message 规范</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-GIT/[DESIGN-GIT-004] 提交时机规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-GIT-004] 提交时机规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

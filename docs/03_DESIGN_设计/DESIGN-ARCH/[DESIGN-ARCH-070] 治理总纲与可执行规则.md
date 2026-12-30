@@ -5,15 +5,15 @@
 
 > **定位**：本文件是既有治理规则的索引与缺口登记，不替代或推翻 `[DESIGN-ARCH-068]`、协议契约、维护映射表及现有 CI 脚本。发生冲突时，已声明为单一真源的原文优先；本文件在「未决冲突」登记差异和建议裁决，裁决权保留给维护者。
 >
-> **适用边界**：本文件只治理仓库结构、维护记忆、工具登记、内部消息与 API 契约；不在此处新增运行时业务逻辑。机械可判定的条款由 `node scripts/ci/check-gov-rules.js`、`npm run check:layout` 或既有专项守卫执行。
+> **适用边界**：本文件只治理仓库结构、维护记忆、工具登记、内部消息与 API 契约；不在此处新增运行时业务逻辑。机械可判定的条款由 `node core/scripts/ci/check-gov-rules.js`、`npm run check:layout` 或既有专项守卫执行。
 
 ## 0. 审计矩阵：板块 × 已有规则 × 校验方式
 
 | 板块 | 已有规则/真源 | 已有校验方式 | 空白或待工具化 |
 |---|---|---|---|
-| MOD | `[DESIGN-ARCH-068]` 定义 L0–L6、横切层、依赖方向、根目录和任务入口命名 | `npm run check:layout`；`scripts/ci/check-repo-layout.js` | 新五板块名称不是既有正式分类；跨 workspace 深层引用与 unresolved require 仍为基线债务 |
+| MOD | `[DESIGN-ARCH-068]` 定义 L0–L6、横切层、依赖方向、根目录和任务入口命名 | `npm run check:layout`；`core/scripts/ci/check-repo-layout.js` | 新五板块名称不是既有正式分类；跨 workspace 深层引用与 unresolved require 仍为基线债务 |
 | MEM | ACP `context.share.scope` 区分 `session`/`persistent`；`AGENTS.md` 指向 `.ai/MAP.md`、`.ai/CONTEXT.yaml`、`.ai/GUARDS.md` | 无针对记忆生命周期的统一守卫 | 三份 `.ai` 元数据当前缺失；无单一读写入口或清理契约 |
-| TOOL | `[DESIGN-ARCH-069]` 的目录+`khy.extension.json` 契约；工具注册表与 `toolContract` | `npm run check:layout`；`node scripts/ci/check-tool-contract.js` | 跨工具权限、升级和废弃流程尚无统一条款/守卫 |
+| TOOL | `[DESIGN-ARCH-069]` 的目录+`khy.extension.json` 契约；工具注册表与 `toolContract` | `npm run check:layout`；`node core/scripts/ci/check-tool-contract.js` | 跨工具权限、升级和废弃流程尚无统一条款/守卫 |
 | ACP | `acp-message.schema.json`、`acpTransport.js`、JSON-RPC 2.0 错误码与方法枚举 | ACP transport 测试、JSON schema 检查 | 无版本/trace/deadline/idempotency 元数据；schema 与 response 形式不一致 |
 | API | gateway `_responseBuilder`、`gatewayErrorClassifier`、管理 HTTP/SSE/WS 与兼容 API | 路由/服务各自测试；`validate-protocol-contracts.js` | 无统一 OpenAPI、版本与弃用政策、统一外部错误信封 |
 
@@ -23,8 +23,8 @@
 |---|---|---|---|---|
 | GOV-MOD-001 | 新文件必须放入 `[DESIGN-ARCH-068]` 定义的 L0–L6 或横切层；未登记顶层目录不得承载代码或文档。 | 仓库根及全部新增路径 | 新建根级 `frontend/` 保存运行时代码。 | `npm run check:layout` 的 `layer-registry` |
 | GOV-MOD-002 | 跨层依赖必须属于 `[DESIGN-ARCH-068]` 白名单；禁止层不得用深层相对导入绕过边界。 | L0–L6 运行时源码 | `apps/` 直接 require `software/` 源文件。 | `npm run check:layout` 的 `cross-layer-require`；存量基线 |
-| GOV-MOD-003 | 新增根任务入口必须遵循 `<域>:<动作>[:<变体>]`，并解析到已存在脚本。 | 根 `package.json` 的 scripts | `check:foo` 指向不存在的 `scripts/ci/foo.js`。 | `GOV-TOOL-004`；`check:layout` 的 `dangling-task` |
-| GOV-MOD-004 | 治理总纲必须保留 MOD、MEM、TOOL、ACP、API 五个板块，作为会话首屏可发现入口。 | 本文档 | 删除 `## GOV-API`。 | `node scripts/ci/check-gov-rules.js` |
+| GOV-MOD-003 | 新增根任务入口必须遵循 `<域>:<动作>[:<变体>]`，并解析到已存在脚本。 | 根 `package.json` 的 scripts | `check:foo` 指向不存在的 `core/scripts/ci/foo.js`。 | `GOV-TOOL-004`；`check:layout` 的 `dangling-task` |
+| GOV-MOD-004 | 治理总纲必须保留 MOD、MEM、TOOL、ACP、API 五个板块，作为会话首屏可发现入口。 | 本文档 | 删除 `## GOV-API`。 | `node core/scripts/ci/check-gov-rules.js` |
 
 ## 2. GOV-MEM — 记忆与维护元数据
 
@@ -40,10 +40,10 @@
 | 规则 ID | 一句话规则 | 适用范围 | 反例 | 校验方式 |
 |---|---|---|---|---|
 | GOV-TOOL-001 | 每个内置扩展必须遵守 `[DESIGN-ARCH-069]` 的一目录一 `khy.extension.json`，删除目录即卸载。 | `extensions/` | 两个扩展共用一个 manifest。 | `npm run check:layout` 的 `extension-contract` |
-| GOV-TOOL-002 | 工具注册条目必须通过名称归一、风险/类别和输入 schema 契约，避免解析顺序改变行为。 | 工具注册表 | 两个不同风险工具共享同一归一名称。 | `node scripts/ci/check-tool-contract.js` |
+| GOV-TOOL-002 | 工具注册条目必须通过名称归一、风险/类别和输入 schema 契约，避免解析顺序改变行为。 | 工具注册表 | 两个不同风险工具共享同一归一名称。 | `node core/scripts/ci/check-tool-contract.js` |
 | GOV-TOOL-003 | 新工具或扩展必须声明最小权限边界；升级和废弃必须保留兼容期、迁移说明和移除版本。 | 工具、扩展及其 manifest | 直接移除公开工具名且无迁移说明。 | 待工具化：manifest 字段和版本策略尚未冻结 |
-| GOV-TOOL-004 | 每个根 `check:*` 入口中引用的 `scripts/ci/` 脚本必须存在。 | 根 `package.json` | `check:missing` 指向 `scripts/ci/missing.js`。 | `node scripts/ci/check-gov-rules.js` |
-| GOV-TOOL-005 | 治理检查必须同时在根 `check:structure` 和 PR gate 注册，避免本地/CI 任一侧失联。 | `package.json`、`.github/workflows/pr-gate.yml` | 只新增脚本但未纳入 CI。 | `node scripts/ci/check-gov-rules.js` |
+| GOV-TOOL-004 | 每个根 `check:*` 入口中引用的 `core/scripts/ci/` 脚本必须存在。 | 根 `package.json` | `check:missing` 指向 `core/scripts/ci/missing.js`。 | `node core/scripts/ci/check-gov-rules.js` |
+| GOV-TOOL-005 | 治理检查必须同时在根 `check:structure` 和 PR gate 注册，避免本地/CI 任一侧失联。 | `package.json`、`.github/workflows/pr-gate.yml` | 只新增脚本但未纳入 CI。 | `node core/scripts/ci/check-gov-rules.js` |
 
 ## 4. GOV-ACP — 内部消息与通信契约
 
@@ -79,9 +79,9 @@
 - 修改本文、根治理入口或 PR gate 后运行：
 
 ```powershell
-node scripts/ci/check-gov-rules.js
+node core/scripts/ci/check-gov-rules.js
 npm run check:layout
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
-- 修改治理守卫时，必须同时更新 `scripts/tests/check-gov-rules.test.js`，并用临时 fixture 证明每条新增 error 可使退出码非零。
+- 修改治理守卫时，必须同时更新 `core/scripts/tests/check-gov-rules.test.js`，并用临时 fixture 证明每条新增 error 可使退出码非零。

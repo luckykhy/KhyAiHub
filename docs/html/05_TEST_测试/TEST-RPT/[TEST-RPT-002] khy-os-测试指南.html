@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [TEST-RPT-002] khy-os-测试指南.md -->
 <title>KHY OS 测试文档（中文） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,76 +25,74 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>05_TEST_测试<span class="sep">›</span>TEST-RPT<span class="sep">›</span>KHY OS 测试文档（中文）</div>
       <header class="hero reveal"><h1>KHY OS 测试文档（中文）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-测试文档-中文">KHY OS 测试文档（中文）</a></li><li class="lvl-2"><a href="#1-测试分类">1. 测试分类</a></li><li class="lvl-3"><a href="#1-1-单元测试">1.1 单元测试</a></li><li class="lvl-3"><a href="#1-2-api-冒烟测试">1.2 API 冒烟测试</a></li><li class="lvl-3"><a href="#1-3-静态质量检查">1.3 静态质量检查</a></li><li class="lvl-3"><a href="#1-4-手工验收">1.4 手工验收</a></li><li class="lvl-2"><a href="#2-常用测试命令">2. 常用测试命令</a></li><li class="lvl-3"><a href="#2-1-全量测试">2.1 全量测试</a></li><li class="lvl-3"><a href="#2-2-单元测试">2.2 单元测试</a></li><li class="lvl-3"><a href="#2-3-api-冒烟测试">2.3 API 冒烟测试</a></li><li class="lvl-3"><a href="#2-4-静态检查">2.4 静态检查</a></li><li class="lvl-2"><a href="#3-单元测试说明">3. 单元测试说明</a></li><li class="lvl-2"><a href="#4-api-冒烟测试说明">4. API 冒烟测试说明</a></li><li class="lvl-2"><a href="#5-推荐测试顺序">5. 推荐测试顺序</a></li><li class="lvl-3"><a href="#5-1-提交前">5.1 提交前</a></li><li class="lvl-3"><a href="#5-2-发布前">5.2 发布前</a></li><li class="lvl-2"><a href="#6-常见失败定位">6. 常见失败定位</a></li><li class="lvl-3"><a href="#6-1-单元测试失败">6.1 单元测试失败</a></li><li class="lvl-3"><a href="#6-2-api-测试失败">6.2 API 测试失败</a></li><li class="lvl-3"><a href="#6-3-静态检查失败">6.3 静态检查失败</a></li><li class="lvl-2"><a href="#7-相关技术">7. 相关技术</a></li><li class="lvl-2"><a href="#8-相关文档">8. 相关文档</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-测试文档-中文">KHY OS 测试文档（中文）</a></li><li class="lvl-2"><a href="#为什么测试分四层">为什么测试分四层</a></li><li class="lvl-2"><a href="#1-测试分类">1. 测试分类</a></li><li class="lvl-3"><a href="#1-1-单元测试-jest">1.1 单元测试（jest）</a></li><li class="lvl-3"><a href="#1-2-静态质量检查">1.2 静态质量检查</a></li><li class="lvl-3"><a href="#1-3-手工验收">1.3 手工验收</a></li><li class="lvl-2"><a href="#2-常用测试命令">2. 常用测试命令</a></li><li class="lvl-3"><a href="#2-1-全量测试">2.1 全量测试</a></li><li class="lvl-3"><a href="#2-2-后端-jest">2.2 后端 jest</a></li><li class="lvl-3"><a href="#2-3-后端-node-test">2.3 后端 node:test</a></li><li class="lvl-3"><a href="#2-4-守卫与静态检查">2.4 守卫与静态检查</a></li><li class="lvl-2"><a href="#3-测试环境要求">3. 测试环境要求</a></li><li class="lvl-2"><a href="#4-api-冒烟测试">4. API 冒烟测试</a></li><li class="lvl-2"><a href="#5-推荐测试顺序">5. 推荐测试顺序</a></li><li class="lvl-3"><a href="#5-1-提交前">5.1 提交前</a></li><li class="lvl-3"><a href="#5-2-发布前">5.2 发布前</a></li><li class="lvl-2"><a href="#6-常见失败定位">6. 常见失败定位</a></li><li class="lvl-3"><a href="#6-1-单元测试失败">6.1 单元测试失败</a></li><li class="lvl-3"><a href="#6-2-api-测试失败">6.2 API 测试失败</a></li><li class="lvl-3"><a href="#6-3-静态检查失败">6.3 静态检查失败</a></li><li class="lvl-2"><a href="#7-相关技术">7. 相关技术</a></li><li class="lvl-2"><a href="#8-相关文档">8. 相关文档</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- 文档分类: TEST-RPT-002 | 阶段: 测试 | 原路径: docs/指南/khy-os-测试指南.md --&gt;</p>
 <h1 id="khy-os-测试文档-中文">KHY OS 测试文档（中文）<a class="anchor" href="#khy-os-测试文档-中文" aria-label="锚点">#</a></h1>
 <p>本文档说明 KHY OS 的测试分层、执行方式、依赖环境和排查思路。</p>
+<h2 id="为什么测试分四层">为什么测试分四层<a class="anchor" href="#为什么测试分四层" aria-label="锚点">#</a></h2>
+<p>Khy-OS 的故障半径很大：一个模型适配器写错，用户的对话就全挂；一个打包裁剪漏了目录，用户装完就启动失败。所以测试按「故障半径」分层——越往外层越贴近用户真实路径，越内层跑得越快：</p>
+<table><thead><tr><th>层</th><th>防的是什么业务问题</th><th>跑多快</th><th>什么时候跑</th></tr></thead><tbody><tr><td>单元测试（jest）</td><td>核心业务逻辑算错：任务编排、路由、服务层</td><td>快</td><td>每次改代码</td></tr><tr><td>node:test</td><td>Node 原生契约：CLI 行为、叶子模块</td><td>快</td><td>每次改代码</td></tr><tr><td>静态检查（守卫）</td><td>版本漂移、硬编码、密钥泄露、层级违规</td><td>极快（秒级）</td><td>每次提交前</td></tr><tr><td>手工验收（doctor）</td><td>真实使用路径：首次启动、管理页、移动端</td><td>慢</td><td>发布前</td></tr></tbody></table>
+<blockquote><p>更新于 2026-12-29，对齐当前仓库结构（<code>core/runtime/node/backend/</code>）与 npm script 入口。</p></blockquote>
 <h2 id="1-测试分类">1. 测试分类<a class="anchor" href="#1-测试分类" aria-label="锚点">#</a></h2>
-<h3 id="1-1-单元测试">1.1 单元测试<a class="anchor" href="#1-1-单元测试" aria-label="锚点">#</a></h3>
+<h3 id="1-1-单元测试-jest">1.1 单元测试（jest）<a class="anchor" href="#1-1-单元测试-jest" aria-label="锚点">#</a></h3>
 <p>目标：验证核心业务逻辑、任务编排、路由与服务层。</p>
-<p>当前主要由以下套件组成：</p>
-<ul><li><code>services/backend/tests/services/largeTaskRuntimeStore.test.js</code></li><li><code>services/backend/tests/services/largeTaskOrchestrator.test.js</code></li><li><code>services/backend/tests/services/largeTaskWorkerService.test.js</code></li><li><code>services/backend/tests/routes/largeTasks.route.test.js</code></li></ul>
-<h3 id="1-2-api-冒烟测试">1.2 API 冒烟测试<a class="anchor" href="#1-2-api-冒烟测试" aria-label="锚点">#</a></h3>
-<p>目标：确认后端健康检查和错误路由行为正常。</p>
-<p>当前脚本：</p>
-<ul><li><code>API_tests/test_health.sh</code></li></ul>
-<h3 id="1-3-静态质量检查">1.3 静态质量检查<a class="anchor" href="#1-3-静态质量检查" aria-label="锚点">#</a></h3>
+<p>执行入口：</p>
+<pre><code class="language-bash">npm <span class="hljs-built_in">test</span> --workspace core/runtime/node/backend          <span class="hljs-comment"># jest 全量</span>
+npm run <span class="hljs-built_in">test</span>:node --workspace core/runtime/node/backend  <span class="hljs-comment"># node:test 全量</span></code></pre>
+<p>单文件跑法（不为每个场景登记入口）：</p>
+<pre><code class="language-bash">npm run <span class="hljs-built_in">test</span>:one --workspace core/runtime/node/backend -- &lt;测试文件路径&gt;</code></pre>
+<h3 id="1-2-静态质量检查">1.2 静态质量检查<a class="anchor" href="#1-2-静态质量检查" aria-label="锚点">#</a></h3>
 <p>目标：在提交或发布前发现版本、语法和规则问题。</p>
-<p>当前检查：</p>
-<ul><li>版本同步</li><li>Node 语法</li><li>Python 语法</li><li>Agent 规则</li><li>质量门禁总检</li></ul>
-<h3 id="1-4-手工验收">1.4 手工验收<a class="anchor" href="#1-4-手工验收" aria-label="锚点">#</a></h3>
+<p>当前��查（由根 <code>package.json</code> 登记，<code>check:*</code> 入口超过 200 个）：</p>
+<ul><li>版本同步：<code>npm run check:version-sync</code></li><li>Node 语法：<code>npm run check:node-syntax</code></li><li>Python 语法：<code>npm run check:python-syntax</code></li><li>Agent 规则：<code>npm run check:agent-rules</code></li><li>质量门禁总检：<code>npm run check:quality-gates</code></li><li>三守卫：<code>npm run check:change-safety</code> / <code>check:agent-rules</code> / <code>check-repo-layout</code>（须在仓库根跑）</li></ul>
+<h3 id="1-3-手工验收">1.3 手工验收<a class="anchor" href="#1-3-手工验收" aria-label="锚点">#</a></h3>
 <p>目标：验证真实使用路径是否正常，尤其是 Windows 管理页和首次启动流程。</p>
 <p>常见验收项：</p>
 <ul><li><code>khy doctor</code></li><li><code>khy gateway status</code></li><li><code>khy guanli</code></li><li><code>khy db status</code></li></ul>
 <h2 id="2-常用测试命令">2. 常用测试命令<a class="anchor" href="#2-常用测试命令" aria-label="锚点">#</a></h2>
 <h3 id="2-1-全量测试">2.1 全量测试<a class="anchor" href="#2-1-全量测试" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">./run_tests.sh</code></pre>
-<h3 id="2-2-单元测试">2.2 单元测试<a class="anchor" href="#2-2-单元测试" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">bash unit_tests/run_unit_tests.sh</code></pre>
-<h3 id="2-3-api-冒烟测试">2.3 API 冒烟测试<a class="anchor" href="#2-3-api-冒烟测试" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">bash API_tests/run_api_tests.sh</code></pre>
-<h3 id="2-4-静态检查">2.4 静态检查<a class="anchor" href="#2-4-静态检查" aria-label="锚点">#</a></h3>
+<pre><code class="language-bash">npm run <span class="hljs-built_in">test</span>:all        <span class="hljs-comment"># scripts + docs + backend（根 package.json 聚合入口）</span></code></pre>
+<h3 id="2-2-后端-jest">2.2 后端 jest<a class="anchor" href="#2-2-后端-jest" aria-label="锚点">#</a></h3>
+<pre><code class="language-bash">npm <span class="hljs-built_in">test</span> --workspace core/runtime/node/backend</code></pre>
+<h3 id="2-3-后端-node-test">2.3 后端 node:test<a class="anchor" href="#2-3-后端-node-test" aria-label="锚点">#</a></h3>
+<pre><code class="language-bash">npm run <span class="hljs-built_in">test</span>:node --workspace core/runtime/node/backend</code></pre>
+<h3 id="2-4-守卫与静态检查">2.4 守卫与静态检查<a class="anchor" href="#2-4-守卫与静态检查" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash">npm run check:version-sync
 npm run check:node-syntax
 npm run check:python-syntax
 npm run check:agent-rules
-npm run check:quality-gates</code></pre>
-<h2 id="3-单元测试说明">3. 单元测试说明<a class="anchor" href="#3-单元测试说明" aria-label="锚点">#</a></h2>
-<p><code>unit_tests/run_unit_tests.sh</code> 会通过 <code>docker compose run</code> 在隔离容器中执行测试，默认会重新安装后端依赖并运行 Jest 套件。</p>
-<p>因此需要：</p>
-<ul><li>本机已安装 Docker / Docker Compose</li><li>后端镜像可构建</li><li>终端具备 <code>docker compose</code> 命令</li></ul>
+npm run check:quality-gates
+npm run rules:gate      <span class="hljs-comment"># 规则门（pr 档；commit 档更快）</span></code></pre>
+<h2 id="3-测试环境要求">3. 测试环境要求<a class="anchor" href="#3-测试环境要求" aria-label="锚点">#</a></h2>
+<ul><li>Node.js ≥ 20.18.1（<code>core/runtime/node/backend/package.json</code> 的 engines 约束）</li><li>Python ≥ 3.8（<code>pyproject.toml</code> 的 <code>requires-python</code>）</li><li>pnpm 10.18.0（根 <code>package.json</code> 的 <code>packageManager</code>，经 corepack 启用）</li><li>首次跑测试前须执行 <code>npm run install:core</code>（只装运行时最小闭包）</li></ul>
 <p>如果失败，优先检查：</p>
-<ul><li>Docker 是否已启动</li><li><code>services/backend/Dockerfile</code> 是否可正常构建</li><li>本地是否存在阻塞端口或损坏缓存</li></ul>
-<h2 id="4-api-冒烟测试说明">4. API 冒烟测试说明<a class="anchor" href="#4-api-冒烟测试说明" aria-label="锚点">#</a></h2>
-<p><code>API_tests/test_health.sh</code> 会检查两件事：</p>
-<ol><li><code>GET /health</code> 返回 <code>200</code> 或 <code>503</code></li><li>不存在的路由返回 <code>404</code></li></ol>
-<p>默认地址：</p>
-<ul><li><code>http://127.0.0.1:${BACKEND_PORT:-13000}</code></li></ul>
-<p>需要的工具：</p>
-<ul><li><code>curl</code></li><li>已运行的后端服务</li></ul>
-<p>如果测试失败，优先确认：</p>
-<ul><li><code>khy gateway status</code></li><li><code>docker compose ps</code></li><li><code>BACKEND_PORT</code> 是否与实际端口一致</li></ul>
+<ul><li>Node 版本是否满足 engines 约束</li><li><code>npm run install:core</code> 是否成功（<code>--frozen-lockfile</code> 要求锁文件与 package.json 同步）</li><li>Windows 上 PATH 是否含便携 Node（<code>khy.bat</code> 会自动探测 fnm/nvm/Volta/Program Files）</li></ul>
+<h2 id="4-api-冒烟测试">4. API 冒烟测试<a class="anchor" href="#4-api-冒烟测试" aria-label="锚点">#</a></h2>
+<p>后端启动后可直接验证：</p>
+<pre><code class="language-bash">curl -fsS http://127.0.0.1:13000/health    <span class="hljs-comment"># Docker 部署；源码运行用 PORT 环境变量</span></code></pre>
+<p>检查两件事：</p>
+<ol><li><code>GET /health</code> 返回 <code>200</code></li><li>不存在的路由返回 <code>404</code></li></ol>
 <h2 id="5-推荐测试顺序">5. 推荐测试顺序<a class="anchor" href="#5-推荐测试顺序" aria-label="锚点">#</a></h2>
 <h3 id="5-1-提交前">5.1 提交前<a class="anchor" href="#5-1-提交前" aria-label="锚点">#</a></h3>
-<ol><li><code>npm run check:version-sync</code></li><li><code>npm run check:node-syntax</code></li><li><code>npm run check:python-syntax</code></li><li><code>npm run check:agent-rules</code></li><li><code>bash API_tests/run_api_tests.sh</code></li></ol>
+<ol><li><code>node --check &lt;改动文件&gt;</code>（语法快检）</li><li><code>npm run check:version-sync</code></li><li><code>npm run check:node-syntax</code></li><li><code>npm run check:python-syntax</code></li><li><code>npm run check:agent-rules --changed</code></li><li><code>npm run check:change-safety --changed</code></li><li><code>npm run check:repo-layout</code></li></ol>
 <h3 id="5-2-发布前">5.2 发布前<a class="anchor" href="#5-2-发布前" aria-label="锚点">#</a></h3>
-<ol><li><code>npm run check:quality-gates</code></li><li><code>./run_tests.sh</code></li><li>Windows 上手工验证一次 <code>khy guanli</code></li></ol>
+<ol><li><code>npm run check:quality-gates</code></li><li><code>npm test --workspace core/runtime/node/backend</code></li><li><code>khy doctor</code></li><li>Windows 上手工验证一次 <code>khy guanli</code></li></ol>
 <h2 id="6-常见失败定位">6. 常见失败定位<a class="anchor" href="#6-常见失败定位" aria-label="锚点">#</a></h2>
 <h3 id="6-1-单元测试失败">6.1 单元测试失败<a class="anchor" href="#6-1-单元测试失败" aria-label="锚点">#</a></h3>
-<ul><li>查看失败套件日志</li><li>检查容器内依赖是否安装完整</li><li>检查测试是否依赖未启动服务</li></ul>
+<ul><li>查看失败套件日志（jest 输出或 <code>node --test</code> TAP 输出）</li><li>检查 <code>node_modules</code> 是否完整（<code>npm run install:core</code> 是否成功）</li><li>检查测试是否依赖未启动服务（部分集成测试需后端在跑）</li></ul>
 <h3 id="6-2-api-测试失败">6.2 API 测试失败<a class="anchor" href="#6-2-api-测试失败" aria-label="锚点">#</a></h3>
-<ul><li>检查后端是否已启动</li><li>检查端口是否被别的服务占用</li><li>检查 <code>/health</code> 返回体是否仍符合约定</li></ul>
+<ul><li>检查后端是否已启动（<code>khy gateway status</code>）</li><li>检查端口是否被别的服务占用（<code>PORT</code> 环境变量或 <code>KHY_HTTP_PORT</code>）</li><li>检查 <code>/health</code> 返回体是否仍符合约定</li></ul>
 <h3 id="6-3-静态检查失败">6.3 静态检查失败<a class="anchor" href="#6-3-静态检查失败" aria-label="锚点">#</a></h3>
-<ul><li>版本不一致时先修复：<code>platform/khy_platform/__init__.py</code>、<code>pyproject.toml</code>、<code>services/backend/package.json</code></li><li>语法检查失败时先修复对应文件语法</li><li>规则检查失败时先修复硬编码、模糊状态文本、超时逻辑等问题</li></ul>
+<ul><li>版本不一致时先修复：<code>pyproject.toml</code>、<code>core/works/ship/npm/package.json</code>、<code>core/runtime/node/backend/package.json</code>（G1 四源须一致）</li><li>语法检查失败时先修复对应文件语法</li><li>规则检查失败时先修复硬编码、模糊状态文本、超时逻辑等问题</li></ul>
 <h2 id="7-相关技术">7. 相关技术<a class="anchor" href="#7-相关技术" aria-label="锚点">#</a></h2>
 <p>测试中常用到的技术/工具包括：</p>
-<ul><li>Bash</li><li>Docker Compose</li><li>curl</li><li>Jest</li><li>Node.js</li><li>Python</li><li>GitHub Actions / CI 脚本</li></ul>
+<ul><li>Jest（后端单元测试）</li><li>node:test（Node.js 原生测试运行器）</li><li>pnpm（workspace 包管理）</li><li>curl（API 冒烟）</li><li>GitHub Actions / CI 脚本（<code>.github/workflows/pr-gate.yml</code>）</li></ul>
 <h2 id="8-相关文档">8. 相关文档<a class="anchor" href="#8-相关文档" aria-label="锚点">#</a></h2>
-<ul><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-011] khy-os-学习指南.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-022] pip-安装布局参考.md</code></li></ul>
+<ul><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-027] 快速开始.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-028] 环境要求.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-174] 任务入口总表.md</code></li><li><code>docs/10_规范/registry/RULES-REGISTRY.json</code>（规则真源，门成员资格由此派生）</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/05_TEST_测试/TEST-RPT/[TEST-RPT-001] 验收不合规-2026-05-16.html"><div class="dir">← 上一篇</div><div class="ttl">Khy-OS 不合格情况记录（2026-05-16）</div></a><a class="next" href="../../../../docs/html/05_TEST_测试/TEST-RPT/[TEST-RPT-003] windows-ui-聊天回归报告模板.html"><div class="dir">下一篇 →</div><div class="ttl">Windows UI Chat 回归执行记录模板</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

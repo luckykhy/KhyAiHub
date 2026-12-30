@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-136] 零尝试失败被误报为钉选抑制的修复方案.md -->
 <title>[DESIGN-ARCH-136] 零尝试失败被误报为「钉选抑制」的修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -137,8 +138,8 @@ GATEWAY_PREFERRED_STRICT=true</code></pre>
 <p><code>.env</code> 保持 <code>api</code> + <code>true</code> 且 <code>api</code> 通道不可用 → TUI 输入任意消息 →</p>
 <ul><li><strong>修前</strong>：<code>[NONE]</code> + <code>路由: 钉选 strict(GATEWAY_PREFERRED_ADAPTER=api),本轮不回退</code></li><li><strong>修后</strong>：<code>[NO_ATTEMPT]</code> + <strong>无</strong>路由行 + hint 指向&quot;通道注册表为空或全部未启用&quot;</li></ul>
 <h3 id="7-3-关联门禁">7.3 关联门禁<a class="anchor" href="#7-3-关联门禁" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">node scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/cliFailureEnvelope.js
-node scripts/ci/check-tui-gates.js          <span class="hljs-comment"># 比改动前后 counts 零漂移（新增 0 个 KHY_* token）</span>
+<pre><code class="language-bash">node core/scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/cliFailureEnvelope.js
+node core/scripts/ci/check-tui-gates.js          <span class="hljs-comment"># 比改动前后 counts 零漂移（新增 0 个 KHY_* token）</span>
 npm run check:changed</code></pre>
 <blockquote><p><code>cliFailureEnvelope.js</code> 是纯叶子（零 IO、确定性、绝不抛）；改动后须过叶子契约门。<br><strong><code>check-tui-gates.js</code> 不带参数会报 &quot;No target files found&quot;</strong>（要 <code>--changed</code> 或显式路径），别误判成 PASS。</p></blockquote>
 <hr>
@@ -160,7 +161,7 @@ npm run check:changed</code></pre>
 <h3 id="9-2-与方案的偏离-逐条给原因">9.2 与方案的偏离（逐条给原因）<a class="anchor" href="#9-2-与方案的偏离-逐条给原因" aria-label="锚点">#</a></h3>
 <ol><li><strong><code>NO_ATTEMPT</code> 挂在「兜底位」，而非方案 §3.1(b) 写的「最高优先级」</strong> —— 照初稿实现会<strong>用新误报换旧误报</strong>：本文件已有一批<strong>不依赖 <code>primaryCause</code></strong> 的分支（auth / rate_limit / server_error / network / timeout / model_not_found / context_length / unavailable），它们只看顶层 <code>errorType</code>。若把 <code>NO_ATTEMPT</code> 提到最前，「零记录但 <code>errorType</code> 明说是认证失败」会被压成「未尝试任何通道」。<strong>正解</strong>：零记录 + 有已知类型信号 → 照实报该类型；零记录 + 无任何信号 → 才报 <code>NO_ATTEMPT</code>。已由 <strong>Z-07</strong> 钉住。</li><li><strong>「零尝试」的计算必须早于 preferred 判定</strong> —— 方案未提。实施时 <strong>Z-08</strong> 暴露：<code>!preferred</code> 早退会直接返回 <code>fallback</code>（<code>attempted</code> 默认 <code>true</code>），等于在另一条分支上把同一个事实丢掉。已改为先算 <code>keys</code>、再判 <code>preferred</code>。</li><li><strong><code>_diagnosticRank</code> 只分档、不在码之间排具体性</strong> —— 方案 §3.2 写「按『码的具体性』序」。实施时判定<strong>无依据</strong>：没有客观标准说「401 比 unavailable 更具体」。落地为四档（有 cause = 100 / <code>NO_ATTEMPT</code> = 2 / 其它无 cause = 1 / <code>NONE</code> = 0），<strong>同档不触发保留</strong>（维持旧的覆盖行为 = 最小惊讶）。<strong>Z-13</strong> 把这个边界写成了断言，函数注释里也说明了「只分档」。</li><li><strong>第 3 期从「新增检测」改为「补强既有告警」</strong> —— 见 §3.3 订正块。</li><li><strong><code>cliFailureEnvelope.test.js</code> 有 1 条断言必须更新</strong> —— 它把<strong>归档行为</strong>写成了规范：「无 attempts 且无信号 → NONE」。该文件在 <code>node --test</code> 下本就红（§8 T-2），但在 CI 的 <strong>jest</strong> 路径（<code>npm test</code>）下是绿的 ⇒ 不改会让 CI 变红。只改断言值并加一行说明，<strong>没有</strong>把它重写成 <code>node:test</code>（§5 明确不混两套 runner）。</li><li><strong>未推荐 <code>khy provider use</code></strong> —— 初稿引用了 <code>.env:32</code> 的说法，但实测该命令只有 <code>cmdc</code> 分支有「写 <code>GATEWAY_PREFERRED_ADAPTER</code>」的直接证据（<code>provider.js:243</code>），通用分支未验证 ⇒ <strong>不把未验证的命令写进用户可见建议</strong>。</li></ol>
 <h3 id="9-3-验收实测">9.3 验收实测<a class="anchor" href="#9-3-验收实测" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>项</th><th>命令</th><th>结果</th></tr></thead><tbody><tr><td>语法</td><td><code>node --check</code> × 7 文件（4 源 + 3 测试）</td><td><strong>7/7 exit=0</strong></td></tr><tr><td>新用例</td><td><code>node --test tests/gateway/cliFailureEnvelopeZeroAttempt.test.js tests/gateway/preferredAdapterIssueStrict.test.js</code></td><td><strong>18/18 绿</strong>（Z-01..Z-13b 共 15 + P-01..P-03 共 3）</td></tr><tr><td>既有套件零回归</td><td>影子复刻 <code>cliFailureEnvelope.test.js</code> 的 <strong>27 条断言</strong>逐条跑（本机未装 jest，见 §8 T-5）</td><td><strong>27/27 绿</strong>（含更新后的那条）</td></tr><tr><td>叶子契约</td><td><code>node scripts/ci/check-leaf-contract.js …/cliFailureEnvelope.js</code></td><td><strong>PASS</strong>（仍零 IO / 确定性 / 不读 <code>process.env</code>）</td></tr><tr><td>门预算棘轮</td><td><code>node scripts/ci/check-tui-gates.js --changed</code></td><td><strong>226 unique（限 220）—— 与改动前基线一致，零漂移</strong>；既有红，非本次引入</td></tr><tr><td>本 bug 直证</td><td>探针逐形状枚举（8 组）</td><td>零尝试 4 组 → <code>[NO_ATTEMPT]</code> 且<strong>渲染不含「路由: 钉选 strict」行</strong>；对照组（有记录）行为逐字节不变</td></tr></tbody></table>
+<table><thead><tr><th>项</th><th>命令</th><th>结果</th></tr></thead><tbody><tr><td>语法</td><td><code>node --check</code> × 7 文件（4 源 + 3 测试）</td><td><strong>7/7 exit=0</strong></td></tr><tr><td>新用例</td><td><code>node --test tests/gateway/cliFailureEnvelopeZeroAttempt.test.js tests/gateway/preferredAdapterIssueStrict.test.js</code></td><td><strong>18/18 绿</strong>（Z-01..Z-13b 共 15 + P-01..P-03 共 3）</td></tr><tr><td>既有套件零回归</td><td>影子复刻 <code>cliFailureEnvelope.test.js</code> 的 <strong>27 条断言</strong>逐条跑（本机未装 jest，见 §8 T-5）</td><td><strong>27/27 绿</strong>（含更新后的那条）</td></tr><tr><td>叶子契约</td><td><code>node core/scripts/ci/check-leaf-contract.js …/cliFailureEnvelope.js</code></td><td><strong>PASS</strong>（仍零 IO / 确定性 / 不读 <code>process.env</code>）</td></tr><tr><td>门预算棘轮</td><td><code>node core/scripts/ci/check-tui-gates.js --changed</code></td><td><strong>226 unique（限 220）—— 与改动前基线一致，零漂移</strong>；既有红，非本次引入</td></tr><tr><td>本 bug 直证</td><td>探针逐形状枚举（8 组）</td><td>零尝试 4 组 → <code>[NO_ATTEMPT]</code> 且<strong>渲染不含「路由: 钉选 strict」行</strong>；对照组（有记录）行为逐字节不变</td></tr></tbody></table>
 <h3 id="9-4-明确不做">9.4 明确不做<a class="anchor" href="#9-4-明确不做" aria-label="锚点">#</a></h3>
 <ul><li><strong>不改 <code>services/backend/.env</code> 的值</strong> —— 用户本机配置，且不入库（改了也修不到别的机器）。第 0 期只给建议。</li><li><strong>不修「证据为何缺失」的具体环节</strong>（§8 T-1 仍未确证）。本方案的目标是让<strong>证据缺失本身可诊断</strong>。</li><li><strong>不给第 3 期加行为级测试</strong> —— <code>_resolvePreferredAdapterIssue</code> <strong>未导出</strong>（经 <code>setGatewayStatusViewDeps</code> 以 DI 注入 <code>gatewayStatusView</code>；实测 <code>exports 命中 = false</code>），其宿主 <code>gateway.js</code> 顶层携带大量 DI 装配。为不扩大导出面（牵动 API 契约门），退化为<strong>源码级守卫</strong>，并在此如实登记该限制。</li><li><strong><code>check:file-ratchet</code> 未在本地跑</strong> —— 需 <code>GIT_BASE_REF</code>，本地 3 分钟未完成（既有已知限制）。新增代码零 <code>console</code> / 零 <code>debugger</code> / 零 <code>TODO</code>，函数与嵌套均在 <code>maxFuncLines 300</code> / <code>maxNesting 6</code> 之内。</li></ul>
 <h3 id="9-5-实施中发现的下一个真问题-已于同日第二轮落地-见-9-6">9.5 ★ 实施中发现的下一个真问题（✓ 已于同日第二轮落地，见 §9.6）<a class="anchor" href="#9-5-实施中发现的下一个真问题-已于同日第二轮落地-见-9-6" aria-label="锚点">#</a></h3>
@@ -182,7 +183,7 @@ npm run check:changed</code></pre>
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-23</td><td>初稿。由 TUI 实机截图触发；9 组形状枚举定位判据；四步触发链 file:line 取证；归因确认非并行会话引入</td></tr><tr><td>2026-09-23</td><td>第 1/2/3 期落地并验证（§9）。<code>NO_ATTEMPT</code> 落在兜底位（偏离见 §9.2-1）；第 3 期改为补强既有告警；发现「告警已报出但未拦住」为下一个真问题（§9.5）</td></tr><tr><td>2026-09-23</td><td>§9.5 落地（§9.6）：启动自检<strong>早已接线</strong>但 TUI 走不到、经典 REPL 看不见 —— 导出 <code>checkGatewayPreferredOnce</code> 轻量单检 + <code>replSession</code> 双路径非阻断预检（TUI 走通知端口缓冲/回放）；新用例 8/8、门预算 226/220 零漂移</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-135] TUI长任务会话中断与压缩不接续修复方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-135] TUI 长任务会话中断与压缩不接续修复方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-137] khyos运行时信息获取规则与读取预算接线方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-137] khyos 运行时信息获取规则与读取预算接线方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -27,7 +27,7 @@
 
 ## 3. 宿主与布局
 
-**宿主：独立应用 `apps/provider-hub/`**（与 `apps/ai-frontend`、`apps/khyos-desktop` 平级的 L3 应用；**不并入、不依赖 khyos-desktop 任何代码/构建链**，自带 Electron 壳与 renderer，独立 `package.json`）。与 khy CLI / khyos-desktop keyManager 共享同一组 SSoT 数据文件（`dataHome` 下 `cc_switch.json` / `api_keys.json` / `custom_providers.json`），三方互不锁死：任意一侧改卡，其余侧重启即见。
+**宿主：独立应用 `apps/provider-hub/`**（与 `apps/ai-frontend`、`desktop` 平级的 L3 应用；**不并入、不依赖 khyos-desktop 任何代码/构建链**，自带 Electron 壳与 renderer，独立 `package.json`）。与 khy CLI / khyos-desktop keyManager 共享同一组 SSoT 数据文件（`dataHome` 下 `cc_switch.json` / `api_keys.json` / `custom_providers.json`），三方互不锁死：任意一侧改卡，其余侧重启即见。
 
 **进程结构**（对齐 khyos-desktop 的 main/preload/renderer 分层，但不复用其 127 RPC 壳）：
 ```
@@ -79,6 +79,6 @@ apps/provider-hub/
 ## 6. 改动面
 
 - **`apps/provider-hub/`（新增独立应用，L3）**：`package.json`（自带依赖，独立 install，不入根 pnpm workspaces——对齐 khyos-desktop 现状）+ `src/{main,preload,renderer}/` ~10 文件 + `tests/` 3 文件
-- `apps/khyos-desktop`：**零改动**（本规范与其 keyManager 互不耦合，仅共享数据文件）
+- `desktop`：**零改动**（本规范与其 keyManager 互不耦合，仅共享数据文件）
 - `services/backend`：**零改动**（工具写入经四级 backend 解析 require 既有 `ccSwitch/appWriters`）
 - 文档：本文档 + 主索引挂链；`check:layout` 需确认 `apps/provider-hub` 目录名符合 L3 命名规约

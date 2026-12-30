@@ -87,7 +87,7 @@
 
 - **首屏**（首个 H2 之前 + 第一个 H2 节）必须答完「这是什么 + 怎么跑」；徽章墙、目录树、长表不得占据首屏。
 - README **不承载**进度、TODO、临时说明。
-- **孪生件必须成对**：有 `.md` 必须有同名 `.html`（由 LAY-5 / `scripts/docs/verify_docs_site.js` 硬门）；
+- **孪生件必须成对**：有 `.md` 必须有同名 `.html`（由 LAY-5 / `core/scripts/docs/verify_docs_site.js` 硬门）；
   **有 `.html` 不得无源**（孤儿孪生属违规）；`.html` 由 `npm run docs:build` 生成，**禁止手改**。
 - 文件名须匹配 `check-repo-layout.js` 的 `README_VARIANT_RE`。
 
@@ -121,8 +121,8 @@
 |---|---|
 | 自动执行器 | **本期无**。规则 `DOCS-004` 的 `gate` = `manual`，执行强度为**人工评审**（诚实登记，不伪造门） |
 | 人工评审清单 | 8 项：禁项（1.1）/ 命令可达 / 路径可达 / 档位节齐备 / 首屏 / 台账污染 / 命名与孪生 / 指针有效性。逐条判据见 `[IMPL-DOC-002]` §5 |
-| 已有的相邻守卫 | LAY-5 孪生：`scripts/docs/verify_docs_site.js`（硬门）· 根目录白名单与命名：`scripts/ci/check-repo-layout.js`（`DOCS-001`） |
-| 机械化子集 | **可复用** `check-agent-docs.js` 的 D3a/D3b/D3d 判据（`npm run` / `khy` 子命令 / 路径可达性），不另写一套。执行器 `scripts/ci/check-readme.js` 的接线清单（含 `check-wiring.js` 的零接线会判 error、P2 棘轮基线、规则卡重生成）见 `[IMPL-DOC-002]` §6 |
+| 已有的相邻守卫 | LAY-5 孪生：`core/scripts/docs/verify_docs_site.js`（硬门）· 根目录白名单与命名：`core/scripts/ci/check-repo-layout.js`（`DOCS-001`） |
+| 机械化子集 | **可复用** `check-agent-docs.js` 的 D3a/D3b/D3d 判据（`npm run` / `khy` 子命令 / 路径可达性），不另写一套。执行器 `core/scripts/ci/check-readme.js` 的接线清单（含 `check-wiring.js` 的零接线会判 error、P2 棘轮基线、规则卡重生成）见 `[IMPL-DOC-002]` §6 |
 | 复现核对方式 | 见 `[IMPL-DOC-002]` §5 |
 
 > **为什么本期不建执行器**：判据先于执行器 —— 执行器若把错误判据写死，会重演

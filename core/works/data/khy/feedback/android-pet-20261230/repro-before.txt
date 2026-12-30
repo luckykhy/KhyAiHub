@@ -1,0 +1,19 @@
+Command:
+flutter test test/khy_pet_test.dart --plain-name "renders the real trademark and the wordmark"
+
+Raw output:
+00:00 +0: loading D:/Portable/1-code/Khyaihub/apk/khy-os-client-app/test/khy_pet_test.dart
+00:00 +0: KhyPetOverlay renders the real trademark and the wordmark
+══╡ EXCEPTION CAUGHT BY RENDERING LIBRARY ╞═════════════════════════════════════════════════════════
+The following assertion was thrown during layout:
+A RenderFlex overflowed by 2.0 pixels on the bottom.
+
+The relevant error-causing widget was:
+  Column
+  Column:file:///D:/Portable/1-code/Khyaihub/apk/khy-os-client-app/lib/ui/widgets/khy_pet.dart:329:14
+
+The overflowing RenderFlex has orientation: Axis.vertical.
+constraints: BoxConstraints(w=118.0, h=184.0)
+size: Size(118.0, 184.0)
+00:01 +0 -1: KhyPetOverlay renders the real trademark and the wordmark [E]
+  Test failed. See exception logs above.

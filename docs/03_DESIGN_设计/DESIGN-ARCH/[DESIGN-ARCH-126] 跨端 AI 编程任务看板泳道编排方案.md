@@ -6,7 +6,7 @@
 
 > **状态**：方案（未施工） · **日期**：2026-09-20 · **参考**：Cline Kanban（research preview）
 > **定位**：本文是「把多执行体（Codex / Claude Code / khy）的 AI 编程任务做成跨端看板」的**设计方案**。
-> 它**不**定义任务执行语义（那是 `largeTaskRuntimeStore` 的真源），**不**定义端入口（那是 `entries/entries.json` 的真源）。
+> 它**不**定义任务执行语义（那是 `largeTaskRuntimeStore` 的真源），**不**定义端入口（那是 `core/entries/entries.json` 的真源）。
 > **一句话**：本方案补的是**呈现层与编排映射**，不是编排引擎。
 
 ---
@@ -70,7 +70,7 @@ Cline Kanban 表面是一个看板 UI，实质是**三个机制的组合**：
 | 执行体注册表 | `services/backend/src/services/agentLauncherRegistry.js` | `AGENT_LAUNCHERS` **8 项**（`kiro` / `cursor` / `claude` / `codex` / `trae` / `opencode` / `warp` / `vscode`），开关 `KHY_AGENT_LAUNCHERS`；**纯叶子**（零 require），可安全被守卫消费。⚠ 2026-09-23：原第 9 项 `windsurf` 随其 IDE 退役下线（存证 `.khy/feedback/windsurf-module-purge-20260923/`） |
 | 计划层真源 | `.ai/hq/PROGRESS.json` | **23 个任务**；`TASK_STATES = ['todo','doing','review','done']`（4 态）；租约 `LEASE_MINUTES=120` |
 | 计划层数据层 | `services/backend/src/cli/hqStore.js` | **1002 行**；`TASK_TRANSITIONS` / `BUG_TRANSITIONS` / 机器 ID / 租约 |
-| 多端真源 | `entries/entries.json` | **8 端**：`desktop`(ready) / `web`(ready) / `web-quant`(ready) / `mobile`(ready) + 4 个 cli 端 |
+| 多端真源 | `core/entries/entries.json` | **8 端**：`desktop`(ready) / `web`(ready) / `web-quant`(ready) / `mobile`(ready) + 4 个 cli 端 |
 | 移动端导航 | `apps/khy-os-client-app/lib/ui/screens/home_shell.dart` | 5 个 `NavigationDestination`（聊天 / Agent / 技能 / 独立 / 设置），**无任务入口** |
 | Web 路由 | `apps/ai-frontend/src/router/index.js` | 无 `/tasks`、无 `/board` |
 | TUI 内联面板 | `services/backend/src/services/taskPanelState.js` | 单进程内存态，**与看板无关，不复用实现** |
@@ -91,7 +91,7 @@ Cline Kanban 表面是一个看板 UI，实质是**三个机制的组合**：
 |---|---|---|---|
 | `largeTaskRuntimeStore` | 单任务的**执行语义**：状态、转移、租约、重试、死信、检查点、幂等 | 只**读**状态与事件 | ✗ 不得新增第 12 个状态；✗ 不得在前端复制 `STATUS_TRANSITIONS` |
 | `routes/largeTasks.js`（29 端点） | 运行时 HTTP 契约 | 复用；**仅新增 1 个只读聚合端点** `/large-tasks/board` | ✗ 不新增任何**写**语义端点 |
-| `entries/entries.json`（8 端） | 端的入口 / 构建 / 产物真源 | 看板作为**能力**落在既有 4 个端上 | ✗ 不新增端条目，不改 `entries.json` |
+| `core/entries/entries.json`（8 端） | 端的入口 / 构建 / 产物真源 | 看板作为**能力**落在既有 4 个端上 | ✗ 不新增端条目，不改 `entries.json` |
 | `.ai/hq/PROGRESS.json`（4 态） | **计划层**：给人看的开发任务、Bug、跨机租约 | 作为卡片来源之一，经**单向映射**投影 | ✗ 不合并两套状态机；✗ 不把 11 态写进 `status` 字段 |
 | `agentLauncherRegistry.js`（7 执行体） | `khy <agent>` 可启动集 SSOT | 泳道枚举**直接引用它** | ✗ 不另立一份执行体清单 |
 | `worktreeManager.js` | worktree 生命周期 + 事件日志 | 卡片「一卡一 worktree」直接调它 | ✗ 不新建 worktree 机制 |
@@ -147,7 +147,7 @@ khy-os 要**同时管理 Codex、Claude Code、khy 等多种执行体**（用户
 两态同列 ⇒ 该列混合。这条是**探针跑出来的**，不是先验设计：
 
 ```
-$ node scripts/ci/check-board-lane-map.js
+$ node core/scripts/ci/check-board-lane-map.js
 [ERROR] L3-terminal services\backend\src\tasks\largeTaskRuntimeStore.js
   列 'closed' 标为终态，但其中 'cancelling' 在真源里不是终态 —— 列语义与状态机冲突
 Summary: 1 error(s), 0 warning(s).
@@ -183,7 +183,7 @@ Summary: 1 error(s), 0 warning(s).
 ### 3.4 连接键：`<hq_id>.<attempt>`（**实测缺口：两边零连接**）
 
 ⚠ **可行性实证发现：这两套任务体系之间目前没有任何连接代码。**
-`git grep -nE "hq_task|hqTaskId|largeTask.*hq|hq.*largeTask" -- 'services/**' 'scripts/**'` **返回空**；
+`git grep -nE "hq_task|hqTaskId|largeTask.*hq|hq.*largeTask" -- 'services/**' 'core/scripts/**'` **返回空**；
 且 ID 格式不兼容：
 
 | | 格式 | 生成方 |
@@ -224,11 +224,11 @@ Summary: 1 error(s), 0 warning(s).
 
 ## 四、三端呈现策略（桌面 / 手机 / 网页）
 
-复用 `entries/entries.json` 的既有 4 个端条目，**不新增端**：
+复用 `core/entries/entries.json` 的既有 4 个端条目，**不新增端**：
 
 | 端 | entry id | 载体 | 看板形态 | 复用情况 |
 |---|---|---|---|---|
-| 桌面 | `desktop` | `apps/khyos-desktop`（Electron） | 全二维矩阵（列 × 泳道） | 需新建视图 |
+| 桌面 | `desktop` | `desktop`（Electron） | 全二维矩阵（列 × 泳道） | 需新建视图 |
 | 网页 | `web` | `apps/ai-frontend`（Vue） | 全二维矩阵 | 需新建视图；与桌面共用组件 |
 | 网页(量化) | `web-quant` | `software/khyquant/frontend`（Vue + Capacitor） | 全二维矩阵 | **✓ 已有 `api/largeTasks.js` + `useDashboardHandover.js`** |
 | 手机 | `mobile` | `apps/khy-os-client-app`（Flutter） | **单泳道纵向流** | 需新建 screen；挂在 `home_shell` 第 6 个导航项 |
@@ -439,8 +439,8 @@ K1 立刻报 2 个 error（`swimlane` 与 `source`）。
 ### 步 1｜标记（只加只读契约与守卫，**不碰任何 UI**）
 
 1. 新增只读端点 `GET /large-tasks/board`（聚合 `lanes` / `swimlanes` / `cards` / `counts`）。
-2. 把 `scripts/ci/check-board-lane-map.js` 的判定逻辑抽成纯叶子 `scripts/lib/boardLaneGuard.js`
-   （零 IO、确定性、绝不抛、可单测）；薄 IO 壳进 `scripts/ci/check-board-lanes.js`。
+2. 把 `core/scripts/ci/check-board-lane-map.js` 的判定逻辑抽成纯叶子 `core/scripts/lib/boardLaneGuard.js`
+   （零 IO、确定性、绝不抛、可单测）；薄 IO 壳进 `core/scripts/ci/check-board-lanes.js`。
 3. `package.json` 加别名 `check:board-lanes` —— 否则 `check-wiring` 判「检查器零接线」**error**。
 4. `docs/10_规范/registry/RULES-REGISTRY.json` 补条目 **`API-005`**（`API-001`～`API-004` 已占用）：
    - `domain: "API"`（十域封闭枚举之一，**不得自创**）
@@ -458,7 +458,7 @@ K1 立刻报 2 个 error（`swimlane` 与 `source`）。
 **步 1 的验收（缺一不可）**：
 
 ```bash
-node scripts/ci/check-board-lanes.js          # 期望 0 error
+node core/scripts/ci/check-board-lanes.js          # 期望 0 error
 npm run check:wiring                          # 期望无本规则相关 error
 npm run check:gov-rules                       # 期望 domain 合法
 npm run rules:coverage                        # 期望 P0/P1 无「无执行器」
@@ -481,7 +481,7 @@ npm run rules:gate:commit 2>&1 | grep check-board-lanes
 
 **收紧的验收判据（硬性）**：**同一改动集在收紧前后 `Summary` 的 error 数必须不同**，
 并**写成测试**。若两者相同，说明强度被写死，`STAGE` 常量变成了装饰——
-升级后仍不拦截，而所有守卫全绿。参照 `scripts/tests/check-commit-timing.test.js` 的实现。
+升级后仍不拦截，而所有守卫全绿。参照 `core/scripts/tests/check-commit-timing.test.js` 的实现。
 
 ### 实际落地状态（2026-09-21）
 
@@ -491,7 +491,7 @@ npm run rules:gate:commit 2>&1 | grep check-board-lanes
 | 计划项 | 实际 | 差异与原因 |
 |---|---|---|
 | 步 1 · `GET /large-tasks/board` | ✓ 已落地 | `services/backend/src/routes/largeTasks.js`，声明在 `/metrics` 之后、`/:taskId` **之前**（顺序由测试锁死，否则被通配遮蔽） |
-| 步 1 · 聚合逻辑抽成纯叶子 | ✓ 已落地，但落**运行时目录** | `services/backend/src/tasks/largeTaskBoard.js`（零 require / 零 IO / 绝不抛）。放这里而非 `scripts/lib/`：它是**运行时**真源、被路由直接 require；`scripts/lib/` 会被 `cross-layer-require` 判跨层 |
+| 步 1 · 聚合逻辑抽成纯叶子 | ✓ 已落地，但落**运行时目录** | `services/backend/src/tasks/largeTaskBoard.js`（零 require / 零 IO / 绝不抛）。放这里而非 `core/scripts/lib/`：它是**运行时**真源、被路由直接 require；`core/scripts/lib/` 会被 `cross-layer-require` 判跨层 |
 | 步 1 · 表漂移守卫 | ⚠ **改为 jest 测试，未做 `$g` 检查器** | `services/backend/tests/tasks/largeTaskBoard.test.js`（28 条）从 `TASK_STATUSES` / `TERMINAL_STATUSES` / `STATUS_TRANSITIONS` / `AGENT_LAUNCHERS` **反推**并复核三张表；路由契约 `tests/routes/largeTasks.board.route.test.js`（11 条，含路由顺序断言） |
 | 步 1 · `API-005` 登记 + 规则卡 + 阶段表 | ✗ **未做** | 属独立接线的四处触点（登记表 / 标记行 / `docs:rules-cards` / 阶段表），未与本次 UI 混做 |
 | 步 2 · `web-quant` 落看板 | ✓ 已落地 | `views/TaskBoard.vue` + `api/largeTasks.js` + 路由 `/tasks` + `HOST_MENU_ITEMS` 一项 |
@@ -542,11 +542,11 @@ npm run rules:gate:commit 2>&1 | grep check-board-lanes
 
 ## 八、验证与反例清单
 
-探针 `scripts/ci/check-board-lane-map.js` 已实测（**真实仓库上 0 error；注入缺陷各自命中正确规则**）：
+探针 `core/scripts/ci/check-board-lane-map.js` 已实测（**真实仓库上 0 error；注入缺陷各自命中正确规则**）：
 
 | 场景 | 命令 | 预期 finding | 实测 |
 |---|---|---|---|
-| 默认（真实真源） | `node scripts/ci/check-board-lane-map.js` | 仅 `K2-unwired`（F4 已知空转） | ✓ `0 error(s), 1 warning(s)` / exit 0（11 状态 / 6 列 / **9 执行体** / 23 计划任务 / **19 任务字段**） |
+| 默认（真实真源） | `node core/scripts/ci/check-board-lane-map.js` | 仅 `K2-unwired`（F4 已知空转） | ✓ `0 error(s), 1 warning(s)` / exit 0（11 状态 / 6 列 / **9 执行体** / 23 计划任务 / **19 任务字段**） |
 | 漏映射一个状态 | `--scenario=drop` | `L1-partition` 静默丢单 | ✓ 2 error / exit 1（`L1` `L3`） |
 | 一个状态落两列 | `--scenario=dup` | `L1-partition` 卡片重复 | ✓ 1 error / exit 1（`L1`） |
 | 列终态声明与实际不符 | （初版设计即命中） | `L3-terminal` | ✓ 已据此把 `closed` 改为 `mixed` |
@@ -588,37 +588,37 @@ npm run rules:gate:commit 2>&1 | grep check-board-lanes
 ## 九、复现方式
 
 > ⚠ **探针的落点说明**：`_产物/` 是 `.gitignore:214 /_产物/` 覆盖的**本机工作产物暂存区，不入仓**。
-> 步 1 会把判定逻辑迁入 `scripts/lib/boardLaneGuard.js`（纯叶子）并纳入版本控制。
+> 步 1 会把判定逻辑迁入 `core/scripts/lib/boardLaneGuard.js`（纯叶子）并纳入版本控制。
 > 在那之前，**新克隆的检出里没有这个文件，这是预期行为，不是漏提交**。
 
 ```bash
 # ① 泳道映射 + 泳道划分实证（默认应 0 error）
-node scripts/ci/check-board-lane-map.js
+node core/scripts/ci/check-board-lane-map.js
 
 # ② 反例矩阵（列维度）
-node scripts/ci/check-board-lane-map.js --scenario=drop
-node scripts/ci/check-board-lane-map.js --scenario=dup
+node core/scripts/ci/check-board-lane-map.js --scenario=drop
+node core/scripts/ci/check-board-lane-map.js --scenario=dup
 
 # ③ 反例矩阵（泳道维度）
-node scripts/ci/check-board-lane-map.js --scenario=orphan-source
-node scripts/ci/check-board-lane-map.js --scenario=no-fallback
+node core/scripts/ci/check-board-lane-map.js --scenario=orphan-source
+node core/scripts/ci/check-board-lane-map.js --scenario=no-fallback
 
 # ④ 反例矩阵（连接键 / 回写维度）
-node scripts/ci/check-board-lane-map.js --scenario=no-writeback
-node scripts/ci/check-board-lane-map.js --scenario=collide
+node core/scripts/ci/check-board-lane-map.js --scenario=no-writeback
+node core/scripts/ci/check-board-lane-map.js --scenario=collide
 
 # ⑤ 反例矩阵（契约字段出处维度）
-node scripts/ci/check-board-lane-map.js --scenario=ghost-field       # 应 2 error：K1 抓出取不到值的字段
-node scripts/ci/check-board-lane-map.js --scenario=worktree-wired     # 应 0 error 0 warning：K2 消失
+node core/scripts/ci/check-board-lane-map.js --scenario=ghost-field       # 应 2 error：K1 抓出取不到值的字段
+node core/scripts/ci/check-board-lane-map.js --scenario=worktree-wired     # 应 0 error 0 warning：K2 消失
 
 # ⑥ 机器可读
-node scripts/ci/check-board-lane-map.js --json
+node core/scripts/ci/check-board-lane-map.js --json
 
 # ⑦ 现状证据复核（看板视图为零命中）
 git grep -il "largeTask" -- 'apps/ai-frontend/src/**' 'software/khyquant/frontend/src/views/**'
 
 # ⑧ 连接键缺口复核（应返回空 = 两边零连接代码）
-git grep -nE "hq_task|hqTaskId|largeTask.*hq" -- 'services/**' 'scripts/**'
+git grep -nE "hq_task|hqTaskId|largeTask.*hq" -- 'services/**' 'core/scripts/**'
 
 # ⑨ F4 缺口复核（应返回空 = 没有任何调用点传 taskId）
 git grep -nE "createWorktree\(\{[^}]*taskId" -- 'services/**'
@@ -630,7 +630,7 @@ node -e "console.log(require('./services/backend/src/tasks/largeTaskRuntimeStore
 node -e "console.log(require('./services/backend/src/services/agentLauncherRegistry').AGENT_LAUNCHERS.map(function(x){return x.command}))"
 
 # ⑫ 真源字段数复核（必须与 §4.3 写的数字一致；注意 `id` 是简写，按行 grep 会数少 1）
-node -e "const p=require('./scripts/ci/check-board-lane-map');const s=require('fs').readFileSync('./services/backend/src/tasks/largeTaskRuntimeStore.js','utf8');console.log(p.extractTaskFields(s).length)"
+node -e "const p=require('./core/scripts/ci/check-board-lane-map');const s=require('fs').readFileSync('./services/backend/src/tasks/largeTaskRuntimeStore.js','utf8');console.log(p.extractTaskFields(s).length)"
 ```
 
 ---

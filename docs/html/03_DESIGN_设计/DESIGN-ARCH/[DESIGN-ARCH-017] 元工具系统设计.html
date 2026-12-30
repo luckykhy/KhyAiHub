@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-017] 元工具系统设计.md -->
 <title>khyos 元工具系统设计（Meta-Tool / Tool-Forging） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -123,7 +124,7 @@
 <ul><li>[ ] 默认关闭，<code>KHY_ENABLE_META_TOOL=1</code> 才启用（§0）</li><li>[ ] LLM 可注入，引擎不硬依赖具体网关（§3）</li><li>[ ] 生成 JSON 经 <code>extractFirstJson</code> 容错解析，重试有上限（§3）</li><li>[ ] G1 复杂度 / G2 静态扫描 / G3 沙箱冒烟 全过才注册（§4）</li><li>[ ] 运行期 <code>execute</code> 始终经 <code>sandboxedExec</code>（§4 G4）</li><li>[ ] 经公开 <code>register</code>/<code>defineTool</code> 注册，零核心改动（§5）</li><li>[ ] 同名拒绝、purpose 去重、会话铸造数上限、递归防护（§7）</li><li>[ ] 用户层自然语言、无内部字段；开发者层结构化（§6 / DESIGN-ARCH-016）</li><li>[ ] 失败一律降级为人话 + 不抛崩 Agent（§6）</li><li>[ ] 仅新增元工具模块，未碰调度循环与业务逻辑（§8）</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-016] AI_Agent显示规范.html"><div class="dir">← 上一篇</div><div class="ttl">khyos 生态 AI Agent 显示规范</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-018] Agent提示词复用机制.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-018] khyos Agent 提示词复用机制</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

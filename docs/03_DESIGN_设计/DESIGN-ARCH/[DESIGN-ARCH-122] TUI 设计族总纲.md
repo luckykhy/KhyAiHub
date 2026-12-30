@@ -47,7 +47,7 @@
 > 理由：§12 的适用对象是「**新写规范**」，且明写「**存量不追溯**」「**不强制整篇重写**」；
 > `081` 是**分阶段实施计划**（6 个 Phase、20 个 `##` 章节，须在一条时间线上连续执行），
 > 拆散会破坏阶段间的先后依赖与回滚边界。处置改为首部追加脚本生成的**阅读导航**（先定位再下钻），
-> 锚点算法与 `scripts/docs/build_docs_site.js` 的 `makeSlugger` 同构。
+> 锚点算法与 `core/scripts/docs/build_docs_site.js` 的 `makeSlugger` 同构。
 
 ### 组 3 · CC 模式组件与交互设计（逐组件，互不重叠）
 - `[DESIGN-ARCH-082]` 输入框与光标 · `[DESIGN-ARCH-083]` 表格与折叠 · `[DESIGN-ARCH-084]` 注意力与选择 · `[DESIGN-ARCH-085]` 子视图/子菜单/卡片/滚动 · `[DESIGN-ARCH-087]` 微交互与反馈 · `[DESIGN-ARCH-088]` 快捷键系统、Redo/Fork 与执行偏差处理。

@@ -327,7 +327,7 @@ $$s \le m \quad\Rightarrow\quad \text{页内条目} = m + s \le 2m$$
 | 1.3 | `services/backend/tests/tui/modelPickerSize.test.js` | **扩展既有文件**（不新建）：加 R1/R3/R6/R7 的单测 + 帧高不回归断言 |
 | 1.4 | — | ⚠ **不要**在 `services/backend/tests/tui/` 下新建文件。该目录被 `test:tui`（jest）与 `node --test tests/**/*.test.js` **同时**扫到，两种风格互不兼容（`[DESIGN-ARCH-135]` 记着这个雷）。扩既有文件不新增扫描面 |
 
-验收：`npm run --workspace services/backend test:tui` 全绿；`node scripts/ci/check-repo-layout.js` 的 `entry-buffer` 计数不上升。
+验收：`npm run --workspace services/backend test:tui` 全绿；`node core/scripts/ci/check-repo-layout.js` 的 `entry-buffer` 计数不上升。
 
 ### 步 2 — 迁移：接线渲染与数据层
 
@@ -374,7 +374,7 @@ $$s \le m \quad\Rightarrow\quad \text{页内条目} = m + s \le 2m$$
 | 3.2 | `docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-122] TUI 设计族总纲.md` | 组 3 成员表加本文 |
 | 3.3 | `[DESIGN-ARCH-159]` | 若 159 已落地 `outputBlock.js`，把两边的分组术语/缩进档位对齐（否则不改）。**实测：`find services/backend/src -name "outputBlock*"` 为空 ⇒ 159 的 `outputBlock.js` 未落地 ⇒ 本方案不与之对齐，不新增任何对齐改动。** |
 
-> **本方案不新增规则、不加 `scripts/ci/` 检查器、不动门档阶段表**。若将来要把 R1–R8 变成机器守卫，那是**独立一笔**（登记表 + `package.json` 别名 + `<!-- RULES-REGISTRY -->` 标记行 + 规则卡，四件成对做，见 `[DESIGN-ARCH-127]` 的 13 处硬触点）。
+> **本方案不新增规则、不加 `core/scripts/ci/` 检查器、不动门档阶段表**。若将来要把 R1–R8 变成机器守卫，那是**独立一笔**（登记表 + `package.json` 别名 + `<!-- RULES-REGISTRY -->` 标记行 + 规则卡，四件成对做，见 `[DESIGN-ARCH-127]` 的 13 处硬触点）。
 
 ---
 
@@ -551,7 +551,7 @@ node .khyos/diag/model-picker-grouping/q10-closure-ab.js 120
 | Q12 负对照：四条注入逐条精准 | 3 / 2 / **1** / 2 条变红；还原逐字节相等、收尾 6/6 绿 | `classic-path-negative-control.js` |
 
 > **注（`check:tui-gates` 的既有红）**：该守卫报 `FAIL — 236 unique KHY_* tokens (limit 227)`。
-> 这不是本笔引入的，归因有三条独立证据：① `scripts/ci/check-tui-gates.js` 工作区**未改动**，
+> 这不是本笔引入的，归因有三条独立证据：① `core/scripts/ci/check-tui-gates.js` 工作区**未改动**，
 > `git show HEAD:` 版本里 `MAX_GATES` 也是 `227`；② 按 HEAD blob 重算 TUI 目录的 unique token 数
 > **同样是 236**，工作区与 HEAD 的**差集为空**（新增 0 个）；③ 本笔在 TUI 目录内唯一的改动文件
 > `ModelPicker.js` 含 **0 个** `KHY_*` token。守卫自己的注释也写着
@@ -718,7 +718,7 @@ buildClassicNumericLines(modelChoices, chalk)            // { lines, models }；
 **没改**：
 
 - `name` **一字未动**（`advisor.js` 的 label 契约 + `ModelPicker.filterChoices` 的搜索匹配文本）。
-- 未新增门控、未登记规则、未加 `scripts/ci/` 检查器、未动门档阶段表。
+- 未新增门控、未登记规则、未加 `core/scripts/ci/` 检查器、未动门档阶段表。
 - 未合并三处并行帧预算（§1.5）。
 - 未修 5 行档的越屏地板（§12-Q7）。
 - **未修**「丢键」那一族（`permissionsPromptDigitFooter` 数字键 `2` 的效果丢、`keyHandlerFreshClosure` BUG-62 多键序列）：**仍未定位**，且本笔**已证明**它不是 `ModelPicker` 那条抖动的原因（判据：stdin 队列残留，§9-21/22）。本笔**改的**是另一条 —— `choose(cursor)` 读陈旧闭包，已用 `cursorRef` 修掉。

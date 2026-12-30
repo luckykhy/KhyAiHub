@@ -46,18 +46,18 @@
 **/.DS_Store
 **/*.pem
 **/*.key
-runtime/node/backend/test-data-*
+core/runtime/node/backend/test-data-*
 
 # ── 测试与文档副本：生产代码零引用 ────────────────────────────────────────────
 # 已全仓 grep 确认：只有两个 *.test.js 反向 require('../tests')，src/ 下生产代码
 # 对 tests/ 零引用。注意**不要**泛化成 `**/tests` —— vendor/shared/tests 与
 # runtime/substrate/platform/packages/shared/tests 是 link:/workspace 目标的组成部分，
 # 一刀切有风险，故用精确路径。
-runtime/node/backend/tests
-runtime/node/backend/**/*.test.js
-runtime/node/backend/**/*.spec.js
-runtime/node/backend/src/**/*.html
-runtime/node/backend/*.html
+core/runtime/node/backend/tests
+core/runtime/node/backend/**/*.test.js
+core/runtime/node/backend/**/*.spec.js
+core/runtime/node/backend/src/**/*.html
+core/runtime/node/backend/*.html
 # 同理不能用 `**/*.html`：delivery/channel/web/ai-frontend/index.html 是 Vite 的构建入口，
 # 排除它会让 `pnpm --filter khy-ai-frontend run build` 直接失败。
 
@@ -75,10 +75,10 @@ runtime/node/backend/*.html
 #   源码**——那是 L4 渠道的随身 App 源码，将来若要做移动端镜像还要用。
 #   （仓库自带的 scripts/maintenance/clean.js 也把这两项目标列为可清理项，
 #    但那会真删文件、下次要重新构建；.dockerignore 是非破坏性做法，两者不冲突。）
-delivery/channel/mobile/khy-os-client-app/build
-delivery/channel/mobile/khy-os-client-app/.dart_tool
+apk/khy-os-client-app/build
+apk/khy-os-client-app/.dart_tool
 apps
-delivery/desktop
+desktop
 # khy-Trajectory 是 2026-11-19 裁决拆除的可见别名（junction）；保留为存量兜底，
 # 老机器上这条链接若还在，不进镜像构建上下文。
 khy-Trajectory
@@ -93,7 +93,7 @@ node
 # 17.9 MB 的 bundle.mjs。它**会**进镜像（pip install khy-os 装上，容器内 `khy`
 # 命令依赖它，见 Dockerfile 里关于「为什么不删」的注释），但**不必进构建上下文** ——
 # 没有任何 Dockerfile COPY 这个路径，上下文里放一份纯属白传。
-runtime/substrate/platform/khy_platform/bundled
+core/runtime/substrate/platform/khy_platform/bundled
 
 # ── 被整树 COPY 的前端构建输出 ────────────────────────────────────────────────
 # delivery/channel/web/ai-frontend/ 被 ai-frontend Dockerfile 整树 COPY，其 dist 是
@@ -102,7 +102,7 @@ runtime/substrate/platform/khy_platform/bundled
 # 排除是安全的：stage 2 取的是 builder 阶段里**重新生成**的那份 dist，
 # 不是宿主机这份。（这一条是 check-docker-context.js 的「目录型 COPY」检查
 # 抓出来的 —— 2026-11-02 它开火第一轮就指出我这份 .dockerignore 漏了这里。）
-delivery/channel/web/ai-frontend/dist
+web/ai-frontend/dist
 
 # ── 文档：只排除上下文根的散落 md 与文档站，**不动 src/ 下的技能 md** ──────────
 # ⚠ 这里刻意不用 `**/*.md`：runtime/node/backend/src/ 下有 109 个 SKILL.md /
@@ -118,7 +118,7 @@ docs
 .github
 
 # ── 构建产物单一根 entries/（LAYOUT-005）：只排除产物子目录，保留入口真源 ────
-entries/*
+core/entries/*
 !entries/entries.json
 !entries/launch.js
 
@@ -146,7 +146,7 @@ tools
 #   works/record  软著登记底档（evidence/ 下是截图与说明文档，图片多）。
 #                 与镜像运行无关。
 works/data
-works/record
+core/works/record
 
 # ── 凭据与状态（永不进镜像）──────────────────────────────────────────────────
 # **/.env：本机 runtime/node/backend/.env 是未跟踪的开发配置（可能含真密钥），
@@ -156,3 +156,20 @@ works/record
 **/.env
 Credentials
 UserProfile
+
+# ── 数据与源码分离：外置配置/数据形态兜底（B1）────────────────────────────
+# 与 .gitignore 同口径并全部锚定根路径，避免命中 124 个已跟踪的
+# delivery/channel/khyquant/config/ 等源码配置目录。Dockerfile 不 COPY 根 config/。
+/config/*
+!/config/*.example
+!/config/*.example.json
+/.khy-data
+/.khy-os-data
+/T0-authoritative
+/T1-domains
+/T2-regenerable
+/T3-archives
+/T4-transient
+**/.khy-write-probe-*
+migration-manifest.jsonl
+legacy-map.json

@@ -79,7 +79,7 @@ Apex
 
 - 手机 TUN 仅把 Amoo 目标域的 TCP 流转发到本机 TLS 端点。
 - 手机端统一完成 TLS 解密与云令牌捕获；PC relay 接收已解密的 HTTP，不重复做 TLS MITM。
-- 电脑运行 Khyaihub 内置的 `scripts/amoo-mitm.cjs`，只监听 loopback。
+- 电脑运行 Khyaihub 内置的 `core/scripts/amoo-mitm.cjs`，只监听 loopback。
 - 每次连接先校验 relay 令牌，再携带原始 Authorization 与目标 host/port 转发到真实 Amoo 服务。
 - relay 令牌不写文件、不进状态接口；用户在 UI 主动点“显示 PC 配对码”后一次性展示，电脑通过 `KHY_AMOO_MITM_TOKEN` 环境变量读取。
 - `phoneBridgeClient` 只执行精确 argv：

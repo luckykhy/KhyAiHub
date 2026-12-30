@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-157] 文件修改红绿diff三端统一规格.md -->
 <title>[DESIGN-ARCH-157] 文件修改红绿 diff 三端统一规格 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -59,7 +60,7 @@ writeDiffRows.js（buildWriteDiffRows / buildShellDiffRows / planWordDiffPairs �
 <h2 id="3-实施四刀-每刀独立可回退-顺序-a-b-c-d-可并行">3. 实施四刀（每刀独立可回退，顺序 A→B→C，D 可并行）<a class="anchor" href="#3-实施四刀-每刀独立可回退-顺序-a-b-c-d-可并行" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>刀</th><th>内容</th><th>触及</th><th>验收</th></tr></thead><tbody><tr><td><strong>A 颜色</strong></td><td>建 <code>diffSpec.js</code>；5 处色来源改读 <code>COLORS(env)</code>；REPL 预览分支顺带获得主题感知</td><td>diffSpec(新) + toolOutputRender / ToolLines / aiRenderer / diffViewer</td><td>切 ocean 主题，三端 diff 底色一致；<code>KHY_DIFF_SPEC_V1=0</code> 全端逐字节现状</td></tr><tr><td><strong>B 行模型</strong></td><td><code>buildWriteDiffRows</code>/<code>buildShellDiffRows</code>/<code>planWordDiffPairs</code> 及折叠常量下移至 <code>writeDiffRows.js</code>；ToolLines 与 editDiffPreview 改 require；REPL <code>maybeRenderWriteDiff</code> 三分支改「取 rows → <code>renderDiffRowsChalk</code>」</td><td>writeDiffRows(新) / ToolLines / toolOutputRender / diffRenderer</td><td>D2/D4 消失：rows 同源；<code>tests/writeDiff.test.js</code> 全绿；⚠ 动工前确认 <code>ToolLines.js</code> 工作区干净（#7 在途 god-file 家族，不与作者重构抢刀）</td></tr><tr><td><strong>C 折叠</strong></td><td><code>FOLD</code> 账本进 diffSpec；REPL shell diff 120→60；gutter 统一全行基准</td><td>diffSpec / toolOutputRender / ToolLines</td><td>同输入两端折叠行数相等（D3/D4）</td></tr><tr><td><strong>D 视觉</strong></td><td>词级高亮统一开关全端开 + ink 满宽色条</td><td>ToolLines / diffRenderer / wordDiff 接线</td><td>同一 before/after 截图级同形（D5/D6）</td></tr></tbody></table>
 <h3 id="3-1-守卫-s1-观察者档起步-遵守-process-008">3.1 守卫（S1 观察者档起步，遵守 <code>PROCESS-008</code>）<a class="anchor" href="#3-1-守卫-s1-观察者档起步-遵守-process-008" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>守卫</th><th>内容</th></tr></thead><tbody><tr><td>跨端等价测试</td><td>同一 <code>_khyWriteDiff</code> 输入，断言 ink 与 chalk 渲染器消费的 rows 逐条相等（含新建/删除/编辑三分支、多 hunk、溢出标记）</td></tr><tr><td>色字面量检查</td><td><code>scripts/ci/</code> 新增检查：diff 色 hex 字面量只许出现在 <code>diffSpec.js</code> 与 <code>cli/themes/</code>，命中他处报 finding；<strong>登记 FEATURE-OWNERSHIP.json 为 S1，只记录不阻断</strong></td></tr><tr><td>回归</td><td>既有 <code>writeDiff.test.js</code> / <code>editDiffPreview.test.js</code> / <code>displayFormatters.test.js</code> / <code>ccMessageProjection</code> 系列必须全绿；<code>node scripts/ci/check-agent-rules.js --changed</code> 零新增 error</td></tr></tbody></table>
+<table><thead><tr><th>守卫</th><th>内容</th></tr></thead><tbody><tr><td>跨端等价测试</td><td>同一 <code>_khyWriteDiff</code> 输入，断言 ink 与 chalk 渲染器消费的 rows 逐条相等（含新建/删除/编辑三分支、多 hunk、溢出标记）</td></tr><tr><td>色字面量检查</td><td><code>core/scripts/ci/</code> 新增检查：diff 色 hex 字面量只许出现在 <code>diffSpec.js</code> 与 <code>cli/themes/</code>，命中他处报 finding；<strong>登记 FEATURE-OWNERSHIP.json 为 S1，只记录不阻断</strong></td></tr><tr><td>回归</td><td>既有 <code>writeDiff.test.js</code> / <code>editDiffPreview.test.js</code> / <code>displayFormatters.test.js</code> / <code>ccMessageProjection</code> 系列必须全绿；<code>node core/scripts/ci/check-agent-rules.js --changed</code> 零新增 error</td></tr></tbody></table>
 <hr>
 <h2 id="4-非目标-本轮不做">4. 非目标（本轮不做）<a class="anchor" href="#4-非目标-本轮不做" aria-label="锚点">#</a></h2>
 <ul><li>不动 <code>computeStructuredDiffHunks</code> 的算法/hunk 合并策略；</li><li>不做「独立全屏 diff 视图」（现有 ctrl+o 展开 + 转录视图已承载，另立议题）；</li><li>不改头行语法（<code>✓ 编辑 x.js · 3 处替换 · 1.2s</code> 属 <code>[DESIGN-ARCH-155]</code> 地盘）；</li><li>不动 <code>_khyWriteDiff</code> 的采集链路（<code>_finalizeWriteDiff</code> 属在途重构 #7 区，不碰）。</li></ul>
@@ -67,7 +68,7 @@ writeDiffRows.js（buildWriteDiffRows / buildShellDiffRows / planWordDiffPairs �
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-26</td><td>初版：病灶 D1–D6 实测登记；四刀方案；词级高亮全端开 + 满宽色条两项裁决采纳</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-156] TUI帧生成管线契约化-高度账本与字节出口单一所有者方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-156] TUI 帧生成管线契约化 —— 高度账本与字节出口的单一所有者方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-158] TUI默认承载路径工具条目投影缺失修复方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-158] TUI 默认承载路径工具条目投影缺失修复方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

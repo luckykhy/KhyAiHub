@@ -201,7 +201,7 @@ npm run docs:build     # 生成同名 .html 孪生（含 mermaid 内联与链接
 npm run docs:verify    # 硬门：缺孪生 / 链接不可解析 / 离线资产缺失 → 非零退出
 ```
 
-无 `.md` 源的孤儿 `.html` 由 `scripts/docs/cleanup-orphan-html.js` 清理（单向：只删孤儿，不反向补建缺失孪生）。
+无 `.md` 源的孤儿 `.html` 由 `core/scripts/docs/cleanup-orphan-html.js` 清理（单向：只删孤儿，不反向补建缺失孪生）。
 
 > **2026-09-15 修正**：本节旧版称「HTML 为导出格式，不纳入版本控制」并给出 `docs/**/*.html` 的 gitignore 片段，与实际状态（无该忽略条目、孪生件被跟踪、`verify_docs_site.js` 硬门要求孪生齐全）完全相反，已按 `[DESIGN-LAY-002]` 第 8 节①裁决改写。
 

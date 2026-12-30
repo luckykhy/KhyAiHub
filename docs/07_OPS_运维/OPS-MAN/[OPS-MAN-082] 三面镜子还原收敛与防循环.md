@@ -1,7 +1,7 @@
 # [OPS-MAN-082] 三面镜子还原收敛与防循环
 
-> 本文件由 `scripts/restore-converge.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/restoreConvergenceVerifier.js`，再重新生成。
+> 本文件由 `core/scripts/restore-converge.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/restoreConvergenceVerifier.js`，再重新生成。
 
 ## 这一层在解决什么
 
@@ -31,7 +31,7 @@
 本层取**前后两个镜子快照** + **刚尝试的 move**，判定这一步的性质并给出停止条件。
 
 ```bash
-node scripts/restore-converge.js --json   # 自驱 agent 的闭环用这个
+node core/scripts/restore-converge.js --json   # 自驱 agent 的闭环用这个
 # 每步：执行前采 before → 执行一步 → 重探采 after →
 #       verifyConvergence({before, after, move, stallCount})
 ```

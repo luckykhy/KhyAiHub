@@ -1,0 +1,204 @@
+
+> khyos-desktop@0.1.1 build
+> npm run sync:pet-assets && node node_modules/electron-vite/bin/electron-vite.js build && node node_modules/vite/bin/vite.js build --config vite.host.config.ts && node node_modules/vite/bin/vite.js build --config vite.scheduler.config.ts
+
+
+> khyos-desktop@0.1.1 sync:pet-assets
+> cd .. && node core/scripts/brand/sync-pet-assets.mjs --target=desktop
+
+[sync-pet-assets] 真源 core/works/brand/pet
+  desktop  desktop/src/renderer/assets/pet  文件 21  复制 0  已最新 21  清陈旧 0
+[sync-pet-assets] 完成 —— 复制 0，清陈旧 0
+[36mvite v6.4.3 [32mbuilding SSR bundle for production...[36m[39m
+transforming...
+[32m✓[39m 70 modules transformed.
+rendering chunks...
+[33m[plugin vite:reporter] 
+(!) D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/keyStore.ts is dynamically imported by D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/ipc.ts but also statically imported by D:/Portable/1-code/Khyaihub/desktop/src/main/agentItemStore.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/automationStore.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/indexStore.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/agentDiscovery.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/agentWriters.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/audit.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/claudeCodeModels.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/gatewayWatchdog.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/ipc.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/models.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/proxyStatus.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/settingsStore.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/slashCommandSources.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/terminalSources.ts, D:\Portable\1-code\Khyaihub\desktop\src\main\index.ts, dynamic import will not move module into another chunk.
+[39m
+[33m[plugin vite:reporter] 
+(!) D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/agentWriters.ts is dynamically imported by D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/keyStore.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/proxyStatus.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/proxyStatus.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/proxyStatus.ts but also statically imported by D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/agentDiscovery.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/ipc.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/models.ts, D:/Portable/1-code/Khyaihub/desktop/src/main/keyManager/upstreamStatus.ts, dynamic import will not move module into another chunk.
+[39m
+[2mout/main/[22m[36mchunks/webStack-BBb8BPnt.js  [39m[1m[2m 14.53 kB[22m[1m[22m
+[2mout/main/[22m[36mindex.js                     [39m[1m[33m648.15 kB[39m[22m
+[32m✓ built in 1.74s[39m
+[36mvite v6.4.3 [32mbuilding SSR bundle for production...[36m[39m
+transforming...
+[32m✓[39m 5 modules transformed.
+rendering chunks...
+[2mout/preload/[22m[36mindex.js  [39m[1m[2m42.05 kB[22m[1m[22m
+[32m✓ built in 88ms[39m
+[36mvite v6.4.3 [32mbuilding for production...[36m[39m
+transforming...
+[32m✓[39m 3156 modules transformed.
+rendering chunks...
+[2m../../out/renderer/[22m[32mpet.html                                               [39m[1m[2m     0.79 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32mindex.html                                             [39m[1m[2m     4.76 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/codicon-DCmgc-ay.ttf                            [39m[1m[2m    80.34 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-light-porcelain-D8x4fBJa.jpg              [39m[1m[2m   100.44 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-light-grid-DtrNXlk3.jpg                   [39m[1m[2m   157.29 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-backdrop-00HSWFSa.jpg                     [39m[1m[2m   179.45 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-light-mist-DYF5og7I.jpg                   [39m[1m[2m   187.27 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khy-pet-female-wave-cutout-KtPqpHNE.png         [39m[1m[2m   260.47 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-gateway-BxkgDadz.jpg                      [39m[1m[2m   283.32 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-terminal-CeM_4bdl.jpg                     [39m[1m[2m   284.01 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khy-pet-koi-idle-cutout-DFJDLczq.png            [39m[1m[2m   350.08 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khy-pet-female-idle-cutout-t7TfXOjv.png         [39m[1m[2m   407.70 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khy-pet-male-idle-cutout-DY0R-GG8.png           [39m[1m[2m   441.58 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/editor.worker-BeOew5ER.js                       [39m[1m[2m   503.33 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/khyos-desktop-Cvt_p6gV.html                     [39m[1m[2m 3,221.61 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/ts.worker-D2Sl_tiO.js                           [39m[1m[2m12,093.78 kB[22m[1m[22m
+[2m../../out/renderer/[22m[35massets/pet-M7_HoXEn.css                                [39m[1m[2m     6.68 kB[22m[1m[22m
+[2m../../out/renderer/[22m[35massets/Terminal-GVL3fBIr.css                           [39m[1m[2m     7.11 kB[22m[1m[22m
+[2m../../out/renderer/[22m[35massets/index-Dbs1wyNn.css                              [39m[1m[2m   170.88 kB[22m[1m[22m
+[2m../../out/renderer/[22m[35massets/monacoSetup-DjMEC8bx.css                        [39m[1m[2m   190.45 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/api-CVpakw7F.js                                 [39m[1m[2m     0.08 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-koi-idle-cutout-B-ObX3Cw.js             [39m[1m[2m     0.13 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-male-idle-cutout-janYdsGy.js            [39m[1m[2m     0.13 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-idle-cutout-CkJudlUu.js          [39m[1m[2m     0.13 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-wave-cutout-D-Oezbyn.js          [39m[1m[2m     0.16 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/amoonShared-DsbptnUq.js                         [39m[1m[2m     0.94 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/editorLanguages-DsV1DnQG.js                     [39m[1m[2m     1.25 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/azcli-Cop0OBcG.js                               [39m[1m[2m     1.69 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/petFortune-CknkTMWJ.js                          [39m[1m[2m     1.73 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/javascript-Dt-9YREo.js                          [39m[1m[2m     1.76 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ini-DQV4Fugz.js                                 [39m[1m[2m     2.05 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/csp-6Ll3sixF.js                                 [39m[1m[2m     2.09 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/petRealisticAssets-BNP0lZHt.js                  [39m[1m[2m     2.16 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/scheme-DzYH4Xl-.js                              [39m[1m[2m     2.74 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/bat-gLMtLz8l.js                                 [39m[1m[2m     3.04 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/flow9-BbFkv1vr.js                               [39m[1m[2m     3.14 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/sb-D1dhwGvF.js                                  [39m[1m[2m     3.20 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pla-CSqEkZsN.js                                 [39m[1m[2m     3.26 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/dockerfile-BT8yNZbR.js                          [39m[1m[2m     3.40 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pascaligo-C_djC_wN.js                           [39m[1m[2m     3.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/bicep-B_qUQc79.js                               [39m[1m[2m     3.81 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/lua-D9usbBl5.js                                 [39m[1m[2m     3.81 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/objective-c-BqaQ5Qff.js                         [39m[1m[2m     3.86 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/cameligo-BadLJdV9.js                            [39m[1m[2m     3.89 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/xml-DsKaD24r.js                                 [39m[1m[2m     4.04 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/graphql-DsyC3EAj.js                             [39m[1m[2m     4.15 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/lexon-C-s3k0og.js                               [39m[1m[2m     4.19 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/typespec-D6XrbYYR.js                            [39m[1m[2m     4.26 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/sparql-AZX2glFR.js                              [39m[1m[2m     4.32 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/mips-wLYoKXVD.js                                [39m[1m[2m     4.52 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/m3-ZOg08ZPd.js                                  [39m[1m[2m     4.54 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/sophia-CrTgeZBF.js                              [39m[1m[2m     4.65 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/shell-D7Z8kMZI.js                               [39m[1m[2m     4.87 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/go-Da0BNNtb.js                                  [39m[1m[2m     4.88 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/fsharp-BR0Pgi2R.js                              [39m[1m[2m     4.89 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pascal-D6Obn70D.js                              [39m[1m[2m     5.10 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/r-DU0D93kn.js                                   [39m[1m[2m     5.18 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/less-C8dQ0NCG.js                                [39m[1m[2m     5.38 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/tcl-BwQVgGVl.js                                 [39m[1m[2m     5.43 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/qsharp-CUXd2oUH.js                              [39m[1m[2m     5.53 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/cypher-BLTZKH3n.js                              [39m[1m[2m     5.54 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/java-BMbmb8XR.js                                [39m[1m[2m     5.54 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/hcl-Dq0C4dyD.js                                 [39m[1m[2m     5.59 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/kotlin-CRf7IWqh.js                              [39m[1m[2m     5.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/redis-DJxy7lJp.js                               [39m[1m[2m     5.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/restructuredtext-B-l2aUR3.js                    [39m[1m[2m     5.71 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/powershell-VHhHgoqP.js                          [39m[1m[2m     5.77 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/coffee-BiBTWuYf.js                              [39m[1m[2m     5.90 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/SelectionChatPane-B8qlkUp0.js                   [39m[1m[2m     6.06 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ProcessMonitorDialog-BGOLBp7d.js                [39m[1m[2m     6.28 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/liquid-B3LteNFy.js                              [39m[1m[2m     6.37 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/css-CI1juR4s.js                                 [39m[1m[2m     6.49 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/rust-BviYrv94.js                                [39m[1m[2m     6.66 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/apex-B2TrhKmx.js                                [39m[1m[2m     6.77 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/dart-1uDZP5Hg.js                                [39m[1m[2m     6.87 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/markdown-CWTUKbBO.js                            [39m[1m[2m     7.03 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/yaml-DoybZR94.js                                [39m[1m[2m     7.08 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/mdx-ODvOsKBU.js                                 [39m[1m[2m     7.21 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/msdax-DgsMr6Fu.js                               [39m[1m[2m     7.33 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/csharp-DrsFBRhN.js                              [39m[1m[2m     7.36 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/OpenFilePane-DOn-trZV.js                        [39m[1m[2m     7.38 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/swift-CCsEY7yo.js                               [39m[1m[2m     7.56 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/python-wII-PSdG.js                              [39m[1m[2m     7.70 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ecl-CTwmZqyM.js                                 [39m[1m[2m     8.32 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/cpp-Dkyo1-xp.js                                 [39m[1m[2m     8.60 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pug-UmYw1b36.js                                 [39m[1m[2m     8.65 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/vb-DTUKMoJC.js                                  [39m[1m[2m     8.71 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/html-LJTy5fck.js                                [39m[1m[2m     8.85 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/typescript-CKG0bRH1.js                          [39m[1m[2m     9.19 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/scss-DfRiplth.js                                [39m[1m[2m     9.45 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/wgsl-BI4zQ4Gm.js                                [39m[1m[2m    10.14 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/st-CwfvDbbl.js                                  [39m[1m[2m    10.53 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/twig-D6xSPV0b.js                                [39m[1m[2m    10.64 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/BrowserPane-DmormGmH.js                         [39m[1m[2m    10.76 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/julia-C34JtuDv.js                               [39m[1m[2m    10.93 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/scala-DasIFC5T.js                               [39m[1m[2m    11.08 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/handlebars-CEnJq1mL.js                          [39m[1m[2m    11.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/systemverilog-C1S1tcCS.js                       [39m[1m[2m    12.01 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/FileTree-B5Q6iQ1u.js                            [39m[1m[2m    12.07 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/DiffViewer-BQ0i1f3P.js                          [39m[1m[2m    12.59 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/php-wo8L6mHB.js                                 [39m[1m[2m    12.87 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/protobuf-CxX4SgEb.js                            [39m[1m[2m    13.06 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/perl-C6P-sthU.js                                [39m[1m[2m    13.20 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/CommandCenter-B-8uJEte.js                       [39m[1m[2m    13.50 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/clojure-D390ciit.js                             [39m[1m[2m    14.33 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/razor-BW7PRMwi.js                               [39m[1m[2m    14.56 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/CodeEditorPane-Do6_BPpz.js                      [39m[1m[2m    14.92 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ToolExecutionPanel-DtkG-6wx.js                  [39m[1m[2m    14.96 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ruby-DcCqcSvK.js                                [39m[1m[2m    15.70 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/sql-DRVJXF5H.js                                 [39m[1m[2m    15.94 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/mysql-Bkjwo7u5.js                               [39m[1m[2m    16.54 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/redshift-DvNSxY83.js                            [39m[1m[2m    16.71 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pgsql-h9e1pLPD.js                               [39m[1m[2m    18.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/elixir-AHqDmiZE.js                              [39m[1m[2m    19.12 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/TaskMonitorDialog-BrPtFbQ_.js                   [39m[1m[2m    19.25 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/postiats-CNSG9FEb.js                            [39m[1m[2m    19.69 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/AmoonPane-gx4qLPzX.js                           [39m[1m[2m    21.67 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/powerquery-ntAQr9a9.js                          [39m[1m[2m    22.03 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/index-oKy66D0w.js                               [39m[1m[2m    23.12 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/abap-Bq814opm.js                                [39m[1m[2m    23.36 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/GitPanel-CR-djE6M.js                            [39m[1m[2m    24.01 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/AutomationsPage--caaJB-5.js                     [39m[1m[2m    25.32 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ElicitationPanel-BXuPicFe.js                    [39m[1m[2m    26.15 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/solidity-EGMvQTpS.js                            [39m[1m[2m    26.41 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/CodeViewerPane-DEcwKL2s.js                      [39m[1m[2m    28.47 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/EnvironmentsPage-DTPrR5Tn.js                    [39m[1m[2m    30.40 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pet-DzB90TZd.js                                 [39m[1m[2m    30.59 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ApiTestsPage-C0uXBotS.js                        [39m[1m[2m    42.85 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/tsMode-BzcCugqO.js                              [39m[1m[2m    43.29 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/freemarker2-FgCRlh6p.js                         [39m[1m[2m    43.42 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ModelsPage-71Klfh0w.js                          [39m[1m[2m    49.02 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ChatOrganizerPage-C5nvzIzo.js                   [39m[1m[2m    49.65 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/EditorWorkbench-B4jAmaxD.js                     [39m[1m[2m    56.16 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/KhyPet-D6WQZHEP.js                              [39m[1m[2m    58.95 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ClaudeCodeModels-D9bUjtn_.js                    [39m[1m[2m    59.47 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/AmooSecretaryPane-CCE_ebFB.js                   [39m[1m[2m    61.24 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/cssMode-CzkdOZgU.js                             [39m[1m[2m    68.96 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/htmlMode-CsSJ0s6Q.js                            [39m[1m[2m    69.98 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/KeyManagerPage-D_IPA4vA.js                      [39m[1m[2m    85.78 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/jsonMode-BSJu6wbZ.js                            [39m[1m[2m    91.80 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/SettingsPage-D4RY_afI.js                        [39m[1m[2m   361.66 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Terminal-WWAp6NtE.js                            [39m[1m[33m   614.60 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/pet-fortune-C-KQSWUa.js                         [39m[1m[33m   648.24 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-male-turntable-XpGInMOC.js              [39m[1m[33m   916.03 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-turntable-DAAPqUQv.js            [39m[1m[33m 1,025.67 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-koi-relief-CdzaqkXh.js                  [39m[1m[33m 1,118.57 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/index-C69k6FGp.js                               [39m[1m[33m 1,175.17 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-relief-Diuvcihc.js               [39m[1m[33m 1,337.67 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-male-RcpW6jB6.js                        [39m[1m[33m 1,381.28 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-realistic-turntable-B_W-OmT5.js  [39m[1m[33m 1,439.08 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-male-relief-DMtn2F26.js                 [39m[1m[33m 1,468.45 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-male-realistic-turntable-BDwCVoIT.js    [39m[1m[33m 1,510.11 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-realistic-CA9YGKYe.js            [39m[1m[33m 1,943.22 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-female-CaDKGHZ3.js                      [39m[1m[33m 2,055.02 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/khy-pet-male-realistic-Bcce58KY.js              [39m[1m[33m 2,268.41 kB[39m[22m
+[2m../../out/renderer/[22m[36massets/monacoSetup-C_72-MEr.js                         [39m[1m[33m 6,352.91 kB[39m[22m
+[32m✓ built in 42.61s[39m
+[36mvite v6.4.3 [32mbuilding SSR bundle for production...[36m[39m
+transforming...
+[32m✓[39m 21 modules transformed.
+rendering chunks...
+[2mout/host/[22m[36mindex.js  [39m[1m[2m203.52 kB[22m[1m[22m
+[32m✓ built in 790ms[39m
+[36mvite v6.4.3 [32mbuilding SSR bundle for production...[36m[39m
+transforming...
+[32m✓[39m 1 modules transformed.
+rendering chunks...
+[2mout/scheduler/[22m[36mindex.js  [39m[1m[2m0.83 kB[22m[1m[22m
+[32m✓ built in 99ms[39m
+BUILD_EXIT=0 

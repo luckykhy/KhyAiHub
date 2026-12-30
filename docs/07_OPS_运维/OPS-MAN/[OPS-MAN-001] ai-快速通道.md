@@ -8,13 +8,13 @@
 ## 60 秒认知
 
 1. 启动入口是 `khy`，Python 启动器在 `platform/khy_platform/cli.py`。
-2. 业务核心在 Node.js：`runtime/node/backend/`。
-3. 命令分发在 `runtime/node/backend/src/cli/router.js`，具体逻辑在 `runtime/node/backend/src/cli/handlers/*`。
+2. 业务核心在 Node.js：`core/runtime/node/backend/`。
+3. 命令分发在 `terminal/src/cli/router.js`，具体逻辑在 `terminal/src/cli/handlers/*`。
 4. AI 网关与管理页主链路在：
-   - `runtime/node/backend/src/cli/handlers/gateway.js`
-   - `runtime/node/backend/src/services/aiManagementServer.js`
-   - `runtime/node/backend/scripts/ai-manage-daemon.js`
-   - `runtime/node/backend/src/services/changeRegressionGate.js`（低级模型改动回归门禁入口，兼容旧 `bugfixRegressionGate.js`）
+   - `terminal/src/cli/handlers/gateway.js`
+   - `core/runtime/node/backend/src/services/aiManagementServer.js`
+   - `core/scripts/ai-manage-daemon.js`
+   - `core/runtime/node/backend/src/services/changeRegressionGate.js`（低级模型改动回归门禁入口，兼容旧 `bugfixRegressionGate.js`）
 5. 管理前端在 `apps/ai-frontend/`（Vue + Vite），入口桥接在：
    - `apps/ai-frontend/src/main.js`
    - `apps/ai-frontend/src/router/index.js`
@@ -24,22 +24,22 @@
 1. `AGENTS.md`
 2. `README.md`
 3. `platform/khy_platform/cli.py`
-4. `runtime/node/backend/bin/khy.js`
-5. `runtime/node/backend/src/cli/router.js`
-6. `runtime/node/backend/src/cli/handlers/gateway.js`
-7. `runtime/node/backend/src/services/aiManagementServer.js`
-8. `runtime/node/backend/scripts/ai-manage-daemon.js`
+4. `terminal/bin/khy.js`
+5. `terminal/src/cli/router.js`
+6. `terminal/src/cli/handlers/gateway.js`
+7. `core/runtime/node/backend/src/services/aiManagementServer.js`
+8. `core/scripts/ai-manage-daemon.js`
 9. `apps/ai-frontend/src/main.js`
 10. `apps/ai-frontend/src/router/index.js`
 
 ## 常见任务快速定位
 
-- 命令不生效 / 走错分支：`runtime/node/backend/src/cli/router.js`
-- 网关模型选择 / 管理页启动失败：`runtime/node/backend/src/cli/handlers/gateway.js`
-- 管理 API / WebSocket / 登录态：`runtime/node/backend/src/services/aiManagementServer.js`
-- 守护进程超时 / 空闲回收 / 前端进程：`runtime/node/backend/scripts/ai-manage-daemon.js`
+- 命令不生效 / 走错分支：`terminal/src/cli/router.js`
+- 网关模型选择 / 管理页启动失败：`terminal/src/cli/handlers/gateway.js`
+- 管理 API / WebSocket / 登录态：`core/runtime/node/backend/src/services/aiManagementServer.js`
+- 守护进程超时 / 空闲回收 / 前端进程：`core/scripts/ai-manage-daemon.js`
 - 管理页闪烁 / 路由异常 / 保活桥接：`apps/ai-frontend/src/main.js`, `apps/ai-frontend/src/router/index.js`
-- 低级模型修复/新增后质量变差：`runtime/node/backend/src/services/changeRegressionGate.js`, `runtime/node/backend/src/services/agenticHarnessService.js`
+- 低级模型修复/新增后质量变差：`core/runtime/node/backend/src/services/changeRegressionGate.js`, `core/runtime/node/backend/src/services/agenticHarnessService.js`
 
 ## 标准交接模板（复制给 AI）
 
@@ -48,10 +48,10 @@
 先阅读以下文件（按顺序）再开始改动：
 1) AGENTS.md
 2) docs/07_OPS_运维/OPS-MAN/[OPS-MAN-001] ai-快速通道.md
-3) runtime/node/backend/src/cli/router.js
-4) runtime/node/backend/src/cli/handlers/gateway.js
-5) runtime/node/backend/src/services/aiManagementServer.js
-6) runtime/node/backend/scripts/ai-manage-daemon.js
+3) terminal/src/cli/router.js
+4) terminal/src/cli/handlers/gateway.js
+5) core/runtime/node/backend/src/services/aiManagementServer.js
+6) core/scripts/ai-manage-daemon.js
 7) apps/ai-frontend/src/main.js
 8) apps/ai-frontend/src/router/index.js
 

@@ -35,8 +35,8 @@
 | 编辑安全 | ✓ FileEditTool / MultiEditTool / ApplyPatchTool + 写保护 | ✓ `edit_file` 局部替换，`write_file` 拒覆盖大文件 | `src/tools/FileEditTool/` 等 |
 | SSH/命令卫生 | ✓ PowerShell 感知命令串接（`;`/`if ($?)`，识别 5.1 无 `&&`），CMDs/环境变量路径 | ✓ PowerShell 规则（单引号不展开、用 `;` 不用 `&`、`$LASTEXITCODE`） | `src/constants/shellChainStyle.js` |
 | MCP 支持 | ✓ MCPTool / McpAuthTool / ListMcpResourcesTool + 自带 khyos-markdown、deepseek-eyes | ✓ `{server}__{tool}` 格式 + `/mcp` 配置器 | `src/tools/MCPTool/` 等 |
-| 质量门/CI 强制 | ✓ `scripts/ci/check-*.js`：版本同步、agent-rules 红线、布局、叶子契约、变更安全、发布门 | ⚠ 仅技能模板行为约束，无机器扫描 | `scripts/ci/` |
-| 工程红线 | ✓ 4 条机器强制：零硬编码 / 状态透明 / 活动超时 / 终端渲染 | ⚠ 行为约束（诚实/最小改动/先验证后宣布） | `scripts/ci/check-agent-rules.js` |
+| 质量门/CI 强制 | ✓ `core/scripts/ci/check-*.js`：版本同步、agent-rules 红线、布局、叶子契约、变更安全、发布门 | ⚠ 仅技能模板行为约束，无机器扫描 | `core/scripts/ci/` |
+| 工程红线 | ✓ 4 条机器强制：零硬编码 / 状态透明 / 活动超时 / 终端渲染 | ⚠ 行为约束（诚实/最小改动/先验证后宣布） | `core/scripts/ci/check-agent-rules.js` |
 | 审计/透明度 | ✓ auditLog 八字段审计 + 上下文压缩透明度 + 语言一致性追踪 | ⚠ 工具执行留痕，无审计契约 | `src/services/auditLog.js` |
 | 业务垂直能力 | ✓ 量化交易 khyquant（回测引擎）+ 模型训练（LoRA/蒸馏/导出）+ Token 计量 | ✗ 通用编程 | `src/services/backtestEngine.js` 等 |
 | 手写内核 | ✓ `kernel/`（C/ASM/MoonBit，抢占调度/分页/COW fork/ELF+PE），QEMU 引导 | ✗ | `kernel/` |

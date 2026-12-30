@@ -42,7 +42,7 @@
 | 135ms | 135 | `chcp.com 65001` | `khy.js` 模块顶层同步 spawn |
 | 547ms | 413 | `require winston` 137ms | `src/utils/logger.js` |
 | 845ms | 710 | `spawnSync node -e <sqlite 探针>` | `bootstrap/startupSqliteProbe.js:54`（有 1200ms 预算，符合预期） |
-| 1564ms | 719 | `require sequelize` 344ms | `runtime/node/backend/src/config/database.js` |
+| 1564ms | 719 | `require sequelize` 344ms | `core/runtime/node/backend/src/config/database.js` |
 | 1990ms | 138 | `spawn node server.js` | TUI 模式也起服务进程 |
 | 12051ms | **10061** | `cmd /c start http://localhost:3000` | `tools/platformUtils.js:255`（`spawnGuiApp` 通用工具，**调用方待核实**） |
 | 20752ms | 8656 | `require replSession` | 顶层 `replSession.js` 图 |
@@ -184,7 +184,7 @@ function _kickoffGatewayPinStartupCheck({ toTui = false } = {}) {
 
 这条比逐个修更重要：仓库有 1524 个模块进首帧，只有加门才防得住下一个。
 
-**判据已机械化**：`scripts/ci/check-toplevel-side-effects.js`（纯叶子 `scripts/lib/toplevelSideEffectGuard.js`），
+**判据已机械化**：`core/scripts/ci/check-toplevel-side-effects.js`（纯叶子 `core/scripts/lib/toplevelSideEffectGuard.js`），
 门档 `gate=commit` + 强度 `severity=advisory`（S1 观察者，恒 exit 0）。判据是「**同步可达**」而非
 「函数体里出现过」—— 包在嵌套函数（箭头 / 函数表达式）里的 `require` 是惰性 thunk，**不判**。
 已知且已裁决的命中登记在叶子的 `KNOWN_TOPLEVEL_SIDE_EFFECTS`（必须给出处）；跨文件导入的被调方只盘点不判违规。
@@ -241,7 +241,7 @@ function _ensureInit() {
 | **P0** | `cacheService.js` 顶层副作用改惰性（§3.2） | 44.1 → **10.9s** | ✅ 单文件，`git revert` 即回退 · **已落地 2026-10-04（实测 require 模块增量 543 → 1）** |
 | **P1** | `_kickoffGatewayPinStartupCheck` 挪到首帧后（§3.3 行 1） | 10.9 → **10.6s** | ✅ 单点移动 |
 | **P2** | `toolUseLoop` / `gitContextService` 预热延后（§3.3 行 2-3） | 10.6 → **9.2s** | ✅ 两处 `setImmediate` 换位置 |
-| **P3** | 加顶层副作用守卫（§3.1），扫 `src/` + `vendor/shared/src/` | 防回归 | ✅ 新增只读检查器 · **已落地 2026-10-04 → 规则 `RUNTIME-012`**（`scripts/ci/check-toplevel-side-effects.js`，S1 观察者） |
+| **P3** | 加顶层副作用守卫（§3.1），扫 `src/` + `vendor/shared/src/` | 防回归 | ✅ 新增只读检查器 · **已落地 2026-10-04 → 规则 `RUNTIME-012`**（`core/scripts/ci/check-toplevel-side-effects.js`，S1 观察者） |
 
 > **P0 单独就有 75% 收益。** 若只做一件事，做 P0。
 
@@ -310,7 +310,7 @@ function _ensureInit() {
 | 2 | V1 模块数 | **≤ 1000**（现状 1523） |
 | 3 | V3 累计首帧 | **≤ 10s** |
 | 4 | `cacheService` 惰性单测 | 新增：require 后 `isRedisConnected()===false`，首次 `get()` 后才可能 true |
-| 5 | **零新增 `KHY_*`** | `node scripts/ci/check-tui-gates.js` 仍为 227 |
+| 5 | **零新增 `KHY_*`** | `node core/scripts/ci/check-tui-gates.js` 仍为 227 |
 | 6 | 既有启动套件零回归 | `node --test services/backend/tests/cli/startupBeats.test.js tests/cli/tui/startupBeatsWiring.test.js` |
 | 7 | cacheService 既有测试 | `node --test services/backend/tests/**/cacheService*.test.js`（落地前先跑，记基线条数） |
 
@@ -349,6 +349,6 @@ E4（`setImmediate` 预热推迟首帧，离线实测 +71ms 暖 / 冷态放大�
 四变体实测：44.1 → 10.9（redis）→ 10.6（预检）→ 9.2s（git）。
 方案 = P0 redis 惰性（-75%）+ P1/P2 首帧前 require 收敛 + P3 顶层副作用守卫；
 含 5 条实证边界、7 条反模式、7 条验收、6 项待核实。**明确指出 140 号漏掉了 redis 这头号病灶。** |
-| 2026-10-04 | **P0 落地**：`cacheService.js` 顶层 `initRedis()` 改惰性（新增 `_ensureInit()`，`get`/`set`/`del`/`clearByPrefix`/`getStats` 五个 async 出口首行 `await _ensureInit()`；`getRedisClient`/`isRedisConnected` 保持同步不触发 —— 否则 aiGateway 构造时会同步 `require('redis')`，收益消失）。**两份副本同改**：`vendor/shared`（backend 实际加载）与 `substrate/packages/shared`（真源）。A/B 实测（`require.cache` 结构事实，非耗时）：模块增量 **543 → 1**、redis 模块 **522 → 0**（与本文预测的 542 吻合）。新增判据测试 `runtime/node/backend/tests/services/cacheServiceLazy.test.js`（3/3，含反向对照）。既有 `cacheService.test.js` 9/9、启动套件 59/59 无回归。**P1–P3 未做。** |
-| 2026-10-04 | **P3 落地 → 规则 `RUNTIME-012`「模块顶层副作用收敛」**。新增 `scripts/lib/toplevelSideEffectGuard.js`（纯叶子，**零外部依赖**：原型曾用 `acorn`，但 acorn 在根 `node_modules` 里只是 espree/terser 的**传递依赖**、且本仓 94 个检查器无一 require 外部 npm 包 ⇒ 改手写词法扫描）+ `scripts/ci/check-toplevel-side-effects.js`（薄壳）+ `scripts/tests/check-toplevel-side-effects.test.js`（27 用例）。门档 `gate=commit` + `severity=advisory`（S1 观察者，恒 exit 0）。<br>**精度核验（本仓最贵的一步）**：拿原型当 oracle 对拍 `runtime/node/backend/src` 2953 个非测试 .js —— **4/4 完全一致，零漏报零误报**。核验中抓到并修掉两类误报：① 原型 v1 用正则扫函数体**文本**，把 `() => require('./x')` 惰性 thunk 误判为命中（`adapterRegistry._defineBuiltins` / `serviceRegistry._autoRegister`）；② 行首 `ident(` 但处于**多行实参列表续行**（`router.post(\n [\n body('username')`）被误判为顶层语句 ⇒ 补上圆/方括号深度判据。<br>**存量清点**：4 条命中**无一条在启动首帧路径上**（2 条独立入口脚本 `migrations/run.js` / `daemonEntry.js`，2 条刻意 eager 且被函数内惰性 require）⇒ 全部登记 `KNOWN_TOPLEVEL_SIDE_EFFECTS` 降为 info，S1 baseline = **0 error / 0 warning / 9 info**（4 已知 + 5 盲区盘点）。**判据边界（诚实标注）**：跨文件导入的被调方只盘点不判违规；单行表达式体箭头与顶层 `if/try` 块内的调用**不判**（保守方向，宁可漏报不可误报）。<br>接线四触点齐（package.json 别名 / 登记表条目 + `meta.ruleCount` 96 / 本文件第 3 行 marker / `FEATURE-OWNERSHIP.json` 阶段登记）；规则卡已重生成、全站孪生件已重生成。验收：`check-wiring` 100 个检查器全接线、`check-gov-rules` / `check-rules-registry` 通过、`check-rollout-stage` **0 error / 3 warning（未新增 —— 那 3 条是既有的 editFile/crossModelVerify/trajectoryStatsStore 同族先例）**、反例矩阵 7/7、变异测试 5/5 被杀死。 |
+| 2026-10-04 | **P0 落地**：`cacheService.js` 顶层 `initRedis()` 改惰性（新增 `_ensureInit()`，`get`/`set`/`del`/`clearByPrefix`/`getStats` 五个 async 出口首行 `await _ensureInit()`；`getRedisClient`/`isRedisConnected` 保持同步不触发 —— 否则 aiGateway 构造时会同步 `require('redis')`，收益消失）。**两份副本同改**：`vendor/shared`（backend 实际加载）与 `substrate/packages/shared`（真源）。A/B 实测（`require.cache` 结构事实，非耗时）：模块增量 **543 → 1**、redis 模块 **522 → 0**（与本文预测的 542 吻合）。新增判据测试 `core/runtime/node/backend/tests/services/cacheServiceLazy.test.js`（3/3，含反向对照）。既有 `cacheService.test.js` 9/9、启动套件 59/59 无回归。**P1–P3 未做。** |
+| 2026-10-04 | **P3 落地 → 规则 `RUNTIME-012`「模块顶层副作用收敛」**。新增 `core/scripts/lib/toplevelSideEffectGuard.js`（纯叶子，**零外部依赖**：原型曾用 `acorn`，但 acorn 在根 `node_modules` 里只是 espree/terser 的**传递依赖**、且本仓 94 个检查器无一 require 外部 npm 包 ⇒ 改手写词法扫描）+ `core/scripts/ci/check-toplevel-side-effects.js`（薄壳）+ `core/scripts/tests/check-toplevel-side-effects.test.js`（27 用例）。门档 `gate=commit` + `severity=advisory`（S1 观察者，恒 exit 0）。<br>**精度核验（本仓最贵的一步）**：拿原型当 oracle 对拍 `core/runtime/node/backend/src` 2953 个非测试 .js —— **4/4 完全一致，零漏报零误报**。核验中抓到并修掉两类误报：① 原型 v1 用正则扫函数体**文本**，把 `() => require('./x')` 惰性 thunk 误判为命中（`adapterRegistry._defineBuiltins` / `serviceRegistry._autoRegister`）；② 行首 `ident(` 但处于**多行实参列表续行**（`router.post(\n [\n body('username')`）被误判为顶层语句 ⇒ 补上圆/方括号深度判据。<br>**存量清点**：4 条命中**无一条在启动首帧路径上**（2 条独立入口脚本 `migrations/run.js` / `daemonEntry.js`，2 条刻意 eager 且被函数内惰性 require）⇒ 全部登记 `KNOWN_TOPLEVEL_SIDE_EFFECTS` 降为 info，S1 baseline = **0 error / 0 warning / 9 info**（4 已知 + 5 盲区盘点）。**判据边界（诚实标注）**：跨文件导入的被调方只盘点不判违规；单行表达式体箭头与顶层 `if/try` 块内的调用**不判**（保守方向，宁可漏报不可误报）。<br>接线四触点齐（package.json 别名 / 登记表条目 + `meta.ruleCount` 96 / 本文件第 3 行 marker / `FEATURE-OWNERSHIP.json` 阶段登记）；规则卡已重生成、全站孪生件已重生成。验收：`check-wiring` 100 个检查器全接线、`check-gov-rules` / `check-rules-registry` 通过、`check-rollout-stage` **0 error / 3 warning（未新增 —— 那 3 条是既有的 editFile/crossModelVerify/trajectoryStatsStore 同族先例）**、反例矩阵 7/7、变异测试 5/5 被杀死。 |
 | 2026-10-04 | **P1 经评估后判定不可做（本轮放弃）**：P1 的前提是「把 `_kickoffGatewayPinStartupCheck` 挪到首帧**挂载完成回调**」，但实测 `startInkApp(options)` **没有 onMount 回调** ⇒ 没有可用的首帧就绪信号，P1 无从落地。且其收益仅 0.4s（在本文 §5 已自陈「单次测量噪声内」），却要改 `replSession.js` 这尊重量级巨石（受 R2b「只许减不许增」约束）⇒ **性价比不成立**。P2（1.4s）仍待做，但需要先造首帧就绪钩子。 |

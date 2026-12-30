@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-PHILOSOPHY] 设计哲学总纲.md -->
 <title>Khy-OS 设计哲学总纲 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -73,7 +74,7 @@ toolUseLoopCore 检测 retryable → 自动重试
 <h3 id="四要素">四要素<a class="anchor" href="#四要素" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>要素</th><th>含义</th><th>检测方式</th></tr></thead><tbody><tr><td>零 IO</td><td>不碰 fs/网络/子进程</td><td><code>check-leaf-contract.js</code> 机器强制</td></tr><tr><td>确定性</td><td>同输入同输出,无 <code>Date.now()</code>/<code>Math.random()</code></td><td>测试 + 人工审查</td></tr><tr><td>绝不抛</td><td>坏输入→安全默认(<code>null</code>/<code>{ok:false}</code>/fallback)</td><td>测试覆盖</td></tr><tr><td>可单测</td><td>无隐藏状态,纯入参出参</td><td><code>node:test</code></td></tr></tbody></table>
 <h3 id="机器守卫">机器守卫<a class="anchor" href="#机器守卫" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">node scripts/ci/check-leaf-contract.js --changed</code></pre>
+<pre><code class="language-bash">node core/scripts/ci/check-leaf-contract.js --changed</code></pre>
 <hr>
 <h2 id="3-自愈优先于报错-self-heal-error">3. 自愈优先于报错 (Self-heal &gt; Error)<a class="anchor" href="#3-自愈优先于报错-self-heal-error" aria-label="锚点">#</a></h2>
 <h3 id="一句话定义-3">一句话定义<a class="anchor" href="#一句话定义-3" aria-label="锚点">#</a></h3>
@@ -182,7 +183,7 @@ toolUseLoopCore 检测 retryable → 自动重试
 <ul><li>[ ] 是否使用了纯叶子 + 门控 + 字节回退?</li><li>[ ] 是否有多层错误处理(防御纵深)?</li><li>[ ] 瞬时错误是否有自愈机制?</li><li>[ ] 永久错误是否有诚实诊断?</li><li>[ ] 是否遵循层级依赖方向?</li><li>[ ] 是否通过了 <code>check:layout</code> + <code>check:leaf-contract</code>?</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/其它设计/[DESIGN-LEGISLATION] 跨Agent技能MCP统一管理-阶段二立法清单.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-LEGISLATION] 跨 Agent 技能/MCP 统一管理 —— 阶段二立法规则清单</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/其它设计/[DESIGN-QUICK-REF] 设计模式速查卡.html"><div class="dir">下一篇 →</div><div class="ttl">设计模式速查卡</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

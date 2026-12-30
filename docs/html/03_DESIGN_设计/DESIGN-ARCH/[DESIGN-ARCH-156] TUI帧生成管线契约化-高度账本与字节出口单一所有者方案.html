@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-156] TUI帧生成管线契约化-高度账本与字节出口单一所有者方案.md -->
 <title>[DESIGN-ARCH-156] TUI 帧生成管线契约化 —— 高度账本与字节出口的单一所有者方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -114,7 +115,7 @@ P6 提交  bytes + overlays[] ──▶ 一次 write()          ★ frameWriter.
 <ol><li><strong>先修undefined的负值与超配</strong>（52 + 31 例，是用户可感的那一侧），此项独立于 5→1 合并即可交付；</li><li>再做 <code>heightController</code> 合并与 App.js 消费 <code>planFrame</code>；</li><li><strong>H1 的 40 例不是账本问题</strong>，是「无所有者允许压缩」的问题——需要 §3.2 之外的一条裁决：<strong>谁有权限在几何不可能时砍掉补全框/清单的行</strong>。S3 之前必须回答，否则换多少所有者都仍然违规。见 §9-X-004。</li></ol>
 <hr>
 <h2 id="6-验收判据-命令-期望输出">6. 验收判据（命令 + 期望输出）<a class="anchor" href="#6-验收判据-命令-期望输出" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>判据</th><th>命令</th><th>期望</th></tr></thead><tbody><tr><td>三元组可读</td><td><code>KHY_TUI_DIAG_H=1 node services/backend/bin/khy.js</code>（对话至触发一次 resize）</td><td>每帧一行，含 <code>planned</code> / <code>ink</code> / <code>rewriters[]</code>；稳态差值 ≤1</td></tr><tr><td>H1 恒成立（属性测试）</td><td><code>node services/backend/scripts/run-ink-tui-tests.js framePlan</code></td><td>随机 <code>rows×shares×overlay</code> 组合下 <code>plannedLive ≤ rows-1</code> 无一例外</td></tr><tr><td>账本==屏幕</td><td>同上，80×24 / 120×40 / 200×60 三档</td><td><code>registry.total</code> 与帧内实测差 0；补全框、任务清单、spinner 三项<strong>分别</strong>断言（历史三次事故项）</td></tr><tr><td>无静默尾切</td><td>生成中连续 5 帧</td><td><code>tailCut</code> 为 <code>null</code>；若不为 null，同一行必须有 <code>overflow.reason</code></td></tr><tr><td>resize 快照</td><td>序列 <code>120→80→200→119→120</code>（<code>[DESIGN-ARCH-102]</code> §4.6 判据）</td><td>末态快照 == 冷渲染快照；<code>repaint: 'full'</code> 只在 cols 变化帧出现</td></tr><tr><td>门控收敛</td><td><code>node scripts/ci/check-tui-gates.js</code></td><td><code>cli/tui</code> 唯一 token 数下降 ≥6</td></tr><tr><td>逐字节回退</td><td><code>KHY_FRAME_PLAN=0</code> 跑同一对话脚本</td><td>与改前字节流一致（差分空）</td></tr><tr><td>不越界写屏</td><td>`grep -rn &quot;process.stdout.write\</td><td>process.stderr.write&quot; src/cli/tui`</td></tr></tbody></table>
+<table><thead><tr><th>判据</th><th>命令</th><th>期望</th></tr></thead><tbody><tr><td>三元组可读</td><td><code>KHY_TUI_DIAG_H=1 node services/backend/bin/khy.js</code>（对话至触发一次 resize）</td><td>每帧一行，含 <code>planned</code> / <code>ink</code> / <code>rewriters[]</code>；稳态差值 ≤1</td></tr><tr><td>H1 恒成立（属性测试）</td><td><code>node services/backend/core/scripts/run-ink-tui-tests.js framePlan</code></td><td>随机 <code>rows×shares×overlay</code> 组合下 <code>plannedLive ≤ rows-1</code> 无一例外</td></tr><tr><td>账本==屏幕</td><td>同上，80×24 / 120×40 / 200×60 三档</td><td><code>registry.total</code> 与帧内实测差 0；补全框、任务清单、spinner 三项<strong>分别</strong>断言（历史三次事故项）</td></tr><tr><td>无静默尾切</td><td>生成中连续 5 帧</td><td><code>tailCut</code> 为 <code>null</code>；若不为 null，同一行必须有 <code>overflow.reason</code></td></tr><tr><td>resize 快照</td><td>序列 <code>120→80→200→119→120</code>（<code>[DESIGN-ARCH-102]</code> §4.6 判据）</td><td>末态快照 == 冷渲染快照；<code>repaint: 'full'</code> 只在 cols 变化帧出现</td></tr><tr><td>门控收敛</td><td><code>node core/scripts/ci/check-tui-gates.js</code></td><td><code>cli/tui</code> 唯一 token 数下降 ≥6</td></tr><tr><td>逐字节回退</td><td><code>KHY_FRAME_PLAN=0</code> 跑同一对话脚本</td><td>与改前字节流一致（差分空）</td></tr><tr><td>不越界写屏</td><td>`grep -rn &quot;process.stdout.write\</td><td>process.stderr.write&quot; src/cli/tui`</td></tr></tbody></table>
 <hr>
 <h2 id="7-不做清单-边界">7. 不做清单（边界）<a class="anchor" href="#7-不做清单-边界" aria-label="锚点">#</a></h2>
 <ul><li><strong>不拆 <code>App.js</code> 巨石</strong>（7169 行、51 <code>useState</code>、35 <code>useEffect</code>）——那是 P3 视图状态机的独立设计。本方案只要求 P3「消费 <code>FrameGeometry</code>」，不规定其内部结构。</li><li><strong>不合并 legacy/CC 双投影</strong>（<code>ccMessageProjection.js</code> 1011 行 vs <code>transcriptLines.js</code> 400 行）——P1 保持原样，P2 只接「已产出的屏幕行」。</li><li><strong>不改鼠标/选择/输入层</strong>（<code>mouseButtons.js</code>、<code>selection.js</code>、<code>useTextInput.js</code>）。</li><li><strong>不 fork / 不 patch ink</strong>：与 ink 内部的一切接触收敛为 <code>frameWriter</code> 一处 + <code>inkRuntime</code> 既有降级标志。</li><li><strong>不新增 CLI 命令、别名、规则 ID</strong>（棘轮只降不升）。</li><li><strong>不追求把 231 个门控一次压到 40</strong>：本方案只交付帧高/字节族的 −6，其余族另案。</li></ul>
@@ -129,7 +130,7 @@ P6 提交  bytes + overlays[] ──▶ 一次 write()          ★ frameWriter.
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-26</td><td>初始提案：现状实证 §1（5 控制器 / 3 抄本 / 单位两端 / 私有字段表意图 / 3 写者 / 判据假绿 / 观测断层，均附 file:line）、六段管线与两契约（§3）、H7 门控净减 6（§4）、S0–S3 分期（§5）、验收（§6）、不做清单（§7）、待裁决 3 项（§9）</td></tr><tr><td>2026-09-26</td><td><strong>S0 执行完毕并回填 §5.1</strong>（308 例扫描）：抄本之间 Δ=0（撤回「主路与兜底差 1 行」的推论），真分歧在账本与undefined前馈之间（306 例，−11..+12，其中 52 例为负、31 例超配）与undefinedoverlay（16 例）；新增 <strong>X-004</strong>（40 例几何不可能，floor 互不相让，S3 前置）。§3.2 契约加 **`kind: paint\</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-155] 工具调用短显示规范-TUI与桌面统一.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-155] 工具调用短显示规范——TUI 与桌面统一</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-157] 文件修改红绿diff三端统一规格.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-157] 文件修改红绿 diff 三端统一规格</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -390,7 +390,7 @@ npm run --workspace services/backend test:tui          # 期望全绿
 ```bash
 npm run check:agent-rules     # RUNTIME-001~004（零硬编码 / 状态透明 / 活动式超时 / 无滚动区）
 npm run check:layout          # 层级板块（新增文件位置）
-npm run check:build-root      # 构建产物落 `entries/`
+npm run check:build-root      # 构建产物落 `core/entries/`
 npm run verify                # 18 份快照（含 docs-html-parity）
 ```
 

@@ -1,7 +1,7 @@
 # [DESIGN-ARCH-189] 应用中心方案 —— 参考 RouterCode 的客户端应用清单与一键配置
 
 > **状态**：§8 八条决策与 §1 需求五问已于 2026-10-14 经用户逐条裁决（见 §8「裁决」列与 §1 source 列）；仍未动一行代码
-> **适用范围**：`delivery/web/ai-frontend/`（页面）、`runtime/node/backend/src/routes/` + `src/services/domain/config/`（目录、探测、写配置）
+> **适用范围**：`core/delivery/web/ai-frontend/`（页面）、`core/runtime/node/backend/src/routes/` + `src/services/domain/config/`（目录、探测、写配置）
 > **解决的问题**：khy-os 已经有能力把外部 AI 客户端（Claude Code / Codex CLI / OpenCode …）指到自家网关——`ccSwitch` 卡片矩阵 + `externalApps` 写配置器 + `MyGateway.vue` 我的网关页，路都通了；但这些能力**没有一个"以应用为中心"的门面**：用户看不到本机装了哪些客户端、每个客户端该配什么模型、配置到底成没成、想拆掉怎么写回。RouterCode Desktop 的应用中心把这个面做成了卡片清单（截图见 §3），本方案定义 khy-os 侧等价的**客户端应用目录与一键配置**架构，并明确它与既有 `ccSwitch` / `appRegistry` 的边界。
 > **强制手段**：本方案落地后由 `check-client-apps-catalog.js`（登记表 ↔ 实际写配置器双向可达）与前端 nav/router wiring 测试执行；文档命名与放置遵循 `[DESIGN-LAY-005]` 与 `[MGMT-STD-001]`。
 > **相关文档**：`[DESIGN-ARCH-101]`（代理模式统一 Agent 模型管理与协议桥接方案 —— 卡片矩阵语义真源，**本文只用不重定义**）、`[DESIGN-ARCH-011]`（应用接入标准 —— **平台应用**，与本文对象不同，见 §0）、`[DESIGN-ARCH-026]`（系统级服务调用审批网关）、`[DESIGN-ARCH-111]`（规则绑定层）、`[DESIGN-ARCH-071]`（通道选择）、`[DESIGN-DELIV-002]`（棘轮阈值）、`[DESIGN-LAY-005]`（层级与命名）、`[DESIGN-LAY-007]`（数据落点）
@@ -15,7 +15,7 @@
 
 | 词 | 本仓既有含义（真源） | 本文一律怎么用 |
 |----|---------------------|----------------|
-| **应用** | `runtime/node/backend/src/services/appRegistry.js`：khy 平台的**独立子应用**（khyquant 一类），落 `~/.khyquant/apps/<name>.json` | 本文对象一律写「**客户端应用**」＝ 外部 AI 客户端（Claude Desktop / Codex CLI / Cursor …）。**不写"应用"两个字单独出现**——单独出现即指 `appRegistry` 那一类 |
+| **应用** | `core/runtime/node/backend/src/services/appRegistry.js`：khy 平台的**独立子应用**（khyquant 一类），落 `~/.khyquant/apps/<name>.json` | 本文对象一律写「**客户端应用**」＝ 外部 AI 客户端（Claude Desktop / Codex CLI / Cursor …）。**不写"应用"两个字单独出现**——单独出现即指 `appRegistry` 那一类 |
 | **一键配置** | 无既有含义 | 本文特指：一次操作把「网关地址 + 密钥 + 模型绑定」写进某客户端应用的配置文件（§7.3 的三档模式） |
 | **卡片 / switch** | `ccSwitch`（`[DESIGN-ARCH-101]` §5/§7）：provider 卡片，改写本机 CLI 的 live 配置 | 保持不变。应用中心是**卡片之上的目录面**，不新造第二套切换语义 |
 
@@ -81,7 +81,7 @@
 | 在册客户端列表 | `services/domain/config/ccSwitch/constants.js` 的 `APPS`（12 项：claude-code / codex / opencode / gemini / deepseek / reasonix / command-code / ycode / zcode / openclaw / coze / trae）+ `APP_LABELS` | 只有 id 与中文名，**没有**描述、分类、图标、探测方式（页面要的四样都缺） |
 | 写配置文件 | `services/domain/config/ccSwitch/appWriters.js` → `services/domain/network/externalApps/claudeCodeAdapter.js` 等 | 存在且可用；**没有**备份契约、没有 per-app 模型绑定、没有逐键回报 |
 | 切换（卡片） | `routes/ccSwitch.js`（全端点 admin 门禁，见其头注） | admin-only；面向"卡片切换"叙事，非"应用配置"叙事 |
-| 网关地址与密钥 | `delivery/web/ai-frontend/src/views/MyGateway.vue`（1062 行，我的网关页）+ `routes/apiKey.js` | 已有；但讲的是"上游与密钥池"，用户拿不到"我的 Claude Desktop 配好没" |
+| 网关地址与密钥 | `core/delivery/web/ai-frontend/src/views/MyGateway.vue`（1062 行，我的网关页）+ `routes/apiKey.js` | 已有；但讲的是"上游与密钥池"，用户拿不到"我的 Claude Desktop 配好没" |
 | 平台子应用 | `services/appRegistry.js` | **语义不同**，本方案不碰（§0） |
 | 应用中心页面 | 无（`npm` 侧、`views/` 侧均无；`应用中心`/`appcenter` 全仓零命中） | 本方案主体 |
 
@@ -104,13 +104,13 @@
                                             externalApps/*Adapter.js
 ```
 
-**分层落点（`[DESIGN-LAY-005]` 的 L 名册以 `scripts/ci/check-repo-layout.js` 的 `LAYERS` 为准）**：
+**分层落点（`[DESIGN-LAY-005]` 的 L 名册以 `core/scripts/ci/check-repo-layout.js` 的 `LAYERS` 为准）**：
 
 | 新增物 | 落点 | 层/域 | 理由 |
 |-------|------|-------|------|
-| 页面与子组件 | `delivery/web/ai-frontend/src/views/` | 交付面 | 与 `MyGateway.vue` 同层，前端只此一处 |
-| HTTP 端点 | `runtime/node/backend/src/routes/clientApps.js` | 运行时内核 | 与 `ccSwitch.js` / `apiKey.js` 同层，`server.js` 挂载 |
-| 服务与登记表 | `runtime/node/backend/src/services/domain/config/clientApps/` | 业务上下文（D2） | 与 `ccSwitch/` 同域同层，紧邻其被复用的写配置器 |
+| 页面与子组件 | `core/delivery/web/ai-frontend/src/views/` | 交付面 | 与 `MyGateway.vue` 同层，前端只此一处 |
+| HTTP 端点 | `core/runtime/node/backend/src/routes/clientApps.js` | 运行时内核 | 与 `ccSwitch.js` / `apiKey.js` 同层，`server.js` 挂载 |
+| 服务与登记表 | `core/runtime/node/backend/src/services/domain/config/clientApps/` | 业务上下文（D2） | 与 `ccSwitch/` 同域同层，紧邻其被复用的写配置器 |
 
 **准入判据（为什么是 Web 路由而不是新 CLI 命令）**：调用方是浏览器与页面脚本（`[DESIGN-ARCH-071]` 第 5 问 → 前端/远程 → **CH-4 Web API**）。CLI 面已有 `khy ccswitch`，本方案**不扩展**它——棘轮已满（§2）。
 
@@ -120,16 +120,16 @@
 
 | 文件 | 新增/改动 | 用途 |
 |------|----------|------|
-| `runtime/node/backend/src/services/domain/config/clientApps/catalog.json` | 新增 | 登记表真源（§7.1 schema） |
-| `runtime/node/backend/src/services/domain/config/clientApps/catalog.js` | 新增 | 装载 + schema 校验（缺字段即报，不静默补默认值） |
-| `runtime/node/backend/src/services/domain/config/clientApps/scan.js` | 新增 | 只读探测，产出三信号 |
-| `runtime/node/backend/src/services/domain/config/clientApps/configure.js` | 新增 | 备份 → 写 → 逐键回报 |
-| `runtime/node/backend/src/services/domain/config/clientApps/mode.js` | 新增 | 三档配置模式的读写与语义映射 |
-| `runtime/node/backend/src/routes/clientApps.js` | 新增 | `/api/client-apps/catalog`、`/scan`（S1 只读）；`/preview`、`/configure`、`/restore`（S2，先预览后写） |
-| `runtime/node/backend/src/server.js` | 改动 | 挂载路由（一行） |
-| `delivery/web/ai-frontend/src/views/apps/AppCenter.vue` | 新增 | 页面主体 |
-| `delivery/web/ai-frontend/src/views/apps/components/AppCard.vue` | 新增 | 卡片（徽章 / 模型下拉 / 五动作位） |
-| `delivery/web/ai-frontend/src/router/index.js` + `src/nav/index.js` | 改动 | 注册页面（两处必须同改，有 wiring 测试） |
+| `core/runtime/node/backend/src/services/domain/config/clientApps/catalog.json` | 新增 | 登记表真源（§7.1 schema） |
+| `core/runtime/node/backend/src/services/domain/config/clientApps/catalog.js` | 新增 | 装载 + schema 校验（缺字段即报，不静默补默认值） |
+| `core/runtime/node/backend/src/services/domain/config/clientApps/scan.js` | 新增 | 只读探测，产出三信号 |
+| `core/runtime/node/backend/src/services/domain/config/clientApps/configure.js` | 新增 | 备份 → 写 → 逐键回报 |
+| `core/runtime/node/backend/src/services/domain/config/clientApps/mode.js` | 新增 | 三档配置模式的读写与语义映射 |
+| `core/runtime/node/backend/src/routes/clientApps.js` | 新增 | `/api/client-apps/catalog`、`/scan`（S1 只读）；`/preview`、`/configure`、`/restore`（S2，先预览后写） |
+| `core/runtime/node/backend/src/server.js` | 改动 | 挂载路由（一行） |
+| `core/delivery/web/ai-frontend/src/views/apps/AppCenter.vue` | 新增 | 页面主体 |
+| `core/delivery/web/ai-frontend/src/views/apps/components/AppCard.vue` | 新增 | 卡片（徽章 / 模型下拉 / 五动作位） |
+| `core/delivery/web/ai-frontend/src/router/index.js` + `src/nav/index.js` | 改动 | 注册页面（两处必须同改，有 wiring 测试） |
 | `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 改动 | 登记 `client-apps-catalog` 特性归属，防日后第二份实现 |
 | `docs/10_规范/registry/RULES-REGISTRY.json` | **不改** | 本方案不新增规则 ID，复用既有规则 + 绑定层（§8 D7） |
 
@@ -228,7 +228,7 @@ npm run check:layout                     # 层级：无新增顶层目录、无�
 npm run docs:verify                      # 文档孪生完整
 
 # 单元/契约测试（S1+S2，本次实测 64 例全绿）
-cd runtime/node/backend
+cd core/runtime/node/backend
 node --test src/services/domain/config/clientApps/catalog.test.js \
             src/services/domain/config/clientApps/scan.test.js \
             src/services/domain/config/clientApps/backup.test.js \
@@ -236,22 +236,22 @@ node --test src/services/domain/config/clientApps/catalog.test.js \
             src/routes/clientApps/index.test.js
 
 # 三守卫 + god-file + 软著
-node scripts/ci/check-repo-layout.js
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-gov-rules.js
-node scripts/ci/check-copyright-readiness.js
-npm run arch:god --workspace runtime/node/backend
+node core/scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-gov-rules.js
+node core/scripts/ci/check-copyright-readiness.js
+npm run arch:god --workspace core/runtime/node/backend
 
 # 前端构建 + lint
-cd delivery/web/ai-frontend && npx vite build && node scripts/lint.mjs
+cd core/delivery/web/ai-frontend && npx vite build && node core/scripts/lint.mjs
 
 # 幂等（S2，关键判据；需真实客户端，本次未跑）
 #   同一 appId 连跑两次 /configure 后：
 #   ① 目标配置文件 0 diff；② backups/<key>/*.orig 的 mtime 未变
 
 # 前端接线（改了 nav/router 必跑）
-npx vitest run delivery/web/ai-frontend/src/**/*wiring*.test.js
+npx vitest run core/delivery/web/ai-frontend/src/**/*wiring*.test.js
 ```
 
 > `<port>` 从 `serviceDefaults` / 环境变量取，**不得硬编码**（`RUNTIME-001`）。

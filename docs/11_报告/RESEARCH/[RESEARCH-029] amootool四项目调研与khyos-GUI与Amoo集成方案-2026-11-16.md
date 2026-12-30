@@ -2,7 +2,7 @@
 
 > 日期：2026-11-16　状态：调研结论（未实施）
 > 调研对象：`D:\Portable\amootool\` 下 4 个下载归档（解压于 `D:\Portable\amootool-extract\`）
-> 对照对象：本仓 `apps/khyos-desktop/`、`runtime/node/backend/`、`delivery/mobile/`
+> 对照对象：本仓 `desktop/`、`core/runtime/node/backend/`、`core/delivery/mobile/`
 > 方法：双路只读调研（归档侧读 README/SPEC/docs；仓内摸 agentbus/amoo/GUI 现状），交叉比对后成文
 > 定位：为「khy-os 如何更好地使用 GUI 与 amoo」给出接入点与优先级，不替代任何设计真源
 
@@ -99,7 +99,7 @@
 - **amoo-dsh / hiao** = 给 amoo 体系提供「脑 + 手」的自管 agent 运行时，兼容 amoobridge 协议。
 - **desktop agentbus**（本仓）= 桌面主进程经 adb forward 直连手机 Amoo 特权服务的车道，
   协议 v3（4 字节大端长度 + JSON 信封，`chat.send/abort/history`、`sessions.reset`）。
-- **内核态 AgentBus**（`runtime/boot/kernel/src/agentbus.c`，COM2 + COBS）与本主题无关。
+- **内核态 AgentBus**（`core/runtime/boot/kernel/src/agentbus.c`，COM2 + COBS）与本主题无关。
 
 ---
 
@@ -107,14 +107,14 @@
 
 | 缺口 | 现状证据 |
 |---|---|
-| **Android GUI 能力缺位** | 手机 APK lite 无无障碍/截图；`runtime/node/backend/src/tools/AmooBridgeTool/index.js` 只有散落的 adb 原语（`uiautomator dump`/`input tap`），未封装成 agent 工具；`PhoneBridgeTool` 当前约 32 工具无 GUI 项 |
-| agentbus 车道全靠 env，UI 零配置 | `apps/khyos-desktop/src/main/agentbus/agentbusProtocol.ts:76-91` 只有 `KHY_AGENTBUS_*`；`AgentbusSection.tsx` 无串号输入框 |
-| agentbus 结果恒标「未验证」 | `apps/khyos-desktop/src/main/agentbus/index.ts` 结果带 `unverified: true`，无验证手段 |
-| agentbus 等待期进度不走秒 | `works/record/ai/audit-khy-os.md:1208`（`pullResult` 只在事件/挂载触发） |
-| 桌面 CUA 有 verify 相位但无具体算法 | `runtime/node/backend/src/tools/ComputerUseTool` + `services/domain/desktop/computerUse`（observe→think→act→verify，最多 30 轮） |
+| **Android GUI 能力缺位** | 手机 APK lite 无无障碍/截图；`core/runtime/node/backend/src/tools/AmooBridgeTool/index.js` 只有散落的 adb 原语（`uiautomator dump`/`input tap`），未封装成 agent 工具；`PhoneBridgeTool` 当前约 32 工具无 GUI 项 |
+| agentbus 车道全靠 env，UI 零配置 | `desktop/src/main/agentbus/agentbusProtocol.ts:76-91` 只有 `KHY_AGENTBUS_*`；`AgentbusSection.tsx` 无串号输入框 |
+| agentbus 结果恒标「未验证」 | `desktop/src/main/agentbus/index.ts` 结果带 `unverified: true`，无验证手段 |
+| agentbus 等待期进度不走秒 | `core/works/record/ai/audit-khy-os.md:1208`（`pullResult` 只在事件/挂载触发） |
+| 桌面 CUA 有 verify 相位但无具体算法 | `core/runtime/node/backend/src/tools/ComputerUseTool` + `services/domain/desktop/computerUse`（observe→think→act→verify，最多 30 轮） |
 | 浏览器未 agent 化 | `renderer/components/browser/BrowserPane.tsx` 是给人用的；无 CDP / `webContents.debugger` 接线 |
 
-桌面 GUI 基础本身完整：`runtime/node/backend/src/services/domain/desktop/desktopControl/`
+桌面 GUI 基础本身完整：`core/runtime/node/backend/src/services/domain/desktop/desktopControl/`
 含 screenCapture / inputController / windowController / formFiller / uiInspector /
 a11yTreeProvider / workflowRecorder / voiceBridge，全部经 `safetyGate.js` 授权
 （`KHY_DESKTOP_CONTROL` 默认 off；`ask` 会话首次审批、`strict` 每次审批；
@@ -142,7 +142,7 @@ adb exec-out uiautomator dump
 
 - 优先内嵌 `uidref/js`、`screendiff/js`（零依赖），避免引入 Python 运行时；
   screenpoint/pointparse 若暂不移植，先跑 `uidref/http_api.py`（本机回环 `:8770`）当 sidecar。
-- 工具落点候选：`runtime/node/backend/src/tools/AndroidUiTool/`，门控沿用既有风格
+- 工具落点候选：`core/runtime/node/backend/src/tools/AndroidUiTool/`，门控沿用既有风格
   （如 `KHY_ANDROID_UI_TOOL`），写操作默认回计划、需 `confirm`。
 - 端口与 adb 路径走 `constants/serviceDefaults.js` + env，不硬编码（规则 1）。
 - vendored 代码按 `[DESIGN-SOURCING-001]` 登记借鉴来源，放 `vendor/` 类目录，
@@ -150,7 +150,7 @@ adb exec-out uiautomator dump
 
 ### P1 — hiao `:8898` 作为第二手机目标（带治理的执行层）
 
-`runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js` 现在只有
+`core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js` 现在只有
 StepBridge 一个 profile。新增 hiao profile：
 
 - `adb forward tcp:18998 tcp:8898`（具体端口走 serviceDefaults/env）；
@@ -159,7 +159,7 @@ StepBridge 一个 profile。新增 hiao profile：
 - `agent_task` 可把整任务委托给手机端 agent；
 - `POST /mcp` 可让 khy-os 把手机当 MCP 服务端消费。
 
-接入前先确认与 `scripts/ci/check-no-shizuku-dependency.js` 无冲突（hiao 不用 Shizuku，
+接入前先确认与 `core/scripts/ci/check-no-shizuku-dependency.js` 无冲突（hiao 不用 Shizuku，
 预期干净），并按 `DESIGN-ARCH-211/212` 的授权 broker 口径评估是否需登记。
 
 ### P1 — agentbus 车道体验补齐
@@ -222,12 +222,12 @@ StepBridge 一个 profile。新增 hiao profile：
 
 **本仓侧**
 
-- `apps/khyos-desktop/src/main/agentbus/`（transport / protocol / round / client）
-- `apps/khyos-desktop/src/main/agentbusBridge.ts`、`src/preload/agentbus.ts`
-- `apps/khyos-desktop/src/renderer/components/amoon/AgentbusSection.tsx`、`AmooSecretaryPane.tsx`
-- `runtime/node/backend/src/tools/AmooBridgeTool/index.js`、`PhoneBridgeTool/index.js`
-- `runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js`
-- `runtime/node/backend/src/services/domain/desktop/desktopControl/safetyGate.js`
-- `runtime/node/backend/src/tools/ComputerUseTool/`、`services/domain/desktop/computerUse/`
+- `desktop/src/main/agentbus/`（transport / protocol / round / client）
+- `desktop/src/main/agentbusBridge.ts`、`src/preload/agentbus.ts`
+- `desktop/src/renderer/components/amoon/AgentbusSection.tsx`、`AmooSecretaryPane.tsx`
+- `core/runtime/node/backend/src/tools/AmooBridgeTool/index.js`、`PhoneBridgeTool/index.js`
+- `core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js`
+- `core/runtime/node/backend/src/services/domain/desktop/desktopControl/safetyGate.js`
+- `core/runtime/node/backend/src/tools/ComputerUseTool/`、`services/domain/desktop/computerUse/`
 - `docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-200] 对标 stepx 的 amoo 深度配合.md`
-- `works/record/ai/audit-khy-os.md:1208`
+- `core/works/record/ai/audit-khy-os.md:1208`

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-151] 缓存前缀击穿归因接线.md -->
 <title>[OPS-MAN-151] 缓存前缀击穿归因接线（promptPrefixShape → cacheWarning → REPL） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -28,7 +29,7 @@
       <article class="doc-body">
 <h1 id="ops-man-151-缓存前缀击穿归因接线-promptprefixshape-cachewarning-repl">[OPS-MAN-151] 缓存前缀击穿归因接线（promptPrefixShape → cacheWarning → REPL）<a class="anchor" href="#ops-man-151-缓存前缀击穿归因接线-promptprefixshape-cachewarning-repl" aria-label="锚点">#</a></h1>
 <h2 id="背景-能力存在但没接线">背景 — 「能力存在但没接线」<a class="anchor" href="#背景-能力存在但没接线" aria-label="锚点">#</a></h2>
-<p><code>runtime/node/backend/src/constants/promptPrefixShape.js</code> 是一枚<strong>完整实现且带契约测试</strong>的纯叶子<br>（<code>captureShape</code> / <code>compareShape</code> / <code>describeReasons</code> / <code>isPrefixShapeEnabled</code>，门控<br><code>KHY_CACHE_PREFIX_SHAPE</code> 默认开），对标 Reasonix <code>cache_shape.go</code>：把「provider 前缀缓存<br>命中率低」从一个数字变成<strong>可定位</strong>——直接告诉你「这一轮为什么没命中」（系统提示 / 工具集 /<br>工具顺序变了）。</p>
+<p><code>core/runtime/node/backend/src/constants/promptPrefixShape.js</code> 是一枚<strong>完整实现且带契约测试</strong>的纯叶子<br>（<code>captureShape</code> / <code>compareShape</code> / <code>describeReasons</code> / <code>isPrefixShapeEnabled</code>，门控<br><code>KHY_CACHE_PREFIX_SHAPE</code> 默认开），对标 Reasonix <code>cache_shape.go</code>：把「provider 前缀缓存<br>命中率低」从一个数字变成<strong>可定位</strong>——直接告诉你「这一轮为什么没命中」（系统提示 / 工具集 /<br>工具顺序变了）。</p>
 <p>但它<strong>此前零消费者</strong>（<code>grep -rl promptPrefixShape src</code> 只命中自身与其测试），<code>flagRegistry</code><br>里 <code>KHY_CACHE_PREFIX_SHAPE</code> 亦是登记却无人读的孤儿门。既有 <code>cacheWarning.js</code> 只报一个百分比，<br>命中低时不知道是谁击穿了前缀——正是本叶子要补的洞。本轮把它接线。</p>
 <h2 id="修改-全-additive-与既有装饰性-footer-同构">修改（全 additive，与既有装饰性 footer 同构）<a class="anchor" href="#修改-全-additive-与既有装饰性-footer-同构" aria-label="锚点">#</a></h2>
 <ol><li><strong>capture（发送侧）</strong> — <code>aiGatewayGenerateMethod.js</code> 的 <code>finishResult</code> 终局（成功分支，</li></ol>
@@ -60,7 +61,7 @@
 <p>不 commit（feat/0.1.104 / 1.0.0 里程碑同批）。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-150] 级联中间提示显示归一去provider前缀减少心灵噪音.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-150] 级联中间提示显示归一去 provider 前缀(减少心灵噪音)</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-152] 交付门人类可读报告落盘接线.html"><div class="dir">下一篇 →</div><div class="ttl">OPS-MAN-152 交付门人类可读报告落盘接线</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-STD-006] khy-vibecoding与speccoding能力对齐-可量化验收标准.md -->
 <title>[MGMT-STD-006] khy「vibe-coding / spec-coding 能力对齐 Claude Code」可量化验收标准 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#mgmt-std-006-khy-vibe-coding-spec-coding-能力对齐-claude-code-可量化验收标准">[MGMT-STD-006] khy「vibe-coding / spec-coding 能力对齐 Claude Code」可量化验收标准</a></li><li class="lvl-2"><a href="#0-用途与定位">0. 用途与定位</a></li><li class="lvl-2"><a href="#1-定义-作为-能力-的-vibe-coding-与-spec-coding">1. 定义:作为「能力」的 vibe-coding 与 spec-coding</a></li><li class="lvl-2"><a href="#2-三闸确认模型-本标准的核心">2. 三闸确认模型(本标准的核心)</a></li><li class="lvl-2"><a href="#3-gate-a-结构就绪度评分卡">3. Gate A —— 结构就绪度评分卡</a></li><li class="lvl-3"><a href="#3-1-维度-指标-阈值与锚点">3.1 维度、指标、阈值与锚点</a></li><li class="lvl-3"><a href="#3-2-gate-a-判定规则">3.2 Gate A 判定规则</a></li><li class="lvl-3"><a href="#3-3-当前基线-本标准定稿时实测">3.3 当前基线(本标准定稿时实测)</a></li><li class="lvl-2"><a href="#4-gate-b-实证对齐基准-golden-task">4. Gate B —— 实证对齐基准(golden-task)</a></li><li class="lvl-3"><a href="#4-1-基准协议铁律">4.1 基准协议铁律</a></li><li class="lvl-3"><a href="#4-2-gate-b-五项指标与阈值">4.2 Gate B 五项指标与阈值</a></li><li class="lvl-3"><a href="#4-3-golden-task-起始清单-种子-须评审冻结">4.3 Golden-task 起始清单(种子,须评审冻结)</a></li><li class="lvl-2"><a href="#5-gate-c-模型独立性与执行确定性">5. Gate C —— 模型独立性与执行确定性</a></li><li class="lvl-3"><a href="#5-1-gate-c-七项维度与阈值">5.1 Gate C 七项维度与阈值</a></li><li class="lvl-3"><a href="#5-2-当前基线-本标准定稿时实测">5.2 当前基线(本标准定稿时实测)</a></li><li class="lvl-3"><a href="#5-3-任务模板机制概览">5.3 任务模板机制概览</a></li><li class="lvl-2"><a href="#6-综合确认公式与判定等级">6. 综合确认公式与判定等级</a></li><li class="lvl-2"><a href="#7-评分卡模板-每次复评填写">7. 评分卡模板(每次复评填写)</a></li><li class="lvl-2"><a href="#8-诚实红线-防自欺-防刷分">8. 诚实红线(防自欺 / 防刷分)</a></li><li class="lvl-2"><a href="#9-复评节奏与关系">9. 复评节奏与关系</a></li><li class="lvl-2"><a href="#跨分类关联指引">跨分类关联指引</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="mgmt-std-006-khy-vibe-coding-spec-coding-能力对齐-claude-code-可量化验收标准">[MGMT-STD-006] khy「vibe-coding / spec-coding 能力对齐 Claude Code」可量化验收标准<a class="anchor" href="#mgmt-std-006-khy-vibe-coding-spec-coding-能力对齐-claude-code-可量化验收标准" aria-label="锚点">#</a></h1>
-<table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>文档类型</td><td>工程治理标准 / 能力验收标准(STD)</td></tr><tr><td>适用范围</td><td>判定 khy <strong>自身</strong>作为编码 agent,是否真的能像 Claude Code 一样实现 vibe-coding 与 spec-coding。任何声称「khy 已达成对齐」的结论<strong>必须</strong>用本标准量化后方可成立</td></tr><tr><td>强制级别</td><td>铁律(未过本标准双闸即<strong>严禁</strong>对外宣称「已对齐 cc」)</td></tr><tr><td>触发关键词</td><td>vibe-coding / spec-coding / 能力对齐 / parity / 验收标准 / 什么时候算达成</td></tr><tr><td>上位 / 参考</td><td><a href="[MGMT-STD-001]%20%E9%A1%B9%E7%9B%AE%E6%96%87%E6%A1%A3%E7%BB%93%E6%9E%84%E4%B8%8E%E7%B4%A2%E5%BC%95%E9%93%81%E5%BE%8B%E8%A7%84%E8%8C%83.html">MGMT-STD-001</a>、<a href="[MGMT-STD-005]%20Khyos%E5%B7%A5%E4%BD%9C%E6%96%B9%E6%B3%95%E8%AE%BA-%E8%AF%81%E6%8D%AE%E6%90%9C%E9%9B%86%E4%B8%8E%E8%AE%A1%E5%88%92%E8%90%BD%E5%9C%B0%E9%93%81%E5%BE%8B.html">MGMT-STD-005</a>;测量工具 = <code>services/backend/scripts/parityScorecard.js</code></td></tr><tr><td>状态</td><td>定稿</td></tr></tbody></table>
+<table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>文档类型</td><td>工程治理标准 / 能力验收标准(STD)</td></tr><tr><td>适用范围</td><td>判定 khy <strong>自身</strong>作为编码 agent,是否真的能像 Claude Code 一样实现 vibe-coding 与 spec-coding。任何声称「khy 已达成对齐」的结论<strong>必须</strong>用本标准量化后方可成立</td></tr><tr><td>强制级别</td><td>铁律(未过本标准双闸即<strong>严禁</strong>对外宣称「已对齐 cc」)</td></tr><tr><td>触发关键词</td><td>vibe-coding / spec-coding / 能力对齐 / parity / 验收标准 / 什么时候算达成</td></tr><tr><td>上位 / 参考</td><td><a href="[MGMT-STD-001]%20%E9%A1%B9%E7%9B%AE%E6%96%87%E6%A1%A3%E7%BB%93%E6%9E%84%E4%B8%8E%E7%B4%A2%E5%BC%95%E9%93%81%E5%BE%8B%E8%A7%84%E8%8C%83.html">MGMT-STD-001</a>、<a href="[MGMT-STD-005]%20Khyos%E5%B7%A5%E4%BD%9C%E6%96%B9%E6%B3%95%E8%AE%BA-%E8%AF%81%E6%8D%AE%E6%90%9C%E9%9B%86%E4%B8%8E%E8%AE%A1%E5%88%92%E8%90%BD%E5%9C%B0%E9%93%81%E5%BE%8B.html">MGMT-STD-005</a>;测量工具 = <code>services/backend/core/scripts/parityScorecard.js</code></td></tr><tr><td>状态</td><td>定稿</td></tr></tbody></table>
 <hr>
 <h2 id="0-用途与定位">0. 用途与定位<a class="anchor" href="#0-用途与定位" aria-label="锚点">#</a></h2>
 <p>本文件回答一个具体问题:**「什么时候可以<em>真的</em>确认 khy 能像 Claude Code 一样做 vibe-coding 和 spec-coding?」**</p>
@@ -69,7 +70,7 @@
 <ul><li>只过 Gate A(有机制)→ 可能「有工具但用不好」「有 plan mode 但计划质量差」。<strong>具备机制 ≠ 已证明能力</strong>。</li><li>只看 Gate B(某几个任务成功)→ 可能是偶然 / 挑过的样本,不可复现、无结构保证;更重要的是,<strong>可能依赖大模型智能,小模型失效</strong>。</li><li>只加 Gate C(有模板)→ 模板可能太粗糙 / 不可执行,<strong>没在真实任务验证</strong>。</li><li><strong>Gate A 是 Gate B/C 的前置</strong>:结构没就绪就跑 golden-task,失败也无法定位是「缺机制」还是「机制没用好」。故先 A 后 B/C。</li><li><strong>Gate C 保证框架能力</strong>:即使换成小模型(Haiku),通过任务模板的逐步操作指引,框架本身提供足够确定性,让任务完成变成「机械操作」而非「智能推理」。这是 khy 成为「严格执行器」的必要条件。</li></ul>
 <hr>
 <h2 id="3-gate-a-结构就绪度评分卡">3. Gate A —— 结构就绪度评分卡<a class="anchor" href="#3-gate-a-结构就绪度评分卡" aria-label="锚点">#</a></h2>
-<p><strong>测量工具</strong>:<code>services/backend/scripts/parityScorecard.js</code>(只读、fail-soft、<code>--json</code> 机器消费)。每个维度<strong>只</strong>锚定仓库里可验证的真实机制,分数由脚本静态计算,<strong>可复现</strong>。</p>
+<p><strong>测量工具</strong>:<code>services/backend/core/scripts/parityScorecard.js</code>(只读、fail-soft、<code>--json</code> 机器消费)。每个维度<strong>只</strong>锚定仓库里可验证的真实机制,分数由脚本静态计算,<strong>可复现</strong>。</p>
 <h3 id="3-1-维度-指标-阈值与锚点">3.1 维度、指标、阈值与锚点<a class="anchor" href="#3-1-维度-指标-阈值与锚点" aria-label="锚点">#</a></h3>
 <p><strong>VIBE 域(满分 14)</strong></p>
 <table><thead><tr><th>维</th><th>指标</th><th>满分判据</th><th>锚定真实机制</th></tr></thead><tbody><tr><td>V1 Agentic 循环完整性</td><td>核心循环 + 迭代上限 + 流式退化守卫 + 收尾判据 4 项齐</td><td>4/4</td><td><code>src/services/toolUseLoop.js</code>(<code>runToolUseLoop</code>、max-iter、<code>_streamRepGuard</code>)+ <code>src/services/projectCoherence/deliverableClosure.js</code></td></tr><tr><td>V2 工具覆盖面</td><td>CC 基线 16 核心工具注册比例</td><td>16/16</td><td><code>src/tools/index.js</code> 注册表(Read/Write/Edit/MultiEdit/Grep/Glob/shellCommand/Agent/WebFetch/WebSearch/TaskCreate/TodoWrite/Skill/EnterPlanMode/ExitPlanMode/VerifyPlanExecution)</td></tr><tr><td>V3 工具契约洁净</td><td>契约审计 error 数</td><td>errors=0</td><td><code>src/services/domain/catalog/toolCatalog/toolContract.js::auditTools</code>(冲突/形状/schema)</td></tr><tr><td>V4 收敛 / 有界终止</td><td>轮次预算 + 终止态词汇</td><td>有界函数 3/3 + 终止态</td><td><code>src/services/goalCore.js</code>(<code>isBounded</code>/<code>resolveMaxTurns</code>/<code>advanceGoalTurn</code>/<code>GOAL_TERMINAL_STATUSES</code>)</td></tr><tr><td>V5 安全 / 权限门</td><td>多级审批 + 风险分类 + syscall 路由</td><td>≥2/3</td><td><code>src/services/execApproval.js</code>(<code>PERMISSION</code>/<code>classifyRisk</code>)+ <code>src/services/syscallGateway/approvalRouter.js</code></td></tr><tr><td>V6 自我认知</td><td>命令目录规模 + 自我定位</td><td>≥150 命令 且 selfLocation</td><td><code>src/constants/commandSchema.js::getBuiltinSlashCommands</code> + <code>src/services/selfLocation.js</code></td></tr></tbody></table>
@@ -82,7 +83,7 @@
 <ul><li><strong>PASS</strong>:VIBE 域比例 ≥ gate <strong>且</strong> SPEC 域比例 ≥ gate <strong>且</strong> 总分比例 ≥ gate。</li><li><strong>FAIL</strong>:任一域比例 &lt; floor(结构性缺口,须补机制)。</li><li><strong>PARTIAL</strong>:介于两者之间(部分就绪,列出短板维度)。</li></ul>
 <p><strong>双域各自设阈</strong>是刻意的:防止一个域刷高分掩盖另一域的空洞(例如工具很全但完全没有 spec 闭环)。</p>
 <h3 id="3-3-当前基线-本标准定稿时实测">3.3 当前基线(本标准定稿时实测)<a class="anchor" href="#3-3-当前基线-本标准定稿时实测" aria-label="锚点">#</a></h3>
-<pre><code>$ node services/backend/scripts/parityScorecard.js
+<pre><code>$ node services/backend/core/scripts/parityScorecard.js
 VIBE 域: 14.0/14 (100.0%)   SPEC 域: 12.0/12 (100.0%)
 总  分: 27.0/27 (100.0%) · 阈值 90.0%   →   Gate A 判定: PASS</code></pre>
 <p><strong>结论</strong>:khy 当前<strong>结构就绪度 = PASS(100%)</strong>——做 vibe/spec-coding 所需的机制<strong>已齐备</strong>。但据 §2,这只是<strong>必要非充分</strong>,尚未证明「真的做到」。下一步取决于 Gate B。</p>
@@ -103,12 +104,12 @@ VIBE 域: 14.0/14 (100.0%)   SPEC 域: 12.0/12 (100.0%)
 <h2 id="5-gate-c-模型独立性与执行确定性">5. Gate C —— 模型独立性与执行确定性<a class="anchor" href="#5-gate-c-模型独立性与执行确定性" aria-label="锚点">#</a></h2>
 <p>Gate A/B 证明 khy <strong>在当前测试模型下</strong>具备能力并达标,但不保证「换成小模型(Haiku)仍能完成」。Gate C 补齐这个缺口:<strong>通过框架机制(任务模板、确定性执行协议)让任务完成不依赖模型智能,而是变成可机械执行的操作指南</strong>。</p>
 <p><strong>核心理念</strong>:把 khy 看作「严格执行器」——不要求模型「聪明」,而是框架给出足够细粒度、可验证的步骤,模型只需「照做」。</p>
-<p><strong>测量工具</strong>:<code>services/backend/scripts/gateCScorecard.js</code>(只读、<code>--json</code> 机器消费)。评分维度覆盖任务模板覆盖度、步骤细粒度、验证完整性、失败处理、确定性机制。</p>
+<p><strong>测量工具</strong>:<code>services/backend/core/scripts/gateCScorecard.js</code>(只读、<code>--json</code> 机器消费)。评分维度覆盖任务模板覆盖度、步骤细粒度、验证完整性、失败处理、确定性机制。</p>
 <h3 id="5-1-gate-c-七项维度与阈值">5.1 Gate C 七项维度与阈值<a class="anchor" href="#5-1-gate-c-七项维度与阈值" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>ID</th><th>维度</th><th>满分</th><th>满分判据</th><th>锚定真实机制</th></tr></thead><tbody><tr><td>C1</td><td>任务模板覆盖度</td><td>3</td><td>≥4 核心任务类型有专用模板</td><td><code>src/services/taskTemplates.js::TEMPLATES</code> 数组长度</td></tr><tr><td>C2</td><td>步骤细粒度</td><td>2</td><td>平均每模板 5-10 步(太粗=要推理,太细=冗余)</td><td>各模板 <code>steps.length</code> 均值落在 [5,10]</td></tr><tr><td>C3</td><td>验证完整性</td><td>2</td><td>≥80% 的步骤有 <code>verify</code> 条件</td><td>带 <code>verify</code> 字段的步骤数 / 总步骤数</td></tr><tr><td>C4</td><td>失败处理覆盖</td><td>2</td><td>≥30% 的步骤有 <code>onFailure</code> 处理器</td><td>带 <code>onFailure</code> 字段的步骤数 / 总步骤数</td></tr><tr><td>C5</td><td>deliveryGate 自动验证</td><td>2</td><td>spec-driven 模板集成 <code>deliveryGate</code> 调用</td><td><code>spec-driven-implementation</code> 模板步骤含 <code>DeliveryGateTool</code></td></tr><tr><td>C6</td><td>工具调用确定性</td><td>3</td><td>循环有 maxIterations + streamGuard + closure 判据</td><td><code>src/services/toolUseLoop.js</code>(max-iter + <code>_streamRepGuard</code> + <code>deliverableClosure</code>)</td></tr><tr><td>C7</td><td>步内验证点</td><td>2</td><td>≥50% 步骤含中间验证点(非只看最终结果)</td><td>步骤 <code>verify</code> 字段引用本步工具输出而非最终交付物</td></tr></tbody></table>
 <p><strong>总分 16</strong>,阈值 <strong>≥70%(11.2/16)</strong> 判 PASS;≥49% 判 PARTIAL;&lt;49% 判 FAIL。</p>
 <h3 id="5-2-当前基线-本标准定稿时实测">5.2 当前基线(本标准定稿时实测)<a class="anchor" href="#5-2-当前基线-本标准定稿时实测" aria-label="锚点">#</a></h3>
-<pre><code>$ node services/backend/scripts/gateCScorecard.js
+<pre><code>$ node services/backend/core/scripts/gateCScorecard.js
 Gate C: Model Independence &amp; Execution Determinism
 ──────────────────────────────────────────────────
 C1  Task template coverage          3.0/3  (4 templates)
@@ -147,7 +148,7 @@ Total: 15.0/16 (93.8%)  Threshold: 70.0%  →  PASS</code></pre>
 <h2 id="7-评分卡模板-每次复评填写">7. 评分卡模板(每次复评填写)<a class="anchor" href="#7-评分卡模板-每次复评填写" aria-label="锚点">#</a></h2>
 <pre><code>khy 版本:__________   评测日期:__________   gate 阈值:______
 
-Gate A(node scripts/parityScorecard.js):
+Gate A(node core/scripts/parityScorecard.js):
   VIBE __/14 (__%)   SPEC __/12 (__%)   总 __/27 (__%)   判定:______
   短板维度(&lt;满分):__________________________________
 
@@ -156,7 +157,7 @@ Gate B(golden-task 基准,任务集版本:______):
   GB3 runtime 证据 __%(≥90) ☐     GB4 需求覆盖 __%(≥90) ☐
   GB5 红线漏报 __(=0) ☐
 
-Gate C(node scripts/gateCScorecard.js):
+Gate C(node core/scripts/gateCScorecard.js):
   总分 __/16 (__%)   阈值≥70%   判定:______
   短板维度(&lt;满分):__________________________________
 
@@ -169,10 +170,10 @@ Gate C(node scripts/gateCScorecard.js):
 <ul><li><strong>触发复评</strong>:<ul><li><strong>Gate A</strong>:核心机制(<code>toolUseLoop</code>/<code>planModeService</code>/<code>deliveryGate</code>/工具注册表/<code>goalCore</code>)有实质变更时,<strong>必须</strong>重跑。</li><li><strong>Gate C</strong>:任务模板(<code>taskTemplates.js</code>)新增/修改,或确定性机制(<code>toolUseLoop</code> 循环守卫)变更时,<strong>必须</strong>重跑。</li><li><strong>Gate B</strong>:发布里程碑前<strong>必须</strong>跑一次完整三闸。</li></ul></li><li><strong>与 [MGMT-STD-005] 的关系</strong>:STD-005 管「khy 自己怎么把一件工程活干对(证据→计划→落地)」;本文件管「怎么<em>量化确认</em> khy 具备并达成 vibe/spec-coding 能力」。前者是方法,后者是验收。</li><li><strong>与 [MGMT-STD-004] 的关系</strong>:见 §0——研究对象相反(STD-004 作业端是 cc,本文件衡量 khy 替代 cc),不冲突。</li></ul>
 <hr>
 <h2 id="跨分类关联指引">跨分类关联指引<a class="anchor" href="#跨分类关联指引" aria-label="锚点">#</a></h2>
-<ul><li>文档结构 / 索引铁律:见 [MGMT-STD-001]。</li><li>khy 通用工作方法论(证据→计划→落地):见 [MGMT-STD-005]。</li><li>曼孚外部交付陪练方法论(作业端为 cc):见 [MGMT-STD-004]。</li><li>测量工具源码:<ul><li><code>services/backend/scripts/parityScorecard.js</code>(Gate A 结构就绪度评分卡)</li><li><code>services/backend/scripts/gateCScorecard.js</code>(Gate C 模型独立性评分卡)</li><li><code>services/backend/scripts/gateBRunner.js</code>(Gate B 基准执行框架)</li></ul></li><li>任务模板实现:<code>services/backend/src/services/taskTemplates.js</code></li></ul>
+<ul><li>文档结构 / 索引铁律:见 [MGMT-STD-001]。</li><li>khy 通用工作方法论(证据→计划→落地):见 [MGMT-STD-005]。</li><li>曼孚外部交付陪练方法论(作业端为 cc):见 [MGMT-STD-004]。</li><li>测量工具源码:<ul><li><code>services/backend/core/scripts/parityScorecard.js</code>(Gate A 结构就绪度评分卡)</li><li><code>services/backend/core/scripts/gateCScorecard.js</code>(Gate C 模型独立性评分卡)</li><li><code>services/backend/core/scripts/gateBRunner.js</code>(Gate B 基准执行框架)</li></ul></li><li>任务模板实现:<code>services/backend/src/services/taskTemplates.js</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-005] Khyos工作方法论-证据搜集与计划落地铁律.html"><div class="dir">← 上一篇</div><div class="ttl">[MGMT-STD-005] Khyos 工作方法论：证据搜集 → 做计划 → 计划正确落地（流程铁律）</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-007] 文档规则总纲.html"><div class="dir">下一篇 →</div><div class="ttl">[MGMT-STD-007] 文档规则总纲 — 命名·放置·登记·生命周期</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

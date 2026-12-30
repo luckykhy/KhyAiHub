@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-030] 移动端远程指南.md -->
 <title>KHY Remote — 移动端连接指南 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,11 +25,13 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>07_OPS_运维<span class="sep">›</span>OPS-MAN<span class="sep">›</span>KHY Remote — 移动端连接指南</div>
       <header class="hero reveal"><h1>KHY Remote — 移动端连接指南</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-remote-移动端连接指南">KHY Remote — 移动端连接指南</a></li><li class="lvl-2"><a href="#先选路-khy-mobile-还是-khy-bridge">先选路：`khy mobile` 还是 `khy bridge`？</a></li><li class="lvl-2"><a href="#快速开始">快速开始</a></li><li class="lvl-3"><a href="#1-获取连接信息">1. 获取连接信息</a></li><li class="lvl-3"><a href="#2-从手机连接">2. 从手机连接</a></li><li class="lvl-3"><a href="#3-注册与登录">3. 注册与登录</a></li><li class="lvl-2"><a href="#使用远程控制台">使用远程控制台</a></li><li class="lvl-3"><a href="#发送命令">发送命令</a></li><li class="lvl-3"><a href="#权限请求">权限请求</a></li><li class="lvl-3"><a href="#提示">提示</a></li><li class="lvl-2"><a href="#连接模式">连接模式</a></li><li class="lvl-3"><a href="#lan-局域网">LAN（局域网）</a></li><li class="lvl-3"><a href="#公网服务器">公网服务器</a></li><li class="lvl-2"><a href="#故障排查">故障排查</a></li><li class="lvl-3"><a href="#页面无法加载">页面无法加载</a></li><li class="lvl-3"><a href="#登录问题">登录问题</a></li><li class="lvl-3"><a href="#websocket-断连">WebSocket 断连</a></li><li class="lvl-3"><a href="#ios-专属">iOS 专属</a></li><li class="lvl-3"><a href="#android-专属">Android 专属</a></li><li class="lvl-2"><a href="#安全说明">安全说明</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-remote-移动端连接指南">KHY Remote — 移动端连接指南</a></li><li class="lvl-2"><a href="#移动端解决什么业务问题">移动端解决什么业务问题</a></li><li class="lvl-2"><a href="#先选路-khy-mobile-还是-khy-bridge">先选路：`khy mobile` 还是 `khy bridge`？</a></li><li class="lvl-2"><a href="#快速开始">快速开始</a></li><li class="lvl-3"><a href="#1-获取连接信息">1. 获取连接信息</a></li><li class="lvl-3"><a href="#2-从手机连接">2. 从手机连接</a></li><li class="lvl-3"><a href="#3-注册与登录">3. 注册与登录</a></li><li class="lvl-2"><a href="#使用远程控制台">使用远程控制台</a></li><li class="lvl-3"><a href="#发送命令">发送命令</a></li><li class="lvl-3"><a href="#权限请求">权限请求</a></li><li class="lvl-3"><a href="#提示">提示</a></li><li class="lvl-2"><a href="#连接模式">连接模式</a></li><li class="lvl-3"><a href="#lan-局域网">LAN（局域网）</a></li><li class="lvl-3"><a href="#公网服务器">公网服务器</a></li><li class="lvl-2"><a href="#故障排查">故障排查</a></li><li class="lvl-3"><a href="#页面无法加载">页面无法加载</a></li><li class="lvl-3"><a href="#登录问题">登录问题</a></li><li class="lvl-3"><a href="#websocket-断连">WebSocket 断连</a></li><li class="lvl-3"><a href="#ios-专属">iOS 专属</a></li><li class="lvl-3"><a href="#android-专属">Android 专属</a></li><li class="lvl-2"><a href="#安全说明">安全说明</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- 文档分类: OPS-MAN-030 | 阶段: 运维 | 原路径: docs/指南/移动端远程指南.md --&gt;</p>
 <h1 id="khy-remote-移动端连接指南">KHY Remote — 移动端连接指南<a class="anchor" href="#khy-remote-移动端连接指南" aria-label="锚点">#</a></h1>
-<p>通过基于网页的界面，用手机远程控制 KHY-OS AI 助手。</p>
+<h2 id="移动端解决什么业务问题">移动端解决什么业务问题<a class="anchor" href="#移动端解决什么业务问题" aria-label="锚点">#</a></h2>
+<p>电脑前坐着时，终端就是你的入口；<strong>出门在外</strong>——地铁上、出差路上、午休间隙——你想看一眼 agent 把活干到哪了，或者临时派一个新活。KHY Remote 让手机浏览器变成终端的遥控器：活干完回到电脑前，汇报已在那里等你。</p>
+<p>两条路径按场景选：</p>
 <hr>
 <h2 id="先选路-khy-mobile-还是-khy-bridge">先选路：<code>khy mobile</code> 还是 <code>khy bridge</code>？<a class="anchor" href="#先选路-khy-mobile-还是-khy-bridge" aria-label="锚点">#</a></h2>
 <p>KHY 有<strong>两条</strong>手机访问路径，先按需求选：</p>
@@ -96,11 +99,11 @@ khy mobile</code></pre>
 <ul><li><strong>Chrome</strong>：效果最佳；支持添加到主屏幕</li><li><strong>Samsung Internet</strong>：完全支持</li><li><strong>键盘</strong>：虚拟键盘出现时自动调整布局</li></ul>
 <hr>
 <h2 id="安全说明">安全说明<a class="anchor" href="#安全说明" aria-label="锚点">#</a></h2>
-<blockquote><p>⚠ <strong>务必先改默认管理员口令。</strong> bridge 首次启动会自动播种一个出厂默认管理员账号（用户名与密码由 <code>runtime/node/backend/src/services/credentialGenerator.js</code> 动态生成：密码为机器指纹 + 随机熵的强密码，保存于数据目录 <code>.khy/credentials/default-admin.json</code>；用户名默认取 OS 用户名，也可用 <code>KHY_ADMIN_USERNAME</code> / <code>BRIDGE_DEFAULT_ADMIN_PASSWORD</code> 覆盖）。<strong>已移除历史固定的 <code>admin05 / 012003</code> 默认账号</strong>。任何能访问到 <code>:9222</code> 的人都可能用默认凭据登录，<strong>第一次使用就请注册你自己的账号并停用/修改默认账号</strong>，公网部署尤其如此。</p></blockquote>
+<blockquote><p>⚠ <strong>务必先改默认管理员口令。</strong> bridge 首次启动会自动播种一个出厂默认管理员账号（用户名与密码由 <code>core/runtime/node/backend/src/services/credentialGenerator.js</code> 动态生成：密码为机器指纹 + 随机熵的强密码，保存于数据目录 <code>.khy/credentials/default-admin.json</code>；用户名默认取 OS 用户名，也可用 <code>KHY_ADMIN_USERNAME</code> / <code>BRIDGE_DEFAULT_ADMIN_PASSWORD</code> 覆盖）。<strong>已移除历史固定的 <code>admin05 / 012003</code> 默认账号</strong>。任何能访问到 <code>:9222</code> 的人都可能用默认凭据登录，<strong>第一次使用就请注册你自己的账号并停用/修改默认账号</strong>，公网部署尤其如此。</p></blockquote>
 <ul><li><strong>密码</strong>使用 bcrypt（10 轮）哈希，并存储在服务器本地</li><li><strong>JWT 会话</strong>在 7 天后过期；token 存储在 <code>sessionStorage</code> 中（浏览器标签页关闭时清除）</li><li><strong>PIN 码 / 临时 token</strong>在 30 分钟后过期，仅用于管理员快速访问</li><li><strong>HTTPS</strong> 强烈建议用于公网部署，以加密流量</li><li>用户数据库位置：<code>backend/data/bridge-users.db</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-029] 磁盘守卫-防膨胀机制.html"><div class="dir">← 上一篇</div><div class="ttl">磁盘守卫 — 防膨胀机制</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-031] 终端-tui-有框输入区重构方案-2026-05-31.html"><div class="dir">下一篇 →</div><div class="ttl">终端 TUI 有框输入区重构方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

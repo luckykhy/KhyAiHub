@@ -14,7 +14,7 @@
 node services/backend/bin/khy.js maintain freshness
 
 # 2) 守卫全绿（做一次提交自动触发 pre-commit 钩子；红了先修，绝不 --no-verify）
-git add -A && git commit -m "..."        # 钩子自动跑 scripts/check-*.js
+git add -A && git commit -m "..."        # 钩子自动跑 core/scripts/check-*.js
 
 # 3) 上帝组件没恶化（单文件 ≤2500 行）
 npm --prefix services/backend run arch:god

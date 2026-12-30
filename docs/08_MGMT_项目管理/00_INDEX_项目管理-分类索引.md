@@ -109,4 +109,4 @@
 - 治理标准的设计侧对应：`docs/03_DESIGN_设计/`（架构规范 `[DESIGN-ARCH-NNN]`）。
 - 路线图落地的实现与测试：`docs/04_IMPL_实现/`、`docs/05_TEST_测试/`。
 - 立项定位上游：`docs/01_INIT_立项/`。
-- Khyos 通用工作方法论（证据→计划→落地）：[MGMT-STD-005]，机制活源在 `scripts/check-*.js` 四守卫与 `services/backend/src/services/planModeService.js`。下游客户交付专用方法论另见 [MGMT-STD-004]。
+- Khyos 通用工作方法论（证据→计划→落地）：[MGMT-STD-005]，机制活源在 `core/scripts/check-*.js` 四守卫与 `services/backend/src/services/planModeService.js`。下游客户交付专用方法论另见 [MGMT-STD-004]。

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-121] readFile二进制文件读前防护·接线.md -->
 <title>[OPS-MAN-121] readFile 二进制/压缩文件读前防护 · 接线（止住把 tar.gz 当文本注入模型导致卡死） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-121-readfile-二进制-压缩文件读前防护-接线-止住把-tar-gz-当文本注入模型导致卡死">[OPS-MAN-121] readFile 二进制/压缩文件读前防护 · 接线（止住把 tar.gz 当文本注入模型导致卡死）</a></li><li class="lvl-2"><a href="#这一层闭合什么-把已存在的-detectfile-isbinary-能力接进读工具">这一层闭合什么：把已存在的 `detectFile.isBinary` 能力接进读工具</a></li><li class="lvl-2"><a href="#真实故障-分析含-tar-gz-的目录-卡死-1h">真实故障：分析含 `.tar.gz` 的目录 → 卡死 1h+</a></li><li class="lvl-2"><a href="#修法-读前保守二进制探测-快速信息性拒绝">修法：读前保守二进制探测 → 快速信息性拒绝</a></li><li class="lvl-2"><a href="#保守边界-绝不误伤文本">保守边界（绝不误伤文本）</a></li><li class="lvl-2"><a href="#恒久红线">恒久红线</a></li><li class="lvl-2"><a href="#验证">验证</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-121-readfile-二进制-压缩文件读前防护-接线-止住把-tar-gz-当文本注入模型导致卡死">[OPS-MAN-121] readFile 二进制/压缩文件读前防护 · 接线（止住把 tar.gz 当文本注入模型导致卡死）<a class="anchor" href="#ops-man-121-readfile-二进制-压缩文件读前防护-接线-止住把-tar-gz-当文本注入模型导致卡死" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件为手写维护文档（此层是工具接线，无 <code>--gen-doc</code> 生成器）。<br>判定逻辑改在 <code>runtime/node/backend/src/tools/readBinaryGuard.js</code>（纯叶），<br>接线改在 <code>runtime/node/backend/src/tools/readFile.js</code> 的 <code>execute</code>。</p></blockquote>
+<blockquote><p>本文件为手写维护文档（此层是工具接线，无 <code>--gen-doc</code> 生成器）。<br>判定逻辑改在 <code>core/runtime/node/backend/src/tools/readBinaryGuard.js</code>（纯叶），<br>接线改在 <code>core/runtime/node/backend/src/tools/readFile.js</code> 的 <code>execute</code>。</p></blockquote>
 <h2 id="这一层闭合什么-把已存在的-detectfile-isbinary-能力接进读工具">这一层闭合什么：把已存在的 <code>detectFile.isBinary</code> 能力接进读工具<a class="anchor" href="#这一层闭合什么-把已存在的-detectfile-isbinary-能力接进读工具" aria-label="锚点">#</a></h2>
 <p><code>services/formatInspect/fileFormatDetector.js</code> 早已提供 magic-bytes + NUL/非可打印启发的<br><code>detectFile(absPath).isBinary</code> 判定，<strong>写工具</strong> <code>replaceAtLocation.js</code> 与文档工具<br><code>inspectDocument.js</code> 都在消费它拒绝二进制——<strong>唯独读工具 <code>tools/readFile.js</code> 从不消费</strong>。<br>= <strong>能力存在、没接线的代码</strong>（非对称消费：写路径有防护、读路径漏了）。</p>
 <h2 id="真实故障-分析含-tar-gz-的目录-卡死-1h">真实故障：分析含 <code>.tar.gz</code> 的目录 → 卡死 1h+<a class="anchor" href="#真实故障-分析含-tar-gz-的目录-卡死-1h" aria-label="锚点">#</a></h2>
@@ -63,7 +64,7 @@
 <span class="hljs-comment">#       KHY_READFILE_BINARY_GUARD=0 + tar.gz → 回退旧解码注入（字节等价）。</span></code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-120] 剥图必留痕最小底线与OCR功能门解耦.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-120] 剥图必留痕：最小诚实底线与「OCR 功能门」解耦</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-122] post-failure救援网剥图必留痕解耦.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-122] post-failure 救援网：剥图必留痕与「OCR 无文本」分支解耦</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

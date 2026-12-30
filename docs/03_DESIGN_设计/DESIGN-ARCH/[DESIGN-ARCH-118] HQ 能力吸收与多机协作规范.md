@@ -43,7 +43,7 @@
 | 入库的状态目录 | `.ai/` **已入库**（`git ls-files .ai` = 4 个 `.md`，含 `.html` 孪生件） | ✓ **已有先例**，不必新发明 |
 | 多机同步通道 | khy-os 自带 3 个远端（`origin` / `gitee` / `khy-mirror`） | ✓ 通道现成；HQ 的 `sync.py` 双仓编排是**多余的一层** |
 | 任务服务层 | `taskControlService` / `taskClosure` / `taskScheduler` / `taskDecomposer` / `planModeService` / `goalModeService` / `todoStorePath` 等约 30 个模块 | ✓ 任务基础设施已相当完备 |
-| 机械检查 | `scripts/ci/` **61 个检查器** + `ruleguard` 门禁 + `check-wiring` | ✓ 足以吸收 HQ 的自检 |
+| 机械检查 | `core/scripts/ci/` **61 个检查器** + `ruleguard` 门禁 + `check-wiring` | ✓ 足以吸收 HQ 的自检 |
 | CLI 命令 | `src/cli/handlers/` **152 个自注册 handler** | ✓ 加命令是常规操作（自注册，无需改路由） |
 
 > **注意区分**：`.khy/`、`.khyos/`、`.khyquant/` 均被 gitignore（**本机态，不入库**）——
@@ -63,13 +63,13 @@
 | `_meta/MODELS.json` | `.ai/hq/MODELS.json` | 模型能力档案 |
 | `_meta/CONTEXT.md` | `.ai/hq/CONTEXT.md` | 架构速查 + 工程红线 |
 | `prompts/**`（19 个） | `.ai/hq/prompts/**` | 自包含提示词 |
-| `scripts/next.py` / `new_bug.py` / `update_status.py` | `khy hq ...`（新增 CLI handler） | 见 §3.2 |
-| `scripts/hq_check.py`（7 组检查） | **拆解吸收**（见 §3.3） | 不新增检查器 |
-| `scripts/sync.py` / `check_sync.py` | **删除** | khy-os 自身 git 通道已足够 |
+| `core/scripts/next.py` / `new_bug.py` / `update_status.py` | `khy hq ...`（新增 CLI handler） | 见 §3.2 |
+| `core/scripts/hq_check.py`（7 组检查） | **拆解吸收**（见 §3.3） | 不新增检查器 |
+| `core/scripts/sync.py` / `check_sync.py` | **删除** | khy-os 自身 git 通道已足够 |
 | `AGENTS.md` / `CLAUDE.md` / `README.md` | **不迁移** | 与 khy-os 根文件同名会冲突（`check-repo-layout.js` 根文档白名单）；内容按需并入 khy-os 的 `AGENTS.md` 指针节 |
 
 > **为什么放 `.ai/` 而不是根级 `prompts/`**：根级新增目录会被
-> `scripts/ci/check-repo-layout.js` 判「未登记目录」（`LAYERS ∪ CROSSCUTTING` 之外即报错），
+> `core/scripts/ci/check-repo-layout.js` 判「未登记目录」（`LAYERS ∪ CROSSCUTTING` 之外即报错），
 > 需走 `[DESIGN-LAY-005]` §1.4 的例外登记门槛；而**点目录被显式排除在层级体系外**
 > （`check-repo-layout.js` 过滤 `name.startsWith('.')`）→ 放 `.ai/` 下**免登记例外**。
 
@@ -108,7 +108,7 @@ Task:  todo → doing → review → done
 | `prompts`（提示词质量） | **降级为 `check:agent-docs` 场景** | 提示词属 AI 指令文件，已有标准 |
 | `drivability`（双入口同步） | **同上** | 同上 |
 
-> **纪律依据**：新检查器一旦落 `scripts/ci/`，`check-wiring.js` 就要求它**必须有门引用**，
+> **纪律依据**：新检查器一旦落 `core/scripts/ci/`，`check-wiring.js` 就要求它**必须有门引用**，
 > 否则 error。HQ 这些检查大半是**自有流程的自检**，搬进 CI 属职责错配。
 > **能落在命令写入路径上的约束，就不要升级成仓库级门禁。**
 
@@ -237,7 +237,7 @@ git add -A && git commit -m "..." && git push
 
 > **最大一处损失，已就地补上**：HQ 的 `drivability` 检查强制
 > 「`CLAUDE.md` 与 `AGENTS.md` 必须同步修改」，而 khy-os 侧原本**没有等价守卫**。
-> 2026-09-17 已在 `DOCS-003`（AI 指令文件标准，守卫 `scripts/ci/check-agent-docs.js`）
+> 2026-09-17 已在 `DOCS-003`（AI 指令文件标准，守卫 `core/scripts/ci/check-agent-docs.js`）
 > 中新增 **D9-mirror** 检查族接住：
 >
 > | | HQ `drivability` | khy-os `D9-mirror` |
@@ -251,7 +251,7 @@ git add -A && git commit -m "..." && git push
 > 违反本仓「确定性、可离线跑」的守卫纪律，且 rebase / 合并后判定失真（公理 A4：
 > 误报比漏报更贵）。**这一半纪律按设计交给人工评审兜底**，不假装已覆盖。
 >
-> 配套改动（缺一即失效）：`scripts/docs/build_docs_site.js` 必须把 `<!-- MIRROR: X -->`
+> 配套改动（缺一即失效）：`core/scripts/docs/build_docs_site.js` 必须把 `<!-- MIRROR: X -->`
 > **原样透传**为真 HTML 注释（其 `escapeHtml()` 原本无条件转义整行，会让标记变成可见文本
 > `&lt;!-- MIRROR: X --&gt;`，机器认不出 → 每对真孪生件都会被永久误报）；并由 `pageTemplate`
 > 从源 `.md` basename **派生**反向声明写进 `.html` 的 `<head>`，保证重建后声明不丢。
@@ -306,7 +306,7 @@ npm run check:structure           # 既有门禁不回归
 
 | 残留 | 问题 | 处置 |
 |---|---|---|
-| `scripts/sync/sync-status.js` | 硬编码自动探测 `<khy-os 父目录>/khy-os-hq`，归档后**永久指向不存在的路径** | 改为 **opt-in**：只在显式设置 `KHY_OS_HQ_DIR` 时才纳入视图（考古/对照用）。实测：默认只显示 khy-os；指向归档副本时正确显示 `khy-os-hq (archived)` |
+| `core/scripts/sync/sync-status.js` | 硬编码自动探测 `<khy-os 父目录>/khy-os-hq`，归档后**永久指向不存在的路径** | 改为 **opt-in**：只在显式设置 `KHY_OS_HQ_DIR` 时才纳入视图（考古/对照用）。实测：默认只显示 khy-os；指向归档副本时正确显示 `khy-os-hq (archived)` |
 | `.ai/hq/`（46 文件） | **既未跟踪也未 gitignore** —— 一旦干净检出，任务/Bug 状态真源全部丢失，**直接摧毁多机协作** | `git add .ai/hq/`（**45 个入库**）。`logs/activity.log` 由既有 `logs/`+`*.log` 规则忽略（瞬态日志非状态真源，正确） |
 
 > ⚠ `.ai/hq/` 必须入库，这是**方案自身的前提**（§二「注意区分」）：
@@ -315,7 +315,7 @@ npm run check:structure           # 既有门禁不回归
 > 归档前它处于未跟踪状态 = 该前提没被满足，本次一并修正。
 >
 > 管辖 `.ai/**` 的规则是 **`MEMORY-003`**（指定读写入口，
-> 「`.ai/` 走 `khy metadata`」），守卫 `scripts/ci/check-memory-schema.js`。
+> 「`.ai/` 走 `khy metadata`」），守卫 `core/scripts/ci/check-memory-schema.js`。
 > 本次改动后该守卫 **0 error / 3 warning**，三条 warning 全部落在
 > `services/backend/src/assistant/autoDream.js` 与 `memoryEngine/distiller.js`
 > （既有存量，与 `.ai/hq/` 无涉 —— 实测 grep `ai/hq` 命中 **0**）。

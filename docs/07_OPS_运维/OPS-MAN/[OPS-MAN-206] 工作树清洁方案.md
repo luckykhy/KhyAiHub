@@ -22,7 +22,7 @@
 
 | 分组 | 文件数 | 行数变化 | 性质 |
 |---|---|---|---|
-| `runtime/node/backend` | 1410 | +67,456 / −75,725 | **真实在途工作，必须保留** |
+| `core/runtime/node/backend` | 1410 | +67,456 / −75,725 | **真实在途工作，必须保留** |
 | `*.html`（孪生） | 697 | +3,767 / −16,783 | **生成物漂移，噪声** |
 | 其余 | 642 | +70,582 / −315,978 | 真实工作为主 |
 
@@ -36,7 +36,7 @@
 
 这是**最大且最容易被误判为噪声**的一条。
 
-- `scripts/docs/build_docs_site.js` 把仓库里的 `.md` 渲染成同名 `.html`（当前实测 **1045** 页），且该 html **有意纳入版本控制**（`docs/10_规范/[DESIGN-LAY-002]` §243 明确裁定：「`.html` 孪生是否入版本控制 —— 裁定：入」；[DESIGN-LAY-002] 第 139/232 行定「孪生必成对」）。
+- `core/scripts/docs/build_docs_site.js` 把仓库里的 `.md` 渲染成同名 `.html`（当前实测 **1045** 页），且该 html **有意纳入版本控制**（`docs/10_规范/[DESIGN-LAY-002]` §243 明确裁定：「`.html` 孪生是否入版本控制 —— 裁定：入」；[DESIGN-LAY-002] 第 139/232 行定「孪生必成对」）。
 - 现状：已提交 **705** 个 html；但生成器模板已演进（新增 `<!-- MIRROR: xxx.md -->` 注释、资产路径由 `docs/_assets/` 改为 `docs/19_资产/`、pager 增补下一篇链接），而已提交的 html 仍是旧模板产物。
 - 结果：**只要跑一次 `npm run docs:build`，立刻产生 1170 项 html 变更**（实测拆分为 557 陈旧更新 / 473 新生成 / 140 孤儿回收，详见 M3），其中陈旧更新部分**全是模板差异，无内容语义**。
 - 实测证据（样本 `docs/00_INDEX_文档索引.html`）：旧产物引用 `../docs/_assets/docs-site.css`，新生成器输出 `../docs/19_资产/site/docs-site.css`，并插入 `<!-- MIRROR -->` 注释。
@@ -92,13 +92,13 @@
 
 ```
 工作树脏 (3466)
-├── L1 真实在途工作 (runtime/node/backend 等)  → 保留，走正常提交
+├── L1 真实在途工作 (core/runtime/node/backend 等)  → 保留，走正常提交
 ├── L2 生成物漂移 (html 孪生)              → 重生成后提交（或调设计）
 ├── L3 应忽略的运行时目录 (8 类)           → 补 .gitignore
 └── L4 根目录渣 + 已跟踪误删               → 清理 / 恢复
 ```
 
-**为什么不能一把梭**：`git checkout .` 会**连同 L1 一起丢掉**（`runtime/node/backend` 有 +67k 行未提交工作）；`git clean -fd` 会删掉未跟踪的**新测试文件**（如 `apps/ai-frontend/src/composables/useGateway.test.js`）。这正是本仓库历史上反复「清完又脏、脏了再清」的根因。
+**为什么不能一把梭**：`git checkout .` 会**连同 L1 一起丢掉**（`core/runtime/node/backend` 有 +67k 行未提交工作）；`git clean -fd` 会删掉未跟踪的**新测试文件**（如 `apps/ai-frontend/src/composables/useGateway.test.js`）。这正是本仓库历史上反复「清完又脏、脏了再清」的根因。
 
 ---
 
@@ -186,12 +186,12 @@ git commit -m "chore(docs): 重新生成 html 孪生以对齐 docs-site 生成�
 
 ```bash
 git status --porcelain -- '*.html' > h1.txt   # 1170 行
-node scripts/docs/build_docs_site.js          # 重跑一次
+node core/scripts/docs/build_docs_site.js          # 重跑一次
 git status --porcelain -- '*.html' > h2.txt   # 1170 行
 diff h1.txt h2.txt                            # ✓ 无差异 → 幂等成立
 ```
 
-> 命令用 `node scripts/docs/build_docs_site.js` 而非 `npm run docs:build`：后者前缀了
+> 命令用 `node core/scripts/docs/build_docs_site.js` 而非 `npm run docs:build`：后者前缀了
 > `ensure-mermaid.mjs`，会**先联网**拉取渲染依赖。验证**生成器本身**的确定性时不需要它，
 > 直跑可离线、可复现（此即「判据必须回到被验证对象本身」的落实）。
 
@@ -227,7 +227,7 @@ else
 fi
 ```
 
-**为什么是 advisory 而非硬门**：`runtime/node/backend` 有 1400+ 文件在途，硬门会立刻挡住所有提交，反而逼人用 `--no-verify`，让整套守卫失效。
+**为什么是 advisory 而非硬门**：`core/runtime/node/backend` 有 1400+ 文件在途，硬门会立刻挡住所有提交，反而逼人用 `--no-verify`，让整套守卫失效。
 
 ### M5 · 定位并修掉「裸 Markdown 输出」脚本（防根因 3 复发）
 
@@ -240,7 +240,7 @@ grep -rln '定位\*\*：登记当前已知失败的测试套件' --include='*.js
 
 ### M6 · 新增 `npm run git:status:report` —— 分类巡检入口（新增能力）
 
-新增 `scripts/maintenance/worktree-report.js`，把 `git status` 按**本方案的四层**归类输出，让人一眼看清「哪些该保留、哪些是噪声」：
+新增 `core/scripts/maintenance/worktree-report.js`，把 `git status` 按**本方案的四层**归类输出，让人一眼看清「哪些该保留、哪些是噪声」：
 
 ```bash
 npm run git:status:report
@@ -251,7 +251,7 @@ npm run git:status:report
 ```
 工作树体检报告
 ────────────────────────────────────
-L1 真实在途工作   runtime/node/backend 等      1410 项   ← 请正常提交
+L1 真实在途工作   core/runtime/node/backend 等      1410 项   ← 请正常提交
 L2 生成物漂移     *.html 孪生               697 项   ← 跑 npm run docs:build
 L3 应忽略残留     .ai/hq, .zcode, ...        xxx 项   ← 见 M1 补 .gitignore
 L4 根目录渣       0 字节怪文件                4 项   ← 见 M2
@@ -275,7 +275,7 @@ execSync('git status --porcelain=v1 -z', { encoding: 'utf8' })
 本仓库已有成熟治理设施，方案**不应另起炉灶**，而应登记为规则：
 
 - 在 `docs/10_规范/registry/RULES-REGISTRY.json` 新增 `LAYOUT-006 · 工作树收敛`，`gate=advisory`（与 `LAYOUT-005` 同档，因其同为「防复发 + 存量不追溯」性质），`ssot` 指向本文件（`docs/07_OPS_运维/OPS-MAN/[OPS-MAN-206] 工作树清洁方案.md`）。
-- 复用既有 `scripts/maintenance/` 目录放 M6 脚本（与 `clean.js`、`clean-temp.js` 同域），`npm run` 入口名遵循 `LAYOUT-003` 的 `<域>:<动作>` 规范（`git:status:report`）。
+- 复用既有 `core/scripts/maintenance/` 目录放 M6 脚本（与 `clean.js`、`clean-temp.js` 同域），`npm run` 入口名遵循 `LAYOUT-003` 的 `<域>:<动作>` 规范（`git:status:report`）。
 - `LAYOUT-005`（构建产物单一根）当前 `status=draft`，其登记的 `_build/` 单一根尚未完全落地。**建议先把 LAYOUT-005 推上 active**，否则 L2 类漂移会从 html 转移到 `_build/` 继续复发。
 
 ---
@@ -318,7 +318,7 @@ M4 / M5 / M6 / M7 为防复发设施，可在 ①–④ 之后落地，不阻塞
 
 1. **绝不使用 `git stash` / `git checkout .` / `git clean -fd`** 做总清理——会丢 L1（+67k 行在途工作）与未跟踪新测试文件。
 2. **只隔离、不删除**：对齐既有 `LAYOUT-004` 的「只隔离不删除，淘汰进 `.khyos/housekeeping/<日期>/` 并保留 manifest 可原路撤回」原则。M2 的 4 个 0 字节文件可直接删除（无内容），其余一律走隔离。
-3. **`.html` 孪生是合法产出，不得当孤儿清理**（`LAYOUT-004` 明文红线，已写入 `RULES-REGISTRY.json` 第 145 行）。`scripts/docs/cleanup-orphan-html.js` 需谨慎使用。
+3. **`.html` 孪生是合法产出，不得当孤儿清理**（`LAYOUT-004` 明文红线，已写入 `RULES-REGISTRY.json` 第 145 行）。`core/scripts/docs/cleanup-orphan-html.js` 需谨慎使用。
 4. **`.ai/hq/` 只能忽略子目录**，不能忽略 `.ai/`（其余内容已被跟踪）。
 5. **路径解析必须用 `git -z`**（`core.quotepath=false` + 中文/方括号/空格路径）。
 6. **兼容现有工作流**：`.githooks/pre-commit` 的 5 个既有检查、`ruleguard` commit 快档（`--mode commit`，秒级）不变；M4 只做 advisory，不增加阻断点。
@@ -378,7 +378,7 @@ npm run check:build-root:clean-audit   # 构建产物是否违规出台
 |---|---|---|
 | A1 | 忽略规则生效 | `git check-ignore .ai/hq .zcode .workbuddy` 全部命中 |
 | A2 | 根目录渣归零 | `git status --porcelain \| grep -c '^??'` 中无根级怪文件 |
-| A3 | 孪生收敛（幂等） | 落定 1170 项后连跑两次 `node scripts/docs/build_docs_site.js`，两次 `git status --porcelain -- '*.html'` 输出 `diff` 无差异 |
+| A3 | 孪生收敛（幂等） | 落定 1170 项后连跑两次 `node core/scripts/docs/build_docs_site.js`，两次 `git status --porcelain -- '*.html'` 输出 `diff` 无差异 |
 | A4 | 工作树可收敛 | 提交 L1 后 `git status --porcelain` 仅剩在途工作 |
 | A5 | 巡检可用 | `npm run git:status:report` 输出四层分类 |
 | A6 | 双机同步恢复 | `--clean-only` 门禁在干净工作树上正常触发 |
@@ -397,7 +397,7 @@ git status --porcelain=v1 -z | ...   # 取 D 条目
 # 交叉比对后：499 项全部命中 HEAD
 
 # 分组规模
-git diff --numstat -- runtime/node/backend   # +67,456 / -75,725
+git diff --numstat -- core/runtime/node/backend   # +67,456 / -75,725
 git diff --numstat -- '*.html'           # +3,767 / -16,783
 
 # 忽略缺口逐项实测
@@ -421,7 +421,7 @@ git check-ignore -v .khy/ .khyos/ NIGHTSHIFT.md .zcode/ .ai/hq/
 **落位守卫验证（实测，非自述）**：
 
 ```bash
-node scripts/ci/check-repo-layout.js --promote=docs-index-first,layer-registry
+node core/scripts/ci/check-repo-layout.js --promote=docs-index-first,layer-registry
 ```
 
 结果：**本文件（`[OPS-MAN-206] 工作树清洁方案.md`）未被报任何 `layer-registry` 或 `docs-index-complete` 错误**。逐项核对：

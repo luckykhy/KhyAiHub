@@ -24,7 +24,7 @@
 3. **解决的问题**：`phone/gelab` 已有动作文法与 ADB 翻译，但 README 预告的截图源、执行器、runner 和工具实际缺失。
 4. **许可证与代码性质**：上游 MIT，Copyright 2022 mPLUG；只借鉴算法/流程，不复制源码、提示词、权重或训练管线。
 5. **借鉴方式**：`reference`。按本仓目录、命名、权限与数据家约定重写。
-6. **落点与现有实现对比**：canonical 为 `runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js`；复用 `gelabActionGrammar`、`gelabActionMap`、`phoneBridgePolicy`、`androidUiPolicy.encodeTextToKeycodes`。搜索 `gelabAgentRunner`、`PhoneGuiAgent`、`mobileAgent`、`visual agent` 后确认无可复用执行器，故补完 staged canonical，不新建并行实现。
+6. **落点与现有实现对比**：canonical 为 `core/runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js`；复用 `gelabActionGrammar`、`gelabActionMap`、`phoneBridgePolicy`、`androidUiPolicy.encodeTextToKeycodes`。搜索 `gelabAgentRunner`、`PhoneGuiAgent`、`mobileAgent`、`visual agent` 后确认无可复用执行器，故补完 staged canonical，不新建并行实现。
 7. **验收方式**：假 ADB + 假网关的脚本化闭环、权限拒绝无副作用、D2 静态边界测试；真机验收需用户授权设备。
 
 ## 3. 论文差异与首期取舍

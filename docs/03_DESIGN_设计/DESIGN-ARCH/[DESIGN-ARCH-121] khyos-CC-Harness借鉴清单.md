@@ -21,7 +21,7 @@
 > **`.khy/` 版本控制注意**：`.khy/` 被 `.gitignore:54` 排除。本文档 §5 中所有落在 `.khy/`
 > 下的改动（skills manifest、hooks.json、rules/、agents/、preferences.json）
 > **不进入版本控制、不可从 git 恢复**，属本地运行时状态；只有落在 `services/`、
-> `platform/`、`scripts/`、`docs/` 的改动受追踪。
+> `platform/`、`core/scripts/`、`docs/` 的改动受追踪。
 
 ---
 
@@ -164,7 +164,7 @@ paths:
 | `.khy/rules/backend-services.md` | `services/backend/src/**` | `AGENTS.md` RUNTIME-001~004 的运行时条款 |
 | `.khy/rules/frontend.md` | `apps/ai-frontend/**`, `platform/packages/ui-shared/**` | G3 版本轨道对齐 + 组件规范 |
 | `.khy/rules/docs.md` | `docs/**` | `FILE-FORMAT-PROTOCOL.md` 摘要（LF / 标题不跳级 / 行宽 ≤120） |
-| `.khy/rules/scripts-ci.md` | `scripts/ci/**` | 三守卫的调用契约 |
+| `.khy/rules/scripts-ci.md` | `core/scripts/ci/**` | 三守卫的调用契约 |
 
 **关键约束：载体必须是 JSON，不是 YAML frontmatter。**
 `docs/10_规范/其它规范/FILE-FORMAT-PROTOCOL.md` §2.5 规定 YAML **仅允许用于 CI/CD 与 ML 配置**。
@@ -179,7 +179,7 @@ paths:
 这是本文档最需要坚持的一条改造：**照抄 `paths:` 语义，但换掉 YAML 载体**，
 否则会直接违反格式协议并被 `check-change-safety.js` 拦下。
 
-**【验收】** ① `node scripts/ci/check-change-safety.js --changed` 绿；
+**【验收】** ① `node core/scripts/ci/check-change-safety.js --changed` 绿；
 ② `khy doctor` 绿；③ `--debug` 下改一个 `services/backend/**` 文件，日志显示仅
 `backend-services` 命中、另 3 条未命中；④ `.khy/rules/` 全量缺失时行为与现状
 **byte-identical**（feature flag `KHY_RULES_PATHS` 默认 off，先 dry-run）。
@@ -290,7 +290,7 @@ khyos 当前的失效模式**恰好是书描述的极端情形**：
    （`toolUseLoopCore.js:3216`）、`hookContribSeams.tighten` 强制单调收紧。
    **缺的只是 `.khy/hooks.json` 这一个文件**——`[DESIGN-ARCH-112]` §四 称之为
    「通电未挂线」。这是全书**性价比最高的单点动作**。
-2. khyos 已有 `scripts/ci/check-*.js` 三个守卫，它们是**现成的 command 型 hook 脚本**，
+2. khyos 已有 `core/scripts/ci/check-*.js` 三个守卫，它们是**现成的 command 型 hook 脚本**，
    只是目前只在 CI 里跑、不在交互会话里跑。挂载它们等于把 CI 的确定性检查
    **平移到会话内**，无需新写脚本。
 3. 书 ch05 开篇的 `.env` 泄露事故，在 khyos 有**直接对应的红线 R2**：
@@ -315,13 +315,13 @@ khyos 当前的失效模式**恰好是书描述的极端情形**：
   "hooks": {
     "PostToolUse": [
       { "matcher": "*", "hooks": [
-        { "type": "command", "command": "node scripts/hooks/audit-log.js", "async": true, "timeout": 10 }
+        { "type": "command", "command": "node core/scripts/hooks/audit-log.js", "async": true, "timeout": 10 }
       ]}
     ]
   }
 }
 ```
-`scripts/hooks/audit-log.js` 按书 ch05 §5.6.3 的字段写 NDJSON：
+`core/scripts/hooks/audit-log.js` 按书 ch05 §5.6.3 的字段写 NDJSON：
 `[ISO8601] tool_name | JSON.stringify(tool_input)`，落 `.khy/audit/hooks-YYYY-MM-DD.ndjson`。
 **标记 `async: true`**（书 §5.9）——审计属「事后处理」，夺取不了拦截时机，
 异步化避免拖慢每一轮工具调用。
@@ -330,8 +330,8 @@ khyos 当前的失效模式**恰好是书描述的极端情形**：
 
 | 事件 | matcher | 脚本 | 规则 |
 | --- | --- | --- | --- |
-| `PreToolUse` | `Write\|Edit` | `scripts/hooks/protect-secrets.js` | 文件名命中 `.env*` / `*credentials*` / `*.pem` / `*.key` / `id_*` → `deny`，原因按书要求写具体 |
-| `PostToolUse` | `Write\|Edit` | `scripts/hooks/ci-guard-fast.js` | 对刚写入的文件跑对应守卫的**单文件模式**，结果经 `additionalContext` 回注；发现即让模型自查 |
+| `PreToolUse` | `Write\|Edit` | `core/scripts/hooks/protect-secrets.js` | 文件名命中 `.env*` / `*credentials*` / `*.pem` / `*.key` / `id_*` → `deny`，原因按书要求写具体 |
+| `PostToolUse` | `Write\|Edit` | `core/scripts/hooks/ci-guard-fast.js` | 对刚写入的文件跑对应守卫的**单文件模式**，结果经 `additionalContext` 回注；发现即让模型自查 |
 
 **第三道（Stop 质量门控）暂缓**：khyos 的 `toolUseLoopCore.js:3216` 已有
 `_stopHookActive` 防续跑，但 Stop hook 会**强制延长会话**，
@@ -345,7 +345,7 @@ khyos 当前的失效模式**恰好是书描述的极端情形**：
 
 **【整合方式】** `hookRegistry.js:66` 的项目级路径已在本轮前置修复中从
 `.khyquant` 更正为 `.khy`（`[DESIGN-ARCH-112]` §8.1），**路径已就绪**。
-脚本落 `scripts/hooks/`（与 `scripts/ci/` 平级，**不新建顶层目录**）。
+脚本落 `core/scripts/hooks/`（与 `core/scripts/ci/` 平级，**不新建顶层目录**）。
 事件选择锁定在 khyos **已实现的 11 个**事件内，不引入书里 khyos 未实现的
 `TeammateIdle` / `TaskCompleted` / `WorktreeCreate` / `WorktreeRemove` / `ConfigChange`。
 与 `[DESIGN-ARCH-116]`（Hooks 设计）合并交付。
@@ -741,7 +741,7 @@ agent 定义文件格式由 `[DESIGN-ARCH-115]`（子智能体设计）定稿，
 >   的同类新文件**（如 `activeAgentContext.js`），`toolCalling.js` 只加**读取调用**；
 > - 若必须在 `toolCalling.js` 内改动，**同步找出等量可删的死代码**以保持行数不增，
 >   或将该文件纳入 god-file governance 拆分计划（同名 re-export + DI 保字节等价）；
-> - 施工前跑 `node services/backend/scripts/archDebtScan.js --changed` 确认基线。
+> - 施工前跑 `node services/backend/core/scripts/archDebtScan.js --changed` 确认基线。
 > 顺带记录：该文件另有一处 **R1 分层倒置**未清（`:1993 → ../cli/hooks/hookSystem`），
 > 说明它同时踩 R1 与 R2b 两条——**不宜作为新增逻辑的载体**。
 
@@ -818,7 +818,7 @@ agent 定义文件格式由 `[DESIGN-ARCH-115]`（子智能体设计）定稿，
 }
 ```
 
-2. **runner 脚本**：`scripts/ci/check-skill-triggers.js`
+2. **runner 脚本**：`core/scripts/ci/check-skill-triggers.js`
    - 用 `--output-format json` 跑每次 query，从返回里读模型实际选择的技能
    - 输出 `recall` / `falsePositiveRate` 两个数字 + 未命中清单
    - **默认不进三守卫**（它是模型行为测试，有概率性，不适合卡 CI 硬门），
@@ -1012,7 +1012,7 @@ khyos 的供应商是可替换的（`aiGateway.js`），所以**不能用美元�
 >    （若该值由配置读取，则**零代码改动**，最优先尝试）；
 > ③ 走 god-file governance 的正式流程（同名 re-export + DI 保字节等价），
 >    成本最高，仅在 ① 不可行时启用。
-> **施工前必须先跑** `node services/backend/scripts/archDebtScan.js --changed`
+> **施工前必须先跑** `node services/backend/core/scripts/archDebtScan.js --changed`
 > **确认 R2b 当前基线**，不要凭本文档结论开工。
 
 **（b）模型分层（照抄，因为 khyos 已支持）**
@@ -1611,8 +1611,8 @@ grep -rn "formatSkillListing\|maxDescLen" --include=*.js services/backend/src/
 grep -n "HOOK_EVENTS" -A 15 \
   services/backend/src/services/domain/extensions/hooks/hookRegistry.js
 sed -n '2110,2126p' services/backend/src/constants/prompts.js
-node services/backend/scripts/archDebtScan.js          # 巨石与 R1/R2b/R3 全量
-node services/backend/scripts/archDebtScan.js --changed # 施工前必跑（只看本次改动）
+node services/backend/core/scripts/archDebtScan.js          # 巨石与 R1/R2b/R3 全量
+node services/backend/core/scripts/archDebtScan.js --changed # 施工前必跑（只看本次改动）
 ```
 
 ### 8.1.1 巨石文件约束汇总（2026-09-17 实测）

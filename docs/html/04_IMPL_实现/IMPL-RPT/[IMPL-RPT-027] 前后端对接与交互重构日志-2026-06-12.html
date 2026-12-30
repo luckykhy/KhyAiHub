@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-027] 前后端对接与交互重构日志-2026-06-12.md -->
 <title>前后端对接与交互重构日志（夜间无人值守） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -69,7 +70,7 @@
 <ul><li>三处改动均通过 <code>@vue/compiler-sfc</code> 编译校验（SFC compile OK）；订单详情对接经括号配平核对。</li><li>每个空壳独立 commit（共 3 笔），message 标明改动与凭据；<strong>全程未触碰后端业务逻辑/数据库查询/核心算法</strong>。</li><li>未运行整包 <code>vite build</code>（沙箱无网络，且与本轮改动解耦）；如需绿色基线请在 CI 跑全量构建。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-026] 生态架构重塑日志-2026-06-12.html"><div class="dir">← 上一篇</div><div class="ttl">生态架构重塑日志（Eco-Arch Log）</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-028] 按需加载与零噪音重构日志-2026-06-12.html"><div class="dir">下一篇 →</div><div class="ttl">按需加载与零噪音重构日志（Lazy-Load &amp; Zero-Noise Log）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

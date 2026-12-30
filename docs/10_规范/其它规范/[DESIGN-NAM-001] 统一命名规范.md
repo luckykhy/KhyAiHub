@@ -231,7 +231,7 @@ v{major}.{minor}.{patch}[-{prerelease}][+{buildmetadata}]
 
 - 仅用于发布，禁止用标签标记日常开发
 - 标签与 `package.json` / `pyproject.toml` 的 `version` 完全一致
-- `scripts/ci/check-version-sync.js` 在 CI 中校验
+- `core/scripts/ci/check-version-sync.js` 在 CI 中校验
 
 ---
 

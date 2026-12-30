@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-RPT-032] 工作区脏状态盘点报告-2026-09-18.md -->
 <title>工作区脏状态盘点报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -34,7 +35,7 @@
 <p>HEAD 停在 <code>1e35ee0a</code>（<code>feat(khy-os-client-app): Shizuku build config…</code>），<br>即工作区累积了远不止 119 一项工作的成果。</p>
 <hr>
 <h2 id="二-按顶层目录分布">二、按顶层目录分布<a class="anchor" href="#二-按顶层目录分布" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>条目数</th><th>顶层目录</th></tr></thead><tbody><tr><td>1682</td><td><code>services/</code></td></tr><tr><td>1319</td><td><code>docs/</code></td></tr><tr><td>197</td><td><code>apps/</code></td></tr><tr><td>184</td><td><code>scripts/</code></td></tr><tr><td>117</td><td><code>software/</code></td></tr><tr><td>34</td><td><code>extensions/</code></td></tr><tr><td>20</td><td><code>platform/</code></td></tr><tr><td>13</td><td><code>.github/</code></td></tr><tr><td>11</td><td><code>.ai/</code></td></tr></tbody></table>
+<table><thead><tr><th>条目数</th><th>顶层目录</th></tr></thead><tbody><tr><td>1682</td><td><code>services/</code></td></tr><tr><td>1319</td><td><code>docs/</code></td></tr><tr><td>197</td><td><code>apps/</code></td></tr><tr><td>184</td><td><code>core/scripts/</code></td></tr><tr><td>117</td><td><code>software/</code></td></tr><tr><td>34</td><td><code>extensions/</code></td></tr><tr><td>20</td><td><code>platform/</code></td></tr><tr><td>13</td><td><code>.github/</code></td></tr><tr><td>11</td><td><code>.ai/</code></td></tr></tbody></table>
 <hr>
 <h2 id="三-核心发现-60-个设计提案从未进版本库">三、核心发现：60 个设计提案从未进版本库<a class="anchor" href="#三-核心发现-60-个设计提案从未进版本库" aria-label="锚点">#</a></h2>
 <p><code>docs/03_DESIGN_设计/</code> 下有 <strong>101 个未跟踪文档</strong>，覆盖 <strong>60 个提案编号</strong>：</p>
@@ -45,11 +46,11 @@ DESIGN-RES-001/002/003, DESIGN-SIZE-001</code></pre>
 <p><strong>含义</strong>：从 <code>[DESIGN-ARCH-071]</code> 到 <code>[DESIGN-ARCH-124]</code> 的<strong>全部设计提案文档</strong>都只在工作区，<br>没有一份进入版本库。HEAD 里没有它们。</p>
 <hr>
 <h2 id="四-未跟踪的代码与工具-311-个-js">四、未跟踪的代码与工具（311 个 .js）<a class="anchor" href="#四-未跟踪的代码与工具-311-个-js" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>数量</th><th>目录</th><th>性质</th></tr></thead><tbody><tr><td>95</td><td><code>services/backend/tests/</code></td><td>测试</td></tr><tr><td>82</td><td><code>services/backend/src/</code></td><td>业务代码（含 <code>selection.js</code>）</td></tr><tr><td>36</td><td><code>software/khyquant/frontend/</code></td><td>前端</td></tr><tr><td>22</td><td><code>apps/ai-frontend/src/</code></td><td>前端</td></tr><tr><td>16</td><td><code>services/backend/scripts/</code></td><td>脚本</td></tr><tr><td><strong>38</strong></td><td><code>scripts/ci/*.js</code></td><td><strong>CI 检查器</strong>（<code>check-agent-docs</code> / <code>check-wiring</code> / <code>check-tui-gates</code> …）</td></tr></tbody></table>
-<p><strong>注意</strong>：<code>scripts/ci/</code> 下几十个检查器本身是<strong>未跟踪的新文件</strong>，<br>但 <code>package.json</code> 已经在引用它们（<code>npm run check:*</code>）——<br>即「门禁已被接线，但门的实现从未提交」。</p>
+<table><thead><tr><th>数量</th><th>目录</th><th>性质</th></tr></thead><tbody><tr><td>95</td><td><code>services/backend/tests/</code></td><td>测试</td></tr><tr><td>82</td><td><code>services/backend/src/</code></td><td>业务代码（含 <code>selection.js</code>）</td></tr><tr><td>36</td><td><code>software/khyquant/frontend/</code></td><td>前端</td></tr><tr><td>22</td><td><code>apps/ai-frontend/src/</code></td><td>前端</td></tr><tr><td>16</td><td><code>services/backend/core/scripts/</code></td><td>脚本</td></tr><tr><td><strong>38</strong></td><td><code>core/scripts/ci/*.js</code></td><td><strong>CI 检查器</strong>（<code>check-agent-docs</code> / <code>check-wiring</code> / <code>check-tui-gates</code> …）</td></tr></tbody></table>
+<p><strong>注意</strong>：<code>core/scripts/ci/</code> 下几十个检查器本身是<strong>未跟踪的新文件</strong>，<br>但 <code>package.json</code> 已经在引用它们（<code>npm run check:*</code>）——<br>即「门禁已被接线，但门的实现从未提交」。</p>
 <hr>
 <h2 id="五-新增目录-43-个">五、新增目录（43 个）<a class="anchor" href="#五-新增目录-43-个" aria-label="锚点">#</a></h2>
-<p>含 <code>docs/11_报告/</code> … <code>docs/19_资产/</code>（整套新目录层级）、<br><code>services/backend/src/services/entrypoints/</code>、<code>services/backend/src/contracts/a2a/</code>、<br><code>.ai/hq/</code>、<code>deploy/</code>、<code>entries/</code> 等。</p>
+<p>含 <code>docs/11_报告/</code> … <code>docs/19_资产/</code>（整套新目录层级）、<br><code>services/backend/src/services/entrypoints/</code>、<code>services/backend/src/contracts/a2a/</code>、<br><code>.ai/hq/</code>、<code>deploy/</code>、<code>core/entries/</code> 等。</p>
 <hr>
 <h2 id="六-对-119-提交的直接影响">六、对 119 提交的直接影响<a class="anchor" href="#六-对-119-提交的直接影响" aria-label="锚点">#</a></h2>
 <p>六个 <code> M</code> 状态的 119 相关文件是<strong>混装</strong>的：</p>
@@ -66,7 +67,7 @@ DESIGN-RES-001/002/003, DESIGN-SIZE-001</code></pre>
 <ul><li>方案 C：先做<strong>全量备份</strong>（<code>git stash -u</code> 到分支 / 打包快照），再从容分组提交。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-031] GitHub调研-终端渲染TUI-2026-09-17.html"><div class="dir">← 上一篇</div><div class="ttl">GitHub 调研 — 终端渲染 / TUI / ANSI 规范板块 — 2026-09-17</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-033] GitHub调研-双机同步-2026-10-09.html"><div class="dir">下一篇 →</div><div class="ttl">GitHub 调研 — 双机流水线与状态同步板块 — 2026-10-09</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

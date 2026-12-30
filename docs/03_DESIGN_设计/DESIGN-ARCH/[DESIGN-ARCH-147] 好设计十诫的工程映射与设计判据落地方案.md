@@ -46,7 +46,7 @@ Rams 的创新观反对「为不同而不同」。khy-os 对应的文化写进�
 
 ### 1.2 有用：空壳的清除与预防缺位
 
-病灶与修复都留了案底——`apps/khyos-desktop/src/renderer/components/message/CommandCenter.tsx:51-61`：
+病灶与修复都留了案底——`desktop/src/renderer/components/message/CommandCenter.tsx:51-61`：
 
 > 「此前 28 条里有 20 条的 action 是 `console.log('[cmd] ...')` 空壳——包括『新建任务』和『打开工作区』，用户点了没有任何反应。已删除且**不再恢复**的条目（连同其假快捷键）……留着就是假功能（诚实红线）……等它们各自有了可调用的通道再回到本面板登记。」
 
@@ -54,7 +54,7 @@ Rams 的创新观反对「为不同而不同」。khy-os 对应的文化写进�
 
 ### 1.3 优美：令牌与单一品牌资产
 
-- `apps/khyos-desktop/src/renderer/theme/globals.css:9-46`：`@theme` 语义令牌（`--color-*` 全套），utilities 一律 `var()` 引用，暗/亮主题切换由此成立；`check-frontend-design-tokens.js` 是既有 CI 守卫（实测 exit=0 非阻断）。
+- `desktop/src/renderer/theme/globals.css:9-46`：`@theme` 语义令牌（`--color-*` 全套），utilities 一律 `var()` 引用，暗/亮主题切换由此成立；`check-frontend-design-tokens.js` 是既有 CI 守卫（实测 exit=0 非阻断）。
 - `[DESIGN-ARCH-134]` §1.1 B3/B7：三枚品牌标记并存 → 收敛为 `logoArt.js` 单一资产；品牌名三种写法 → 统一。「美」在 khy-os 的工程形态 = **一致性**，不是装饰。
 
 ### 1.4 易懂：输入侧满分，可发现性有缺口
@@ -91,7 +91,7 @@ Rams 对硬件的「诚实」= 不假装更精确、更光鲜、更强大。软�
 ### 1.8 细致：「每个数字都是测出来的」
 
 - `chromeBudget.js:21-23` 原话：「every number here is a row that was **MEASURED** on the painted frame, **not guessed**」，并附复现文件路径（BUG-77b repro）；`:148-152` 记录 80×5/6/7 三档高度下逐帧数 `\x1b[2J` 的实测过程。
-- `apps/khyos-desktop/tests/desktopUiContract.test.cjs:6-15`：D1–D10 十条 UI 不变量契约（尺寸 / 无框 / 安全 / IPC 命名 / 品牌文本 / 禁硬编码端点），每条可断言。
+- `desktop/tests/desktopUiContract.test.cjs:6-15`：D1–D10 十条 UI 不变量契约（尺寸 / 无框 / 安全 / IPC 命名 / 品牌文本 / 禁硬编码端点），每条可断言。
 - 流程层：`AGENTS.md` 规则 8（`PROCESS-008`）新机制落地阶段可校验；`[DESIGN-ARCH-134]` §1.2 的门禁基线表逐条列 `# tests / # pass / # fail` 实测值——「基线数字必须实测，不许估」已是仓内文档纪律。
 
 ### 1.9 环保：一切资源都有账本
@@ -200,7 +200,7 @@ P1 落地时的纪律预告（详细论证留待其独立提案）：帮助层�
 | --- | --- | --- | --- |
 | 1 | 两份文档落盘且可读回 | `Read` 两个路径 | 内容与 §3 契约一致 |
 | 2 | 编号无撞 | 目录枚举（`docs/03_DESIGN_设计/DESIGN-ARCH/` 内 `DESIGN-ARCH-147` 唯一；`10_规范` 两层内 `DESIGN-PRIN` 前缀唯一） | 唯一 |
-| 3 | 治理门不受影响 | `node scripts/ci/check-gov-rules.js` | 与改动前同为绿（新文档不挂总纲入口） |
+| 3 | 治理门不受影响 | `node core/scripts/ci/check-gov-rules.js` | 与改动前同为绿（新文档不挂总纲入口） |
 | 4 | 零代码改动 | git porcelain 对比（本提案前后，仅 +2 文档） | 无源码/测试/配置变更 |
 | 5 | 后续引用规范 | 后续提案按 `[DESIGN-PRIN-001]` §N 引用判据 | 引用可解析 |
 
@@ -243,7 +243,7 @@ P1 落地时的纪律预告（详细论证留待其独立提案）：帮助层�
 | 2 | 双向一致性（新增） | `node --test tests/cli/tui/chatChordsHelpSync.test.js` | **exit=0，# tests 4 / pass 4 / fail 0** |
 | 3 | 80×24 收缩稳态 | 影子验证（真 require `wrapCell.visualRows` 复算 HelpMenu 算式） | shown=14、hidden=4、Meta+P/O/T 全可见，与第 4 项断言一致 |
 | 4 | helpMenuSize（node --test 视角） | `node --test tests/tui/helpMenuSize.test.js` | 改前改后同为 `exit=1`（`ReferenceError: describe is not defined`）——**存量红，与本改动无关，零漂移**。其真帧语义属 test:tui 套件（本机未装 jest，无法跑 ink 真帧；断言更新经 §10.3-3 影子验证背书，如实声明） |
-| 5 | 门预算 | `node scripts/ci/check-tui-gates.js` | FAIL 229>227——**归因闭合非本改动引入**：工作区 vs HEAD 的 token 集合差全部来自并行会话在途文件（`AGENTS.md/html`、`app.js`、`ProgressBar.js`、`useQueryBridge.js` 等 11 个 `M` 文件 + 12 个 untracked 新文件，多为 `[DESIGN-ARCH-134]` 启动屏与 TUI 并行会话产物；−3 删除）。本改动落点（`services/domain/config` + `tests/`）不在 tui 扫描范围，零贡献。rebase 与否由该会话/维护者决定，本文不代改 |
+| 5 | 门预算 | `node core/scripts/ci/check-tui-gates.js` | FAIL 229>227——**归因闭合非本改动引入**：工作区 vs HEAD 的 token 集合差全部来自并行会话在途文件（`AGENTS.md/html`、`app.js`、`ProgressBar.js`、`useQueryBridge.js` 等 11 个 `M` 文件 + 12 个 untracked 新文件，多为 `[DESIGN-ARCH-134]` 启动屏与 TUI 并行会话产物；−3 删除）。本改动落点（`services/domain/config` + `tests/`）不在 tui 扫描范围，零贡献。rebase 与否由该会话/维护者决定，本文不代改 |
 | 6 | 零新增 env | 上述文件 diff | 未引入任何 `KHY_*` token |
 
 ---

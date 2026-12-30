@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-159] 失败墙视觉模型名显示归一去provider前缀减少心灵噪音.md -->
 <title>[OPS-MAN-159] 失败墙视觉模型名显示归一去 provider 前缀（减少心灵噪音） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -53,7 +54,7 @@
 <h2 id="验收-全绿">验收（全绿）<a class="anchor" href="#验收-全绿" aria-label="锚点">#</a></h2>
 <ul><li><code>npm run test:vision-failure-summary-display-name</code> → 7/7<ul><li>叶级 A–E：门开去前缀 / 门关 byte-revert / null·空·空白无模型行且不抛 / 裸名幂等 / 源级接线断言。</li><li>端到端 F–G（harness：级联全失败 + OCR 读空 → 墙可见）：门开墙模型行无 <code>glm/</code> 含裸名 + 答复成功；</li></ul></li></ul>
 <p>门关墙模型行逐字节回退带前缀 + 答复成功。</p>
-<ul><li><code>node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js</code> → OK</li><li>既有 <code>visionFailureSummaryOcrSuppress*</code>（2+4）零回归；CLI <code>visionNoticeDedup*</code>（7+3）零回归</li></ul>
+<ul><li><code>node --check core/runtime/node/backend/src/services/gateway/visionFailureSummary.js</code> → OK</li><li>既有 <code>visionFailureSummaryOcrSuppress*</code>（2+4）零回归；CLI <code>visionNoticeDedup*</code>（7+3）零回归</li></ul>
 <p>（它们喂合成串测 REPL 去重，不调 <code>buildVisionFailureMessage</code>）。</p>
 <h2 id="遗留-诚实上报-非本轮">遗留（诚实上报，非本轮）<a class="anchor" href="#遗留-诚实上报-非本轮" aria-label="锚点">#</a></h2>
 <p>同一失败墙的 <code>真实失败原因:</code> 标签在原始报错已自带该标签（<code>aiGateway.js:301</code><br><code>真实失败原因:\n…</code>）时会<strong>重复</strong>成 <code>真实失败原因:真实失败原因:</code> = 另一枚 stutter 噪音。属<strong>独立</strong><br>去重关切（应各自独立门 byte-revert），留作后续一轮。</p>
@@ -61,7 +62,7 @@
 <ul><li>未 commit（分支 <code>feat/0.1.104-*</code>，须用户明确点头）。</li><li>无新密钥、无落盘、god-file 未新增超限（<code>visionFailureSummary.js</code> 约 224 行 &lt;&lt; 2500）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-158] 本地模型并入统一目录接线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-158] 本地模型并入统一目录接线</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-160] 行为特征化并入误报收口裁决接线.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-160] 行为特征化并入误报收口裁决接线</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

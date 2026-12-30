@@ -8,9 +8,9 @@ khy-os 会话健康监控板块现状（三层分工 + 配套探针）：
 
 | 组件 | 位置 | 机制 |
 |---|---|---|
-| 交互会话挂起观察器 | `runtime/node/backend/src/services/sessionWatchdog.js` | 双类挂起判定（异步静默 = 「有活在途且无输出」才说话；同步阻塞 = 采样节拍漂移事后归因 `[DESIGN-ARCH-182]` CPU 采样三分：sync/external/unknown）；**绝不杀进程**（规则 3）；quiet 通知策略（成串合并/单次超阈值才说话）；`onHang` 全量观察通道 + `stats()` 账本；幂等锁防 TUI→REPL 双装 |
-| daemon 心跳看门狗 | `runtime/node/backend/src/services/watchdogService.js` | 10s 心跳（`KHY_WATCHDOG_INTERVAL`），3 连败触发重启；指数退避 5s→60s；**5 次连续失败即放弃**（`_abandonedAt` 置位，`_tick`/`triggerRecovery` 短路）；每次动作写 healAudit（JSONL，10MB 旋转×3） |
-| companion 巡检脊柱 | `runtime/node/backend/src/services/heartbeatService.js` | 声明式清单巡检：静默默认、24h 去重、**只提醒不执行**（审批旁路不可能）；events.json 持久 |
+| 交互会话挂起观察器 | `core/runtime/node/backend/src/services/sessionWatchdog.js` | 双类挂起判定（异步静默 = 「有活在途且无输出」才说话；同步阻塞 = 采样节拍漂移事后归因 `[DESIGN-ARCH-182]` CPU 采样三分：sync/external/unknown）；**绝不杀进程**（规则 3）；quiet 通知策略（成串合并/单次超阈值才说话）；`onHang` 全量观察通道 + `stats()` 账本；幂等锁防 TUI→REPL 双装 |
+| daemon 心跳看门狗 | `core/runtime/node/backend/src/services/watchdogService.js` | 10s 心跳（`KHY_WATCHDOG_INTERVAL`），3 连败触发重启；指数退避 5s→60s；**5 次连续失败即放弃**（`_abandonedAt` 置位，`_tick`/`triggerRecovery` 短路）；每次动作写 healAudit（JSONL，10MB 旋转×3） |
+| companion 巡检脊柱 | `core/runtime/node/backend/src/services/heartbeatService.js` | 声明式清单巡检：静默默认、24h 去重、**只提醒不执行**（审批旁路不可能）；events.json 持久 |
 | 配套探针 | `resourceGuard.js`（活动操作守卫）/ `stallAttribution.js`（阻塞归因）/ `heartbeatCooldown.js`（意图矩阵）/ `networkHealthMonitor.js` | 被 watchdog 复用的原语 |
 
 **短板（4 条）**：
@@ -39,7 +39,7 @@ khy-os 会话健康监控板块现状（三层分工 + 配套探针）：
 
 **khy-os 现状差在哪**：`_abandonedAt` 置位后 `_tick` 直接 return——连健康判定都不做了。daemon 手动修好，看门狗永远不再监控。`reset()` 存在但零调用方。
 
-**改哪些文件**：`runtime/node/backend/src/services/watchdogService.js`——`_tick()` 的放弃短路**从「跳过探测」改为「跳过重启」**：放弃态下照常心跳，一旦 `healthy === true` 清除放弃态（计数/退避归零）并写一条 `watchdog_recovered` healAudit 留痕（诚实：谁恢复的、何时、静默了多久）。
+**改哪些文件**：`core/runtime/node/backend/src/services/watchdogService.js`——`_tick()` 的放弃短路**从「跳过探测」改为「跳过重启」**：放弃态下照常心跳，一旦 `healthy === true` 清除放弃态（计数/退避归零）并写一条 `watchdog_recovered` healAudit 留痕（诚实：谁恢复的、何时、静默了多久）。
 
 ### 2. `_tick` 防重入 + probe 耗时观测（pm2 模式）（P0）
 
@@ -55,7 +55,7 @@ khy-os 会话健康监控板块现状（三层分工 + 配套探针）：
 
 **khy-os 现状差在哪**：heal-audit.jsonl（watchdog 重启/放弃留痕）与 heartbeat events.json 都是持久、跨进程可读的，但没有命令读它们。
 
-**改哪些文件**：`runtime/node/backend/src/cli/handlers/health.js`（`handleHealth` 增 `session` 子命令分派——零棘轮影响，同 `tui` 接线模式）：聚合 healAudit 最近 N 条（watchdog_*/daemon 族）+ heartbeat events 摘要（24h 内通知数）+ watchdogService `status()`，表格/`--json`；`commandSchema.js` 补 `ROUTER_SUB_COMMANDS.health`。
+**改哪些文件**：`terminal/src/cli/handlers/health.js`（`handleHealth` 增 `session` 子命令分派——零棘轮影响，同 `tui` 接线模式）：聚合 healAudit 最近 N 条（watchdog_*/daemon 族）+ heartbeat events 摘要（24h 内通知数）+ watchdogService `status()`，表格/`--json`；`commandSchema.js` 补 `ROUTER_SUB_COMMANDS.health`。
 
 ### 4. 心跳「迟到」事件化（healthchecks 模式）（P2，待人工决策）
 

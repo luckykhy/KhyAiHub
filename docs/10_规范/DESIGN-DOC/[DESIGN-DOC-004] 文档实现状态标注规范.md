@@ -4,7 +4,7 @@
 # [DESIGN-DOC-004] 文档实现状态标注规范
 
 > **规则 ID**：`DOCS-005`　**域**：DOCS　**门档**：pr　**优先级**：P1
-> **执行面**：`scripts/ci/check-doc-drift.js`（S1 观察者，恒 exit 0）
+> **执行面**：`core/scripts/ci/check-doc-drift.js`（S1 观察者，恒 exit 0）
 > **本文是语义真源**；机器可读的机制登记在 `docs/10_规范/registry/RULES-REGISTRY.json`
 > 与 `docs/10_规范/registry/FEATURE-OWNERSHIP.json`。
 
@@ -15,7 +15,7 @@
 ## 一、要解决的问题：仓库里没有任何东西能回答「谁先谁后」
 
 本仓 991 份文档里只有 **127 份**带 `<!-- IMPL-STATUS: ... -->` 标记，
-而**没有任何脚本消费该标记**（grep 全 `scripts/` 零命中）。也就是说
+而**没有任何脚本消费该标记**（grep 全 `core/scripts/` 零命中）。也就是说
 「这份设计落码了没有」从来只是一句人工约定，没有任何东西会因它说错而报警。
 
 它已经说错了，且不是个别：
@@ -71,7 +71,7 @@
 
 从文档反引号里抽出**根锚定**路径，逐条判其在仓库中是否存在。
 搬迁过路径的，先过 2026-10-05 方案 P 的 7 组前缀映射，再退到同名兜底
-（只在 `scripts/` `entries/` `works/` 子树内找，且必须**唯一命中**）。
+（只在 `core/scripts/` `core/entries/` `works/` 子树内找，且必须**唯一命中**）。
 
 **实测（2026-10-18 首轮）**：991 份 md、352 条候选路径，映射后仍缺失 **61 条**；
 其中标 `done` 的 **54 条**、标 `todo` 的 **7 条**。
@@ -106,12 +106,12 @@
 且都是靠拿已确证的样本反查才发现的：
 
 1. **搬迁映射必须落到真实存在的文件**，不能只判前缀目录存在。
-   否则 `packaging/self-heal/build.sh` 会因 `packaging/` 已整体搬到 `works/ship/`
+   否则 `packaging/self-heal/build.sh` 会因 `packaging/` 已整体搬到 `core/works/ship/`
    而被判为「已搬迁、存在」，而那份实现其实**在搬迁中丢了**。
 2. **锚定判定必须在搬迁映射之后**，不能放在前面。
    `packaging/` 早已不在仓库根，先锚定会把它当相对片段直接丢掉。
-3. **同名兜底必须覆盖 `runtime/` `delivery/` `apps/`**，不能只搜
-   `scripts/` `entries/` `works/`。domain 化把 `src/services/X.js` 拆到了
+3. **同名兜底必须覆盖 `runtime/` `core/delivery/` `apps/`**，不能只搜
+   `core/scripts/` `core/entries/` `works/`。domain 化把 `src/services/X.js` 拆到了
    `src/services/domain/<域>/X.js`——实测 10 条（`budgetExecutor.js`、
    `distiller.js`、`sidebarRail.js`、`ccMcpBridge.js` 等）正是这样被误判成
    「实现消失」，而它们的实现其实都在。
@@ -155,7 +155,7 @@ both=12  codeOnly=41  docOnly=99  neither=148
 
 | # | 位置 |
 |---|------|
-| 1 | `scripts/ci/check-doc-drift.js` 的 `STAGE` 常量 |
+| 1 | `core/scripts/ci/check-doc-drift.js` 的 `STAGE` 常量 |
 | 2 | `RULES-REGISTRY.json` 中 `DOCS-005` 的 `severity` |
 | 3 | `FEATURE-OWNERSHIP.json` 中 `doc-drift-guard` 的 `stage` |
 
@@ -189,7 +189,7 @@ npm run check:doc-drift:list     # 全量「标 done 但路径缺失」名单
 | 类 | 条数 | 处置 | 依据 |
 |----|------|------|------|
 | 误报：命名模板 / `node_modules` | 7 | 改守卫排除 | `<域>.js` 是占位写法，判它存在永远为假 |
-| 路径已迁，仓内唯一同名 | 6 | 改文档指向真身 | `archDebtScan.js` → `runtime/node/backend/scripts/` 等 |
+| 路径已迁，仓内唯一同名 | 6 | 改文档指向真身 | `archDebtScan.js` → `core/scripts/` 等 |
 | domain 化后路径变更 | 10 | 改守卫同名兜底覆盖面 | 实现其实都在 `domain/<域>/` 下 |
 | 实现确实不在仓库 | 38 | 据实改标记 + 写明原因 | 见下 |
 

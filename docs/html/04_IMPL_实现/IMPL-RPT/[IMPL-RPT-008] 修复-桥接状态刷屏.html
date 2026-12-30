@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-008] 修复-桥接状态刷屏.md -->
 <title>Bugfix: Claude 中转桥接状态刷屏 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -79,7 +80,7 @@ spinner.start('request') 被某处重新调用
 <ol><li><strong>当渲染管道有多个并发定时器争抢同一个终端行时，从管道内部修复几乎不可能</strong> — 竞态条件太多，测试环境无法复现</li><li><strong>优先从源头消除问题</strong> — 如果一条消息可以不发，就不要发</li><li><strong><code>-p</code> 模式和交互模式的代码路径差异很大</strong> — busy prompt keepalive 只在交互模式存在，必须在交互模式下测试</li><li><strong>信息冗余是 bug 的温床</strong> — 适配器脉冲已经提供了进度反馈，桥接状态消息是多余的</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-007] v0.1.84-修复说明.html"><div class="dir">← 上一篇</div><div class="ttl">v0.1.84 缺陷修复</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-009] 特性访问与代理解耦-2026-06-01.html"><div class="dir">下一篇 →</div><div class="ttl">Feature Access 收口与代理/登录解耦修复记录</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

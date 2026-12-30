@@ -92,7 +92,7 @@ name: 零硬编码
 id: RUNTIME-001
 domain: RUNTIME
 nature: 约束为主，兼权力与福利
-scope: "services/**, apps/**, platform/**, software/**, kernel/**, tools/**, scripts/**（非测试文件）"
+scope: "services/**, apps/**, platform/**, software/**, kernel/**, tools/**, core/scripts/**（非测试文件）"
 priority: P1
 trigger: 源码中出现网络端点 / 文件系统路径 / 第一方生产域名的字面量时
 constraint: 禁止硬编码 IP / 端口 / 绝对路径 / 第一方生产域名；端点必须从 serviceDefaults 或 env 读取
@@ -292,7 +292,7 @@ draft → active → deprecated → archived
 | 6 | 冲突预检 → `RULES-CONFLICTS.json` | ◐ 冲突已在人工评审中消解并记录于 §2.4；`RULES-CONFLICTS.json` 未建（当前零未裁决冲突，建空文件无信息量） |
 | 7 | 建登记表 + 章程改「指针 + 摘要」 | ✓ 登记表已建；`AGENTS.md` 工程规则正文保留并标注 ID，`OPS-MAN-169` 定位为索引层 |
 | 8 | 机械守卫 | ✓ `check-gov-rules.js` 校验字段齐全 / ID 唯一 / 枚举合法 / 三元标签 / 权力-约束配对 / 同域同名重叠（GOV-TOOL-006）；`check-rules-registry.js` 校验登记表与真源标记行双向可达（GOV-TOOL-007）、规则卡与登记表逐字节一致（GOV-TOOL-008） |
-| 9 | 分批上线 | ✓ 单批完成（全十个域），`node scripts/ci/check-gov-rules.js` 全绿 |
+| 9 | 分批上线 | ✓ 单批完成（全十个域），`node core/scripts/ci/check-gov-rules.js` 全绿 |
 | 10 | 逐条规则卡（§1 形态） | ✓ `docs/10_规范/规则卡/` 每族规则一张卡 + `00_INDEX_规则卡总目录.md`，由 `npm run docs:rules-cards` 从登记表渲染，卡片为构建产物、禁手改（裁决 X-006） |
 
 ### 5.1 已裁决的重叠与冲突（追加记录，不改写历史表述）
@@ -300,11 +300,11 @@ draft → active → deprecated → archived
 | 编号 | 冲突 | 裁决 |
 |------|------|------|
 | X-001 | `[MGMT-STD-001]` CP-6「规范中写死具体编号格式 = 违规」 vs `[MGMT-STD-007]` R3/§2.4「业务文档必须带 `[<STAGE>-<TYPE>-NNN]` 前缀」 | 按 §2.2「重叠即违规」须合并、不靠优先级。裁决：**按 scope 分层**。CP-6 收窄为只管「索引文件命名格式」（`00_INDEX_*` 的具体形态），由执行 AI 依目录惯例决策；业务文档编号前缀属 `check:layout` 的 `docs-index-complete`/`docs-index-first` 机器可判定输入与跨阶段检索键，**必须写死**，不受 CP-6 管辖。已在 `[MGMT-STD-001]` §2.3 追加 scope 收窄条款（v2.0.0） |
-| X-002 | 版本同步口径三重矛盾：`AGENTS.md` 称「两轨道 6 源」、`[OPS-MAN-169]` §六称「三真源」、`check-version-sync.js` 实为「三轨道 9 源」 | 裁决：**代码为准**，真源是 `scripts/ci/check-version-sync.js` 的 `specs` 数组。`AGENTS.md` 版本同步节改为三轨道 9 源；`[OPS-MAN-169]` §六与 `[DESIGN-ARCH-106]` §9.2 改为指针 + 摘要 |
-| X-003 | `[OPS-MAN-169]` §一 声明「R1–R4 强制真源是 `CLAUDE.md`「一、红线」节」，但该节已不存在（CLAUDE.md 于 2026-09-09 改为 CC TUI 任务说明） | 裁决：**真源复活**而非改指针——`CLAUDE.md` 恢复「项目章程」第一章（R1–R4 红线、B1–B3 行为准则），CC TUI 内容降为限期任务上下文节。死指针另有 3 处一并修复：`.ai/GUARDS-AI.md`（不存在）、`npm run maintainer:check`（所有 package.json 均无此入口）、`node scripts/check-agent-rules.js`（正确路径为 `scripts/ci/`） |
+| X-002 | 版本同步口径三重矛盾：`AGENTS.md` 称「两轨道 6 源」、`[OPS-MAN-169]` §六称「三真源」、`check-version-sync.js` 实为「三轨道 9 源」 | 裁决：**代码为准**，真源是 `core/scripts/ci/check-version-sync.js` 的 `specs` 数组。`AGENTS.md` 版本同步节改为三轨道 9 源；`[OPS-MAN-169]` §六与 `[DESIGN-ARCH-106]` §9.2 改为指针 + 摘要 |
+| X-003 | `[OPS-MAN-169]` §一 声明「R1–R4 强制真源是 `CLAUDE.md`「一、红线」节」，但该节已不存在（CLAUDE.md 于 2026-09-09 改为 CC TUI 任务说明） | 裁决：**真源复活**而非改指针——`CLAUDE.md` 恢复「项目章程」第一章（R1–R4 红线、B1–B3 行为准则），CC TUI 内容降为限期任务上下文节。死指针另有 3 处一并修复：`.ai/GUARDS-AI.md`（不存在）、`npm run maintainer:check`（所有 package.json 均无此入口）、`node core/scripts/check-agent-rules.js`（正确路径为 `core/scripts/ci/`） |
 | X-004 | `[DESIGN-GOV-001]` §3 只登记 GOV-TOOL-001~005，但 `check-gov-rules.js` 已实现 GOV-TOOL-006；治理总纲亦未登记 RUNTIME / PROCESS / SECURITY / DOCS 四域，而 MGMT-STD-008 §3.1 已把这四域列为一级域 | 裁决：**治理总纲板块与 §3 十大域一一对应**，补 GOV-RUNTIME / GOV-PROCESS / GOV-SECURITY / GOV-DOCS 四板块与 GOV-TOOL-006 条目；`GOV-MOD-004` 由「六板块」改为「十板块」，`check-gov-rules.js` 的 `REQUIRED_BLOCKS` 同步扩展并接入 PR gate |
 | X-005 | `[DESIGN-GOV-001]` §9 UC-LAYOUT-001 以「违反 `[MGMT-STD-001]` 第 2.1/2.2 条」为据裁决「05_GUIDE 与 05_TEST 同级编号重复」，但 2.1/2.2 只规定索引必须存在且排序首位，不含阶段编号唯一性 | 裁决：**引用更正**为 `[MGMT-STD-007]` §2.1 编号轴（阶段目录与编号前缀一一对应），裁决结论不变 |
-| X-006 | §1.1「每条规则必须是一张规则卡」 vs §5 第 7 步「登记表是规则族级、`ssot` 指向族正文，避免两套真源互相漂移」——若卡片字段由人工独立撰写，登记表与 44 张卡片就是同一组字段的两个手写副本 | 裁决：**卡片为构建产物，登记表是唯一字段真源**。`docs/10_规范/规则卡/` 下的卡由 `scripts/docs/gen-rules-cards.js` 从 `RULES-REGISTRY.json` 渲染（YAML frontmatter 14 字段 + 六个固定小节），登记条目即卡片源；`ssot` 仍指向族正文（规则由谁撰写），新增可选字段 `enforcement` 指向执行/常量真源代码。§1 要求的**形态**（一卡一规则、字段齐、小节齐）由 `npm run docs:rules-cards` 产出并 `check:rules` 守卫，§5 要求的**不漂移**由 TOOLING-008 的逐字节脏 diff 判断保证；两者由此互补而非冲突。守卫不自行复刻渲染逻辑——否则守卫就成了第二份副本，恰是 X-006 要防的漂移 |
+| X-006 | §1.1「每条规则必须是一张规则卡」 vs §5 第 7 步「登记表是规则族级、`ssot` 指向族正文，避免两套真源互相漂移」——若卡片字段由人工独立撰写，登记表与 44 张卡片就是同一组字段的两个手写副本 | 裁决：**卡片为构建产物，登记表是唯一字段真源**。`docs/10_规范/规则卡/` 下的卡由 `core/scripts/docs/gen-rules-cards.js` 从 `RULES-REGISTRY.json` 渲染（YAML frontmatter 14 字段 + 六个固定小节），登记条目即卡片源；`ssot` 仍指向族正文（规则由谁撰写），新增可选字段 `enforcement` 指向执行/常量真源代码。§1 要求的**形态**（一卡一规则、字段齐、小节齐）由 `npm run docs:rules-cards` 产出并 `check:rules` 守卫，§5 要求的**不漂移**由 TOOLING-008 的逐字节脏 diff 判断保证；两者由此互补而非冲突。守卫不自行复刻渲染逻辑——否则守卫就成了第二份副本，恰是 X-006 要防的漂移 |
 
 ---
 
@@ -318,7 +318,7 @@ name: 零硬编码
 id: RUNTIME-001
 domain: RUNTIME
 nature: 约束为主，兼权力与福利
-scope: "services/**, apps/**, platform/**, software/**, kernel/**, tools/**, scripts/**（非测试文件）"
+scope: "services/**, apps/**, platform/**, software/**, kernel/**, tools/**, core/scripts/**（非测试文件）"
 priority: P1
 trigger: 源码中出现网络端点 / 文件系统路径 / 第一方生产域名的字面量时
 constraint: 禁止硬编码 IP、端口、绝对路径、第一方生产域名（khyquant.top/.com/.cn）；端点必须从 constants/serviceDefaults.js 导入或由 env 覆盖
@@ -327,7 +327,7 @@ benefit: 不必猜测端口/域名；统一来源降低联调与自托管部署�
 exception: 测试文件、serviceDefaults.js 本身、纯注释/品牌/示例、含 ${} 插值、new URL() 解析、纯主机探测比较、纯邮件地址、localhost+变量拼接
 version: "1.0.0 (2026-09-15) 迁移自 AGENTS.md 规则1"
 status: active
-ssot: AGENTS.md#工程规则-规则1 / scripts/ci/check-agent-rules.js
+ssot: AGENTS.md#工程规则-规则1 / core/scripts/ci/check-agent-rules.js
 formerly: 规则1/零硬编码
 owner: backend-team
 ---
@@ -341,7 +341,7 @@ owner: backend-team
 
 **反例**：✗ `fetch('http://localhost:3000/api')` → ✓ 从 `VITE_BACKEND_HOST` / `VITE_BACKEND_PORT` 读取。
 
-**校验方式**：`node scripts/ci/check-agent-rules.js --changed`；`grep -rn 'localhost:[0-9]' --include='*.js' --include='*.vue' --include='*.ts'`。
+**校验方式**：`node core/scripts/ci/check-agent-rules.js --changed`；`grep -rn 'localhost:[0-9]' --include='*.js' --include='*.vue' --include='*.ts'`。
 
 **例外**：见 frontmatter；完整豁免清单与判定见 `AGENTS.md` 工程规则 1 原文。
 
@@ -378,7 +378,7 @@ owner: governance-team
 
 **反例**：✗ 在 issue 里口头讨论「要不要加条规则」却不落卡 → ✓ 直接 `npm run rules:scaffold PROCESS` 起草草案提 PR。
 
-**校验方式**：`node scripts/ci/check-gov-rules.js`（字段齐全 + 查重）；PR 评审。
+**校验方式**：`node core/scripts/ci/check-gov-rules.js`（字段齐全 + 查重）；PR 评审。
 
 **例外**：见 frontmatter（P0 修订门槛不被本权力绕过）。
 
@@ -390,8 +390,8 @@ owner: governance-team
 
 | 命令 | 覆盖 | 作用 |
 |------|------|------|
-| `node scripts/ci/check-gov-rules.js` | 全部 | 校验治理入口十板块（GOV-MOD-004）、检查入口脚本存在（GOV-TOOL-004）、PR gate 接线（GOV-TOOL-005）、规则登记表字段完整性含三元 / ID 唯一 / 枚举合法 / 权力-约束配对 / 同域同名重叠（GOV-TOOL-006）、ACP transport 契约（GOV-ACP-003/004） |
-| `node scripts/ci/check-agent-rules.js --changed` | RUNTIME | 硬编码（RUNTIME-001）/ 状态文本（RUNTIME-002）/ 超时（RUNTIME-003）/ 滚动区（RUNTIME-004）/ 无界循环 |
+| `node core/scripts/ci/check-gov-rules.js` | 全部 | 校验治理入口十板块（GOV-MOD-004）、检查入口脚本存在（GOV-TOOL-004）、PR gate 接线（GOV-TOOL-005）、规则登记表字段完整性含三元 / ID 唯一 / 枚举合法 / 权力-约束配对 / 同域同名重叠（GOV-TOOL-006）、ACP transport 契约（GOV-ACP-003/004） |
+| `node core/scripts/ci/check-agent-rules.js --changed` | RUNTIME | 硬编码（RUNTIME-001）/ 状态文本（RUNTIME-002）/ 超时（RUNTIME-003）/ 滚动区（RUNTIME-004）/ 无界循环 |
 | `npm run check:layout` | LAYOUT | 层级 / 根目录白名单 / 任务入口 / docs 索引 |
 | `npm run check:duplication` | SOURCING | 重复实现 / 能力域唯一性 |
 | `npm run check:structure` | 全部结构类 | 根级聚合入口，已包含 `check:gov-rules`（GOV-TOOL-005 强制） |

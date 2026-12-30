@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: stage2-layout-and-highlight.md -->
+<title>阶段 2 报告 — 布局与高亮 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>tui-command-palette<span class="sep">›</span>阶段 2 报告 — 布局与高亮</div>
+      <header class="hero reveal"><h1>阶段 2 报告 — 布局与高亮</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#阶段-2-报告-布局与高亮">阶段 2 报告 — 布局与高亮</a></li><li class="lvl-2"><a href="#1-四列固定布局">1. 四列固定布局</a></li><li class="lvl-2"><a href="#2-选中行样式">2. 选中行样式</a></li><li class="lvl-2"><a href="#3-说明超宽的处理">3. 说明超宽的处理</a></li><li class="lvl-2"><a href="#4-底栏">4. 底栏</a></li><li class="lvl-2"><a href="#5-窗口锚定">5. 窗口锚定</a></li><li class="lvl-2"><a href="#6-账本与画同源">6. 账本与画同源</a></li><li class="lvl-2"><a href="#7-门控分流">7. 门控分流</a></li><li class="lvl-2"><a href="#8-本阶段产出">8. 本阶段产出</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="阶段-2-报告-布局与高亮">阶段 2 报告 — 布局与高亮<a class="anchor" href="#阶段-2-报告-布局与高亮" aria-label="锚点">#</a></h1>
+<blockquote><p>范围：菜单框的<strong>几何</strong>与<strong>配色</strong>。不改命令实现，不改 kernel/。<br>渲染层：<code>runtime/node/backend/src/cli/tui/ink-components/CompletionMenu.js</code>。<br>账本纪律（<code>cli/tui/AGENTS.md</code> §0.9.2）：<code>menuRowCount()</code> 扣的行数必须 == 画出的行数。</p></blockquote>
+<h2 id="1-四列固定布局">1. 四列固定布局<a class="anchor" href="#1-四列固定布局" aria-label="锚点">#</a></h2>
+<p>面板固定占「终端宽 − 2」（边框 2 + paddingX 2），内容区四列：</p>
+<table><thead><tr><th>列</th><th>宽（显示列）</th><th>内容</th><th>样式</th></tr></thead><tbody><tr><td>快捷键</td><td>4</td><td><code>M-P</code> 之类</td><td>未选中 dim；选中白</td></tr><tr><td>命令名</td><td>22</td><td><code>/model</code></td><td><strong>未选中白</strong>（不再按类目着色）、<strong>选中加粗白</strong></td></tr><tr><td>参数提示</td><td>12</td><td><code>show init p…</code> / <code>[已弃用]</code></td><td>灰</td></tr><tr><td>说明</td><td>剩余宽度</td><td>功能说明</td><td>灰</td></tr></tbody></table>
+<p>列间统一留 2 列间隙；命令名列<strong>先裁到列宽再补齐</strong>，命中区间在<strong>补齐后</strong>的串上切<br>⇒ 说明列的起始位置逐行一致（BUG-47 的对齐不变量保住）。</p>
+<p>窄屏逐列让位（<code>panelColumnPlan</code>）：参数提示 → 快捷键 → 命令名，说明最后让。</p>
+<h2 id="2-选中行样式">2. 选中行样式<a class="anchor" href="#2-选中行样式" aria-label="锚点">#</a></h2>
+<ul><li><strong>整行浅灰底</strong>（<code>backgroundColor: 'gray'</code>，ANSI 100）+ 命令名加粗白字 —— <strong>不是</strong>蓝底反色。</li></ul>
+<p>ink 的 <code>Box backgroundColor</code> 通过 <code>backgroundContext</code> 被行内 <code>Text</code> 继承 ⇒ 整行同底色（实测 <code>\x1b[100m</code> 覆盖整行）。</p>
+<ul><li>未选中命令名用主题前景色<strong>白</strong>；参数提示与说明用灰。面板里不再按类目着色（紫色命令名是旧病灶）。</li><li>命中关键字<strong>只加下划线</strong>（亮色/下划线，不加背景）。</li></ul>
+<h2 id="3-说明超宽的处理">3. 说明超宽的处理<a class="anchor" href="#3-说明超宽的处理" aria-label="锚点">#</a></h2>
+<ul><li>数据侧就把说明截到 30 显示列（<code>clipCell</code>，CJK 按 2 列量），格子与底栏同口径。</li><li>选中项的<strong>完整</strong>说明单起一行（面板底部、底栏之上）—— 用户能读到全文，不必猜被截掉的后半句。</li><li>说明被截时以 <code>…</code> 收尾。</li></ul>
+<h2 id="4-底栏">4. 底栏<a class="anchor" href="#4-底栏" aria-label="锚点">#</a></h2>
+<pre><code>命令 · 260 条   上下选择   Enter 执行   Tab 补全参数   Esc 关闭</code></pre>
+<ul><li><strong>不再有「第 1/26 页」</strong>：面板不分页（首页 40 行、过滤后 ≤ 12 行 + 提示行）。</li><li>Glyph 一律避开 ↑↓←→：它们的东亚宽度是 Ambiguous，账本按 1 列记而中文终端可能画 2 列</li></ul>
+<p>⇒ 页脚折行、帧高失真（BUG-60 同族）。用「上下选择」四个汉字表达同一件事。</p>
+<ul><li>参数提示模式（slash-sub）另有底栏：<code>取值 · 3 个   上下选择   Enter 填入   Tab 循环   Esc 返回</code>。</li></ul>
+<h2 id="5-窗口锚定">5. 窗口锚定<a class="anchor" href="#5-窗口锚定" aria-label="锚点">#</a></h2>
+<p>面板一次只放得下十几行，260 条命令分七个组 ⇒ 窗口起点<strong>锚在当前组头</strong>：</p>
+<ul><li>组头永远在窗口顶部 ⇒ 用户不失去「我在哪一组」的方位感，组头高亮同时也是「当前组」的指示。</li><li>矮屏装不下整组时，<strong>可见性优先</strong>：窗口跟选中项走（<code>windowStartFor</code> 里的 <code>sel &gt;= start + cap</code> 修正），</li></ul>
+<p>否则高亮会跑到屏外，用户以为按键失灵。</p>
+<h2 id="6-账本与画同源">6. 账本与画同源<a class="anchor" href="#6-账本与画同源" aria-label="锚点">#</a></h2>
+<p><code>panelRowCount()</code> = 窗口切片 + 说明行 + 底栏 + 边框 2，其中：</p>
+<ul><li>底栏按 <code>visualRows(footer, inner)</code> 计 —— 窄终端下它会从 1 行折成 2 行，</li></ul>
+<p>少扣一行 = 主内容槽多报一行 = 备用缓冲区下整片转录被抹掉（BUG-59/60 同族）。</p>
+<ul><li>切片与画共用 <code>panelWindow()</code> 这一个纯函数 ⇒ 两者不可能漂。</li></ul>
+<p><strong>实测（80 列）</strong>：<code>/</code> 账本 18 = 画面菜单行 18；<code>/mo</code> 15 = 15；<code>/mode </code> 7 = 7。</p>
+<h2 id="7-门控分流">7. 门控分流<a class="anchor" href="#7-门控分流" aria-label="锚点">#</a></h2>
+<p><code>CompletionMenu</code> 保留两条<strong>并排</strong>路径：</p>
+<ul><li>面板路（<code>completion.panelRows</code> 非空 ⇒ 走面板）：新渲染。</li><li>候选列表路（门控关）：<code>footerLabel</code> / <code>matchRange</code> / <code>CATEGORY_COLORS</code> / <code>categoryColor</code> /</li></ul>
+<p><code>perPageFor</code> / <code>frameFits</code> / <code>menuGeom</code> / <code>headerLabel</code> 与旧渲染<strong>逐字节保留</strong>。</p>
+<h2 id="8-本阶段产出">8. 本阶段产出<a class="anchor" href="#8-本阶段产出" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>文件</th><th>性质</th></tr></thead><tbody><tr><td><code>src/cli/tui/ink-components/CompletionMenu.js</code></td><td>改：新增面板路径（几何/渲染/账本），旧路径原样保留</td></tr><tr><td><code>src/cli/tui/commandPanelModel.js</code></td><td>改：<code>windowStartFor</code> 增加「选中项必须在窗口内」修正</td></tr></tbody></table>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../core/works/record/ai/tui-command-palette/stage1-data-and-groups.html"><div class="dir">← 上一篇</div><div class="ttl">阶段 1 报告 — 数据与分组</div></a><a class="next" href="../../../../../core/works/record/ai/tui-command-palette/stage3-input-coordination.html"><div class="dir">下一篇 →</div><div class="ttl">阶段 3 报告 — 输入框与菜单协同</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../";window.__KHY_CUR__="core/works/record/ai/tui-command-palette/stage2-layout-and-highlight.html";</script>
+<script src="../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

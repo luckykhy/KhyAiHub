@@ -100,7 +100,7 @@ env 未生效），由单测覆盖，留待下节复验。
 
 **处置**：按流程第 2 条，不 stash / reset / checkout --，以 pathspec 方式只提交
 本日志文件，保留他人 65 项已跟踪改动与 50 项未跟踪文件的原有状态（其中
-`scripts/gen_keys.py`、`scripts/release/hygiene-allowlist.json` 仍处于暂存区，
+`core/scripts/gen_keys.py`、`core/scripts/release/hygiene-allowlist.json` 仍处于暂存区，
 本轮未取消暂存）。
 
 **已核实的低风险事实**（供后续轮次参考）：
@@ -161,7 +161,7 @@ env 未生效），由单测覆盖，留待下节复验。
 `gui-test-screenshots/`、`services/backend/note.txt` 等工具中间态。
 
 **安全扫描结果（本轮已做）**：暂存集中**无** `.env`、凭据、密钥、`node_modules`
-类文件命中（仅 `scripts/ci/check-staged-secrets.js` 这个检查器脚本本身按关键词
+类文件命中（仅 `core/scripts/ci/check-staged-secrets.js` 这个检查器脚本本身按关键词
 匹配到）。所以这是「提交卫生」问题，不是泄露问题。
 
 **本任务处置：不修。** 按硬性约束「不 stash / reset / checkout --、不擅动他人工作」，
@@ -221,7 +221,7 @@ did-you-mean 距离-1 兜底自动执行（router.js:2660-2675），落**瞬态*
 - 实机复验（当前工作树、含他人 49 个 dirty TUI 文件）：`/usage` 与 `/cost` 通知首行均为
   `· Token 用量 & 费用`，上下方向键重绘后驻留 transcript（↑20/↑42）。证据 `.khy/tmp/pty_s5b.log`。
 - 驱动通道变更：node-repl 内核（Electron, ABI 148）加载不了 node-pty（ABI 127），
-  改用 `D:/Portable/2-tools/node-runtime/node.exe`（v22.18.0）+ 仓库根 pnpm node-pty，
+  改用 `D:/Portable/2-tools/node-core/runtime/node.exe`（v22.18.0）+ 仓库根 pnpm node-pty，
   以确定性脚本 + Bash 后台任务驱动。**注意**：`"/usage\r"` 一次性合写在本工作树上不被提交，
   分开两次写（先文本、间隔 1.2s、再 `"\r"`）才复现提交流程——待后续节判定是否真实转义处理问题。
 - 上轮日志中 `桌面应该在d盘上` 幽灵文本已查明 = 方向键上翻触发输入行**历史召回**，非缺陷注入。

@@ -6,10 +6,10 @@
 > **归档来源**：本文由根目录 6 份一次性会话记录合并而成（归档日期 2026-08-15）：`AUTO_LOGIN_ENABLED.md`、`FIXED_AUTO_LOGIN.md`、`FINAL_AUTO_LOGIN_COMPLETE.md`、`FINAL_AUTO_LOGIN_GUIDE.md`、`PASSWORD_AUTO_FILL.md`、`CLI_AUTO_USERNAME.md`。原文带具体机器路径与用户名，且互相矛盾（其中一份提出的 `KHY_CLI_SKIP_AUTH` 从未实现，见第五节），本文按**代码实测**重写，不保留原文表述。
 >
 > 实现依据（核实来源）：
-> - CLI 登录流程：`runtime/node/backend/bin/khy.js`（`ensureAuthenticated` 一带）
-> - 凭据生成与持久化的唯一真源：`runtime/node/backend/src/services/credentialGenerator.js`
-> - 凭据文件落盘位置解析：`runtime/node/backend/src/utils/dataHome.js`
-> - 服务端播种路径：`runtime/node/backend/scripts/seed.js`、`src/services/manageDbBootstrap.js`
+> - CLI 登录流程：`terminal/bin/khy.js`（`ensureAuthenticated` 一带）
+> - 凭据生成与持久化的唯一真源：`core/runtime/node/backend/src/services/credentialGenerator.js`
+> - 凭据文件落盘位置解析：`core/runtime/node/backend/src/utils/dataHome.js`
+> - 服务端播种路径：`core/scripts/seed.js`、`src/services/manageDbBootstrap.js`
 > - Web 端登录页预填：`services/ai-backend/src/routes/auth.js`
 
 ---
@@ -53,7 +53,7 @@ khy
 | 权限 | 尽力 `chmod 0600`；Windows 上设置失败会被忽略 |
 | 幂等性 | 文件已存在就**永不重新生成、永不覆盖** |
 
-**数据家（data home）怎么解析**：真源是 `runtime/node/backend/src/utils/dataHome.js`，按序为 ① 环境变量 `KHY_DATA_HOME` ② `~/.khy/.location.json` 记录的钉住位置 ③ 已有非空的 `~/.khy` 原地钉死 ④ 全新安装选剩余空间最大的**非系统盘** ⑤ 兜底 `~/.khy`。所以凭据文件的绝对路径**因机器而异**，本文刻意不写死某个盘符——要看自己这台机器的实际路径，跑：
+**数据家（data home）怎么解析**：真源是 `core/runtime/node/backend/src/utils/dataHome.js`，按序为 ① 环境变量 `KHY_DATA_HOME` ② `~/.khy/.location.json` 记录的钉住位置 ③ 已有非空的 `~/.khy` 原地钉死 ④ 全新安装选剩余空间最大的**非系统盘** ⑤ 兜底 `~/.khy`。所以凭据文件的绝对路径**因机器而异**，本文刻意不写死某个盘符——要看自己这台机器的实际路径，跑：
 
 ```bash
 node -e "console.log(require('./services/backend/src/services/credentialGenerator').getDefaultAdminCredentialsPath())"
@@ -101,9 +101,9 @@ Linux/macOS 用 `export KHY_CLI_AUTO_LOGIN=0` 等价形式。
 
 1. **配置全局 `khy` 命令**：`portable-setup.bat`（Windows）/ `portable-setup.sh`
 2. **直接跑 `khy`**：用户名按新机器的系统用户自动探测，凭据在本机现场生成——**不需要**先跑任何 setup 脚本
-3. 需要完整能力（Web 界面、注册新用户、数据库）时再启动后端：`npm run dev --workspace runtime/node/backend`
+3. 需要完整能力（Web 界面、注册新用户、数据库）时再启动后端：`npm run dev --workspace core/runtime/node/backend`
 
-如果想在启动 CLI 之前就把管理员账号播种进数据库（例如要立刻用 Web 界面登录），跑 `extensions/scripts/khy-installer/setup/first-time-setup.bat`，它等价于 `node runtime/node/backend/scripts/quick-setup.js`；失败时的兜底是 `npm run seed --workspace runtime/node/backend`。
+如果想在启动 CLI 之前就把管理员账号播种进数据库（例如要立刻用 Web 界面登录），跑 `extensions/core/scripts/khy-installer/setup/first-time-setup.bat`，它等价于 `node core/scripts/quick-setup.js`；失败时的兜底是 `npm run seed --workspace core/runtime/node/backend`。
 
 ---
 
@@ -113,7 +113,7 @@ Linux/macOS 用 `export KHY_CLI_AUTO_LOGIN=0` 等价形式。
 | --- | --- | --- |
 | 一直弹登录表单，不自动登录 | 凭据文件不存在且现场生成失败（多为数据家不可写） | 看 CLI 打印的错误行；用 `KHY_DATA_HOME` 指到可写目录 |
 | 「用户不存在，正在自动注册…」后失败 | 注册需要后端，后端未运行 | 先起后端；或用本地默认管理员（凭据文件那份）登录 |
-| 凭据文件里的密码登不进去 | 数据库里的账号是另一套凭据（例如被 `reset-admin-password` 改过） | `node services/ai-backend/scripts/reset-admin-password.js --password <新密码>` |
+| 凭据文件里的密码登不进去 | 数据库里的账号是另一套凭据（例如被 `reset-admin-password` 改过） | `node services/ai-backend/core/scripts/reset-admin-password.js --password <新密码>` |
 | 想重新生成凭据 | 生成是幂等的，文件在就不会重来 | 删掉 `<数据家>/credentials/default-admin.json` 再跑 `khy` |
 | 非交互环境下报「自动登录失败且非交互模式」 | 管道/CI 里没有表单可填 | 预先设 `KHY_DEFAULT_PASSWORD`，或先在交互终端里跑一次让凭据落盘 |
 

@@ -1,6 +1,6 @@
 # [RESEARCH-027] GitHub 同类项目调研与功能拆分对比矩阵
 
-> 调研日期：2026-10-10。对照对象：本仓库 khy-os（`runtime/node/backend/`，1.2.0）。
+> 调研日期：2026-10-10。对照对象：本仓库 khy-os（`core/runtime/node/backend/`，1.2.0）。
 > 实测仓库约 **148 个**，星标与许可证均从一手源取数（口径见 §2.2）。
 >
 > **结论先行**：GitHub 上不存在与 khy-os 同类型的单一开源项目，**但有三个高重合对手**——
@@ -79,7 +79,7 @@ khy-os 的每个数字都用可复现命令取得，格式为「读数 + 命令�
 | `src/services/` 顶层模块 | 693 | `ls src/services/*.js \| wc -l` |
 | `src/tools/` 工具子目录 | 103 | `ls -d src/tools/*/ \| wc -l` |
 | 测试文件 | 3 233 | `find runtime -name "*.test.js" … \| wc -l` |
-| CI 守卫脚本 | 101 | `ls scripts/ci/*.js \| wc -l` |
+| CI 守卫脚本 | 101 | `ls core/scripts/ci/*.js \| wc -l` |
 | 文档 `.md` | 976 | `find docs -name "*.md" \| wc -l` |
 | pnpm workspace 包 | 9 | `pnpm-workspace.yaml` |
 
@@ -111,18 +111,18 @@ khy-os 的每个数字都用可复现命令取得，格式为「读数 + 命令�
 
 | 层 | 盘上位置 | 文件数 | 说明 |
 |---|---|---:|---|
-| 运行时主体 | `runtime/node/backend/src/` | 6 372 | CLI、AI 网关、各类服务、Web API |
-| 独立后端 | `runtime/node/ai-backend/` | 114 | 独立版本轨道 G2（1.6.5） |
-| 平台层 | `runtime/substrate/platform/` | 147 | Python 启动器 + `@khy/shared` / `ui-shared` / `plugin-sdk` |
-| 桌面端 | `apps/khyos-desktop/` | 161 | Electron |
-| 交付面前端 | `delivery/web/{ai-frontend,provider-hub}` | — | Vue 3 |
-| 移动端 | `delivery/mobile/khy-os-client-app/` | — | Flutter |
-| 渠道接入载体 | `delivery/channel/khyquant/` | — | **独立项目** khyquant 的接入载体 |
-| 内置拓展 | `delivery/extension/tools/` | 3 | `khy-dsh-compat` / `khy-markdown` / `khy-notebook` |
-| 脚本与守卫 | `scripts/` | 377 | 含 `scripts/ci/` 101 个守卫 |
+| 运行时主体 | `core/runtime/node/backend/src/` | 6 372 | CLI、AI 网关、各类服务、Web API |
+| 独立后端 | `core/runtime/node/ai-backend/` | 114 | 独立版本轨道 G2（1.6.5） |
+| 平台层 | `core/runtime/substrate/platform/` | 147 | Python 启动器 + `@khy/shared` / `ui-shared` / `plugin-sdk` |
+| 桌面端 | `desktop/` | 161 | Electron |
+| 交付面前端 | `core/delivery/web/{ai-frontend,provider-hub}` | — | Vue 3 |
+| 移动端 | `core/delivery/mobile/khy-os-client-app/` | — | Flutter |
+| 渠道接入载体 | `core/delivery/channel/khyquant/` | — | **独立项目** khyquant 的接入载体 |
+| 内置拓展 | `core/delivery/extension/tools/` | 3 | `khy-dsh-compat` / `khy-markdown` / `khy-notebook` |
+| 脚本与守卫 | `core/scripts/` | 377 | 含 `core/scripts/ci/` 101 个守卫 |
 
 > ⚠️ `README.md:163` 的分层表仍写 `software/`、`extensions/` 为顶层目录，盘上已不存在
-> （实际在 `delivery/channel/`、`delivery/extension/`）。这是 5-3-1 重构后的**既有文档漂移**，
+> （实际在 `core/delivery/channel/`、`core/delivery/extension/`）。这是 5-3-1 重构后的**既有文档漂移**，
 > 与本报告无关，但引用分层时请以盘上为准。
 
 ### 3.4 关键子系统清单（本报告后续矩阵的「自我列」取值来源）
@@ -154,8 +154,8 @@ khy-os 的每个数字都用可复现命令取得，格式为「读数 + 命令�
 | PyPI | `pip install khy-os` | G1（1.1.15） |
 | npm | `@khy-os/khy-os`，bin: `khy` / `khy-os` / `khyquant` | G1 |
 | Docker | `Dockerfile` + `docker-compose.yml` | — |
-| 桌面 | `apps/khyos-desktop`（Electron） | — |
-| 移动 | `delivery/mobile/khy-os-client-app`（Flutter） | — |
+| 桌面 | `desktop`（Electron） | — |
+| 移动 | `core/delivery/mobile/khy-os-client-app`（Flutter） | — |
 | 便携 | `portable-setup.bat` / `.sh` | — |
 
 ### 3.6 命令面（`PROCESS-014` 基线，引自 `[DESIGN-DELIV-002]` §4）
@@ -316,7 +316,7 @@ khy-os 在这一域**领先**的是：**记忆梦境/晋升作为命名子系统
 
 | 项目 | ★ / 许可 | 形态 | 核心机制 | khy-os 可学 / khy-os 领先 |
 |---|---|---|---|---|
-| [anthropics/skills](https://github.com/anthropics/skills) + `agentskills.io` 规范 | 180k‡ / 混合（文档技能 source-available） | 规范 + 参考实现 | 技能 = 目录，必含 `SKILL.md`（frontmatter: `name` 必填 1–64 字符且**必须等于父目录名**、`description` 必填 1–1024、`license`/`compatibility`(≤500)/`metadata`/`allowed-tools` 可选）+ 可选 `scripts/` `references/` `assets/` | **可学**：`compatibility` 字段（声明目标产品/系统包/网络访问）是**可移植性声明钩子**，与 khy-os 自己的「禁止硬编码盘符」规约天然一对；`allowed-tools` 预授权清单是现成的安全原语；`name` 必须等于父目录名这条不变量值得纳入 khy-os 的技能校验。**领先**：khy-os 的解析器已与 AgentSkills 格式**字节兼容**（见 `src/skills/ocSkillBridge.js` 注释自述） |
+| [anthropics/skills](https://github.com/anthropics/skills) + `agentskills.io` 规范 | 180k‡ / 混合（文档技能 source-available） | 规范 + 参考实现 | 技能 = 目录，必含 `SKILL.md`（frontmatter: `name` 必填 1–64 字符且**必须等于父目录名**、`description` 必填 1–1024、`license`/`compatibility`(≤500)/`metadata`/`allowed-tools` 可选）+ 可选 `core/scripts/` `references/` `assets/` | **可学**：`compatibility` 字段（声明目标产品/系统包/网络访问）是**可移植性声明钩子**，与 khy-os 自己的「禁止硬编码盘符」规约天然一对；`allowed-tools` 预授权清单是现成的安全原语；`name` 必须等于父目录名这条不变量值得纳入 khy-os 的技能校验。**领先**：khy-os 的解析器已与 AgentSkills 格式**字节兼容**（见 `src/skills/ocSkillBridge.js` 注释自述） |
 | [openclaw/openclaw](https://github.com/openclaw/openclaw) | 392k† / MIT | monorepo + Gateway + Control UI + CLI/TUI | **Tools / Skills / Plugins 三元组** + ClawHub 市场；**技能加载 7 级优先级链**（workspace → `<ws>/.agents/skills` → `~/.agents/skills` → state-dir → 每 agent workshop → bundled → custodian → `skills.load.extraDirs`）；**「Skill Workshop」= 智能体自学技能，带变更历史与 undo** | **可学（本域最高优先）**：(a) 有文档的**多级优先级链 + 冲突解决**，khy-os 只有 `skillSourceSpec.js`（258 行）值得逐条 diff；(b) **智能体自创技能 + 变更历史 + undo**——这正是 khy-os `dreamPromote`/distiller 记忆回路在技能上的自然延伸。**领先**：khy-os 已能原生读 CC 与 OpenClaw 的技能根，OpenClaw 自己反而没有跨 harness 桥 |
 | [modelcontextprotocol/servers](https://github.com/modelcontextprotocol/servers) | 91k† / Apache-2.0（新贡献） | 参考实现集 | ⚠️ **已收缩为仅保留 7 个官方参考服务器**（Everything/Fetch/Filesystem/Git/Memory/Sequential Thinking/Time），其余 14 个（GitHub/Slack/Postgres/Redis/Puppeteer…）已移入 `servers-archived`，并**明示「非生产就绪」**；发现功能转交 [MCP Registry](https://github.com/modelcontextprotocol/registry)（7.3k† / Go + PostgreSQL，v0.1 API 冻结） | **可学（缺口）**：MCP Registry 已是工具发现的规范层，khy-os 有 `DiscoverSkillsTool` 但**没有 registry 客户端**——这是 D9 域最具体的缺口。另注：MCP 官方 **Memory** 参考服务器就是**知识图谱形态**，标准制定方自己选了图状记忆 |
 | [sst/opencode](https://github.com/sst/opencode) 插件系统 | 212k† / MIT | 目录 + npm | 两条加载路径：`.opencode/plugins/`（项目）+ `~/.config/opencode/plugins/`（全局），或 `opencode.json` 里 `"plugin": ["pkg", ...]`；**零 manifest 仪式**；内置 `build`（全权）/`plan`（只读）两 agent + `@general` 子代理 | **可学（反面教材价值）**：这是**最简可行插件模型**。khy-os `skillSourceSpec.js` 258 行相对它是否过度工程，值得自查。另：OpenCode 把 **Agent Skills 与 plugins 当平级**而非父子，与 khy-os `src/skills/` 与 `services/skills/extensions/` 分立一致 |
@@ -370,7 +370,7 @@ khy-os 在这一域**领先**的是：**记忆梦境/晋升作为命名子系统
 
 | 项目 | ★ / 许可 | 核心机制 | khy-os 可学 / khy-os 领先 |
 |---|---|---|---|
-| [All-Hands-AI/OpenHands](https://github.com/All-Hands-AI/OpenHands)（**已改名 "Agent Canvas"**，beta） | 90k† / MIT | 自托管开发者控制中心；开箱跑开源 OpenHands agent，**同时能驱动 Claude Code / Codex / Gemini CLI / Pi / OpenCode 或任何 ACP agent**；多可插拔 agent 后端（本地/Docker/VM/公司基础设施/云）；**定时/Webhook 自动化**接 Slack/GitHub/Linear/Notion；BYO 模型 LLM 配置 | **可学（架构最接近）**：这是与 khy-os 整体主张**最接近的架构类比**——多 agent mesh + 远端后端 + 定时自动化 + BYO 模型。它还验证了 **ACP 是与 A2A 并列的第二互操作协议**，khy-os 应考虑支持。**领先**：khy-os 有打包好的 **Electron 桌面端**（`apps/khyos-desktop`）+ pip/npm 双分发 + CC 风格 Ink TUI；OpenHands 是 web 优先、无桌面端故事。⚠️ 仓库已更名 Agent Canvas 并标 beta，星标覆盖含原 agent |
+| [All-Hands-AI/OpenHands](https://github.com/All-Hands-AI/OpenHands)（**已改名 "Agent Canvas"**，beta） | 90k† / MIT | 自托管开发者控制中心；开箱跑开源 OpenHands agent，**同时能驱动 Claude Code / Codex / Gemini CLI / Pi / OpenCode 或任何 ACP agent**；多可插拔 agent 后端（本地/Docker/VM/公司基础设施/云）；**定时/Webhook 自动化**接 Slack/GitHub/Linear/Notion；BYO 模型 LLM 配置 | **可学（架构最接近）**：这是与 khy-os 整体主张**最接近的架构类比**——多 agent mesh + 远端后端 + 定时自动化 + BYO 模型。它还验证了 **ACP 是与 A2A 并列的第二互操作协议**，khy-os 应考虑支持。**领先**：khy-os 有打包好的 **Electron 桌面端**（`desktop`）+ pip/npm 双分发 + CC 风格 Ink TUI；OpenHands 是 web 优先、无桌面端故事。⚠️ 仓库已更名 Agent Canvas 并标 beta，星标覆盖含原 agent |
 | [langfuse/langfuse](https://github.com/langfuse/langfuse) | 36k† / MIT 核心（`ee/` 目录单独许可） | LLM 调用/检索/embedding/**agent 动作** trace 摄取；**prompt 管理带版本化 + 强服务端/客户端缓存**；评估（LLM-as-judge / 代码评估器 / 用户反馈 / 人工标注 / 自定义 pipeline）；**数据集与基准跑**；LLM playground 且可从 trace 跳入 | **可学**：prompt 版本化 + 评估 pipeline + 数据集回放正是 `selfOptimizer` / `evolutionPolicy` / `evolutionSafety` 缺的反馈环；**trace → playground → 重跑**回路是「带安全门的自我改进环」该抄的形态。**领先**：khy-os 把**演进策略与演进安全**做成一等概念 |
 | [traceloop/openllmetry](https://github.com/traceloop/openllmetry) | 7.5k† / Apache-2.0 | 基于 OpenTelemetry 的自动插桩（OpenAI/Anthropic/向量库/框架）；厂商中立 traces/metrics 可导出到任意 OTel 后端 | **可学（本域最高优先）**：`auditTrajectory/` + `restoreProvenanceCheck` 最便宜的出路是**发 OTel GenAI span 而非自研 trace 格式**——立刻让 Langfuse/Phoenix/Jaeger 与任意 OTel collector 都能当后端。**领先**：khy-os 的 turn 级 provenance 概念已超出 OTel GenAI semconv 所能表达。⚠️ semconv 仍在演进，钉死它有 churn 风险 |
 | [AgentOps-AI/agentops](https://github.com/AgentOps-AI/agentops) | 5.9k† / MIT | agent 可观测 + **时间旅行调试** | 时间旅行调试与 khy-os `rewindResume` / `turnCheckpointService` 同一意图，可对照其回放数据模型 |
@@ -539,7 +539,7 @@ codex 的 Rust 沙箱、plandex 的长任务规划、aider 的 diff 工作流，
 | 参照 | ★ / 许可 | 它做了什么 | 与 khy-os 的差距 |
 |---|---|---|---|
 | [koalaman/shellcheck](https://github.com/koalaman/shellcheck) | 40k† / GPL-3.0 | 单一职责的静态分析器，做到领域内事实标准 | khy-os 是**101 个守卫**的矩阵而非单一工具；形态不同，不可比 |
-| [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) | 28k† / AGPL-3.0 | 密钥泄露扫描 | 与 khy-os R2 出厂件明文密钥守卫（`scripts/check_builtin_keys.py`）同目的，但 trufflehog 是通用扫描器、khy-os 是**出厂件专用判据** |
+| [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) | 28k† / AGPL-3.0 | 密钥泄露扫描 | 与 khy-os R2 出厂件明文密钥守卫（`core/scripts/check_builtin_keys.py`）同目的，但 trufflehog 是通用扫描器、khy-os 是**出厂件专用判据** |
 | [open-policy-agent/opa](https://github.com/open-policy-agent/opa) | 12k† / Apache-2.0 | Rego 策略引擎 | 可作 `permissionBroker` 的策略求值器候选（khy-os 现在是内嵌 JS 策略） |
 | [mvdan/sh](https://github.com/mvdan/sh) | 9.1k† / BSD-3-Clause | Go shell 解析器（AST 级） | `shellSafetyValidator` 若要 AST 级校验可借鉴其解析思路；BSD-3-Clause 许可宽松 |
 
@@ -558,7 +558,7 @@ codex 的 Rust 沙箱、plandex 的长任务规划、aider 的 diff 工作流，
 | 优先级 | 差距 | 来源 | khy-os 落点 | 为什么值得做 | 预估改动面 |
 |---|---|---|---|---|---|
 | **P0** | **ACP（Agent Client Protocol）互操作** | [OpenHands/OpenHands](https://github.com/OpenHands/OpenHands) 90k†、[aaif-goose/goose](https://github.com/aaif-goose/goose) 55k†、[iOfficeAI/AionUi](https://github.com/iOfficeAI/AionUi) 33k†、[shareAI-lab/Kode](https://github.com/shareAI-lab/Kode) 5.2k†、[QwenLM/qwen-code](https://github.com/QwenLM/qwen-code) 28k† 的「Claw」桥 | 新增 ACP 服务面（khy-os 已有 `acpTransport.js` / `acpAgentAdapter.js`，需核实是否是对外可用的 server） | **没有 ACP 面，khy-os 对新兴宿主层完全不可见**——AionUi 一家就自动探测约 25 个 agent，Kode 用 ACP 供 Toad/Zed 驱动，goose 用 ACP 做订阅认证。这是本次调研**优先级最高的单项** | 中（协议适配 + 服务端） |
-| **P0** | **无头 Agent Server + SDK 拆分** | [OpenHands/software-agent-sdk](https://github.com/OpenHands/software-agent-sdk) 1.2k† → REST/WS Agent Server → 薄前端 | `runtime/node/backend/` 拆出可 pip 安装的 SDK + 文档化 REST 面 | 这是 2026 年的**共识架构**（SDK → OpenAPI 契约 → 多前端）。khy-os 的 backend 已经走了一大半，抽出 SDK 即可解锁 CI/云/远端用法与第三方前端 | 中偏大 |
+| **P0** | **无头 Agent Server + SDK 拆分** | [OpenHands/software-agent-sdk](https://github.com/OpenHands/software-agent-sdk) 1.2k† → REST/WS Agent Server → 薄前端 | `core/runtime/node/backend/` 拆出可 pip 安装的 SDK + 文档化 REST 面 | 这是 2026 年的**共识架构**（SDK → OpenAPI 契约 → 多前端）。khy-os 的 backend 已经走了一大半，抽出 SDK 即可解锁 CI/云/远端用法与第三方前端 | 中偏大 |
 | **P0** | **daemon / 多客户端模式** | [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code) 的 `qwen serve`；[1jehuang/jcode](https://github.com/1jehuang/jcode) 的共享 daemon（每增一会话 3.1 MB vs Claude Code 164 MB） | `services/daemonManager.js` + gateway | khy-os 的「backend + gateway」结构上**正适合**做这个，且已有 daemon 管理器；jcode 的内存数字说明这个模式的收益量级 | 中 |
 | **P0** | **向量库后端广度** | [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG) 40k† | `services/domain/memory/memoryEngine/vectorStore.js` | khy-os 只有 InMemory + File 两个后端；LightRAG 证明「一个库、N 种存储后端全可换」是可行形态。**LanceDB**（12k†/Apache-2.0，嵌入式落盘）与「便携版随身带」定位天然契合，是最该评估的第三个后端 | 中（新增一个后端实现 + 选择开关） |
 | **P0** | **MCP Registry 集成** | [modelcontextprotocol/registry](https://github.com/modelcontextprotocol/registry) 7.3k†（Go + PostgreSQL） | `services/domain/messaging/mcp/mcpEcosystemRegistry.js` / `DiscoverSkillsTool` | MCP Registry 已是工具发现的规范层（MCP 服务器的 app store）。khy-os 有发现工具但**没有 registry 客户端**——这是 D9 域最具体的缺口，且是对外生态入口 | 中（HTTP 客户端 + 缓存 + 安装流） |

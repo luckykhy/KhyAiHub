@@ -51,24 +51,24 @@
 
 | ID | 本轮证据 | 结论与处置 |
 |---|---|---|
-| E01 | [app_driver_registry.dart:49](../../../delivery/mobile/khy-os-client-app/lib/core/drivers/app_driver_registry.dart#L49)、[chat_screen_new.dart:506](../../../delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L506) | 真实 UI 构造 local/pc-bridge 时只传 config，未注入 runner/gateway；必须沿真实入口验收，不能只测手工注入的夹具 |
-| E02 | [local_driver.dart:63](../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L63)、[pc_bridge_driver.dart:73](../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L73) | 两者有明确「未接」失败路径；先接现有循环/网关，不再创建另一个 Agent |
-| E03 | [agent_loop.dart:198](../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L198)、[local_model_section.dart:133](../../../delivery/mobile/khy-os-client-app/lib/ui/widgets/local_model_section.dart#L133) | 决策模型走 config.baseUrl；本地视觉启动仅设置 vision 配置，不证明决策模型已离线 |
-| E04 | [tool_engine.dart:133](../../../delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L133)–201 | 引擎只拒绝 deny；ask 未在引擎执行点兑现，before hook 异常被吞；授权不能只放聊天 UI 或观察钩子 |
-| E05 | [tool_host_client.dart:55](../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55) | callId 接收后未贯穿执行；不能保证重试不重复操作 |
-| E06 | [local_driver.dart:117](../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L117)、[pc_bridge_driver.dart:130](../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L130) | abort 为空；取消订阅不能等于任务停止 |
-| E07 | [ShellSidecar.java:160](../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellSidecar.java#L160)–280、[BridgeToken.java:24](../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeToken.java#L24) | sidecar 回环监听且缺令牌拒绝，但令牌来源是共享存储；既有连接 authed 不随轮换撤销。设备上哪些应用可访问尚未测，不能宣称已发生泄漏，也不能把回环当身份认证 |
-| E08 | [BridgeService.java:425](../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeService.java#L425)–462 | 已有中断任务记未知、禁止盲重放的行为；保留并推广到所有入口 |
-| E09 | [conversation_db.dart:19](../../../delivery/mobile/khy-os-client-app/lib/core/services/conversation_db.dart#L19)–63、110–123 | SecureStorage 主存与异步 JSONL 导出并存；导出失败静默、删除未联动导出；不能声称数据只有一份且删除彻底 |
-| E10 | [ScreenCaptureService.kt:192](../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ScreenCaptureService.kt#L192) | VirtualDisplay 使用 AUTO_MIRROR 抓屏，不是运行其他 App 的独立显示 |
-| E11 | [VfsBridge.kt:1565](../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/VfsBridge.kt#L1565)–1605 | 容器探针查 marker；当前不内置 Linux runtime，不能把 marker 存在当运行成功 |
-| E12 | [local_model_store.dart:289](../../../delivery/mobile/khy-os-client-app/lib/core/services/local_model_store.dart#L289)–428 | 已有 .part/Range；登记 sha256 不等于验算文件摘要；升级先删旧文件，尚不能承诺完整性与可回滚切换 |
-| E13 | [LocalVisionServer.kt:149](../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/engine/LocalVisionServer.kt#L149)–171 | accept 超时走 IOException 后退出线程，未在该路径清理运行状态；须验证空闲后仍真可用 |
-| E14 | [build.gradle:136](../../../delivery/mobile/khy-os-client-app/android/app/build.gradle#L136)–189 | 无正式凭据时 release 使用 debug 签名；开发便利不等于可发版 |
-| E15 | [build-android.ps1:415](../../../scripts/release/build-android.ps1#L415)–593 | 已有产物/哈希/部分验签，但存在可跳过、仅告警与检查异常跳过路径；「脚本结束」不能当严格发布验收 |
-| E16 | [update_check_service.dart:340](../../../delivery/mobile/khy-os-client-app/lib/core/services/update_check_service.dart#L340)–400 | 本次检查的更新链查询版本并打开发布页，不是已实现安全自动更新器 |
-| E17 | [BootReceiver.java:49](../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BootReceiver.java#L49)–96 | 开机有恢复入口，但异常可能被吞、提权仅重探测；后台服务存活不等于 sidecar 恢复 |
-| E18 | [build.gradle:64](../../../delivery/mobile/khy-os-client-app/android/app/build.gradle#L64)–107 | target/compile SDK 36；minSdk 来自 Flutter；CMake 仅 arm64-v8a，打包只明确排除 x86_64，不能据此断言 APK 是纯 arm64 或全 ABI 可用 |
+| E01 | [app_driver_registry.dart:49](../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/app_driver_registry.dart#L49)、[chat_screen_new.dart:506](../../../core/delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L506) | 真实 UI 构造 local/pc-bridge 时只传 config，未注入 runner/gateway；必须沿真实入口验收，不能只测手工注入的夹具 |
+| E02 | [local_driver.dart:63](../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L63)、[pc_bridge_driver.dart:73](../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L73) | 两者有明确「未接」失败路径；先接现有循环/网关，不再创建另一个 Agent |
+| E03 | [agent_loop.dart:198](../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L198)、[local_model_section.dart:133](../../../core/delivery/mobile/khy-os-client-app/lib/ui/widgets/local_model_section.dart#L133) | 决策模型走 config.baseUrl；本地视觉启动仅设置 vision 配置，不证明决策模型已离线 |
+| E04 | [tool_engine.dart:133](../../../core/delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L133)–201 | 引擎只拒绝 deny；ask 未在引擎执行点兑现，before hook 异常被吞；授权不能只放聊天 UI 或观察钩子 |
+| E05 | [tool_host_client.dart:55](../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55) | callId 接收后未贯穿执行；不能保证重试不重复操作 |
+| E06 | [local_driver.dart:117](../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L117)、[pc_bridge_driver.dart:130](../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L130) | abort 为空；取消订阅不能等于任务停止 |
+| E07 | [ShellSidecar.java:160](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellSidecar.java#L160)–280、[BridgeToken.java:24](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeToken.java#L24) | sidecar 回环监听且缺令牌拒绝，但令牌来源是共享存储；既有连接 authed 不随轮换撤销。设备上哪些应用可访问尚未测，不能宣称已发生泄漏，也不能把回环当身份认证 |
+| E08 | [BridgeService.java:425](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeService.java#L425)–462 | 已有中断任务记未知、禁止盲重放的行为；保留并推广到所有入口 |
+| E09 | [conversation_db.dart:19](../../../core/delivery/mobile/khy-os-client-app/lib/core/services/conversation_db.dart#L19)–63、110–123 | SecureStorage 主存与异步 JSONL 导出并存；导出失败静默、删除未联动导出；不能声称数据只有一份且删除彻底 |
+| E10 | [ScreenCaptureService.kt:192](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ScreenCaptureService.kt#L192) | VirtualDisplay 使用 AUTO_MIRROR 抓屏，不是运行其他 App 的独立显示 |
+| E11 | [VfsBridge.kt:1565](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/VfsBridge.kt#L1565)–1605 | 容器探针查 marker；当前不内置 Linux runtime，不能把 marker 存在当运行成功 |
+| E12 | [local_model_store.dart:289](../../../core/delivery/mobile/khy-os-client-app/lib/core/services/local_model_store.dart#L289)–428 | 已有 .part/Range；登记 sha256 不等于验算文件摘要；升级先删旧文件，尚不能承诺完整性与可回滚切换 |
+| E13 | [LocalVisionServer.kt:149](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/engine/LocalVisionServer.kt#L149)–171 | accept 超时走 IOException 后退出线程，未在该路径清理运行状态；须验证空闲后仍真可用 |
+| E14 | [build.gradle:136](../../../core/delivery/mobile/khy-os-client-app/android/app/build.gradle#L136)–189 | 无正式凭据时 release 使用 debug 签名；开发便利不等于可发版 |
+| E15 | [build-android.ps1:415](../../../core/scripts/release/build-android.ps1#L415)–593 | 已有产物/哈希/部分验签，但存在可跳过、仅告警与检查异常跳过路径；「脚本结束」不能当严格发布验收 |
+| E16 | [update_check_service.dart:340](../../../core/delivery/mobile/khy-os-client-app/lib/core/services/update_check_service.dart#L340)–400 | 本次检查的更新链查询版本并打开发布页，不是已实现安全自动更新器 |
+| E17 | [BootReceiver.java:49](../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BootReceiver.java#L49)–96 | 开机有恢复入口，但异常可能被吞、提权仅重探测；后台服务存活不等于 sidecar 恢复 |
+| E18 | [build.gradle:64](../../../core/delivery/mobile/khy-os-client-app/android/app/build.gradle#L64)–107 | target/compile SDK 36；minSdk 来自 Flutter；CMake 仅 arm64-v8a，打包只明确排除 x86_64，不能据此断言 APK 是纯 arm64 或全 ABI 可用 |
 
 **已有可复用基础**：Flutter/Riverpod 界面、VFS、ToolEngine、原生 Tools、DriverRegistry、AgentLoop、amoo 适配、QuickJS、llama.cpp/mtmd、KhyOsApi、审批/租约模块、原生桥和构建脚本。已有审批/租约代码是否覆盖所有生产入口仍须接线验证，不能因类名存在就判闭环。
 
@@ -612,7 +612,7 @@ P4 与 P5 在 P1–P3 和数据契约稳定后可独立推进，但不能并行�
 | 自有提权 | E07、ElevationManager、ElevationBootstrap、AdbClient | 不引 Shizuku 或 root；认证材料不落共享存储 |
 | 视觉与生命周期 | E10、E13、E17、现有 KhyAccessibilityService/KhyUi | 复用观察/执行实现；独立显示不混入抓屏修补 |
 | 模型管理 | E03、E12、KhyLlama | 实算哈希、可取消下载、真实 readiness；不新建模型下载器 |
-| 远端协作 | [network/phone](../../../runtime/node/backend/src/services/domain/network/phone/)、[network/amoo](../../../runtime/node/backend/src/services/domain/network/amoo/)、KhyOsApi | 在原有服务与已验证通道上扩展，不创建另一套公网控制面 |
+| 远端协作 | [network/phone](../../../core/runtime/node/backend/src/services/domain/network/phone/)、[network/amoo](../../../core/runtime/node/backend/src/services/domain/network/amoo/)、KhyOsApi | 在原有服务与已验证通道上扩展，不创建另一套公网控制面 |
 | 插件 | 195 中已登记的 PluginHost/PluginStoreScope/QuickJS 绑定 | 补存储/loader和总授权，不照搬其他市场运行时 |
 | 交付 | E14–E16、既有验签/版本/金丝雀工具 | 正式发布与开发构建判据分开，不用标记代替验签 |
 

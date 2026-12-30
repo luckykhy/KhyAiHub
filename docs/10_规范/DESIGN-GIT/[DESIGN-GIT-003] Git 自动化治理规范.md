@@ -50,12 +50,12 @@
 | `gateway` | `services/backend/src/services/gateway/` |
 | `backend` | `services/backend/` |
 | `frontend` | `apps/ai-frontend/` |
-| `desktop` | `apps/khyos-desktop/` |
+| `desktop` | `desktop/` |
 | `mobile` | `apps/khy-os-client-app/` |
 | `kernel` | `kernel/` |
 | `platform` | `platform/` |
 | `docs` | `docs/` |
-| `scripts` | `scripts/` |
+| `scripts` | `core/scripts/` |
 | `ext` | `extensions/` |
 
 ### 2.4 描述规范
@@ -253,7 +253,7 @@ fi
 
 ### 5.2 Commit Message 检查脚本
 
-创建 `scripts/ci/check-commit-message.js`：
+创建 `core/scripts/ci/check-commit-message.js`：
 
 ```javascript
 #!/usr/bin/env node
@@ -295,7 +295,7 @@ console.log('✓ Commit message 格式正确');
 
 ### 5.3 临时文件清理脚本
 
-创建 `scripts/maintenance/clean-temp.js`：
+创建 `core/scripts/maintenance/clean-temp.js`：
 
 ```javascript
 #!/usr/bin/env node
@@ -475,7 +475,7 @@ master ← release/* ← feat/* (PR)
 
 ```bash
 # 清理临时文件
-node scripts/maintenance/clean-temp.js --apply
+node core/scripts/maintenance/clean-temp.js --apply
 
 # 清理已合并的本地分支
 git branch --merged master | grep -v "master" | xargs git branch -d
@@ -555,7 +555,7 @@ git checkout -b hotfix/critical-auth-bug
 
 ```bash
 # 清理临时文件
-node scripts/maintenance/clean-temp.js --apply
+node core/scripts/maintenance/clean-temp.js --apply
 
 # 清理已合并分支
 git branch --merged master | grep -v "master" | xargs git branch -d

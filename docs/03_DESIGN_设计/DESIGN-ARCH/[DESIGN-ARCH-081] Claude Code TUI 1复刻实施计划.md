@@ -35,7 +35,7 @@
 | 与现有规范的关系 | [15. 与现有规范的关系](#15-与现有规范的关系) |
 | 附录 | [16. 附录](#16-附录) |
 
-> 上表由 B7 脚本依据本文 `##` 章节自动生成（锚点算法与 `scripts/docs/build_docs_site.js` 的 `makeSlugger` 同构）；章节改名后重跑 `.khyos/housekeeping/2026-09-17-doc-plan/_b7_nav_081.py` 即可刷新。
+> 上表由 B7 脚本依据本文 `##` 章节自动生成（锚点算法与 `core/scripts/docs/build_docs_site.js` 的 `makeSlugger` 同构）；章节改名后重跑 `.khyos/housekeeping/2026-09-17-doc-plan/_b7_nav_081.py` 即可刷新。
 <!-- B7-NAV-END -->
 
 > **定位**：定义 khy-os TUI 复刻 Claude Code 官方 TUI 的 1:1 视觉与交互实施方案，品牌替换为 Khy，全面支持 OpenAI 协议。

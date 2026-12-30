@@ -1,5 +1,5 @@
 {
-  "//": "后端 jest 采样面（tests/cli + tests/utils）的失败基线。棘轮只降不升：修好一个 suite 就从 failingSuites 删掉，并在同批提交里说明。执行器：scripts/ci/check-test-baseline.js（pr-gate 的 test-baseline job 调用）。",
+  "//": "后端 jest 采样面（tests/cli + tests/utils）的失败基线。棘轮只降不升：修好一个 suite 就从 failingSuites 删掉，并在同批提交里说明。执行器：core/scripts/ci/check-test-baseline.js（pr-gate 的 test-baseline job 调用）。",
   "scope": ["tests/cli", "tests/utils"],
   "updatedAt": "2026-11-13",
   "baselineNote": "2026-11-13 首次建立（审计 DEP-11）。此前该 job 整 job continue-on-error，且无基线；现在门只在「新增失败」时红。三条死路径 suite（requireResolution.autoConnect / sharedPortablePaths / deployAgentVersionSources）当批清零，故不在基线内。",

@@ -4,7 +4,7 @@
 <!-- RULES-REGISTRY: RUNTIME-007, RUNTIME-008, RUNTIME-009 -->
 
 > **状态**：**步骤 1「标记」已完成**（2026-09-18）；步骤 2「迁移」/ 步骤 3「收口」待执行 · **日期**：2026-09-16 · **编号**：[DESIGN-ARCH-113] · **落点目录**：`docs/03_DESIGN_设计/`
-> **已落地**（见 §8）：`scripts/ci/check-agent-feedback.js` + `docs/10_规范/registry/RULES-REGISTRY.json`（`RUNTIME-007` ~ `RUNTIME-009`）
+> **已落地**（见 §8）：`core/scripts/ci/check-agent-feedback.js` + `docs/10_规范/registry/RULES-REGISTRY.json`（`RUNTIME-007` ~ `RUNTIME-009`）
 > ⚠ 初稿建议的 `RUNTIME-005`/`RUNTIME-006` 已被占用，实际登记号顺延，见 §8 订正说明。
 > **关联**：[DESIGN-ARCH-041] 意图精准裁决 · [DESIGN-ARCH-111] 规则遵守保障机制 · [DESIGN-ARCH-077] 核心任务循环 · [DESIGN-ARCH-071] 通道选择决策矩阵 · [DESIGN-LAY-005] 仓库层级板块规范 · [DESIGN-PROCESS-002] 新机制落地四阶段流程 · [DESIGN-SOURCING-001] 借鉴与实现统一规则
 > **原型**：注册表隔离区 `.khyos/housekeeping/2026-09-17/from-_产物/ai-feedback-demo.js`（零依赖、可离线跑，7 场景矩阵见 §11；已被整理流程自 `_产物/` 隔离，执行器内含同源 `--scenario` 自测）。
@@ -33,11 +33,11 @@
 
 | 现有件 | 管什么 | 什么时候说话 |
 |---|---|---|
-| `scripts/ci/check-change-safety.js --changed` | 爆炸半径、删除/新增/敏感路径、推荐检查命令 | **改完之后** |
-| `scripts/ci/check-agent-rules.js --changed` | RUNTIME-001 ~ 004 | **改完之后** |
+| `core/scripts/ci/check-change-safety.js --changed` | 爆炸半径、删除/新增/敏感路径、推荐检查命令 | **改完之后** |
+| `core/scripts/ci/check-agent-rules.js --changed` | RUNTIME-001 ~ 004 | **改完之后** |
 | `npm run rules:apply -- <path>` | 「我要改这个文件，适用哪些规则」 | **唯一的事前件** |
-| `scripts/ruleguard/`（[DESIGN-ARCH-111]） | 规则 → 门档（commit ⊂ pr ⊂ release） | 提交时 |
-| `scripts/ci/check-proposal-index.js` | 提案先行（SOURCING-003）+ 三步分离（SOURCING-006） | 提交时 |
+| `core/scripts/ruleguard/`（[DESIGN-ARCH-111]） | 规则 → 门档（commit ⊂ pr ⊂ release） | 提交时 |
+| `core/scripts/ci/check-proposal-index.js` | 提案先行（SOURCING-003）+ 三步分离（SOURCING-006） | 提交时 |
 
 **结论：事前只有一条通道（`rules:apply`），而它只说「这条路有什么规矩」，不说「你现在这个活儿该怎么干」。** 事后通道倒是很密。
 
@@ -183,7 +183,7 @@ N1 意图确认 → N2 范围确认 → N3 分片执行 → N4 自证 → N5 交
 | 任务语句含「报错/失败/不生效/崩/闪退/回归/异常」 | +0.40 → FIX | — |
 | 基线 BASE | 各 +0.05 | 默认略偏 BUILD（新增是默认动作） |
 
-判定为**纯函数、零外部依赖、确定性、可离线跑** —— 与 `services/backend/scripts/archDebtScan.js` 同一纪律。
+判定为**纯函数、零外部依赖、确定性、可离线跑** —— 与 `services/backend/core/scripts/archDebtScan.js` 同一纪律。
 
 ---
 
@@ -194,12 +194,12 @@ N1 意图确认 → N2 范围确认 → N3 分片执行 → N4 自证 → N5 交
 | 节点 | 通道 | 现状 |
 |---|---|---|
 | N1 | `npm run rules:apply -- <path>` | 已有 |
-| N2 | `node scripts/ci/check-change-safety.js --changed` | 已有（**需把阈值提前说**） |
+| N2 | `node core/scripts/ci/check-change-safety.js --changed` | 已有（**需把阈值提前说**） |
 | N3 | `npm run rules:gate:commit` | 已有 |
 | N4 | 各区域 `verify` 命令（`docs/14_维护者/registry/维护映射表.json`） | 已有 |
-| N5 | `.khy/ruleguard/violations.jsonl` + `scripts/ci/ruleguard-baseline.json` | 已有 |
+| N5 | `.khy/ruleguard/violations.jsonl` + `core/scripts/ci/ruleguard-baseline.json` | 已有 |
 
-**新增只有一个**：客户回话器 `scripts/ci/check-agent-feedback.js` —— 把上面这些的输出**按模态翻译成客户话术**，并校验存证。
+**新增只有一个**：客户回话器 `core/scripts/ci/check-agent-feedback.js` —— 把上面这些的输出**按模态翻译成客户话术**，并校验存证。
 
 ### 强度梯度（关键设计决策）
 
@@ -260,7 +260,7 @@ N1 意图确认 → N2 范围确认 → N3 分片执行 → N4 自证 → N5 交
 
 | ID | 名称 | priority | gate | 执行器 |
 |---|---|---|---|---|
-| `RUNTIME-007` | 修复先复现（看病） | P1 | advisory（S1） | `scripts/ci/check-agent-feedback.js` |
+| `RUNTIME-007` | 修复先复现（看病） | P1 | advisory（S1） | `core/scripts/ci/check-agent-feedback.js` |
 | `RUNTIME-008` | 新增先提问（求学） | P2 | advisory（S1） | 同上 |
 | `RUNTIME-009` | 删除先报部位（搓澡） | P1 | advisory（S1） | 同上 |
 
@@ -273,15 +273,15 @@ N1 意图确认 → N2 范围确认 → N3 分片执行 → N4 自证 → N5 交
 
 ### 步骤 1「标记」（一次提交，只做这个）
 
-1. 新增 `scripts/ci/check-agent-feedback.js`，**只输出 advisory、恒 exit 0**；
-2. `package.json` 加别名 `check:agent-feedback`（**必须** —— `scripts/ci/check-wiring.js` 会把零接线的 `scripts/ci/*` 判 **error**）；
+1. 新增 `core/scripts/ci/check-agent-feedback.js`，**只输出 advisory、恒 exit 0**；
+2. `package.json` 加别名 `check:agent-feedback`（**必须** —— `core/scripts/ci/check-wiring.js` 会把零接线的 `core/scripts/ci/*` 判 **error**）；
 3. `docs/10_规范/registry/RULES-REGISTRY.json` 补 3 条（含 `nature`/`grants`/`benefit` 三元字段，**`grants` 必须与 `constraint` 边界配对**）；
 4. 在 `AGENTS.md` 第 3 行的 `<!-- RULES-REGISTRY: RUNTIME-001, ... -->` 标记行补 `RUNTIME-007, RUNTIME-008, RUNTIME-009`（`check-rules-registry.js` 要求登记表与真源**双向可达**）；同时补 §工程规则 5–7 正文（同上「改代码的人不必跳文件」福利）；
 5. 生成规则卡：`npm run docs:rules-cards`。
 
 **验收**：`npm run check:wiring`、`npm run check:gov-rules`、`npm run rules:coverage`、`npm run check:rules-registry` 全绿。
 
-> **实况（2026-09-18）**：步骤 1 已完成。执行器 `scripts/ci/check-agent-feedback.js`
+> **实况（2026-09-18）**：步骤 1 已完成。执行器 `core/scripts/ci/check-agent-feedback.js`
 > 落地时对初稿做了两处必要订正：① 编号顺延（见上）；② `delete-documented-code`
 > 的探针**限定为代码文件**——初稿对 `docs/` 内 `.md` 的增删也做背书匹配，
 > 导致「删一份报告被另一份索引提到」被判 error。实测在本仓待提交改动集上，
@@ -297,7 +297,7 @@ N1 意图确认 → N2 范围确认 → N3 分片执行 → N4 自证 → N5 交
 ### 步骤 3「收口」（再一次提交）
 
 1. 把 §7 的硬三条升为 error；
-2. 更新 `scripts/ci/ruleguard-baseline.json`。
+2. 更新 `core/scripts/ci/ruleguard-baseline.json`。
 
 > ⚠ 步骤 2/3 **不需要**改 `qualityGateStages.js`，也**不需要**改 `package.json` 的 `&&` 链 —— 这正是 [DESIGN-ARCH-111] 的卖点：**门成员资格从登记表派生**，不在门里硬编码。
 

@@ -1,11 +1,11 @@
-<!-- 文档分类: DESIGN-PROMPT-003 | 阶段: 规范 | 真源: 本文（方法学规范，无独立可执行真源） | 守卫: scripts/ci/check-ai-gateway.js（愿望词 finding，PROMPT-001 exec，LOW advisory）+ 人工评审兜底 -->
+<!-- 文档分类: DESIGN-PROMPT-003 | 阶段: 规范 | 真源: 本文（方法学规范，无独立可执行真源） | 守卫: core/scripts/ci/check-ai-gateway.js（愿望词 finding，PROMPT-001 exec，LOW advisory）+ 人工评审兜底 -->
 <!-- IMPL-STATUS: todo -->
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：1 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # [DESIGN-PROMPT-003] 超级提示词撰写方法论规范
 
 > **用途**：给 khy-os 的**提示词资产**规定「怎么设计」的方法学。适用对象：运行时系统
-> 提示词段（[DESIGN-PROMPT-002] 的 32 段 + 17 胶囊）、`works/record/ai/hq/prompts/**`
+> 提示词段（[DESIGN-PROMPT-002] 的 32 段 + 17 胶囊）、`core/works/record/ai/hq/prompts/**`
 > 的提示词资产、AGENTS.md 指令节、运行时 Prompt 模板的撰写与重构。
 > **性质**：规范性（normative）。方法学层，无机械守卫，人工评审兜底。
 > **关系**：补 Prompt 规范缺的第三条轴——[DESIGN-PROMPT-001] 管「怎么**管**」
@@ -21,7 +21,7 @@
 ## 1. 要解决的问题
 
 khy-os 本身就是一个由提示词驱动的系统：AGENTS.md 是一份「可运行的工作环境」
-（任务工作流 + 规则边界 + 状态透明契约），`works/record/ai/hq/prompts/**` 是给
+（任务工作流 + 规则边界 + 状态透明契约），`core/works/record/ai/hq/prompts/**` 是给
 AI 会话用的提示词资产，运行时 system prompt 有 32 段。这些资产的写法此前没有
 方法学约束——写法质量取决于作者当下的手感，与代码一样需要工程方法。
 
@@ -51,7 +51,7 @@ Prompt = Structure（结构） + Content（内容）
 | 2 | **场景性** | 定义标准（搭舞台），而非调教单次需求（调教演员） | 每次都要重新解释「什么是高质量」 |
 | 3 | **工作流重构** | 内置 SOP 消灭试错，而非加速「盲猜→试错→再猜」的循环 | 只让手工作坊更快，判断仍留在人这侧 |
 
-三条全过的提示词资产才值得入仓沉淀（进 `works/record/ai/hq/prompts/**` 或
+三条全过的提示词资产才值得入仓沉淀（进 `core/works/record/ai/hq/prompts/**` 或
 运行时 prompts）；只过一两条的是消耗品，就地使用、不留档。
 
 ---
@@ -220,7 +220,7 @@ Prompt = Structure（结构） + Content（内容）
 | §4.1 系统提示词侧 | `constants/prompts.js` 四处愿望词句重写为可执行指令（highly capable / short and concise ×2 / do not overdo it ×2） | **本次新增** | 纯文本改动，不动 tier/slot/cacheKey（PTX 不受影响）；`fableVoiceProfile` 无引用，测试无字面量依赖 |
 | §7 生产四步法（LLM 侧） | `services/promptOptimizeService.js`（门 `KHY_PROMPT_OPTIMIZE`），CLI `prompt optimize <文本或文件>` | **本次新增** | 不进热路径、每次显式命令 = 一次 LLM 调用；fail-soft 全路径（disabled/empty/too-long/timeout/gateway-error/parse-failed/degraded） |
 | §7 静态面 | CLI `prompt normalize <文本或文件路径>`（零 LLM、只报不改） | **本次新增** | 四查：愿望词 / 条件分支 / 反幻觉 / 收口；输出评分 + 逐项建议，原文一字不动 |
-| §4.1 机器化 | `scripts/ci/check-ai-gateway.js` 的 `checkPromptWishword`（PROMPT-001 exec） | **本次新增** | 扫 `constants/prompts.js` + gateway 目录；LOW = advisory 不阻断；跳过黑名单真源文件与注释行 |
+| §4.1 机器化 | `core/scripts/ci/check-ai-gateway.js` 的 `checkPromptWishword`（PROMPT-001 exec） | **本次新增** | 扫 `constants/prompts.js` + gateway 目录；LOW = advisory 不阻断；跳过黑名单真源文件与注释行 |
 
 **边界**（与本文正文一致）：方法论只约束**撰写**；`promptStructurer` 不改写用户原文（冲突以原文为准）；
 优化器不自动触发、不进热路径；命令面**不新增顶层命令**（`normalize`/`optimize` 是 `prompt` 的子命令，

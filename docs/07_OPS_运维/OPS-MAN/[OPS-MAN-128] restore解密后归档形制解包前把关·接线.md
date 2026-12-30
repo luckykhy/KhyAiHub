@@ -1,21 +1,21 @@
 # [OPS-MAN-128] restore 解密后内层归档形制解包前把关 · 接线（让陌生机器上盲目 `tar -xzf` 变成「请升级 khy」精确成因）
 
 > 本文件为手写维护文档（此层是死能力接线，无 `--gen-doc` 生成器）。承接 OPS-MAN-119（解密前预检接线）/ OPS-MAN-117（还原完整性对账接线）——同属「dev 侧已建好裁决逻辑 + 验证过、却只被 dev CLI 消费、从未接进运行时命令」的死能力接线家族。
-> 判定逻辑在 bundled 运行时纯叶 `runtime/node/backend/src/services/restoreArchiveExtractCheck.js`（零 IO · 绝不抛）；
-> 接线改在 `runtime/node/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
+> 判定逻辑在 bundled 运行时纯叶 `core/runtime/node/backend/src/services/restoreArchiveExtractCheck.js`（零 IO · 绝不抛）；
+> 接线改在 `terminal/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
 
 ## 这一层闭合什么：plaintextFormat / layout 是运行时死字段
 
-快照构建期 `runtime/node/backend/scripts/makeSourceSnapshot.js` 给每个快照头（`snapshot.json`）盖两枚
+快照构建期 `core/scripts/makeSourceSnapshot.js` 给每个快照头（`snapshot.json`）盖两枚
 **内层归档**印章：
 
 - `plaintextFormat: 'tar.gz'`（第 244 行）——「密文解密后是一团 tar.gz，请用 gzip+tar 解包」；
 - `layout: 'git-archive'`（第 239 行）——「这团 tar 的内部布局是 git archive（尊重 .gitignore、无 .git）」。
 
 这两枚印章描述的是**解密之后**那层归档的形制。dev 侧早已写好纯叶
-`scripts/lib/archiveExtractCompat.js`（含契约测试 `scripts/tests/archiveExtractCompat.test.js`）
+`core/scripts/lib/archiveExtractCompat.js`（含契约测试 `core/scripts/tests/archiveExtractCompat.test.js`）
 能据此判断「本机 `tar -xzf` 认不认识这团解密归档」——**但它只被 dev CLI 消费**
-（`scripts/restore-check-archive.js` / `scripts/restore-effect-probe.js`），
+（`core/scripts/restore-check-archive.js` / `core/scripts/restore-effect-probe.js`），
 **从未接进运行时还原路径**。运行时 `_restoreFromSnapshot`（`publish.js:748`）解密 + sha256 校验后，
 把 `tar -xzf` 写死（`_extractTarGz`，`publish.js:715`），**从不读 `plaintextFormat` / `layout`**——
 grep 这两个字段在整个运行时还原代码里零消费者 = 死字段（断桥）。
@@ -89,7 +89,7 @@ if (_restoreArchiveCheckEnabled()) {
 ```bash
 npm run test:restore-archive-check      # 本层 bundled 纯叶单测（15 用例）
 npm run test:restore-preflight          # OPS-119 无回归
-node --test scripts/tests/archiveExtractCompat.test.js   # dev 侧原叶无回归
+node --test core/scripts/tests/archiveExtractCompat.test.js   # dev 侧原叶无回归
 # LIVE（真 crypto 构造 tar.gz 快照，驱动真实 _restoreFromSnapshot via options.from）:
 #   header.plaintextFormat='zip'（篡改）→ block：抛「请升级 khy」精确成因，目标目录未创建、无半个目录;
 #   KHY_RESTORE_ARCHIVE_CHECK=0 + 同快照 → 盲目 tar -xzf 成功解包（字节等价旧行为）;

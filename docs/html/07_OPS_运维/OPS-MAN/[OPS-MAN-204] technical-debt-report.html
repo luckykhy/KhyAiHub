@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-204] technical-debt-report.md -->
 <title>CI Gate 技术债清理报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -39,7 +40,7 @@
 <h3 id="修复清单">修复清单<a class="anchor" href="#修复清单" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>任务</th><th>规则</th><th>修改文件</th><th>状态</th></tr></thead><tbody><tr><td>OPS-002 SIGTERM handler</td><td>OPS-002</td><td>bridgeServer.js, aiManagementServer.js, mcpHttpServer.js, webRelayAdapter.js, proxyServer.js, traffic-stream.js</td><td>✓</td></tr><tr><td>OPS-002 drain + DB close</td><td>OPS-002</td><td>daemonEntry.js</td><td>✓</td></tr><tr><td>OPS-003 /ready endpoint</td><td>OPS-003</td><td>aiManagementServer.js, daemonEntry.js</td><td>✓</td></tr><tr><td>AUTH-002 false positive</td><td>AUTH-002</td><td>check-auth-session.js</td><td>✓</td></tr><tr><td>API-002 false positive</td><td>API-002</td><td>check-api-contracts.js</td><td>✓</td></tr><tr><td>NOTIFY-001 webhook maxRetries</td><td>NOTIFY-001</td><td>aiManagementGatewayAdmin.js, aiManagementServer.js</td><td>✓</td></tr><tr><td>UPLOAD-001 virus scan hook</td><td>UPLOAD-001</td><td>aiManagementServer.js</td><td>✓</td></tr></tbody></table>
 <h3 id="修改文件清单">修改文件清单<a class="anchor" href="#修改文件清单" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>文件</th><th>修改内容</th></tr></thead><tbody><tr><td>runtime/node/backend/src/bridge/bridgeServer.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>runtime/node/backend/src/services/aiManagementServer.js</td><td>添加 SIGTERM handler + /ready 端点 + WEBHOOK_MAX_RETRIES + VIRUS_SCAN_ENABLED</td></tr><tr><td>runtime/node/backend/src/services/domain/messaging/mcp/mcpHttpServer.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>runtime/node/backend/src/services/gateway/adapters/webRelayAdapter.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>runtime/node/backend/src/services/gateway/proxyServer.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>runtime/node/backend/src/services/gateway/traffic-stream.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>runtime/node/backend/src/services/daemonEntry.js</td><td>添加 drain/DB close 注释 + /api/ready 端点</td></tr><tr><td>runtime/node/backend/src/services/aiManagementGatewayAdmin.js</td><td>添加 WEBHOOK_MAX_RETRIES 常量</td></tr><tr><td>scripts/ci/check-auth-session.js</td><td>修复 AUTH-002 假阳性（只检测 express-session）</td></tr><tr><td>scripts/ci/check-api-contracts.js</td><td>修复 API-002 假阳性（只检测 @deprecated 注释）</td></tr><tr><td>scripts/ci/check-notify-webhook.js</td><td>修复 NOTIFY-001 检测（匹配包含 maxRetries 的变量名）</td></tr><tr><td>scripts/ci/check-upload-safety.js</td><td>修复 UPLOAD-001 检测（匹配包含 virus/scan 的变量名）</td></tr></tbody></table>
+<table><thead><tr><th>文件</th><th>修改内容</th></tr></thead><tbody><tr><td>core/runtime/node/backend/src/bridge/bridgeServer.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>core/runtime/node/backend/src/services/aiManagementServer.js</td><td>添加 SIGTERM handler + /ready 端点 + WEBHOOK_MAX_RETRIES + VIRUS_SCAN_ENABLED</td></tr><tr><td>core/runtime/node/backend/src/services/domain/messaging/mcp/mcpHttpServer.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>core/runtime/node/backend/src/services/gateway/adapters/webRelayAdapter.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>core/runtime/node/backend/src/services/gateway/proxyServer.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>core/runtime/node/backend/src/services/gateway/traffic-stream.js</td><td>添加 SIGTERM handler + drain/DB close 注释</td></tr><tr><td>core/runtime/node/backend/src/services/daemonEntry.js</td><td>添加 drain/DB close 注释 + /api/ready 端点</td></tr><tr><td>core/runtime/node/backend/src/services/aiManagementGatewayAdmin.js</td><td>添加 WEBHOOK_MAX_RETRIES 常量</td></tr><tr><td>core/scripts/ci/check-auth-session.js</td><td>修复 AUTH-002 假阳性（只检测 express-session）</td></tr><tr><td>core/scripts/ci/check-api-contracts.js</td><td>修复 API-002 假阳性（只检测 @deprecated 注释）</td></tr><tr><td>core/scripts/ci/check-notify-webhook.js</td><td>修复 NOTIFY-001 检测（匹配包含 maxRetries 的变量名）</td></tr><tr><td>core/scripts/ci/check-upload-safety.js</td><td>修复 UPLOAD-001 检测（匹配包含 virus/scan 的变量名）</td></tr></tbody></table>
 <hr>
 <h2 id="清理路线图">清理路线图<a class="anchor" href="#清理路线图" aria-label="锚点">#</a></h2>
 <h3 id="phase-1-高优先级-完成">Phase 1: 高优先级 ✓ 完成<a class="anchor" href="#phase-1-高优先级-完成" aria-label="锚点">#</a></h3>
@@ -55,7 +56,7 @@
 <table><thead><tr><th>规则</th><th>发现数</th><th>清理策略</th></tr></thead><tbody><tr><td>PROMPT-001</td><td>42 LOW</td><td>在 AI prompt 模板中添加版本标记</td></tr><tr><td>FE-004</td><td>51 LOW</td><td>统一前端 CSS 设计 token</td></tr><tr><td>COMP-001 (全部)</td><td>~11,104</td><td>渐进式重构大函数/文件</td></tr></tbody></table>
 <hr>
 <h2 id="基线系统">基线系统<a class="anchor" href="#基线系统" aria-label="锚点">#</a></h2>
-<p>基线文件: <code>scripts/ci/code-standards.baseline.json</code></p>
+<p>基线文件: <code>core/scripts/ci/code-standards.baseline.json</code></p>
 <p><strong>工作原理</strong>:</p>
 <ol><li>CI gate 统计每个规则的发现数</li><li>如果发现数 &gt; baseline max，则 gate 失败</li><li>只有当发现数<strong>减少</strong>时，才允许降低 baseline max</li></ol>
 <p><strong>当前基线</strong>:</p>
@@ -75,13 +76,13 @@ npm run check:all-standards
 npm run check:changed
 
 <span class="hljs-comment"># 运行单个检查</span>
-node scripts/ci/check-code-standards.js
-node scripts/ci/check-ops-health.js
-node scripts/ci/check-upload-safety.js
+node core/scripts/ci/check-code-standards.js
+node core/scripts/ci/check-ops-health.js
+node core/scripts/ci/check-upload-safety.js
 <span class="hljs-comment"># ... 等 11 个脚本</span>
 
 <span class="hljs-comment"># 查看 baseline 状态</span>
-<span class="hljs-built_in">cat</span> scripts/ci/code-standards.baseline.json</code></pre>
+<span class="hljs-built_in">cat</span> core/scripts/ci/code-standards.baseline.json</code></pre>
 <hr>
 <h2 id="技术债趋势">技术债趋势<a class="anchor" href="#技术债趋势" aria-label="锚点">#</a></h2>
 <pre><code>日期          发现数    CRITICAL/HIGH   阻塞
@@ -90,10 +91,10 @@ node scripts/ci/check-upload-safety.js
 <p><strong>目标</strong>: 在 3 个月内将发现数降至 10,000 以下，在 6 个月内降至 5,000 以下。</p>
 <hr>
 <h2 id="相关文档">相关文档<a class="anchor" href="#相关文档" aria-label="锚点">#</a></h2>
-<ul><li><a href="../../10_%E8%A7%84%E8%8C%83/00_INDEX_%E8%A7%84%E8%8C%83-%E6%80%BB%E7%9B%AE%E5%BD%95.html">规范总目录</a></li><li><a href="../../10_%E8%A7%84%E8%8C%83/00_INDEX_%E8%A7%84%E8%8C%83-%E6%80%BB%E7%9B%AE%E5%BD%95.html">规范目录总入口（含情景速查）</a></li><li>[标准执行指南]([OPS-MAN-203] standards-enforcement.md)</li><li><a href="../../../../scripts/quality-gate/lib/qualityGateStages.js">质量门禁阶段</a></li></ul>
+<ul><li><a href="../../10_%E8%A7%84%E8%8C%83/00_INDEX_%E8%A7%84%E8%8C%83-%E6%80%BB%E7%9B%AE%E5%BD%95.html">规范总目录</a></li><li><a href="../../10_%E8%A7%84%E8%8C%83/00_INDEX_%E8%A7%84%E8%8C%83-%E6%80%BB%E7%9B%AE%E5%BD%95.html">规范目录总入口（含情景速查）</a></li><li>[标准执行指南]([OPS-MAN-203] standards-enforcement.md)</li><li><a href="../../../../core/scripts/quality-gate/lib/qualityGateStages.js">质量门禁阶段</a></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-203] standards-enforcement.html"><div class="dir">← 上一篇</div><div class="ttl">规范代码 Enforcement 指南</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-205] API厂商快速配置指南.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-205] API厂商快速配置指南</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

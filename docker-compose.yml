@@ -43,6 +43,12 @@ services:
       PORT: "3000"
       KHY_CONTAINER: "1"
       KHY_HOME: /home/khy/.khy
+      # 数据与源码分离：prod 不设默认，必须由部署平台显式注入；
+      # APP_DATA_DIR / APP_CONFIG_DIR 按 <根>/<APP_ENV> 隔离，其余外部根不拼 env。
+      APP_ENV: ${APP_ENV:-prod}
+      APP_DATA_DIR: ${APP_DATA_DIR:-/var/lib/khy-os}
+      APP_CONFIG_DIR: ${APP_CONFIG_DIR:-/etc/khy-os}
+      KHY_DATA_HOME: ${APP_DATA_DIR:-/var/lib/khy-os}/${APP_ENV:-prod}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # 生产必填：`JWT_SECRET=$(openssl rand -hex 32)`。用 `:?` 而非 `:-`：没配就
       # 直接 compose 报错，比「留空自签发」（会用公开已知的占位值签登录态）更可靠。
@@ -61,10 +67,11 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
-      # 运行态数据（sqlite / 日志 / 缓存）。命名卷而非绑定挂载：绑定挂载在
-      # Windows/macOS 上会带来属主与性能问题，而镜像内这两个目录已 chown 给 khy 用户。
+      # 运行态数据外置于 /app 源码树之外；镜像内目录已 chown 给 khy（UID 1000）。
+      # 绑定挂载时宿主目录需 chown 1000:1000；khy_home 仅作旧卷兼容保留。
       - khy_home:/home/khy/.khy
-      - khy_data:/app/runtime/node/backend/data
+      - khy_data:/var/lib/khy-os
+      - khy_config:/etc/khy-os
     healthcheck:
       # 容器内部探活：127.0.0.1 是容器内回环，端口取容器自己的 PORT（同上面
       # environment 与 docker-entrypoint.js 钉死的值），对外端口由 ports 映射变量控制。
@@ -83,7 +90,7 @@ services:
     profiles: ["ai", "web"]
     build:
       context: .
-      dockerfile: runtime/node/ai-backend/Dockerfile
+      dockerfile: core/runtime/node/ai-backend/Dockerfile
     image: ${KHY_AI_IMAGE:-khy-ai-backend:local}
     restart: unless-stopped
     ports:
@@ -112,7 +119,7 @@ services:
     profiles: ["web"]
     build:
       context: .
-      dockerfile: delivery/channel/web/ai-frontend/Dockerfile
+      dockerfile: web/ai-frontend/Dockerfile
       args:
         VITE_AI_API_BASE_URL: ""
     image: ${KHY_WEB_IMAGE:-khy-ai-frontend:local}
@@ -143,4 +150,5 @@ services:
 volumes:
   khy_home:
   khy_data:
+  khy_config:
   ai_backend_data:

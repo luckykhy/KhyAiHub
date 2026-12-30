@@ -17,14 +17,14 @@
 
 | # | 病灶 | 证据 | 判据 |
 |---|------|------|------|
-| 1 | 整棵顶层目录树抄进正文（约 48 行） | `README.md` 「目录结构」节（`├── kernel/` 至 `└── entries/`） | DOCS-003 §1.1 禁项「完整目录树」；§2 反例 #4 |
+| 1 | 整棵顶层目录树抄进正文（约 48 行） | `README.md` 「目录结构」节（`├── kernel/` 至 `└── core/entries/`） | DOCS-003 §1.1 禁项「完整目录树」；§2 反例 #4 |
 | 2 | 端口字面量端口表 | `README.md` 「本地开发访问地址」表：`127.0.0.1:8090` / `127.0.0.1:3000` / `localhost:9090`（虽注明真源是 `serviceDefaults.js`，仍抄了值） | DOCS-003 §1.1 端口；§1.2 `AI_FRONTEND_PORT` ✓ / `:8090` ✗；反例 #1 |
 | 3 | 版本同步三轨道九源逐项详单（约 28 行） | `README.md` 「版本同步」节 | DOCS-003 §1.1 禁项「版本同步的源清单」；反例 #5 |
 | 4 | 分层描述三处重复 | 「项目简介」分层三条 ≈ 「分层概览」三条（逐字级重复）；「架构概览」又一述 | 一段一事；DOCS-003 真源纪律（副本必漂移） |
 | 5 | 手写数字徽章 ×2 | 徽章行：`python-≥3.8`、`node-≥20.18.1`（shields.io 静态样式） | DOCS-003 §1.2 例外②（徽章仅允许外部服务实时取值）；反例 #11 |
 | 6 | T0 必答 Q1 缺「不是什么」边界 | 全文无一处否定式定位 | DOCS-003 §1.4 T0 Q1（「一句话定位 + **不是什么**」） |
 | 7 | 阅读优先级倒挂：Docker 部署章排在 pip/npm 渠道之前；管理员凭据 27 行、版本同步 28 行占据正文 | 「安装方式」节内小节序；「默认管理员账号」「版本同步」节 | aprilzz 阅读优先级表；DOCS-003 §1.5（首屏之后的针对性递减） |
-| 8 | 软件登记全称缺失 | 全文不含 `KhyOS人工智能平台操作系统`（现文只有「AI 平台操作系统」字样） | `scripts/ci/check-copyright-readiness.js` C-MAT2「五处一致」：`README.md` 必须出现 `registry/COPYRIGHT.json` 的 `name`（当前为 SEV_WARNING，非阻断，但属已知债） |
+| 8 | 软件登记全称缺失 | 全文不含 `KhyOS人工智能平台操作系统`（现文只有「AI 平台操作系统」字样） | `core/scripts/ci/check-copyright-readiness.js` C-MAT2「五处一致」：`README.md` 必须出现 `registry/COPYRIGHT.json` 的 `name`（当前为 SEV_WARNING，非阻断，但属已知债） |
 
 ### 已经合规、明确保留的部分（不是全盘推翻）
 
@@ -38,7 +38,7 @@
 
 除上表外，补充三条支撑性证据（均已实测，非推测）：
 
-1. **CI 对 README 只有「位置与名称」门，没有内容门**。全 `scripts/ci/` 搜 `README`：`check-copyright-readiness.js`（登记名必须出现，C-MAT2）与 `check-repo-layout.js`（根文档白名单 + `README_VARIANT_RE` 命名）两处；`AGENTS.md` 零命中。⇒ 重排不会踩任何自动内容门，但人工评审清单（DOCS-003 §3 的 8 项）必须逐条过。
+1. **CI 对 README 只有「位置与名称」门，没有内容门**。全 `core/scripts/ci/` 搜 `README`：`check-copyright-readiness.js`（登记名必须出现，C-MAT2）与 `check-repo-layout.js`（根文档白名单 + `README_VARIANT_RE` 命名）两处；`AGENTS.md` 零命中。⇒ 重排不会踩任何自动内容门，但人工评审清单（DOCS-003 §3 的 8 项）必须逐条过。
 2. **README 内容的仓内真源已经存在且相当严格**：`docs/10_规范/DESIGN-DOC/[DESIGN-DOC-003] README 内容规范.md`（规则 `DOCS-004`，`gate=manual`）。其全域禁项（端口/版本/源清单/目录树等只给指针）、指针标识判据（写标识不写值）、T0 必答七问，全部是本方案的重排判据——本提案是**按既有 canonical 治理 README**，不是引入第二套 README 标准。
 3. **管理员凭据细节有现成下沉落点**：`docs/07_OPS_运维/OPS-MAN/` 下实搜 `default-admin` 命中 `[OPS-MAN-003] ai-管理-访问与登录.md`、`[OPS-MAN-015] khy-os-用户指南.md` 等。⇒ README 管理员段可安全压缩为指针，能力不丢失。
 
@@ -53,8 +53,8 @@
 5. **借鉴方式**：**idea**。判定依据：无可执行、无可适配、无可 vendor 的对象（纯写作方法论）；且仓内已有更强真源 DOCS-004，外部指南仅作结构印证。冲突裁决已有实例：指南建议「写完整安装说明」，DOCS-003 禁「命令全集」→ 取 DOCS-003（渠道一条可复制命令 + 指针）。
 6. **落点与现有实现对比**：
    - a. 落点：`README.md`（已存在）；配套下沉落点 `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-003] ai-管理-访问与登录.md`（已存在，实搜 `default-admin` 命中）。
-   - b. 现有同类实现：搜 `README` 于 `scripts/ci/`（仅命中名称一致性与根文档白名单两门）、`AGENTS.md`（零命中）、`docs/10_规范/`（命中 **DOCS-003 README 内容规范** 及其索引页）。结论：本提案是「按既有 canonical（DOCS-004）治理 README + 引入外部结构判据」，**不新增并行规范**。
-7. **验收方式**：`npm run check:layout` 与 `npm run check-proposal-index` 零新增 error；`node scripts/ci/check-copyright-readiness.js` 不再对 README 报 `copyright-name-consistency`；DOCS-003 §3 人工评审 8 项逐条过；README 内每条命令实际可执行、每个相对链接可达；GitHub 网页渲染 + `npm run docs:build` 后离线站渲染正常。
+   - b. 现有同类实现：搜 `README` 于 `core/scripts/ci/`（仅命中名称一致性与根文档白名单两门）、`AGENTS.md`（零命中）、`docs/10_规范/`（命中 **DOCS-003 README 内容规范** 及其索引页）。结论：本提案是「按既有 canonical（DOCS-004）治理 README + 引入外部结构判据」，**不新增并行规范**。
+7. **验收方式**：`npm run check:layout` 与 `npm run check-proposal-index` 零新增 error；`node core/scripts/ci/check-copyright-readiness.js` 不再对 README 报 `copyright-name-consistency`；DOCS-003 §3 人工评审 8 项逐条过；README 内每条命令实际可执行、每个相对链接可达；GitHub 网页渲染 + `npm run docs:build` 后离线站渲染正常。
 
 ## 3. 目标形态（节级契约）
 
@@ -110,7 +110,7 @@
 ## 7. 验收方式
 
 1. `npm run check:layout` / `npm run check-proposal-index`：零新增 error（对照改前基线各跑一次）。
-2. `node scripts/ci/check-copyright-readiness.js`：`copyright-name-consistency` 明细中不再出现 `README.md`。
+2. `node core/scripts/ci/check-copyright-readiness.js`：`copyright-name-consistency` 明细中不再出现 `README.md`。
 3. DOCS-003 §3 人工评审 8 项逐条过：禁项 / 命令可达 / 路径可达 / 档位节齐备 / 首屏 / 台账污染 / 命名与孪生 / 指针有效性。
 4. 命令可达：README 中每条 `khy` 子命令与 `npm run` 脚本在写作时实际可执行（`khy --help` 与根 `package.json` 抽查）。
 5. 链接可达：文内相对链接逐个打开验证（含含 `%20` 的中文路径深链）。
@@ -132,7 +132,7 @@
 **遗留（不阻断设计，阻断对应实施期，标优先级）**：
 
 1. 【优先，阻断期 2 第 7 节】「配置文件位置」表中 `~/.khyquant/*` 路径的**归属核对**：这是 khy CLI 的数据真源还是 khyquant 的数据契约（`[DESIGN-ARCH-144]` §10.5 有 dataHome 错位遗留）。实施前对 `constants/` 与 quantApp 数据真源逐行核对，核对结论写回该表注。
-2. 【中，阻断期 2 验收】根 `README.md` 是否需要孪生 `.html`：现状根目录无 `README.html` 且仓库守卫绿灯运行，倾向「孪生件规则限 `docs/**`」；实施时以 `scripts/docs/verify_docs_site.js` 实跑结果为准。
+2. 【中，阻断期 2 验收】根 `README.md` 是否需要孪生 `.html`：现状根目录无 `README.html` 且仓库守卫绿灯运行，倾向「孪生件规则限 `docs/**`」；实施时以 `core/scripts/docs/verify_docs_site.js` 实跑结果为准。
 3. 【低】Docker 健康检查命令中 `13000` 端口字面量的豁免判定：DOCS-003 三类例外未覆盖「可复制命令内的默认端口」。建议按 §1.2 精神加 `KHY_HTTP_PORT` 覆盖标注处理；若维护者判为违规，再改 ✗/✓ 对照块形态。
 
 ## 9. 变更日志

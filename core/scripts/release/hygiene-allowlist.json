@@ -1,0 +1,841 @@
+{
+  "$note": "发布源卫生豁免：只允许 具体文件 + 完整匹配值，禁止整目录/整模式豁免（会掩未来的泄漏）。每条须带 reason 与到期复核。",
+  "updated": "2026-12-30",
+  "exemptions": [
+    {
+      "file": "core/scripts/tests/releaseHygiene.test.js",
+      "match": "sk-ABCDEFGHIJ0123456789",
+      "reason": "卫生扫描器自身的测试夹具（假值），出现在两个测试用例中",
+      "until": "2027-09-18"
+    },
+    {
+      "file": "core/scripts/tests/releaseHygiene.test.js",
+      "match": "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+      "reason": "卫生扫描器自身的测试夹具（假值）",
+      "until": "2027-09-18"
+    },
+    {
+      "file": "core/scripts/tests/releaseHygiene.test.js",
+      "match": "-----BEGIN RSA PRIVATE KEY-----",
+      "reason": "卫生扫描器自身的测试夹具（假 PEM 块）",
+      "until": "2027-09-20"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/imageGenFailureSummary.test.js",
+      "match": "sk-abcdef1234567890",
+      "reason": "测试夹具（假值，用于验证脱敏/截断逻辑）",
+      "until": "2027-09-20"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/installLedger.test.js",
+      "match": "sk-abcdef0123456789abcdef0123456789",
+      "reason": "测试夹具（假值，用于验证脱敏/截断逻辑）",
+      "until": "2027-09-20"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/visionFailureSummaryModernKey.test.js",
+      "match": "sk-abcd1234EFGH5678ijkl",
+      "reason": "测试夹具（假值，用于验证脱敏/截断逻辑）",
+      "until": "2027-09-20"
+    },
+    {
+      "file": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-008] 目录层级重设计执行路线图.md",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "文档引文：该处讨论密钥扫描器字符类缺陷（无算法名 PKCS#8 头漏判），引用的是模式字面量本身，非真密钥",
+      "until": "2027-09-29"
+    },
+    {
+      "file": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-008] 目录层级重设计执行路线图.html",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "同上：md 的站点构建孪生（docs:build 生成物），内容随 md 派生",
+      "until": "2027-09-29"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/config/config/nlProviderResolver.test.js",
+      "match": "sk-abc123456",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/config/config/nlProviderResolver.test.js",
+      "match": "sk-1234567890abcdef",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/config/config/nlProviderResolver.test.js",
+      "match": "sk-xyz987654321",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/config/config/nlProviderResolver.test.js",
+      "match": "sk-abcdef123456",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/README.md",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/README.html",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "sk-abcdefghijklmnopqrstuvwxyz",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "sk-short",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "AKIAABCDEFGHIJKLMNOP",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "ghp_abcdefghijklmnopqrstuvwxyz1234",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "-----BEGIN RSA PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/data/reverseEngineer/stringHarvester.test.js",
+      "match": "-----BEGIN PUBLIC KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/constitutionalRedLines.test.js",
+      "match": "sk-abcdefghijklmnopqrstuvwxyz",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/constitutionalRedLines.test.js",
+      "match": "sk-scoring",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/constitutionalRedLines.test.js",
+      "match": "-----BEGIN RSA PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/irreversibleSignatures.test.js",
+      "match": "sk-abcdefghijklmnopqrstuvwxyz",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/irreversibleSignatures.test.js",
+      "match": "sk-short",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/irreversibleSignatures.test.js",
+      "match": "sk-score",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/irreversibleSignatures.test.js",
+      "match": "AKIAABCDEFGHIJKLMNOP",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/irreversibleSignatures.test.js",
+      "match": "AKIA123",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/project/metaplan/irreversibleSignatures.test.js",
+      "match": "-----BEGIN RSA PRIVATE KEY-----",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/security/failsafe/classifierSignals.test.js",
+      "match": "sk-ABCDEFGHIJKLMNOPQRSTUV",
+      "reason": "密钥检测功能（stringHarvester/classifier）自身的测试夹具与算法规格文档——假值，2026-10-02 随 Q0/G6 domain 批入库时补登",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/delivery/channel/khyquant/tests/agentDisplay.test.js",
+      "match": "sk-ABCDEF1234567890",
+      "reason": "khyquant 独立项目测试夹具假值（随 core/delivery/channel 迁移入库，同 Q0/G6 型），2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/delivery/channel/khyquant/tests/agentDisplay.test.js",
+      "match": "sk-SECRET1234567890",
+      "reason": "khyquant 独立项目测试夹具假值（随 core/delivery/channel 迁移入库，同 Q0/G6 型），2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "sk-VGIvz88JG36VuWGRnvjJrtT8tMv8mgUc",
+      "reason": "打包产物内嵌假 key 形态（khy CLI bundle 内嵌密钥检测器自身文本），随 R5b 入库 2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "sk-orchestrator",
+      "reason": "打包产物内嵌假 key 形态（khy CLI bundle 内嵌密钥检测器自身文本），随 R5b 入库 2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "sk-assessment",
+      "reason": "打包产物内嵌假 key 形态（khy CLI bundle 内嵌密钥检测器自身文本），随 R5b 入库 2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "sk-coordinator",
+      "reason": "打包产物内嵌假 key 形态（khy CLI bundle 内嵌密钥检测器自身文本），随 R5b 入库 2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "sk-decomposition",
+      "reason": "打包产物内嵌假 key 形态（khy CLI bundle 内嵌密钥检测器自身文本），随 R5b 入库 2026-10-02",
+      "until": "2027-10-02"
+    },
+    {
+      "file": "apk/khy-os-client-app/ACCEPTANCE-PROGRESS.html",
+      "match": "349D8BFC088FCD800D3EAC95B959CC5B76536FC49A5EE0A6E3163F5D5912B974",
+      "reason": "APK 签名证书 SHA-256（apksigner verify 交付物指纹，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/ACCEPTANCE-PROGRESS.html",
+      "match": "7C6A2520591BA8FCFFEC6B8169E1F62AD7294EE382A52121B9E8CD7F5F8F97BB",
+      "reason": "APK 签名证书 SHA-256（apksigner verify 交付物指纹，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/HANDOFF.html",
+      "match": "349D8BFC088FCD800D3EAC95B959CC5B76536FC49A5EE0A6E3163F5D5912B974",
+      "reason": "APK 签名证书 SHA-256（apksigner verify 交付物指纹，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/HANDOFF.html",
+      "match": "97E67D1B4A781CD1B95F0A2BD587B73FB01ABA5C160ABB45EEB11AFFDD649C36",
+      "reason": "APK 签名证书 SHA-256（apksigner verify 交付物指纹，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/shell/AdbTlsCertificate.kt",
+      "match": "FC6DA2D0A7BBEB3B2A4872BEE9FD83C998B7F8C21FB99851EB4DA151573E3FFD",
+      "reason": "证书 CN 指纹（文档注释里的证书主体示例，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/shell/Spake2.kt",
+      "match": "5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e",
+      "reason": "SPAKE2 测试向量 POINT_M/N（Ed25519 曲线点，published test vectors）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/shell/Spake2.kt",
+      "match": "10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778",
+      "reason": "SPAKE2 测试向量 POINT_M/N（Ed25519 曲线点，published test vectors）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/lib/core/services/bridge_link_tls.dart",
+      "match": "6653449d3fb9a286a22458757f2433e3aa158803eb30178ee69779c7294e318a",
+      "reason": "PC 自签证书 sha256(der) pin（文件注释自述；证书指纹非私钥）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/core/scripts/adb-pairing-common.js",
+      "match": "5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e",
+      "reason": "SPAKE2 测试向量 POINT_M/N（与 Spake2.kt 同值，published test vectors）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/core/scripts/adb-pairing-common.js",
+      "match": "10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778",
+      "reason": "SPAKE2 测试向量 POINT_M/N（与 Spake2.kt 同值，published test vectors）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/test/java/com/khyos/khy_os_client/bridge/NetCaptureCoreTest.java",
+      "match": "sk-abcdefgh1234",
+      "reason": "脱敏测试假 key（测试断言其被掩码，非真实凭据）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/test/java/com/khyos/khy_os_client/bridge/NetCaptureCoreTest.java",
+      "match": "sk-abcdefgh12345678",
+      "reason": "脱敏测试假 key（测试断言其被掩码，非真实凭据）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/test/java/com/khyos/khy_os_client/shell/AdbAuthKeyTest.kt",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "PEM 头尾字符串（测试断言 PEM 结构，非密钥材料）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/test/java/com/khyos/khy_os_client/shell/AdbAuthKeyTest.kt",
+      "match": "-----END PRIVATE KEY-----",
+      "reason": "PEM 头尾字符串（测试断言 PEM 结构，非密钥材料）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "docs/10_规范/registry/FEATURE-OWNERSHIP.json",
+      "match": "691916c7fba717c8ac5444cf8e79eafe2e986597797c2c65fa19258dfe7fab1a",
+      "reason": "provenance commit SHA（登记笔记里的溯源标识，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "docs/10_规范/registry/SOURCING-PROVENANCE.json",
+      "match": "6E273AB0E991C4E79BC8B1BBB9B9DD739CCAC1A8712A541A214078886B7B790F",
+      "reason": "provenance commit/APK SHA（溯源登记，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "docs/10_规范/registry/SOURCING-PROVENANCE.json",
+      "match": "691916c7fba717c8ac5444cf8e79eafe2e986597797c2c65fa19258dfe7fab1a",
+      "reason": "provenance commit/APK SHA（溯源登记，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-198] khyos对话错误族-历史轨迹复盘与修复计划.html",
+      "match": "sk-proj-abcdefghijklmnop",
+      "reason": "文档中的字母序假 key（sk-proj-abcdefghijklmnop，失败数据示例）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-211] Shizuku 解包分析与 khyos 提权模型.html",
+      "match": "6E273AB0E991C4E79BC8B1BBB9B9DD739CCAC1A8712A541A214078886B7B790F",
+      "reason": "Shizuku 官方 release APK 的 SHA-256（公开资产指纹）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-212] khyos 自举提权代理-完全脱离Shizuku.html",
+      "match": "FC6DA2D0A7BBEB3B2A4872BEE9FD83C998B7F8C21FB99851EB4DA151573E3FFD",
+      "reason": "adb 指纹 / 证书 CN（公开标识）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "core/runtime/node/backend/vendor/android-agent-kit/SOURCE.html",
+      "match": "691916c7fba717c8ac5444cf8e79eafe2e986597797c2c65fa19258dfe7fab1a",
+      "reason": "归档包 zip SHA-256（版本锁定指纹，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "core/runtime/node/backend/vendor/android-agent-kit/SOURCE.html",
+      "match": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "reason": "归档包 zip SHA-256（版本锁定指纹，公开信息）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "core/works/design/khy-mascot/README.html",
+      "match": "a3416e1cf654e7d4f5e75f116cec2c3f0a14501a77d30c2f6068bbda178de388",
+      "reason": "与上游比对的 sha256（公开哈希）",
+      "until": "2027-05-18"
+    },
+    {
+      "file": "apk/khy-os-client-app/tool/amoo_mirror_mock_server.dart",
+      "match": "sk-abc123def456ghi789jkl012mno345pqr",
+      "reason": "Amoo 镜像 mock server 的脱敏判据素材（_buildSanitizeFixture 的示例文本；测试替身，文件自述不进 App 构建产物）",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "core/works/record/ai/audit-khy-os.md",
+      "match": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "reason": "审计文档的复现用假 token（qr-status 轮询触发的构造参数，非真实凭据）",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "core/works/record/ai/audit-khy-os.html",
+      "match": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "reason": "同上：md 的站点构建孪生（docs:build 生成物），内容随 md 派生",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "apk/khy-os-client-app/tool/amoo_mirror_mock_server.dart",
+      "match": "mirror-device-token-0001",
+      "reason": "Amoo 镜像 mock server 的假设备 token（测试替身常量，文件自述不进 App 构建产物）",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "012323232323232323232323232323232323232323232323232323232323",
+      "reason": "HTML 实体数字序列的重复模式（压缩产物里的转义串），非密钥",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "qualsSignBeforeAttributeName",
+      "reason": "React 内部属性名（quals 开头巧合命中 relay-token 形态），非 token",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "SHA-256 空串哈希（公开常量，openssl/Python 文档随处可见），非密钥",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "core/works/ship/npm/bundled/runtime/khy/bundle.mjs",
+      "match": "-change_this_in_production",
+      "reason": "占位符默认值（JWT_SECRET 模板串），PLACEHOLDER 规则对压缩产物形态漏放行",
+      "until": "2027-05-20"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/test/java/com/khyos/khy_os_client/bridge/NetCaptureCoreTest.java",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "脱敏测试假 PEM 头（断言私钥块被掩码，非密钥材料）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/domain/network/phone/phoneBridgePolicy.test.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "脱敏测试假 PEM 头（断言私钥块被掩码，非密钥材料）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/aiManagementWebCollaboration.test.js",
+      "match": "sk-abcdefghijklmnopqrstuv",
+      "reason": "协作事件脱敏测试假 key（断言不写入 wire，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/collaborationLedger.test.js",
+      "match": "sk-abcdefghijklmnop",
+      "reason": "协作账本脱敏测试假 key（断言不落盘，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/collaborationProtocol.test.js",
+      "match": "sk-abcdefghijklmnop",
+      "reason": "协作协议脱敏测试假 key（断言不进入投影，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "sk-1234567890abcdef",
+      "reason": "协作一致性测试向量中的假 key（验证脱敏投影，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "f9d2d8a653d5fcfa854c5fafdd47828338f527023a7764382397f038628c3cd1",
+      "reason": "协作一致性测试向量的 argsDigest/fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "649f3c2d7733f62452115892f996ac094353c13148db4b7c1901ee7b07962109",
+      "reason": "协作一致性测试向量的 argsDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "ef4fd61af72b608235e4c5bda1e2ecf3a9ce4132db8933c06d8dd7d2ed28c14d",
+      "reason": "协作一致性测试向量的 argsDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "104d6ac129a904fdea1542cc781d8f4f4963aa5bc386201fd360db18e2516d43",
+      "reason": "协作一致性测试向量的 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "5ab9a6afa38a9dbb8cf8e20a1918a0f90401c29413238527e9d7a065c45ccc43",
+      "reason": "协作一致性测试向量的 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "2b7de239c673331584625d0b54b5c4a24fe78850c93487f72a77394726138ceb",
+      "reason": "协作一致性测试向量的 argsDigest/fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "e6636624f07ea465b2136934370daa95502a4ac3b1b4f319dfdacb99359ac5d3",
+      "reason": "协作一致性测试向量的 expected 摘要（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "2f5d8715fccd3fd4adc878f81b43c1cae9c16aee203f9848a319f52969104a17",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "reason": "协作一致性测试向量的重复字符 argsDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "reason": "协作一致性测试向量的重复字符 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "reason": "协作一致性测试向量的重复字符摘要（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "39217103ee218f2aa2906444efbdd2d89eaaa77e186c88f024da4a7338ffb90b",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "reason": "协作一致性测试向量的重复字符 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "985a1914754abe9aae15f2e4e85fa46afefc875bce94773700ffef19c483a2e2",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "de287c5014fcd6fda579e92031e05ccd808bab2e0cdb0cf32808bda0b77f6d00",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/amoo-token-pairing-20261201/00-build/apk-sha256.txt",
+      "match": "4a616bc87fadbedd4a8f1e5218d8393f17a9dbecbe45c5a0b3b4d45963f7bd79",
+      "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/amoo-token-pairing-20261201/01-valid-token/result.json",
+      "match": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+      "reason": "验收证据中的 tokenFingerprint（指纹，非 token 明文）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/amoo-token-pairing-20261201/04-auto-renew-regression/result.json",
+      "match": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+      "reason": "验收证据中的 tokenFingerprint（指纹，非 token 明文）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/00-build/apk-sha256.txt",
+      "match": "fa3cb99492a3bf00ee1a384e3fd5cc9f0fb0cd30874d2dc4ff69def04c8589a6",
+      "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/01-pair/result.json",
+      "match": "ace4483c30ba8ad8cbfe716f1c6b516c45d1bc2887711a069fcbbba7f5fc82be",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/04-rate-limit/setup/01-pair/result.json",
+      "match": "3cddfb051afcc1eb2fe524f50a6b433a2b9a02341ccd1aab19fc7ef32e2db7ef",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/04-rate-limit/setup2/01-pair/result.json",
+      "match": "74492ac08dbd45be71052ba26b8fcb5374a11ae97f9eca4cc7be91e39ba74243",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/04-rate-limit/setup3/01-pair/result.json",
+      "match": "b01116f80af44feaa4485b920d287ca169ff3fbdd6963934128ed40bf9c8c7ff",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/05-overlap/setup/01-pair/result.json",
+      "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/07-final-smoke/01-pair/result.json",
+      "match": "aa7fa89d6ac2469ef2830d534bd5f948888981a243f4c258dc7f614d666444f4",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/07-final-smoke/status/result.json",
+      "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+      "reason": "验收证据中的 last_renew_pc（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/pc-cert-renew-20261201/status/result.json",
+      "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+      "reason": "验收证据中的 last_renew_pc（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/amoo-apk-local-socket-20261201/result.json",
+      "match": "a2b6c6a28cf8bb876812f2845fb8f71d5c06549acb58f07098c6d06f87c64cf3",
+      "reason": "长请求验收证据中的输出文件 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "docs/10_规范/registry/SOURCING-PROVENANCE.json",
+      "match": "c0f9b32aab95d70189fc22e3b7ef869dadd9169daf1becaf8e9ccaa27a5e925c",
+      "reason": "Apex bridge staged APK SHA-256（公开资产指纹，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooLegacyPackageMigrator.java",
+      "match": "8FF047E4F790D9030E00DD2712E592A5DD6685EF1164ED28318864E0B5427C5B",
+      "reason": "旧版 companion APK 签名证书 SHA-256（公开证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/amoo-single-apk-20261202/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据中的 APK 签名证书 SHA-256（公开证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/works/evidence/amoo-single-apk-20261202/03-apk.html",
+      "match": "BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812",
+      "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/privacyMasking.test.js",
+      "match": "sk-abcdefghijklmnopqrstuvwxyz",
+      "reason": "脱敏测试假 key（断言密钥形态被掩码，非真实凭据）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/privacyMasking.test.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "脱敏测试假 PEM 头（断言私钥块被掩码，非密钥材料）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "desktop/resources/model-catalog/commandcode.json",
+      "match": "08bd57a30ebc7e8c48432e0f07bb1391a77b0273a4336db3eeb15ac5fcf12a9f",
+      "reason": "随包分发的模型目录快照的内容哈希 catalogVersion（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/agentbus-stale-endpoint-20261203.html",
+      "match": "143204cef4b56ff26734d5c8fb82a70952285da5deff15d1c1a44fb5b5fc8624",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/amoo-keepalive-20261202/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/amoo-native-execution-20261203/02-device.html",
+      "match": "015c6e7d84fcc00a5c07453eb469b213274be75cdab4b2afc7649b76705a142b",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/amoo-native-execution-20261203/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/amoo-unified-entry-20261203/02-device.html",
+      "match": "c2a03390f42158c8dc3d6616ab32175f13ecc8393c769dc90dbc1aa48c2659d5",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/amoo-unified-entry-20261203/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/amoo-unified-entry-20261203/03-apk.html",
+      "match": "c2a03390f42158c8dc3d6616ab32175f13ecc8393c769dc90dbc1aa48c2659d5",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/chat-history-id-fix-20261203/02-device.html",
+      "match": "f65a7d4c3ba5ac5f86ed69a3ece35e89d5229c0776d86cf11af0212a76561311",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/chat-history-id-fix-20261203/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/chat-history-id-fix-20261203/03-apk.html",
+      "match": "c456ee3b96db2a033eb4dd5ac3f986a4a2bd7bb1e3559e355e7bd3ff867de84b",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/chat-history-id-fix-20261203/03-apk.html",
+      "match": "f65a7d4c3ba5ac5f86ed69a3ece35e89d5229c0776d86cf11af0212a76561311",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/pc-bridge-20261203.html",
+      "match": "143204cef4b56ff26734d5c8fb82a70952285da5deff15d1c1a44fb5b5fc8624",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/pc-bridge-20261203.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/works/evidence/pc-bridge-20261203.html",
+      "match": "d7b82c69ead30ebb6d7a9f35adb030a2425e3759d55ad4031ed3b596d858b29b",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "core/runtime/node/backend/src/services/apiTest/apiTestStore.test.js",
+      "match": "sk-1234567890abcdef",
+      "reason": "API 测试脱敏用例的假密钥夹具（验证 sk- 形态被遮掉）",
+      "until": "2027-12-21"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/cliErrorReporter.test.js",
+      "match": "sk-ABCD1234EFGH5678IJKL",
+      "reason": "CLI 错误脱敏测试的假 API key（断言完整 key 不出现在 reason 中）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/proxyServer.https.test.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "本地 HTTPS 代理测试夹具的 PEM 头（仅测试用途，无部署凭据）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/errorClassifier.test.js",
+      "match": "sk-abcdefghijklmnopqrstuvwx",
+      "reason": "错误分类器脱敏测试的假 OpenAI key（断言被掩码）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/services/errorClassifier.test.js",
+      "match": "ghp_1234567890abcdefghij1234",
+      "reason": "错误分类器脱敏测试的假 GitHub PAT（断言被掩码）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/runtime/node/backend/tests/tools/securityScan.test.js",
+      "match": "-----BEGIN RSA PRIVATE KEY-----",
+      "reason": "安全扫描器自测的假 PEM 头与 fakekeymaterial（验证 critical 命中）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "apk/khy-os-client-app/FEATURE-CHECKLIST.html",
+      "match": "99575A765AFA14505107EA7FFC8958F1788A01C79B8C1935379F37864F622E85",
+      "reason": "设备链路验收记录中的公开证书/构建 SHA-256 指纹（非私钥）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "apk/khy-os-client-app/FEATURE-CHECKLIST.html",
+      "match": "55992818a1be1de615c5ef792a58daad679716b717111f3b2166e0f5433dde38",
+      "reason": "设备链路验收记录中的公开 SHA-256 指纹（非私钥）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/runtime/node/backend/src/constants/serviceDefaults.js",
+      "match": "6653449d3fb9a286a22458757f2433e3aa158803eb30178ee69779c7294e318a",
+      "reason": "App 内置 PC 自签证书 SHA-256 pin（公开证书指纹，非私钥）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/runtime/substrate/platform/packages/core/src/contracts/device-link.js",
+      "match": "0f42892f3ee583b4b5e8b72be0aa4d083551ea8f36197e899881df6e593fdf85",
+      "reason": "设备配对契约共享测试向量的 ticketSha256Hex（公开测试向量，非密钥）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/works/data/khy/feedback/amoo-capability-demo-20261229/amoo-capabilities-demo.html",
+      "match": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "reason": "能力演示数据的 paramsHash（公开内容哈希，非密钥）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/works/data/khy/feedback/mobile-a11y-autopair-20261230/repro-after.txt",
+      "match": "3683d46623c31cffb5c3b42bb5d2f5ffccac841eed64b3669c559fed8f3998b6",
+      "reason": "真机复诊记录中的 Release APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-30"
+    },
+    {
+      "file": "core/works/data/khy/feedback/mobile-amoo-step-budget-20261230/repro-after.txt",
+      "match": "724e82a610ddca4c446125a0b28d4730eef19bf54ccb46c0792068841ab8fe2d",
+      "reason": "真机复诊记录中的 Release APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-30"
+    }
+  ],
+  "symlinks": []
+}

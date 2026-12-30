@@ -29,7 +29,7 @@
 > ① queryEngine 的 **V2 状态机已删除**,现为 legacy loop + 可选 harness 双路;
 > ② 全仓只有 **一个** `KHY_DEFER_TOOLS` defer 门,不存在复数 defer 门族;
 > ③ TUI 已切**官方 `ink` 包**(经 `inkRuntime.js` CJS 桥接),旧自研 Flux/VirtualScreen 已移除;
-> ④ 守卫是 **7 个** `scripts/check-*.js`,不止「三守卫」。以本文为准。
+> ④ 守卫是 **7 个** `core/scripts/check-*.js`,不止「三守卫」。以本文为准。
 
 ---
 
@@ -41,7 +41,7 @@ CC 分「入口分流 / 交互会话 / 查询编排 / 工具 / 治理」若干�
 - **交互会话层** `src/cli/`(`repl.js` + `tui/` + `router.js` + `handlers/`)。
 - **查询编排层** `src/services/queryEngine.js` → `src/services/toolUseLoop.js`。
 - **工具层** `src/tools/`(约定式自动发现,~90+ 工具)。
-- **治理层** `src/services/flagRegistry.js` + `serviceLifecyclePolicy.js` + `scripts/check-*.js`。
+- **治理层** `src/services/flagRegistry.js` + `serviceLifecyclePolicy.js` + `core/scripts/check-*.js`。
 
 深读:[DESIGN-ARCH-010] 核心架构、[DESIGN-ARCH-014] 模式图谱。
 
@@ -68,7 +68,7 @@ CC 强调「用工程化系统吸收复杂度」。khy 的具体承载是 **`ser
 谁按需惰性载入」显式化为**单一真源**,消除隐式散落:
 - `resident`(常驻,需 shutdown 取消)/ `startup-oneshot`(启动跑一次)/ `on-demand`(首用惰性,永不进同步冷启动)。
 - 注册表 `serviceLifecyclePolicy.js:14-17`(tier 定义)、`:55-186`(条目);主门 `KHY_LIFECYCLE_POLICY`(默认开,进 flagRegistry);
-  守卫 `scripts/check-lifecycle-policy.js` 防漂移。
+  守卫 `core/scripts/check-lifecycle-policy.js` 防漂移。
 
 深读:[DESIGN-ARCH-062] khyos 后台常驻与按需加载生命周期边界(本条的专篇)。
 
@@ -149,7 +149,7 @@ CC 的 REPL 闭环 = 提示 → 模型 → 工具调用 → 结果回灌 → 收
 CC 强调「扩展要能被治理:启用可控、执行可控」。khy 的治理三件套:
 - **启用治理:门控 + 登记** `src/services/flagRegistry.js`(`FLAGS` 表 `:65`;新 `KHY_*` 门**必须**登记,未登记保守放行 `:21`)。
   默认开、`=0/off/false/no` 时**逐字节**回退 legacy。
-- **执行治理:守卫**(**更正:7 个**,不止三个)`scripts/check-*.js` = `check-leaf-contract` / `check-agent-rules` /
+- **执行治理:守卫**(**更正:7 个**,不止三个)`core/scripts/check-*.js` = `check-leaf-contract` / `check-agent-rules` /
   `check-change-safety` / `check-flag-registry` / `check-lifecycle-policy` / `check-model-hardcoding` / `check-tool-contract`。
 - **生命周期治理** `serviceLifecyclePolicy.js` + `check-lifecycle-policy.js`(见 §1.5)。
 - **元数据新鲜度**:`.ai/`(MAP/CONTEXT/GUARDS)由 `khy metadata refresh` + git pre-commit 钩子确定性保鲜。
@@ -213,7 +213,7 @@ khy 把这条落成**工程约束**:提示词改动同样过守卫(`check-agent-
 - **微内核(C/MoonBit)**:仓库根 `kernel/`(`kernel/moonbit/lib/khy_kernel/main.mbt`、`Dockerfile.kernel-build`),
   插件 SDK `platform/packages/moonbit-plugin-sdk/khy_sys.mbt`;backend 内 wasm 模块 `wasm-context/`/`wasm-chain/`/
   `wasm-indicators/`。深读 [DESIGN-ARCH-007] 微内核-ipc-moonbit、[DESIGN-ARCH-008] moonbit-系统边界。
-- **后台任务(进程即调度单元)**:`src/services/backgroundTaskSpec.js`(纯叶子)+ `runtime/node/backend/scripts/task-runner.js`(分离执行
+- **后台任务(进程即调度单元)**:`src/services/backgroundTaskSpec.js`(纯叶子)+ `core/scripts/task-runner.js`(分离执行
   进程,`khy tasks run` 每任务一个 detached 子进程,关掉 REPL 也存活)+ `backgroundTaskLauncher.js`(launch/stop/
   tailLogs)+ 复用持久化 `src/tasks/largeTaskRuntimeStore.js` 状态机。这是 khy「让 Agent 拥有后台进程」的最新一块。
 - **守护进程(daemon)**:`src/services/daemonEntry.js`/`daemonManager.js`/`daemonSpawnLocation.js` + `cli/handlers/daemon.js`。
@@ -239,7 +239,7 @@ khy 把这条落成**工程约束**:提示词改动同样过守卫(`check-agent-
 | 工具面按角色裁剪 | `toolProfile`(minimal/coding/analysis/verification) | `src/tools/toolProfile.js` |
 | 查询循环 | `queryEngine`→`toolUseLoop`(V2 已移除) | `queryEngine.js:14-21/:241` |
 | 内置 Agent(Explore/Plan/General) | `src/agents/built-in/*` + `cliAgentRunner` 角色 | `agents/built-in/`、`cliAgentRunner.js` |
-| 扩展治理 | flagRegistry + 7 守卫 + lifecyclePolicy | `flagRegistry.js`、`scripts/check-*.js` |
+| 扩展治理 | flagRegistry + 7 守卫 + lifecyclePolicy | `flagRegistry.js`、`core/scripts/check-*.js` |
 | MCP/插件 | `services/mcp/` + `cli/plugins.js` | `plugins.js:37` |
 | Agent 即 OS | 内核 + 后台任务 + daemon + bridge + 编排 | `kernel/`、`backgroundTask*`、`bridge/` |
 

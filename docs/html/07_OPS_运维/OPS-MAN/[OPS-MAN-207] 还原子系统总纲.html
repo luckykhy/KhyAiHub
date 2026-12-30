@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-207] 还原子系统总纲.md -->
 <title>[OPS-MAN-207] 还原子系统总纲 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-207-还原子系统总纲">[OPS-MAN-207] 还原子系统总纲</a></li><li class="lvl-2"><a href="#0-一分钟导读-按意图分流">0. 一分钟导读（按意图分流）</a></li><li class="lvl-2"><a href="#1-五组全景">1. 五组全景</a></li><li class="lvl-2"><a href="#2-各组详情">2. 各组详情</a></li><li class="lvl-3"><a href="#组-1-离机渠道与安装后还原">组 1 · 离机渠道与安装后还原</a></li><li class="lvl-3"><a href="#组-2-方案合成-授权-应用-导航">组 2 · 方案合成 · 授权 · 应用 · 导航</a></li><li class="lvl-3"><a href="#组-3-三面镜子-矛盾检测-消解-收敛">组 3 · 三面镜子（矛盾检测 → 消解 → 收敛）</a></li><li class="lvl-3"><a href="#组-4-对账族">组 4 · 对账族</a></li><li class="lvl-3"><a href="#组-5-台账-轨迹-追索-探针">组 5 · 台账 · 轨迹 · 追索 · 探针</a></li><li class="lvl-2"><a href="#3-生成层-vs-手写层-关键边界">3. 生成层 vs 手写层（关键边界）</a></li><li class="lvl-2"><a href="#4-scope-裁决-依据-mgmt-std-008-2-2-重叠即违规">4. Scope 裁决（依据 `[MGMT-STD-008]` §2.2「重叠即违规」）</a></li><li class="lvl-2"><a href="#5-状态">5. 状态</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-207-还原子系统总纲">[OPS-MAN-207] 还原子系统总纲<a class="anchor" href="#ops-man-207-还原子系统总纲" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>定位</strong>：本文件是 <code>docs/07_OPS_运维/</code> 中<strong>还原子系统</strong>（restore）的唯一导航入口与 scope 裁决真源。<br>本族共 <strong>23 篇</strong>，分 5 组（§1–§2）；其中 <strong>18 篇由 <code>scripts/restore/*.js --gen-doc</code> 确定性生成</strong>、5 篇手写（§3）。<br><strong>硬约束（DR7）</strong>：18 篇生成文档的路径与编号被 <code>scripts/restore/*.js</code> 当作<strong>代码常量</strong>引用，<strong>禁止移动或重命名</strong>；本批次只加导航、不动路径。<br><strong>适用边界</strong>：只覆盖「离机还原」这一子系统的运维文档；还原实现代码见 <code>scripts/restore/</code>，还原运行时接线见 117/119/130。</p></blockquote>
+<blockquote><p><strong>定位</strong>：本文件是 <code>docs/07_OPS_运维/</code> 中<strong>还原子系统</strong>（restore）的唯一导航入口与 scope 裁决真源。<br>本族共 <strong>23 篇</strong>，分 5 组（§1–§2）；其中 <strong>18 篇由 <code>core/scripts/restore/*.js --gen-doc</code> 确定性生成</strong>、5 篇手写（§3）。<br><strong>硬约束（DR7）</strong>：18 篇生成文档的路径与编号被 <code>core/scripts/restore/*.js</code> 当作<strong>代码常量</strong>引用，<strong>禁止移动或重命名</strong>；本批次只加导航、不动路径。<br><strong>适用边界</strong>：只覆盖「离机还原」这一子系统的运维文档；还原实现代码见 <code>core/scripts/restore/</code>，还原运行时接线见 117/119/130。</p></blockquote>
 <h2 id="0-一分钟导读-按意图分流">0. 一分钟导读（按意图分流）<a class="anchor" href="#0-一分钟导读-按意图分流" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>你想做什么</th><th>直接读</th></tr></thead><tbody><tr><td><strong>新机器离机还原</strong>前自检</td><td><code>[OPS-MAN-078]</code> → <code>[OPS-MAN-068]</code></td></tr><tr><td>pip 装完怎么<strong>开全功能</strong></td><td><code>[OPS-MAN-037]</code></td></tr><tr><td>生成<strong>还原方案</strong>并授权执行</td><td><code>[OPS-MAN-075]</code> → <code>[OPS-MAN-084]</code> → <code>[OPS-MAN-090]</code></td></tr><tr><td>处理<strong>矛盾与冲突</strong></td><td><code>[OPS-MAN-076]</code>（检测）→ <code>[OPS-MAN-079]</code>（消解）→ <code>[OPS-MAN-082]</code>（收敛防循环）</td></tr><tr><td>查<strong>对账</strong>类（完整性/格式/来源/归档/解密）</td><td>§2 组 4，<code>095</code>/<code>105</code>/<code>107</code>/<code>108</code>/<code>110</code></td></tr><tr><td>查<strong>台账 / 轨迹 / 追索 / 探针</strong></td><td>§2 组 5，<code>088</code>/<code>086</code>/<code>085</code>/<code>113</code>/<code>114</code></td></tr><tr><td>改<strong>运行时接线</strong>层</td><td><code>[OPS-MAN-117]</code> / <code>[OPS-MAN-119]</code> / <code>[OPS-MAN-130]</code>（<strong>手写</strong>，非生成器产出）</td></tr></tbody></table>
 <h2 id="1-五组全景">1. 五组全景<a class="anchor" href="#1-五组全景" aria-label="锚点">#</a></h2>
@@ -46,7 +47,7 @@
 <h3 id="组-5-台账-轨迹-追索-探针">组 5 · 台账 · 轨迹 · 追索 · 探针<a class="anchor" href="#组-5-台账-轨迹-追索-探针" aria-label="锚点">#</a></h3>
 <ul><li><code>[OPS-MAN-088] 还原策略台账</code> — <strong>生成</strong>（<code>restore-ledger.js</code>）。</li><li><code>[OPS-MAN-086] 还原轨迹日志</code> — <strong>生成</strong>（<code>restore-trace.js</code>）。</li><li><code>[OPS-MAN-085] 还原补救追索</code> — <strong>生成</strong>（<code>restore-recourse.js</code>）。</li><li><code>[OPS-MAN-113] 还原字段效应探针（雅可比透镜）</code> — <strong>生成</strong>（<code>restore-effect-probe.js</code>）。</li><li><code>[OPS-MAN-114] 还原字段归属探针（label preservation）</code> — <strong>生成</strong>（<code>restore-field-attribution.js</code>）。</li></ul>
 <h2 id="3-生成层-vs-手写层-关键边界">3. 生成层 vs 手写层（关键边界）<a class="anchor" href="#3-生成层-vs-手写层-关键边界" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>层</th><th>篇数</th><th>特征</th><th>修改方式</th></tr></thead><tbody><tr><td><strong>生成层</strong></td><td>18</td><td>首行声明「由 <code>scripts/restore/*.js --gen-doc</code> 确定性生成，<strong>请勿手改</strong>」</td><td><strong>只能改生成器</strong>，再重跑 <code>--gen-doc</code>；手改会被下次生成覆盖</td></tr><tr><td><strong>手写层</strong></td><td>5</td><td><code>037</code> <code>078</code> <code>117</code> <code>119</code> <code>130</code></td><td>可直接编辑；已加「隶属」头</td></tr></tbody></table>
+<table><thead><tr><th>层</th><th>篇数</th><th>特征</th><th>修改方式</th></tr></thead><tbody><tr><td><strong>生成层</strong></td><td>18</td><td>首行声明「由 <code>core/scripts/restore/*.js --gen-doc</code> 确定性生成，<strong>请勿手改</strong>」</td><td><strong>只能改生成器</strong>，再重跑 <code>--gen-doc</code>；手改会被下次生成覆盖</td></tr><tr><td><strong>手写层</strong></td><td>5</td><td><code>037</code> <code>078</code> <code>117</code> <code>119</code> <code>130</code></td><td>可直接编辑；已加「隶属」头</td></tr></tbody></table>
 <p><strong>生成器 → 文档映射</strong>（改哪篇就跑哪个脚本）：</p>
 <table><thead><tr><th>脚本</th><th>文档</th></tr></thead><tbody><tr><td><code>restore-check.js</code></td><td><code>068</code></td></tr><tr><td><code>restore-plan.js</code></td><td><code>075</code></td></tr><tr><td><code>restore-conflicts.js</code></td><td><code>076</code></td></tr><tr><td><code>restore-resolve.js</code></td><td><code>079</code></td></tr><tr><td><code>restore-converge.js</code></td><td><code>082</code></td></tr><tr><td><code>restore-authorize.js</code></td><td><code>084</code></td></tr><tr><td><code>restore-recourse.js</code></td><td><code>085</code></td></tr><tr><td><code>restore-trace.js</code></td><td><code>086</code></td></tr><tr><td><code>restore-ledger.js</code></td><td><code>088</code></td></tr><tr><td><code>restore-apply.js</code></td><td><code>089</code></td></tr><tr><td><code>restore-navigate.js</code></td><td><code>090</code></td></tr><tr><td><code>restore-verify-complete.js</code></td><td><code>095</code></td></tr><tr><td><code>restore-check-format.js</code></td><td><code>105</code></td></tr><tr><td><code>restore-provenance.js</code></td><td><code>107</code></td></tr><tr><td><code>restore-check-archive.js</code></td><td><code>108</code></td></tr><tr><td><code>restore-check-crypto.js</code></td><td><code>110</code></td></tr><tr><td><code>restore-effect-probe.js</code></td><td><code>113</code></td></tr><tr><td><code>restore-field-attribution.js</code></td><td><code>114</code></td></tr></tbody></table>
 <h2 id="4-scope-裁决-依据-mgmt-std-008-2-2-重叠即违规">4. Scope 裁决（依据 <code>[MGMT-STD-008]</code> §2.2「重叠即违规」）<a class="anchor" href="#4-scope-裁决-依据-mgmt-std-008-2-2-重叠即违规" aria-label="锚点">#</a></h2>
@@ -57,7 +58,7 @@
 <p><em>本总纲由 <code>[MGMT-PLAN-009] 文档精简与结构化整理方案</code> B4a 批次产出。</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-206] 工作树清洁方案.html"><div class="dir">← 上一篇</div><div class="ttl">khy-os 工作树清洁方案</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-208] OCR 兜底族总纲.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-208] OCR 兜底族总纲</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

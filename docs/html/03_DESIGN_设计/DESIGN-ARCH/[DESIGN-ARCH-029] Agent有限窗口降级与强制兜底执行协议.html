@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-029] Agent有限窗口降级与强制兜底执行协议.md -->
 <title>DESIGN-ARCH-029 · Agent「有限窗口降级与强制兜底」执行协议 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -95,7 +96,7 @@ intentTrees.js                   内置 fetch-web-content 树（WebBrowser→Web
 <ul><li>树深硬上限 / 第 4 Plan 抛错 / maxRetry 写死 / 空树拒建。</li><li>死循环判死 / <code>changed</code> 仅签名变化放行 / 签名与键序无关。</li><li>归类：http-403 不可瞬态重试、timeout 可、missing-dependency 抽依赖名。</li><li>预算：低于地板立即熔断且<strong>零真实调用</strong>、剩余不足熔断。</li><li><strong>端到端（核心验收）</strong>：模拟获取网页连续失败 → 恰 3 步停止、<code>tree-exhausted</code>、三工具各打一次、<strong>无重复签名（无死循环）</strong>、兜底 JSON 字段齐全带残料与建议、两次降级均注入&quot;禁止道歉/剩余预算&quot;上下文。</li><li>首个 Plan 成功即返回不多打一枪；同类错误无修复时每 Plan 只打一次。</li><li>max_retry=1：repair 真改参数→重试成功；repair 没真改→拒绝重试。</li><li>兜底防呆：空 attempted 补合成记录、挑最长残料、missing-dependency 给装依赖建议。</li><li>门面：未知意图返回兜底而非抛错、makeToolRunner 透传元数据、getIntentTree 返回内置树。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-028] Agent通信防御-零静默失败与精准归因.html"><div class="dir">← 上一篇</div><div class="ttl">DESIGN-ARCH-028 · Agent 通信防御：零静默失败与精准归因</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-030] 源端构建-目标机自愈运行.html"><div class="dir">下一篇 →</div><div class="ttl">DESIGN-ARCH-030 · 源端构建 + 目标机自愈运行（跨平台 pip 依赖带进度自愈）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

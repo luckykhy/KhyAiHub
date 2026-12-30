@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-RPT-014] khy-qwen-差距修复清单.md -->
 <title>KHY 与 qwen-code 差距修复清单（执行版） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -92,7 +93,7 @@ khy gateway model</code></pre>
 <p>验收标准：</p>
 <ol><li>AI 运行时路径中不出现孤立的含糊状态行。</li><li>等待期间进度数字/时间持续更新。</li><li>混合适配器产生带来源标签的状态行。</li></ol>
 <p>验证：</p>
-<pre><code class="language-bash">node scripts/check-agent-rules.js --changed</code></pre>
+<pre><code class="language-bash">node core/scripts/check-agent-rules.js --changed</code></pre>
 <p>手动：</p>
 <ol><li>触发一个短任务和一个长任务；验证状态清晰度与推进情况。</li></ol>
 <h2 id="3-第-2-周-p1-能力与可运维性">3. 第 2 周（P1 能力与可运维性）<a class="anchor" href="#3-第-2-周-p1-能力与可运维性" aria-label="锚点">#</a></h2>
@@ -144,14 +145,14 @@ khy gateway model</code></pre>
 <p>目标：</p>
 <ul><li>将近期事故模式转化为强制回归检查。</li></ul>
 <p>待修改文件：</p>
-<ul><li><code>backend/tests/gatewayModelSelection.strictProbe.test.js</code></li><li><code>backend/tests/toolUseLoop.appLaunchRecovery.test.js</code></li><li><code>backend/tests/toolCalling.shellForkClassify.test.js</code></li><li><code>backend/tests/aiGateway.stability.regressions.test.js</code></li><li><code>scripts/check-agent-rules.js</code></li></ul>
+<ul><li><code>backend/tests/gatewayModelSelection.strictProbe.test.js</code></li><li><code>backend/tests/toolUseLoop.appLaunchRecovery.test.js</code></li><li><code>backend/tests/toolCalling.shellForkClassify.test.js</code></li><li><code>backend/tests/aiGateway.stability.regressions.test.js</code></li><li><code>core/scripts/check-agent-rules.js</code></li></ul>
 <p>实现：</p>
 <ol><li>添加首次运行 <code>/model</code> 一致性场景。</li><li>添加 executor-unavailable + open_app 自动恢复场景。</li><li>添加长时间运行的活跃任务超时不强杀场景。</li><li>在 CI 中对变更文件强制执行检查脚本。</li></ol>
 <p>验收标准：</p>
 <ol><li>新回归可在本地复现，并在 CI 中被捕获。</li><li>P0 场景成为发布门禁。</li></ol>
 <p>验证：</p>
 <pre><code class="language-bash"><span class="hljs-built_in">cd</span> backend &amp;&amp; npm <span class="hljs-built_in">test</span> -- gatewayModelSelection.strictProbe.test.js toolUseLoop.appLaunchRecovery.test.js toolCalling.shellForkClassify.test.js aiGateway.stability.regressions.test.js
-node scripts/check-agent-rules.js --changed</code></pre>
+node core/scripts/check-agent-rules.js --changed</code></pre>
 <h2 id="4-交付与签收">4. 交付与签收<a class="anchor" href="#4-交付与签收" aria-label="锚点">#</a></h2>
 <p>发布门禁：</p>
 <ol><li>所有 P0 项均通过验收标准与验证命令。</li><li>变更文件中不引入新的硬编码端点/路径违规。</li><li>超时行为在至少一个长时间活跃任务和一个真正空闲停滞任务上得到验证。</li></ol>
@@ -159,7 +160,7 @@ node scripts/check-agent-rules.js --changed</code></pre>
 <ol><li>每一项需附带 PR 链接 + 测试证据 + 前后对比的 CLI 输出记录。</li><li>任何未通过的验收检查都必须重新打开对应的清单项。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-013] cc-对标-第六轮-2026-05-26.html"><div class="dir">← 上一篇</div><div class="ttl">KHY → Claude Code 对标第六轮：结构性修复报告 (2026-05-26)</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-015] khy-ux-交互对标.html"><div class="dir">下一篇 →</div><div class="ttl">KHY OS 交互模式对标分析与优化路线图</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

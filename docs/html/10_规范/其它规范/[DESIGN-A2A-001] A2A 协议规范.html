@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-A2A-001] A2A 协议规范.md -->
 <title>[DESIGN-A2A-001] A2A 协议规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -44,7 +45,7 @@
 <h3 id="0-2-历史错误命名-实现中零存在-勿使用">0.2 历史错误命名（<strong>实现中零存在，勿使用</strong>）<a class="anchor" href="#0-2-历史错误命名-实现中零存在-勿使用" aria-label="锚点">#</a></h3>
 <p>下表左列是本文档早期版本与 <code>[DESIGN-ARCH-073]</code> 中曾出现的写法。实测全仓<strong>只出现在<br>文档里</strong>，代码中从未实现过 —— 它们属设计草案遗留，继续保留只会让外部读者以为<br>存在这样一套 API。</p>
 <table><thead><tr><th>历史错误命名</th><th>实际应为</th><th>说明</th></tr></thead><tbody><tr><td><code>a2a.discovery.register</code></td><td><code>agent.spawn</code></td><td>私有方言没有「注册/发现」概念，只有起停 agent</td></tr><tr><td><code>a2a.discovery.query</code></td><td>（无对应）</td><td>私有方言无服务发现；能力查询走内存注册表</td></tr><tr><td><code>a2a.discovery.unregister</code></td><td><code>agent.kill</code></td><td>—</td></tr><tr><td><code>a2a.capability.query</code></td><td>（无对应）</td><td>—</td></tr><tr><td><code>a2a.capability.invoke</code></td><td><code>tool.invoke</code></td><td>—</td></tr><tr><td><code>a2a.task.create</code></td><td><code>task.submit</code></td><td>—</td></tr><tr><td><code>a2a.task.status</code></td><td><code>task.progress</code></td><td>—</td></tr><tr><td><code>a2a.task.cancel</code></td><td><code>agent.kill</code></td><td>私有方言无协议级任务取消</td></tr><tr><td><code>a2a.status.update</code></td><td><code>agent.status</code></td><td>—</td></tr><tr><td><code>a2a.status.subscribe</code></td><td>（无对应）</td><td>私有方言无订阅机制，靠事件总线</td></tr></tbody></table>
-<p><strong>处置</strong>：本文档第 4 节的标题沿用了上表左列的写法，<strong>请以本节为准</strong>；<br>第 4 节保留是为记录设计演进过程，不代表存在该 API。<br>命名纪律由 <code>[DESIGN-NAM-002]</code> §2（NAM-A2A-1）与<br><code>scripts/ci/check-protocol-naming.js</code> 机器强制。</p>
+<p><strong>处置</strong>：本文档第 4 节的标题沿用了上表左列的写法，<strong>请以本节为准</strong>；<br>第 4 节保留是为记录设计演进过程，不代表存在该 API。<br>命名纪律由 <code>[DESIGN-NAM-002]</code> §2（NAM-A2A-1）与<br><code>core/scripts/ci/check-protocol-naming.js</code> 机器强制。</p>
 <hr>
 <blockquote><p>本文档定义 khy-os 智能体间通信的 A2A (Agent-to-Agent) 协议规范。</p></blockquote>
 <hr>
@@ -141,7 +142,7 @@
 <table><thead><tr><th>错误码</th><th>名称</th><th>说明</th></tr></thead><tbody><tr><td>-32700</td><td>Parse Error</td><td>JSON 解析错误</td></tr><tr><td>-32600</td><td>Invalid Request</td><td>无效请求</td></tr><tr><td>-32601</td><td>Method Not Found</td><td>方法不存在</td></tr><tr><td>-32602</td><td>Invalid Params</td><td>无效参数</td></tr><tr><td>-32603</td><td>Internal Error</td><td>内部错误</td></tr><tr><td>-32000</td><td>Agent Not Found</td><td>智能体不存在</td></tr><tr><td>-32001</td><td>Capability Not Available</td><td>能力不可用</td></tr><tr><td>-32002</td><td>Task Rejected</td><td>任务被拒绝</td></tr><tr><td>-32003</td><td>Authentication Failed</td><td>认证失败</td></tr><tr><td>-32004</td><td>Authorization Failed</td><td>授权失败</td></tr><tr><td>-32005</td><td>Rate Limited</td><td>请求限流</td></tr><tr><td>-32006</td><td>Timeout</td><td>请求超时</td></tr></tbody></table>
 <hr>
 <h2 id="4-核心方法定义">4. 核心方法定义<a class="anchor" href="#4-核心方法定义" aria-label="锚点">#</a></h2>
-<blockquote><p>⚠ <strong>本节方法名已废弃。</strong> 下列方法名是早期设计草案的写法，<strong>实现中零存在</strong><br>（实测全仓只出现在文档里）。实际存在的方法集与逐条对照见 <strong>§0 方法集更正表</strong>。<br>本节保留仅为记录设计演进过程 —— 请勿据此处对接，也不要在新代码/新文档里引用这些名字。<br>命名纪律由 <code>[DESIGN-NAM-002]</code> NAM-A2A-1 与 <code>scripts/ci/check-protocol-naming.js</code> 强制。</p></blockquote>
+<blockquote><p>⚠ <strong>本节方法名已废弃。</strong> 下列方法名是早期设计草案的写法，<strong>实现中零存在</strong><br>（实测全仓只出现在文档里）。实际存在的方法集与逐条对照见 <strong>§0 方法集更正表</strong>。<br>本节保留仅为记录设计演进过程 —— 请勿据此处对接，也不要在新代码/新文档里引用这些名字。<br>命名纪律由 <code>[DESIGN-NAM-002]</code> NAM-A2A-1 与 <code>core/scripts/ci/check-protocol-naming.js</code> 强制。</p></blockquote>
 <h3 id="4-1-发现类方法-discovery">4.1 发现类方法 (Discovery)<a class="anchor" href="#4-1-发现类方法-discovery" aria-label="锚点">#</a></h3>
 <h4 id="4-1-1-智能体注册">4.1.1 智能体注册<a class="anchor" href="#4-1-1-智能体注册" aria-label="锚点">#</a></h4>
 <p><strong>方法</strong>：<code>a2a.discovery.register</code></p>
@@ -708,7 +709,7 @@
 <p><em>本规范由 khy-os 架构团队维护</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-A11Y-001] 可访问性规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-A11Y-001] 可访问性规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-A2A-002] A2A 标准协议适配规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-A2A-002] A2A 标准协议适配规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -216,8 +216,8 @@ npx jest tests/gatewayModelListTruth.wiring.test.js --runInBand
 npx jest tests/gatewayModelSelection.strictProbe.test.js --runInBand
 
 # 工程守卫
-node scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/modelListTruth.js
-node scripts/ci/check-flag-registry.js
+node core/scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/modelListTruth.js
+node core/scripts/ci/check-flag-registry.js
 npm run check:model-list-truth        # 绕开咽喉点的直连 / 未打标的静态目录
 ```
 

@@ -1,13 +1,13 @@
 
 <!-- IMPL-STATUS: done -->
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-006 自举：本文所述机制已实现 -->
-> **标记依据**：本文规范的是 scripts/ci/check-doc-claims.js，该脚本已落地并接入 ruleguard（DOCS-006 / doc-claims-guard / S1 观察者），反向验证通过（注入端点 8→9）。
+> **标记依据**：本文规范的是 core/scripts/ci/check-doc-claims.js，该脚本已落地并接入 ruleguard（DOCS-006 / doc-claims-guard / S1 观察者），反向验证通过（注入端点 8→9）。
 
 <!-- DOCS-CLAIMS-EXEMPT: 本文以「失效端点」为题材举例，文中出现的旧端点是反例而非当前契约 -->
 # [DESIGN-DOC-005] 文档可执行主张校验规范
 
 > **规则 ID**：`DOCS-006`　**域**：DOCS　**门档**：pr　**优先级**：P1
-> **执行面**：`scripts/ci/check-doc-claims.js`（S1 观察者，恒 exit 0）
+> **执行面**：`core/scripts/ci/check-doc-claims.js`（S1 观察者，恒 exit 0）
 > **本文是语义真源**；机器可读登记在 `docs/10_规范/registry/RULES-REGISTRY.json`
 > 与 `docs/10_规范/registry/FEATURE-OWNERSHIP.json`。
 >
@@ -106,7 +106,7 @@
 ## 五、落地阶段与升阶
 
 `STAGE = 'S1'`：观察者，只记录不阻断、恒 exit 0（`[DESIGN-PROCESS-002]` PP-1）。
-升阶须同时改三处：`scripts/ci/check-doc-claims.js` 的 `STAGE`、
+升阶须同时改三处：`core/scripts/ci/check-doc-claims.js` 的 `STAGE`、
 `RULES-REGISTRY.json` 中 `DOCS-006` 的 `severity`、`FEATURE-OWNERSHIP.json`
 中 `doc-claims-guard` 的 `stage`。一次一阶（PP-6），**由人决定**。
 
@@ -121,5 +121,5 @@
 npm run check:doc-claims        # 人读摘要（恒 exit 0）
 npm run check:doc-claims:json   # 机读
 npm run check:doc-claims:list   # 全量端点主张清单
-node scripts/ci/check-doc-claims.js --list=code-path-lead   # 路径类线索（不作判定）
+node core/scripts/ci/check-doc-claims.js --list=code-path-lead   # 路径类线索（不作判定）
 ```

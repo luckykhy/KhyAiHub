@@ -1,0 +1,26 @@
+{
+  "_note": "功能单元清单（[RESEARCH-018] §2.3 模板第 3 件 / 5-3-1 §3）。执行器 core/scripts/ci/check-repo-layout.js 的 entry-buffer 规则读本文件的 domain / mayDependOn / lifecycle.stage 四个字段，其余字段是给人读的。",
+  "name": "chatOrganizer",
+  "domain": "D2",
+  "mayDependOn": ["D2", "D3"],
+  "_mayDependOn_note": "纯本地规则单元：只读会话元数据/消息与项目数据家，不依赖网络、模型或任何外部服务。",
+  "fanIn": 1,
+  "fanInEvidence": [
+    "desktop/src/main/chatOrganizer.ts"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-15",
+    "provenance": "recorded-at-creation",
+    "_stage_note": "staged：智能整理（测试短语/指纹/评分/重复分组/保护策略）按新单元登记；规则阈值仍需真实历史数据复核后再评估是否晋级。"
+  },
+  "contract": {
+    "purpose": "历史会话的本地智能整理：测试短语词典、SHA-256/SimHash/Jaccard 指纹、加权评分分类、重复分组、归档/撤销保护策略。",
+    "ioOwner": "只读 sessionPersistence 的会话元数据与 JSONL；状态文件落在项目数据家 organizer/（撤销日志、指纹缓存、上次扫描）经 utils/dataHome 解析。",
+    "gates": "零 AI / 零 Token / 零外部请求；扫描只产出建议；永久删除仅允许已归档或已标记 API 测试的会话；收藏/置顶/重要强制保护。",
+    "coverage_note": "单元测试在 desktop/tests/chatOrganizer.test.cjs（规则、归档、撤销、性能、零网络静态检查）。"
+  },
+  "tests": [
+    "desktop/tests/chatOrganizer.test.cjs"
+  ]
+}

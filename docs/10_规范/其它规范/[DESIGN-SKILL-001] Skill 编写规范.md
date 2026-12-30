@@ -24,7 +24,7 @@
 
 | # | 必须 / 禁止 | 判据 |
 | --- | --- | --- |
-| SK-1 | **description 必须四段式**，且触发短语必须落在**前 60 字符**内 | 见 §2 模板；`scripts/ci/check-skill-triggers.js` |
+| SK-1 | **description 必须四段式**，且触发短语必须落在**前 60 字符**内 | 见 §2 模板；`core/scripts/ci/check-skill-triggers.js` |
 | SK-2 | description **不得超过 1024 字符** | 实测本仓 43 个 manifest，最长 485（`interview-me`），平均 167 |
 | SK-3 | **必须写 `when_to_use`**；不写即视为未完成 | 实测 **16/43** 已填，缺口 27 个 |
 | SK-4 | `when_to_use` **不得超过 120 字符** | 渲染层在此截断（`skills/index.js` 的 `hintLen`） |
@@ -137,7 +137,7 @@ charBudget = clamp(1% × contextWindowTokens × 4, 500, 8000)     constants/prom
 
 | 红线 | 守卫 | 状态 |
 | --- | --- | --- |
-| SK-1 / SK-2 / SK-3 / SK-4 / SK-8 | `scripts/ci/check-skill-triggers.js` | **待建**（`[DESIGN-ARCH-121]` §K-08） |
+| SK-1 / SK-2 / SK-3 / SK-4 / SK-8 | `core/scripts/ci/check-skill-triggers.js` | **待建**（`[DESIGN-ARCH-121]` §K-08） |
 | SK-5 / SK-6 / SK-7 | 无自动守卫，评审 checklist | 待工具化 |
 | SK-9 | 无自动守卫 | 待工具化 |
 

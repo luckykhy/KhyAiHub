@@ -1,7 +1,7 @@
 # [OPS-MAN-075] Agent 还原方案合成器
 
-> 本文件由 `scripts/restore-plan.js --gen-doc` 确定性生成，请勿手改；
-> 策略改在 `scripts/lib/agentRestorePlan.js` 的 `_CONCERN_POLICY`，再重新生成。
+> 本文件由 `core/scripts/restore-plan.js --gen-doc` 确定性生成，请勿手改；
+> 策略改在 `core/scripts/lib/agentRestorePlan.js` 的 `_CONCERN_POLICY`，再重新生成。
 
 ## 这份方案是干什么的
 
@@ -16,8 +16,8 @@ khyos 已有三面独立自检镜子，各照一角：
 读它就知道：哪些步骤它**可以自己幂等执行**，到哪一步**必须停下交给人**。
 
 ```bash
-node scripts/restore-plan.js            # 人读
-node scripts/restore-plan.js --json     # landing agent 直接消费
+node core/scripts/restore-plan.js            # 人读
+node core/scripts/restore-plan.js --json     # landing agent 直接消费
 ```
 
 ## autonomy 判据（agent 创新点）
@@ -43,7 +43,7 @@ node scripts/restore-plan.js --json     # landing agent 直接消费
 | 45 | `heal-markers` | 水合残留标记 / 断链需修复 | AGENT 可自动 | `npm run doctor:hydration` | `shared-link-broken`、`splitbrain-marker` |
 | 50 | `version-sync` | pip / npm / backend 版本不一致 | AGENT 可自动 | `khy --version` | `versions-drift` |
 | 60 | `tar-tool` | 系统 tar 解包工具缺失 | HUMAN 需人工 | `tar --version` | `tar-missing` |
-| 65 | `writable-install` | 安装目录不可写 | HUMAN 需人工 | `node scripts/restore/restore-check.js` | `install-readonly` |
+| 65 | `writable-install` | 安装目录不可写 | HUMAN 需人工 | `node core/scripts/restore/restore-check.js` | `install-readonly` |
 | 70 | `channel-redundancy` | 仅装了单条离机渠道 | HUMAN 需人工 | `khy --version` | `single-channel` |
 | 80 | `optional` | 可选组件降级 | AGENT 可自动 | `npm run doctor:hydration` | `optional-degraded` |
 

@@ -223,10 +223,10 @@ aliases     string[]    // 与 User.aliases 镜像；离线登录仍按 username
 ### 6.4 体检脚本
 
 ```text
-[ ] node scripts/ci/check-agent-rules.js  全绿
-[ ] node scripts/ci/check-version-sync.js  全绿
-[ ] node scripts/ci/check-gov-rules.js     全绿
-[ ] node scripts/ci/check-repo-layout.js   全绿
+[ ] node core/scripts/ci/check-agent-rules.js  全绿
+[ ] node core/scripts/ci/check-version-sync.js  全绿
+[ ] node core/scripts/ci/check-gov-rules.js     全绿
+[ ] node core/scripts/ci/check-repo-layout.js   全绿
 [ ] node --check 改过的所有 .js / .ts      零错
 ```
 

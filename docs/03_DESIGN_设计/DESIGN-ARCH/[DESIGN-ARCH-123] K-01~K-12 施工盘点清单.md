@@ -162,18 +162,18 @@ K-02 的 `maxDescLen = 62` 精算值**需重新计算**——但这反而降低�
 
 | 编号 | 落点 | 落点状态 | 巨石 | 改动量 | 门禁风险 |
 | --- | --- | --- | --- | --- | --- |
-| K-03 S1 | 新建 `.khy/hooks.json` + `scripts/hooks/`（**目录不存在**） | | — | 新文件 | `KHY_HOOKS_*` 无已注册 flag，需新增 |
+| K-03 S1 | 新建 `.khy/hooks.json` + `core/scripts/hooks/`（**目录不存在**） | | — | 新文件 | `KHY_HOOKS_*` 无已注册 flag，需新增 |
 | K-02 | `services/backend/src/skills/index.js`（**798 行**） | 字段已有，**渲染层未过滤** | — | +10~20 行 | 低 |
 | K-12(b) | `toolCallingPermissions.js`（**973 行**） | | — | +30~60 行 | 低 |
 | K-01 | 新建 `.khy/rules/` + 选取器（`domain/extensions/` 新子目录） | 无目录、无读取逻辑 | — | 新文件 + 接入 | 低 |
-| K-08 | 新建 `scripts/ci/check-skill-triggers.js` + 6 个测试集 | | — | 新文件 | 建议**不进三守卫**（概率性） |
+| K-08 | 新建 `core/scripts/ci/check-skill-triggers.js` + 6 个测试集 | | — | 新文件 | 建议**不进三守卫**（概率性） |
 
 ### 第三轮（高风险，4 条）
 
 | 编号 | 落点 | 落点状态 | 巨石 | 改动量 | 门禁风险 |
 | --- | --- | --- | --- | --- | --- |
 | K-07 | `.khy/agents/`（空）+ `~/.khy/agents/`（空） | **加载器/校验/调用链全具备** | — | 放文件 + 格式裁决 | **中**（原判「高」偏保守） |
-| K-03 S2 | `scripts/hooks/protect-secrets.js` 等 | | — | 新文件 | 需 S1 样本量毕业 |
+| K-03 S2 | `core/scripts/hooks/protect-secrets.js` 等 | | — | 新文件 | 需 S1 样本量毕业 |
 | K-10 | `toolUseLoopCore.js` | | ⚠ **12,105 行** | 受 R2b 约束 | **高**——须抽叶子 |
 | K-06(c) | `AGENTS.md`（**796 行**）拆分 | | — | 大 | 需 K-01 稳定后 |
 
@@ -230,19 +230,19 @@ git status --short -- <本次落点文件...>
 git diff -- <本次落点文件...>
 
 # 1. 施工前基线（巨石 / R1 / R2b / R3）
-node services/backend/scripts/archDebtScan.js --changed
+node services/backend/core/scripts/archDebtScan.js --changed
 #    ⚠ 实测 --changed 会把全仓 3486 个并行改动算进来，
 #       报「改动且已扫描的 src/**.js: 0 个」而无法给基线。
 #       并行改动期请改用定向方式复核巨石体积。
 
 # 2. 三守卫（定向传文件，避免被并行改动淹没）
-node scripts/ci/check-change-safety.js <本次改动文件...>
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-change-safety.js <本次改动文件...>
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-repo-layout.js
 
 # 3. 文档类改动追加
-node scripts/docs/build_docs_site.js
-node scripts/docs/verify_docs_site.js
+node core/scripts/docs/build_docs_site.js
+node core/scripts/docs/verify_docs_site.js
 ```
 
 ## 四、回滚路径
@@ -336,7 +336,7 @@ cp -r .khy/{skills,agents,permissions.json,settings.json} .khy/backups/2026-09-1
 | `check-change-safety.js`（定向 7 文件） | **no safety findings** |
 | `check-gov-rules.js` | 通过（含 GOV-TOOL-006 规则登记表） |
 | `check-rules-registry.js` | 通过（含 TOOLING-008 规则卡逐字节一致） |
-| `check-agent-rules.js --changed` | 本次文件 **0 命中**（唯一 error 在 `apps/khyos-desktop/package.json`，他人改动） |
+| `check-agent-rules.js --changed` | 本次文件 **0 命中**（唯一 error 在 `desktop/package.json`，他人改动） |
 | `docs:build` + `verify_docs_site` | **1039 页 / 全部通过**（较上轮 +6） |
 | `check-repo-layout.js` | 4 条 error **全部归属他人并行改动**（`NIGHTSHIFT.md` / `tmp-cmp/` / `MGMT-RPT-031`） |
 | 格式复检（6 文档） | **CR=0 干净 LF**（除 `00_INDEX_规范-总目录.md` 本就是 CRLF、未改其行尾）、围栏偶数配对、新增行无超宽 |

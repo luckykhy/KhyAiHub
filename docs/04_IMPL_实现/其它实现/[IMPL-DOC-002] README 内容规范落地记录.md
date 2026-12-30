@@ -36,11 +36,11 @@
 |---|---|---|
 | T0 仓库入口 | 1 | `README.md`（290 行，本轮修订前） |
 | T1 部署单元 | 9 | `apps/ai-frontend`、`services/backend`、`software/khyquant/frontend`、`kernel`、`tools/deepseek-eyes`、`extensions/tools/khy-markdown` … |
-| T2 内部模块 | 26 | `scripts/*`、`extensions/scripts/khy-desktop-rd/**`、`services/backend/src/contracts/**` … |
+| T2 内部模块 | 26 | `core/scripts/*`、`extensions/core/scripts/khy-desktop-rd/**`、`services/backend/src/contracts/**` … |
 
 同时发现 2 个**命名违规**与 2 个**孪生件孤儿**（即 `[DESIGN-DOC-003]` §1.5 与 §1.1 的存量）：
 
-- `kernel/bridge/README-联调.md`、`scripts/release/README-runtime-placement.md` ——
+- `kernel/bridge/README-联调.md`、`core/scripts/release/README-runtime-placement.md` ——
   不匹配 `README_VARIANT_RE = /^README(?:\.[A-Za-z-]+)?\.md$/`（连字符后接 CJK / 英文词均不匹配）；
 - `apps/khy-mobile/README.html`、`apps/khy-mobile/release/README.html` —— 有 `.html` 无同名 `.md`。
 
@@ -58,7 +58,7 @@
 | 5 | 「Node.js ≥ 20」 | `engines: ">=20.18.1"` | `services/backend/package.json` 的 `engines.node` |
 
 > **本表的教训**：初版本表写的是行号（`serviceDefaults.js:89,99`、`check-repo-layout.js:117,128`）。
-> 编写过程中 `scripts/ci/check-repo-layout.js` 被并发改动，`README_VARIANT_RE` 从第 128 行
+> 编写过程中 `core/scripts/ci/check-repo-layout.js` 被并发改动，`README_VARIANT_RE` 从第 128 行
 > 移到第 136 行，初版引用当场失准 —— **连「记录漂移」的表格自己都在漂移**。
 > 已全部改为符号名。这直接催生了 `[DESIGN-DOC-003]` §1.2 的「给符号名，不给行号」红线。
 
@@ -110,11 +110,11 @@
 | `services/backend/wasm-indicators` | 无 | T2 | ✓ 上层单元的子目录 |
 | `kernel` | `Makefile` | T1 | ✓ 可独立构建并 QEMU 引导 |
 | `tools/deepseek-eyes` | `pyproject.toml` | T1 | ✓ 独立 MCP 服务 |
-| `scripts`、`scripts/frontend`、`scripts/release/publish` | 无 | T2 | ✓ 工程脚本目录 |
+| `scripts`、`core/scripts/frontend`、`core/scripts/release/publish` | 无 | T2 | ✓ 工程脚本目录 |
 | `platform/delivery` | 无 | T2 | ✓ 只是**下限低**，其 README 已远超 T2 要求（A3 允许） |
 | `packaging/modules` | 无 | T2 | ✓ 清单目录 |
 | `extensions/tools/khy-markdown` | `package.json` | T1 | ✓ 含独立安装与 CLI |
-| `extensions/scripts/khy-desktop-rd` | 无 | T2 | ✓ 调研档案 |
+| `extensions/core/scripts/khy-desktop-rd` | 无 | T2 | ✓ 调研档案 |
 | `.github/rulesets`、`.opencode` | 无 | T2 | ✓ 配置目录 |
 
 **为什么不用「目录深度」或「手工登记档位」**：深度无法区分
@@ -151,7 +151,7 @@ grep -n "BACKEND_PORT\|WEB_FRONTEND_PORT" services/backend/src/constants/service
 grep -n "AI_FRONTEND_PORT" apps/ai-frontend/vite.config.js
 node -e "console.log(Object.keys(require('./package.json').scripts).includes('dev'))"  # → false（根无 dev）
 grep -n '"node"' services/backend/package.json                    # engines.node 真值
-grep -n "VERSION_GROUPS" -A 30 scripts/ci/check-version-sync.js   # 三轨道 9 源
+grep -n "VERSION_GROUPS" -A 30 core/scripts/ci/check-version-sync.js   # 三轨道 9 源
 ```
 
 ### 5.3 场景矩阵（供 §6 执行器落地时作回归基准）
@@ -176,7 +176,7 @@ grep -n "VERSION_GROUPS" -A 30 scripts/ci/check-version-sync.js   # 三轨道 9 
 
 ## 6. 执行器接线设计（未落地）
 
-拟新增 `scripts/ci/check-readme.js`。**必须复用而非重写**的部分：
+拟新增 `core/scripts/ci/check-readme.js`。**必须复用而非重写**的部分：
 
 | 判据 | 复用来源 |
 |---|---|
@@ -188,7 +188,7 @@ grep -n "VERSION_GROUPS" -A 30 scripts/ci/check-version-sync.js   # 三轨道 9 
 
 接线清单（缺一项即失败 —— 依据既有守卫的硬性要求）：
 
-1. 新建 `scripts/ci/check-readme.js`，输出契约 `[ERROR] <finding-id> <file>:<line>`，退出码 `0|1|2`；
+1. 新建 `core/scripts/ci/check-readme.js`，输出契约 `[ERROR] <finding-id> <file>:<line>`，退出码 `0|1|2`；
 2. 根 `package.json` 加别名 `"check:readme"` —— **不加会被 `check-wiring.js` 判 error（检查器零接线）**；
 3. 登记表 `DOCS-004` 补 `exec`（`script` / `args` / `findings`），`gate` 由 `manual` 改为 `pr`；
 4. `.github/workflows/pr-gate.yml` 加步骤 —— 否则「表面被引用」≠「CI 真会跑」，

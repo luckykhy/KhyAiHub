@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-161] 失败墙真实失败原因标签去重减少心灵噪音.md -->
 <title>[OPS-MAN-161] 失败墙「真实失败原因」标签去重减少心灵噪音 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -37,12 +38,12 @@ lines.push(`真实失败原因:${cause}`)     // 再前置一次</code></pre>
 <p><code>aiGateway._prependFailureReason</code> 早有同款去重意图<br>(<code>if (/真实失败原因/.test(body)) return body</code>),唯失败墙此处历史上漏了守卫。</p>
 <p>实测(OPS-159 build 上探针):<code>DOUBLE LABEL PRESENT? true</code>,冒号为半角 <code>:</code>。</p>
 <h2 id="修-全-additive-门控-fail-soft-逐字节回退">修(全 additive · 门控 · fail-soft · 逐字节回退)<a class="anchor" href="#修-全-additive-门控-fail-soft-逐字节回退" aria-label="锚点">#</a></h2>
-<p><code>runtime/node/backend/src/services/gateway/visionFailureSummary.js</code>:</p>
+<p><code>core/runtime/node/backend/src/services/gateway/visionFailureSummary.js</code>:</p>
 <ol><li>新增门函数 <code>isFailureCauseDedupEnabled(env)</code>,镜像 <code>isFailureSummaryOcrSuppressEnabled</code></li></ol>
 <p>结构:flagRegistry 优先,失败 → 本地 CANON 回退,off-word <code>{0,false,off,no}</code>。</p>
 <ol><li>cause push 处:门开 → <code>cause.replace(/^\s*真实失败原因\s*[:：]/, '').replace(/^\s+/, '')</code></li></ol>
 <p>剥掉自带标签只保留一次;门关 / 异常 → 逐字节回退到重复行为。半 / 全角冒号都认。</p>
-<p><code>runtime/node/backend/src/services/flagRegistry.js</code>:登记 <code>KHY_VISION_FAILURE_CAUSE_DEDUP</code><br><code>{ mode: 'default-on', off: 'CANON', default: true }</code>。<strong>god-file 净零</strong>:凝练本会话<br>自己的 OPS-150 注释块(9→4 行)腾出空间,维持 2499 行不触 2500 红线(只动自己的行)。</p>
+<p><code>core/runtime/node/backend/src/services/flagRegistry.js</code>:登记 <code>KHY_VISION_FAILURE_CAUSE_DEDUP</code><br><code>{ mode: 'default-on', off: 'CANON', default: true }</code>。<strong>god-file 净零</strong>:凝练本会话<br>自己的 OPS-150 注释块(9→4 行)腾出空间,维持 2499 行不触 2500 红线(只动自己的行)。</p>
 <p>正交:OPS-159 治<strong>模型名前缀</strong>、KHY_VISION_FAILURE_SUMMARY 治<strong>墙是否存在</strong>、本门治<br><strong>标签重复</strong>——同一失败墙上三枚独立门,各自可关 byte-revert。</p>
 <h2 id="验收-全绿">验收(全绿)<a class="anchor" href="#验收-全绿" aria-label="锚点">#</a></h2>
 <ul><li><code>test:vision-failure-cause-dedup</code> 7/7(叶级 A–E + 端到端 F/G)。<ul><li>F 门开 → 墙标签恰好一次;G 门关 → 两次(逐字节回退,证明仅本门作用)。</li></ul></li><li><code>node --check</code> visionFailureSummary.js / flagRegistry.js / 测试文件。</li><li>flagRegistry 2499 行 &lt; 2500;visionFailureSummary 224 行 &lt; 2500。</li><li>三守卫 / change-safety(决定性切片)/ check:maintainer:safety。</li></ul>
@@ -54,7 +55,7 @@ lines.push(`真实失败原因:${cause}`)     // 再前置一次</code></pre>
 <ol><li>god-file 边缘加门必凝练<strong>自己本会话</strong>注释腾空间净零,绝不动他人行,绝不触 2500 红线。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-160] 行为特征化并入误报收口裁决接线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-160] 行为特征化并入误报收口裁决接线</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-162] CLI-Web管理面平价守卫接线.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-162] CLI/Web 管理面平价守卫接线</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

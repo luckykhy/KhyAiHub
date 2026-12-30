@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-057] 工作流引擎-khy-workflow.md -->
 <title>工作流引擎（khy workflow） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,7 +30,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-057 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-057] 工作流引擎-khy-workflow.md --&gt;</p>
 <h1 id="工作流引擎-khy-workflow">工作流引擎（<code>khy workflow</code>）<a class="anchor" href="#工作流引擎-khy-workflow" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy workflow</code>（别名 <code>khy wf</code>）把 <strong>Coze 导出的工作流</strong>导入 KHY，并以图执行——校验端口连通性后，跑真实的 LLM / 工具节点。本文讲清导入、查看、校验、运行、删除的全部子命令与边界。</p>
-<p>实现：<code>runtime/node/backend/src/cli/handlers/workflow.js</code>，dispatch 在 <code>router.js:4664-4668</code>。</p></blockquote>
+<p>实现：<code>terminal/src/cli/handlers/workflow.js</code>，dispatch 在 <code>router.js:4664-4668</code>。</p></blockquote>
 <hr>
 <h2 id="一-入口与全部子命令">一、入口与全部子命令<a class="anchor" href="#一-入口与全部子命令" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td><code>khy workflow import &lt;coze文件&gt; [--name &lt;名&gt;]</code></td><td>导入 Coze 工作流（别名 <code>add</code>，导入后自动校验）</td></tr><tr><td><code>khy workflow list</code>（或 <code>ls</code>）</td><td>列出已导入工作流</td></tr><tr><td>`khy workflow show &lt;名称&gt; [--mermaid\</td><td>--json]`</td></tr><tr><td><code>khy workflow validate &lt;名称&gt;</code>（或 <code>check</code>）</td><td>严格校验图（端口/连通性）</td></tr><tr><td><code>khy workflow run &lt;名称&gt; [k=v…] [选项]</code></td><td>运行工作流（真实执行）</td></tr><tr><td><code>khy workflow rm &lt;名称&gt;</code>（或 <code>delete</code>）</td><td>删除</td></tr></tbody></table>
@@ -57,7 +58,7 @@ khy workflow <span class="hljs-built_in">rm</span> my-flow</code></pre>
 <ul><li>[OPS-MAN-003] ai-管理-访问与登录 —— <code>run</code> 依赖的网关配置。</li><li>[DESIGN-ARCH-009] 可视化拖拽工作流编辑器 —— 工作流的设计层背景。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-056] 按需依赖自愈-khy-deps.html"><div class="dir">← 上一篇</div><div class="ttl">按需依赖自愈（khy deps）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-058] 环境开关与文档命名规范.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-058] 环境开关与文档命名规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

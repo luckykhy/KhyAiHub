@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-015] 编码规范.md -->
 <title>GoF 23 设计模式标注规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -44,7 +45,7 @@
 <p>Khy-OS 对外暴露单一入口（<code>khy</code> 命令 / Web UI / REST API），将内核、AI 网关、量化引擎、插件系统、前端 UI 等异构子系统的全部复杂性封装在一个统一外观之后。用户无需了解底层子系统的存在即可操作整个平台，这正是 Facade 模式的核心定义。</p>
 <h2 id="概述">概述<a class="anchor" href="#概述" aria-label="锚点">#</a></h2>
 <p>本项目要求每个源文件（排除测试、构建产物、node_modules）都必须至少归属一种 GoF 23 设计模式。</p>
-<ul><li><strong>标注方式</strong>: 文件头部 JSDoc 注释中使用 <code>@pattern</code> 标签</li><li><strong>机器映射</strong>: <code>docs/16_设计模式/registry/模式注册表.json</code> 存储全量映射</li><li><strong>CI 验证</strong>: <code>scripts/ci/check-pattern-coverage.js</code> 确保 100% 覆盖</li></ul>
+<ul><li><strong>标注方式</strong>: 文件头部 JSDoc 注释中使用 <code>@pattern</code> 标签</li><li><strong>机器映射</strong>: <code>docs/16_设计模式/registry/模式注册表.json</code> 存储全量映射</li><li><strong>CI 验证</strong>: <code>core/scripts/ci/check-pattern-coverage.js</code> 确保 100% 覆盖</li></ul>
 <h2 id="pattern-标签规范">@pattern 标签规范<a class="anchor" href="#pattern-标签规范" aria-label="锚点">#</a></h2>
 <p>在文件头部注释中添加（已有头部注释则追加，无则新建）：</p>
 <pre><code class="language-js"><span class="hljs-comment">/**
@@ -70,11 +71,11 @@
 <p>当一个文件可归属多种模式时，按以下优先级选择主模式（可同时标注多个）：</p>
 <ol><li><strong>最具结构特征的模式</strong>（如文件实现了 Adapter 接口 → 首选 Adapter）</li><li><strong>核心职责对应的模式</strong>（如文件是状态机 → 首选 State）</li><li><strong>次要特征模式</strong>（如同时使用了 Singleton → 追加 Singleton）</li></ol>
 <h2 id="ci-验证">CI 验证<a class="anchor" href="#ci-验证" aria-label="锚点">#</a></h2>
-<pre><code class="language-bash">node scripts/ci/check-pattern-coverage.js</code></pre>
+<pre><code class="language-bash">node core/scripts/ci/check-pattern-coverage.js</code></pre>
 <ul><li>覆盖率必须 = 100%</li><li>每种模式至少使用 1 次</li><li>文件不在 registry 中视为未覆盖</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-014] 模式图谱.html"><div class="dir">← 上一篇</div><div class="ttl">GoF 23 设计模式全量映射</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-016] AI_Agent显示规范.html"><div class="dir">下一篇 →</div><div class="ttl">khyos 生态 AI Agent 显示规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

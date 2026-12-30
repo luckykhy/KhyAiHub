@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-210] 内建代码编辑器工作台.md -->
 <title>[DESIGN-ARCH-210] 内建代码编辑器工作台 — 人与 AI 共用同一份代码 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -74,7 +75,7 @@
 <ul><li>关标签时延迟到下一轮再 <code>dispose()</code> 模型（跳过已被重新打开的标签），避免</li></ul>
 <p>dispose 仍挂在编辑器上的模型。</p>
 <h2 id="6-m2-统一写通道收口-已落地-2026-11-11">6. M2：统一写通道收口（已落地 2026-11-11）<a class="anchor" href="#6-m2-统一写通道收口-已落地-2026-11-11" aria-label="锚点">#</a></h2>
-<p>新增 <code>runtime/node/backend/src/services/fileWriteService.js</code>：</p>
+<p>新增 <code>core/runtime/node/backend/src/services/fileWriteService.js</code>：</p>
 <pre><code>write({ filePath, content, baseMtimeMs?, createIfMissing=false,
         actor:'tool'|'editor', reason, beforeContent?, turnId?, diagCwd?, skipAudit? })
   → { ok, state:'ok'|'conflict'|'missing'|'rejected'|'error', mtimeMs?, diskMtimeMs?, error? }</code></pre>
@@ -130,9 +131,9 @@
 <h3 id="7-5-实施记录">7.5 实施记录<a class="anchor" href="#7-5-实施记录" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>文件</th><th>位置</th><th>职责</th></tr></thead><tbody><tr><td><code>editorDiff.ts</code></td><td><code>src/shared/</code></td><td>切块 / 子集拼接（纯函数）</td></tr><tr><td><code>editorPending.ts</code></td><td><code>src/host/</code></td><td>待审状态机：打开集合、<code>Map</code> 单文件单审、超时、<code>settleAll</code></td></tr><tr><td><code>pending.ts</code></td><td><code>src/main/editor/</code></td><td>diff 行生成 + <code>EditorPendingItem</code> 组装</td></tr><tr><td><code>PendingReviewPanel.tsx</code></td><td><code>renderer/components/editor/</code></td><td>右轨待审卡片（勾块 / 拒绝 / 接受）</td></tr></tbody></table>
 <p>接线：<code>host/index.ts</code>（注册闸门 + 三条消息）、<code>main/editor/ipc.ts</code>（镜像 + 中继）、<br><code>main/index.ts</code>（host 消息分支 + 关窗取消）、<code>preload/editor.ts</code> 与<br><code>editorApi.ts</code>（两条调用 + 两个事件）、<code>EditorWorkbench.tsx</code>（拉取 / 订阅 / 决定）。</p>
-<p>反证：<code>runtime/node/backend/src/services/fileWriteService.test.js</code> 覆盖<br>「闸门拒绝不落盘」「闸门抛错 = 拒绝」「<code>verdict.content</code> 替换落盘内容」<br>「批准期间磁盘被改 → conflict」四态；<code>apps/khyos-desktop/tests/editorPendingGate.test.mjs</code><br>覆盖闸门状态机五条：「人保存与未打开不拦 / 拒绝收束 / 逐块接受 / 同文件重复拒绝 /<br>关窗全取消」。</p>
+<p>反证：<code>core/runtime/node/backend/src/services/fileWriteService.test.js</code> 覆盖<br>「闸门拒绝不落盘」「闸门抛错 = 拒绝」「<code>verdict.content</code> 替换落盘内容」<br>「批准期间磁盘被改 → conflict」四态；<code>desktop/tests/editorPendingGate.test.mjs</code><br>覆盖闸门状态机五条：「人保存与未打开不拦 / 拒绝收束 / 逐块接受 / 同文件重复拒绝 /<br>关窗全取消」。</p>
 <h2 id="8-m1-实施记录">8. M1 实施记录<a class="anchor" href="#8-m1-实施记录" aria-label="锚点">#</a></h2>
-<p>新增（主进程，<code>apps/khyos-desktop/src/main/editor/</code>）：</p>
+<p>新增（主进程，<code>desktop/src/main/editor/</code>）：</p>
 <table><thead><tr><th>文件</th><th>行数</th><th>职责</th></tr></thead><tbody><tr><td><code>workspaceRules.ts</code></td><td>41</td><td><code>SKIP_DIRS</code> / <code>TEXT_EXTS</code> 单一真源（原 <code>main/index.ts</code> 两处副本）</td></tr><tr><td><code>readFile.ts</code></td><td>73</td><td>4 MiB 上限、NUL 探测、eol/bom 探测</td></tr><tr><td><code>writeFile.ts</code></td><td>142</td><td>白名单 + mtime 基线 + tmp/rename + <code>'wx'</code> 新建</td></tr><tr><td><code>search.ts</code></td><td>260</td><td>异步 BFS + 协作式预算 + 四件套上限 + 取消</td></tr><tr><td><code>watcher.ts</code></td><td>129</td><td>父目录监听（≤64 / LRU / 150ms 去抖 / 自写抑制）</td></tr><tr><td><code>ipc.ts</code></td><td>72</td><td>六条通道注册</td></tr></tbody></table>
 <p>新增（共享与渲染层）：</p>
 <table><thead><tr><th>文件</th><th>行数</th><th>职责</th></tr></thead><tbody><tr><td><code>src/shared/editorContract.ts</code></td><td>137</td><td>上限常量 + 五组契约类型</td></tr><tr><td><code>components/editor/editorApi.ts</code></td><td>33</td><td>preload 桥的类型与存在性检查</td></tr><tr><td><code>components/editor/editorModels.ts</code></td><td>46</td><td>路径规范化 / <code>file://</code> URI / <code>toDiskText</code></td></tr><tr><td><code>components/editor/editorLanguages.ts</code></td><td>45</td><td>扩展名 → Monaco 语言 / 运行器（与侧栏共用）</td></tr><tr><td><code>components/editor/EditorTabs.tsx</code></td><td>81</td><td>标签栏（脏点 / 中键关闭 / 阻断态）</td></tr><tr><td><code>components/editor/EditorSurface.tsx</code></td><td>116</td><td>唯一 Monaco 实例 + 状态栏 + <code>Ctrl+S</code></td></tr><tr><td><code>components/editor/SearchPanel.tsx</code></td><td>222</td><td>全局搜索（进度 / 取消 / 截断原因）</td></tr><tr><td><code>components/editor/EditorWorkbench.tsx</code></td><td>689</td><td>外壳：文件树 ‖ 标签 + Monaco ‖ 冲突与新建/关闭确认</td></tr></tbody></table>
@@ -142,18 +143,18 @@
 <h2 id="9-治理与登记">9. 治理与登记<a class="anchor" href="#9-治理与登记" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>项</th><th>动作</th></tr></thead><tbody><tr><td>RUNTIME-001</td><td>上限与忽略目录集中到 <code>shared/editorContract.ts</code>、<code>main/editor/workspaceRules.ts</code>；无绝对路径字面量</td></tr><tr><td>RUNTIME-002</td><td>搜索/保存/冲突/重载文案全部「动作 + 目标 + 进度」，禁「处理中」</td></tr><tr><td>RUNTIME-003</td><td>搜索用协作式空闲预算（无硬 kill 定时器）；M3 待审等待以 reject 收束</td></tr><tr><td>RUNTIME-008</td><td>需求五问见 §0</td></tr><tr><td>PROCESS-013</td><td>零新增依赖（不引 ripgrep / chokidar）</td></tr><tr><td>PROCESS-014</td><td>不新增 CLI 命令 / 别名 / handler；新增 IPC 不计入棘轮</td></tr><tr><td>CORE-LAYERS</td><td>不给 <code>App.tsx</code> / <code>AppLayout.tsx</code> 加静态 import，不新增 Redux slice</td></tr><tr><td>FEATURE-OWNERSHIP</td><td>待 M2/M3 登记 <code>code-editor-workbench</code>、<code>file-write-sink</code> 两个能力域；<code>fs:writeFile</code> 记 forbidden</td></tr></tbody></table>
 <h2 id="10-验证">10. 验证<a class="anchor" href="#10-验证" aria-label="锚点">#</a></h2>
-<pre><code class="language-bash"><span class="hljs-built_in">cd</span> apps/khyos-desktop &amp;&amp; node scripts/typecheck-baseline.cjs
+<pre><code class="language-bash"><span class="hljs-built_in">cd</span> desktop &amp;&amp; node core/scripts/typecheck-baseline.cjs
 node --experimental-strip-types --<span class="hljs-built_in">test</span> tests/keymapContract.test.mjs tests/editorContract.test.mjs tests/editorDiff.test.mjs
 node --<span class="hljs-built_in">test</span> tests/desktopUiContract.test.cjs
-<span class="hljs-built_in">cd</span> ../.. &amp;&amp; node --<span class="hljs-built_in">test</span> runtime/node/backend/src/services/fileWriteService.test.js
-node --<span class="hljs-built_in">test</span> runtime/node/backend/src/services/fileWriteSinkTools.test.js
-node scripts/ci/check-core-layers.js
-node scripts/ci/check-agent-rules.js --changed</code></pre>
+<span class="hljs-built_in">cd</span> ../.. &amp;&amp; node --<span class="hljs-built_in">test</span> core/runtime/node/backend/src/services/fileWriteService.test.js
+node --<span class="hljs-built_in">test</span> core/runtime/node/backend/src/services/fileWriteSinkTools.test.js
+node core/scripts/ci/check-core-layers.js
+node core/scripts/ci/check-agent-rules.js --changed</code></pre>
 <p>M1 手工路径：<code>npm run dev</code> → <code>Ctrl+Shift+E</code> → 文件树打开 3 个文件 → 改一个不保存 →<br>切/关标签触发拦截 → 新建文件 → 搜索看进度与取消 → 记事本外部改文件看到「磁盘已变」。</p>
 <p>M2 / M3 手工矩阵见本文件 §6 / §7。2026-11-11 实测：桌面端 317 mjs + 351 cjs 全绿<br>（cjs 含未配置编辑器回落的 D11 契约），<code>fileWriteService.test.js</code> 11/11、<br><code>fileWriteSinkTools.test.js</code> 9/9，类型检查仍为「既有 4 条」，<br><code>check-core-layers</code> 10 条既有 finding 未增，<code>check-agent-rules --changed</code> 0 违规。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-209] 命令索引与原子组装分级方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-209] 命令索引与原子组装分级方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-211] Shizuku 解包分析与 khyos 提权模型.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-211] Shizuku 解包分析与 khyos 提权模型</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

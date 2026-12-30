@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-017] khy-智能体-五步实施.md -->
 <title>KHY Agent 五步实施 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -89,13 +90,13 @@
 <ul><li>CLI/REPL/子智能体流程可以共享同一个 harness 接口。</li><li>每次运行都产出确定性的报告，用于调试与治理。</li></ul>
 <hr>
 <h2 id="推进计划-推荐">推进计划（推荐）<a class="anchor" href="#推进计划-推荐" aria-label="锚点">#</a></h2>
-<ol><li>先将 harness 集成到一个入口流程中（REPL 或 queryEngine 路径）。</li><li>每次变更集后运行 <code>node scripts/check-agent-rules.js --changed</code>。</li><li>为以下场景添加冒烟测试：<ul><li>上下文路由选择</li><li>瞬态重试路径</li><li>记忆 + 技能提示生成</li></ul></li><li>在初步稳定后，将集成扩展到子智能体与 Web 路由。</li></ol>
+<ol><li>先将 harness 集成到一个入口流程中（REPL 或 queryEngine 路径）。</li><li>每次变更集后运行 <code>node core/scripts/check-agent-rules.js --changed</code>。</li><li>为以下场景添加冒烟测试：<ul><li>上下文路由选择</li><li>瞬态重试路径</li><li>记忆 + 技能提示生成</li></ul></li><li>在初步稳定后，将集成扩展到子智能体与 Web 路由。</li></ol>
 <hr>
 <h2 id="流程总览">流程总览<a class="anchor" href="#流程总览" aria-label="锚点">#</a></h2>
 <p>上下文工程 -&gt; 打包上下文 + 路由  <br>智能体循环工程 -&gt; 弹性执行 + 重试  <br>技能工程 -&gt; 动态能力激活  <br>记忆工程 -&gt; 长期回忆 + 分段提示  <br>Harness 工程 -&gt; 单一运行时 API + 可观测性</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-016] khy-ux-交付-深度学习指南.html"><div class="dir">← 上一篇</div><div class="ttl">KHY OS UX 体验与产品交付能力 — 三项目深度学习指南</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-018] khy-编程智能体-风险预防-2026-05-30.html"><div class="dir">下一篇 →</div><div class="ttl">KHY 编程智能体风险预防与诊断计划 (2026-05-30)</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-170] 桌面端X报错功能接线与指路真实性方案.md -->
 <title>[DESIGN-ARCH-170] 桌面端 X 报错功能接线与指路真实性方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-170-桌面端-x-报错功能接线与指路真实性方案">[DESIGN-ARCH-170] 桌面端 X 报错功能接线与指路真实性方案</a></li><li class="lvl-2"><a href="#0-一句话结论">0. 一句话结论</a></li><li class="lvl-2"><a href="#1-现状实证-file-line-可复核">1. 现状实证（file:line 可复核）</a></li><li class="lvl-3"><a href="#1-1-病灶-1-编辑器链路断在-设置入口不存在">1.1 病灶 1：编辑器链路断在「设置入口不存在」</a></li><li class="lvl-3"><a href="#1-2-病灶-2a-app-brandinglinks-的-root-回退少跳一级">1.2 病灶 2a：`app:brandingLinks` 的 root 回退少跳一级</a></li><li class="lvl-3"><a href="#1-3-病灶-2b-渲染层吞掉-main-返回的真实错误">1.3 病灶 2b：渲染层吞掉 main 返回的真实错误</a></li><li class="lvl-3"><a href="#1-4-病灶-2-的旁证-url-派生是第二真源">1.4 病灶 2 的旁证：URL 派生是第二真源</a></li><li class="lvl-3"><a href="#1-5-病灶-3-日志目录真源在迁移中">1.5 病灶 3：日志目录真源在迁移中</a></li><li class="lvl-3"><a href="#1-6-已经干净的面-不用再治">1.6 已经干净的面（不用再治）</a></li><li class="lvl-2"><a href="#2-借鉴提案-b-p2-七字段">2. 借鉴提案（B-P2 七字段）</a></li><li class="lvl-2"><a href="#3-目标形态-组件级契约">3. 目标形态（组件级契约）</a></li><li class="lvl-3"><a href="#3-1-设置页新增-编辑器-分区-治病灶-1">3.1 设置页新增「编辑器」分区（治病灶 1）</a></li><li class="lvl-3"><a href="#3-2-main-app-brandinglinks-修正-治病灶-2a-1-4">3.2 main `app:brandingLinks` 修正（治病灶 2a + 1.4）</a></li><li class="lvl-3"><a href="#3-3-渲染层错误透传-治病灶-2b">3.3 渲染层错误透传（治病灶 2b）</a></li><li class="lvl-3"><a href="#3-4-报错指路真实性原则-本提案沉淀的判据">3.4 报错指路真实性原则（本提案沉淀的判据）</a></li><li class="lvl-2"><a href="#4-实施分期-每期独立可回滚">4. 实施分期（每期独立可回滚）</a></li><li class="lvl-3"><a href="#p1-一次落地-零新增-ipc-全部既有文件内">P1（一次落地，零新增 IPC，全部既有文件内）</a></li><li class="lvl-3"><a href="#p2-另行小步-前置核实见-8-2">P2（另行小步，前置核实见 §8.2）</a></li><li class="lvl-3"><a href="#不在本提案-上游管辖">不在本提案（上游管辖）</a></li><li class="lvl-2"><a href="#5-诚实边界-刻意不纳入">5. 诚实边界（刻意不纳入）</a></li><li class="lvl-2"><a href="#6-反模式-这条路别走">6. 反模式（这条路别走）</a></li><li class="lvl-2"><a href="#7-验收方式-可复现命令-关联门禁">7. 验收方式（可复现命令 + 关联门禁）</a></li><li class="lvl-2"><a href="#8-待核实项">8. 待核实项</a></li><li class="lvl-2"><a href="#9-变更日志">9. 变更日志</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="design-arch-170-桌面端-x-报错功能接线与指路真实性方案">[DESIGN-ARCH-170] 桌面端 X 报错功能接线与指路真实性方案<a class="anchor" href="#design-arch-170-桌面端-x-报错功能接线与指路真实性方案" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>状态</strong>：提案（待评审）<br><strong>范围</strong>：<code>apps/khyos-desktop</code>（renderer + main，零 host 改动，零新增 IPC）<br><strong>上游依赖</strong>：无<br><strong>调研指针</strong>：[DESIGN-ARCH-125]（同域前置：命令面板诚实化与快捷键统一登记）；[DESIGN-ARCH-142]（更新机制，本提案不涉）<br><strong>模板合规</strong>：按 [DESIGN-SOURCING-001] §3 B-P2 体例逐字段填写；本提案为纯本仓缺陷修复，无外部借鉴，七字段据实声明不适用（先例：[DESIGN-ARCH-149] §2）</p></blockquote>
+<blockquote><p><strong>状态</strong>：提案（待评审）<br><strong>范围</strong>：<code>desktop</code>（renderer + main，零 host 改动，零新增 IPC）<br><strong>上游依赖</strong>：无<br><strong>调研指针</strong>：[DESIGN-ARCH-125]（同域前置：命令面板诚实化与快捷键统一登记）；[DESIGN-ARCH-142]（更新机制，本提案不涉）<br><strong>模板合规</strong>：按 [DESIGN-SOURCING-001] §3 B-P2 体例逐字段填写；本提案为纯本仓缺陷修复，无外部借鉴，七字段据实声明不适用（先例：[DESIGN-ARCH-149] §2）</p></blockquote>
 <hr>
 <h2 id="0-一句话结论">0. 一句话结论<a class="anchor" href="#0-一句话结论" aria-label="锚点">#</a></h2>
 <p>两条截图 X 报错都不是「功能没做」，而是<strong>做了三层的功能断在第四层</strong>：</p>
@@ -45,8 +46,8 @@
 <pre><code class="language-ts"><span class="hljs-keyword">const</span> root = process.<span class="hljs-property">env</span>.<span class="hljs-property">KHY_OS_DIR</span>
   ? path.<span class="hljs-title function_">resolve</span>(process.<span class="hljs-property">env</span>.<span class="hljs-property">KHY_OS_DIR</span>)
   : path.<span class="hljs-title function_">resolve</span>(__dirname, <span class="hljs-string">&#x27;..&#x27;</span>, <span class="hljs-string">&#x27;..&#x27;</span>, <span class="hljs-string">&#x27;..&#x27;</span>)   <span class="hljs-comment">// ← 从 out/main 上跳三级</span></code></pre>
-<p>实测（node -e 复算）：<code>path.resolve('D:/Portable/khy-os/apps/khyos-desktop/out/main','..','..','..')</code> = <strong><code>D:\Portable\khy-os\apps</code></strong>。<br>随后 <code>nodeRequire(path.join(root, 'services', 'backend', 'src', 'constants', 'serviceDefaults.js'))</code> 拼出 <code>apps/services/...</code> —— 不存在，require 必 ENOENT → catch → <code>{ ok: false, error }</code>（<code>main/index.ts:1314-1316</code>）。</p>
-<p>对照组：host 侧有<strong>正确</strong>的发现顺序 <code>host/index.ts:41-45</code>（<code>KHY_OS_DIR → cwd/../..</code>，注释自述「apps/khyos-desktop 相对仓库根」）。main 没复用它，自写了一个少跳一级的版本 —— <strong>第二真源</strong>。</p>
+<p>实测（node -e 复算）：<code>path.resolve('D:/Portable/khy-os/desktop/out/main','..','..','..')</code> = <strong><code>D:\Portable\khy-os\apps</code></strong>。<br>随后 <code>nodeRequire(path.join(root, 'services', 'backend', 'src', 'constants', 'serviceDefaults.js'))</code> 拼出 <code>apps/services/...</code> —— 不存在，require 必 ENOENT → catch → <code>{ ok: false, error }</code>（<code>main/index.ts:1314-1316</code>）。</p>
+<p>对照组：host 侧有<strong>正确</strong>的发现顺序 <code>host/index.ts:41-45</code>（<code>KHY_OS_DIR → cwd/../..</code>，注释自述「desktop 相对仓库根」）。main 没复用它，自写了一个少跳一级的版本 —— <strong>第二真源</strong>。</p>
 <h3 id="1-3-病灶-2b-渲染层吞掉-main-返回的真实错误">1.3 病灶 2b：渲染层吞掉 main 返回的真实错误<a class="anchor" href="#1-3-病灶-2b-渲染层吞掉-main-返回的真实错误" aria-label="锚点">#</a></h3>
 <p><code>TitleBar.tsx:92-99</code>：</p>
 <pre><code class="language-ts"><span class="hljs-keyword">const</span> <span class="hljs-title function_">openUrl</span> = <span class="hljs-keyword">async</span> (<span class="hljs-params"><span class="hljs-attr">url</span>?: <span class="hljs-built_in">string</span></span>) =&gt; {
@@ -68,7 +69,7 @@
 <hr>
 <h2 id="2-借鉴提案-b-p2-七字段">2. 借鉴提案（B-P2 七字段）<a class="anchor" href="#2-借鉴提案-b-p2-七字段" aria-label="锚点">#</a></h2>
 <blockquote><p>本提案为<strong>纯本仓缺陷修复与 UI 补线</strong>，无任何外部借鉴，B-P2 不触发（其第 1 字段即借鉴对象）。按体例逐字段据实声明：</p></blockquote>
-<table><thead><tr><th>#</th><th>字段</th><th>内容</th></tr></thead><tbody><tr><td>1</td><td>借鉴对象</td><td><strong>不适用</strong> —— 无外部项目、无版本/commit。</td></tr><tr><td>2</td><td>借鉴内容</td><td><strong>不适用</strong> —— 不引入任何外部结论/结构/行为/测试。</td></tr><tr><td>3</td><td>解决的问题</td><td>本仓 <code>apps/khyos-desktop</code> 既有断链：设置入口缺失（§1.1）、root 回退错误（§1.2）、错误吞噬（§1.3）、URL 派生第二真源（§1.4）。均指向现有 file:line。</td></tr><tr><td>4</td><td>许可证与代码性质</td><td><strong>不适用</strong> —— 不引入任何外部代码/二进制/资源。</td></tr><tr><td>5</td><td>借鉴方式</td><td><strong>不适用</strong>。</td></tr><tr><td>6</td><td>落点与现有实现对比</td><td>落点全部为<strong>既有文件</strong>：<code>GeneralSettings.tsx</code> / <code>main/index.ts</code> / <code>TitleBar.tsx</code>。搜索过 <code>desktopEditor</code>（全 src，4 命中）、<code>brandingLinks</code>（src，5 命中）、`autoUpdater</td></tr><tr><td>7</td><td>验收方式</td><td>见 §7。</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>字段</th><th>内容</th></tr></thead><tbody><tr><td>1</td><td>借鉴对象</td><td><strong>不适用</strong> —— 无外部项目、无版本/commit。</td></tr><tr><td>2</td><td>借鉴内容</td><td><strong>不适用</strong> —— 不引入任何外部结论/结构/行为/测试。</td></tr><tr><td>3</td><td>解决的问题</td><td>本仓 <code>desktop</code> 既有断链：设置入口缺失（§1.1）、root 回退错误（§1.2）、错误吞噬（§1.3）、URL 派生第二真源（§1.4）。均指向现有 file:line。</td></tr><tr><td>4</td><td>许可证与代码性质</td><td><strong>不适用</strong> —— 不引入任何外部代码/二进制/资源。</td></tr><tr><td>5</td><td>借鉴方式</td><td><strong>不适用</strong>。</td></tr><tr><td>6</td><td>落点与现有实现对比</td><td>落点全部为<strong>既有文件</strong>：<code>GeneralSettings.tsx</code> / <code>main/index.ts</code> / <code>TitleBar.tsx</code>。搜索过 <code>desktopEditor</code>（全 src，4 命中）、<code>brandingLinks</code>（src，5 命中）、`autoUpdater</td></tr><tr><td>7</td><td>验收方式</td><td>见 §7。</td></tr></tbody></table>
 <p>豁免依据：零借鉴 ⇒ B-P2 本就不触发（第 1 字段为借鉴对象，据实为「不适用」）。不引用登记表作豁免依据（<code>FEATURE-OWNERSHIP.json</code> 并不含 desktop 品牌/编辑器域，该话没核过、不写）。</p>
 <hr>
 <h2 id="3-目标形态-组件级契约">3. 目标形态（组件级契约）<a class="anchor" href="#3-目标形态-组件级契约" aria-label="锚点">#</a></h2>
@@ -89,7 +90,7 @@
 <pre><code class="language-ts">ipcMain.<span class="hljs-title function_">handle</span>(<span class="hljs-string">&#x27;app:brandingLinks&#x27;</span>, <span class="hljs-title function_">async</span> () =&gt; {
   <span class="hljs-keyword">try</span> {
     <span class="hljs-comment">// 与 host/index.ts resolveKhyOsDir 同语义：env 优先，回退以 app 包根</span>
-    <span class="hljs-comment">// （package.json 所在 = apps/khyos-desktop）上跳两级到仓库根。</span>
+    <span class="hljs-comment">// （package.json 所在 = desktop）上跳两级到仓库根。</span>
     <span class="hljs-comment">// 不用 __dirname 数跳级 —— out/ 深度随构建形态漂移（本次病灶即由此而来）。</span>
     <span class="hljs-keyword">const</span> root = process.<span class="hljs-property">env</span>.<span class="hljs-property">KHY_OS_DIR</span>
       ? path.<span class="hljs-title function_">resolve</span>(process.<span class="hljs-property">env</span>.<span class="hljs-property">KHY_OS_DIR</span>)
@@ -141,25 +142,25 @@
 &lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
 &gt; **标记依据**：文中无根锚定路径主张，无从判定是否落码；保守标 todo 待人工复核。
 <span class="hljs-comment"># D6（preload↔main 两侧一致）+ D9（品牌文本）——本次零新增 IPC，应原样绿</span>
-node --<span class="hljs-built_in">test</span> apps/khyos-desktop/tests/desktopUiContract.test.cjs
+node --<span class="hljs-built_in">test</span> desktop/tests/desktopUiContract.test.cjs
 
 <span class="hljs-comment"># 设计令牌门禁——新字段全走 CSS 变量，零新增 finding</span>
-node scripts/ci/check-frontend-design-tokens.js
+node core/scripts/ci/check-frontend-design-tokens.js
 
 <span class="hljs-comment"># tsc 前后对照：只认「错误数不新增」，基线数字以当日实测为准（历史 33 条，不写死）</span>
-node apps/khyos-desktop/node_modules/typescript/bin/tsc -p apps/khyos-desktop/tsconfig.json --noEmit</code></pre>
+node desktop/node_modules/typescript/bin/tsc -p desktop/tsconfig.json --noEmit</code></pre>
 <p>手工验收脚本：</p>
 <ol><li><strong>品牌链接（正路）</strong>：不设 <code>KHY_OS_DIR</code> 启动 → 窗口菜单「问题反馈 / 给产品提需求 / 用户社群 / 产品文档」→ 应打开 <code>*.khyquant.top</code> 域链接，不再报「品牌真源未配置」。</li><li><strong>品牌链接（错误透传）</strong>：把 <code>KHY_OS_DIR</code> 指向坏目录重启 → 点任一链接项 → 应显示 main 返回的真实错误（含 ENOENT 路径），不再是笼统文案。</li><li><strong>编辑器闭环</strong>：设置 → 常规 →「编辑器」分区填 <code>code</code> → 保存 → 窗口菜单「在编辑器中打开」→ VS Code 打开工作区根。</li><li><strong>编辑器缺省</strong>：清空编辑器命令且不设 <code>KHY_EDITOR</code> → 点「在编辑器中打开」→ 报错文案与设置页字段互指，按文案走到「设置 → 常规」能看到该字段。</li></ol>
 <p>关联门禁：<code>npm run check:frontend-design-tokens</code> / <code>check:changed</code> / <code>check:proposal-index</code>（非借鉴类无需登记，跑通自身校验即可）。</p>
 <hr>
 <h2 id="8-待核实项">8. 待核实项<a class="anchor" href="#8-待核实项" aria-label="锚点">#</a></h2>
-<ol><li><strong>★ <code>app.getAppPath()</code> 在本仓 dev 与生产构建下的实际值</strong>（决定 §3.2 锚点写法）。预期 <code>apps/khyos-desktop</code>；实施时以探针输出为准，若不符则回退 <code>process.cwd()</code> 与 host 同基准。<strong>此项只影响写法，不影响方案成立</strong>（两处锚点语义均为「包根上跳两级」）。</li><li><strong><code>settings:set</code> 对 <code>desktopEditor</code> 的键校验</strong>：<code>settingsStore.ts:85</code> 已有默认值 ⇒ 大概率无白名单拦截；实施时核 <code>settings:set</code> handler 确认，若有白名单需同步登记。</li><li><strong>CI 对 <code>apps/khyos-desktop/tests/</code> 的选择范围</strong>：按 6.3 纪律，实施前核 <code>.github/workflows/pr-gate.yml</code>；如需新增 UI 行为断言，用 <code>node:test</code> 显式 <code>require</code> 写、前置条件不满足时显式 skip，杜绝 jest 风格全局。</li><li><strong>i18n 同义键</strong>：实施前在 <code>zh-CN.json</code> 搜「编辑器命令」同义键，有则复用，无则维持内联（§5）。</li></ol>
+<ol><li><strong>★ <code>app.getAppPath()</code> 在本仓 dev 与生产构建下的实际值</strong>（决定 §3.2 锚点写法）。预期 <code>desktop</code>；实施时以探针输出为准，若不符则回退 <code>process.cwd()</code> 与 host 同基准。<strong>此项只影响写法，不影响方案成立</strong>（两处锚点语义均为「包根上跳两级」）。</li><li><strong><code>settings:set</code> 对 <code>desktopEditor</code> 的键校验</strong>：<code>settingsStore.ts:85</code> 已有默认值 ⇒ 大概率无白名单拦截；实施时核 <code>settings:set</code> handler 确认，若有白名单需同步登记。</li><li><strong>CI 对 <code>desktop/tests/</code> 的选择范围</strong>：按 6.3 纪律，实施前核 <code>.github/workflows/pr-gate.yml</code>；如需新增 UI 行为断言，用 <code>node:test</code> 显式 <code>require</code> 写、前置条件不满足时显式 skip，杜绝 jest 风格全局。</li><li><strong>i18n 同义键</strong>：实施前在 <code>zh-CN.json</code> 搜「编辑器命令」同义键，有则复用，无则维持内联（§5）。</li></ol>
 <hr>
 <h2 id="9-变更日志">9. 变更日志<a class="anchor" href="#9-变更日志" aria-label="锚点">#</a></h2>
 <ul><li>2026-09-30 v1：初稿。病灶 1/2/3 实测定位（§1），P1 三步接线方案（§3/§4），指路真实性判据（§3.4）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-169] khychat启动假阴性-就绪信号后置与守护僵尸化方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-169] khychat 启动假阴性 —— 就绪信号后置与守护僵尸化方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-171] 未接入后端判定与接线守卫真实性方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-171] 未接入后端判定与接线守卫真实性方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

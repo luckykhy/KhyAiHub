@@ -110,7 +110,7 @@
 
 ### 4.1 后端分支领域单元
 
-`runtime/node/backend/src/services/domain/git/`
+`core/runtime/node/backend/src/services/domain/git/`
 
 | 文件 | 角色 | IO |
 |---|---|---|
@@ -210,8 +210,8 @@
 
 | 门禁 | 命令 | 结论 |
 |---|---|---|
-| 判据测试 | `node --test runtime/node/backend/src/services/domain/git/branchGuard.test.js` | 34/34 |
-| 执行层测试 | `node --test runtime/node/backend/src/services/domain/git/gitBranchService.test.js` | 18/18 |
+| 判据测试 | `node --test core/runtime/node/backend/src/services/domain/git/branchGuard.test.js` | 34/34 |
+| 执行层测试 | `node --test core/runtime/node/backend/src/services/domain/git/gitBranchService.test.js` | 18/18 |
 | detector 回归 | `jest tests/gitExecutableDetector.test.js` | 12/12 |
 | detector 旁证 | `node --test`（resolver / softExec / spawnHelper） | 全绿 |
 | 桌面端分支契约 | `node --test tests/gitBranchUiContract.test.cjs` | 13/13 |

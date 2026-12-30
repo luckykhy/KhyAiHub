@@ -3,7 +3,7 @@ name: 上帝文件门
 id: LAYOUT-002
 domain: LAYOUT
 nature: 约束为主，兼福利
-scope: "全部源码文件（runtime/node/**, runtime/substrate/platform/**, apps/**, delivery/channel/web/**, delivery/channel/**, runtime/boot/kernel/**, tools/**）"
+scope: "全部源码文件（core/runtime/node/**, core/runtime/substrate/platform/**, apps/**, web/**, core/delivery/channel/**, core/runtime/boot/kernel/**, tools/**）"
 priority: P1
 trigger: 新增或修改任一源码文件时
 constraint: "任何文件不得新增超过 2500 行（env KHY_PROJECT_GOD_FILE_LOC → KHY_ARCH_GOD_FILE_LOC，默认 2500）；拆解必须走 god-file governance：同名 re-export 壳 + DI，保函数体字节等价。"
@@ -15,7 +15,7 @@ status: active
 ssot: "CLAUDE.md#一红线-r1-r4（R4）"
 formerly: R4
 owner: backend-team
-enforcement: "runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js godFileLoc() / runtime/node/backend/scripts/archDebtScan.js"
+enforcement: "core/runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js godFileLoc() / core/runtime/node/backend/scripts/archDebtScan.js"
 ---
 
 # [LAYOUT-002] 上帝文件门
@@ -25,7 +25,7 @@ enforcement: "runtime/node/backend/src/services/domain/project/projectHygiene/th
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：CLAUDE.md#一红线-r1-r4（R4）。
 
 ## 约束

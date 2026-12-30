@@ -136,7 +136,7 @@
 1. **进程级沙箱/隔离**：Node 单进程 CLI 架构下，worker 隔离会让插件的同步上下文（chalk、终端 TTY）全部失效，改造成本等于重写插件协议；DSH「同进程挂载无隔离」被 [143] 判为风险进主进程的教训是**不接入外部生态**，而不是给本机用户代码套笼子——本机用户的威胁模型是「误写」而非「恶意」，披露+审计恰好覆盖。
 2. **键位重映射**：沿用 `keybindings.js:10-13` 的既有裁决——键位硬编码在 Ink 输入处理器里，没有重映射通路就只做目录展示，不造假引擎。
 3. **DIY 市场**：`extensionMarketplace` 已覆盖「装别人的作品」；「晒自己的作品」等真实需求出现前不预建（`RUNTIME-008` 新增先提问）。
-4. **TUI 桌面端的可视化 DIY 编辑器**：`apps/khyos-desktop` 的设置面改造是独立能力域，且其 CSS 变量令牌体系（`theme/globals.css`）与 CLI 主题是两套真源——合并属于另一个提案的裁决，本文不越界。
+4. **TUI 桌面端的可视化 DIY 编辑器**：`desktop` 的设置面改造是独立能力域，且其 CSS 变量令牌体系（`theme/globals.css`）与 CLI 主题是两套真源——合并属于另一个提案的裁决，本文不越界。
 5. **权限硬拦截**：S1 阶段只披露不阻断（§3.2）；「未声明 = 拒绝加载」会一夜废掉所有存量插件，违背「零 breaking」分期原则。
 
 ---
@@ -161,7 +161,7 @@
 | P1 | `khy diy list` 输出四层九落点，每项含路径/入口/回滚；`check:changed` 绿 | `node services/backend/bin/khy.js diy list` |
 | P2 | 新增 `node:test` 用例（`tests/diy/`，`require('node:test')` 写法，落地即绿——CI 全量扫 `tests/**/*.test.js`）：① toggle 后重启语义（state 落盘生效）；② reload 后文件名 ≠ name 的插件缓存确实被清；③ 静态抽取对含 `require('fs')` 的样例报出 fs；④ 审计文件出现对应行 | `node --test services/backend/tests/diy/*.test.js` |
 | P3 | `themes/` 目录多主题被 `skin list` 列出且可切换；目录缺席时与今日行为逐字节相同（strictEqual 钉住） | `node --test services/backend/tests/diy/themeMultiFile.test.js` |
-| 全程 | 门禁不新增红 | `npm run check:changed`、`npm run check:wiring`、`node scripts/ci/check-leaf-contract.js services/backend/src/cli/diyCatalog.js` |
+| 全程 | 门禁不新增红 | `npm run check:changed`、`npm run check:wiring`、`node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/diyCatalog.js` |
 
 基线说明：P2/P3 的新测试文件均为**新增文件**（不往既有 jest 风格文件追加 `node:test` 用例——两套 runner 会同时扫到）；`diyCatalog.js` 按纯叶子纪律写（零 IO、不抛、不读 env），过 leaf-contract 守卫。
 

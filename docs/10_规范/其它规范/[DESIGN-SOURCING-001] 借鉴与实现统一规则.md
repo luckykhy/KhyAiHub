@@ -72,7 +72,7 @@
 ### B-S3 拷贝代码的绝对红线
 
 **不得将上游源码文件复制进 khyos 源码目录**（`services/`、`apps/`、`platform/`、
-`software/`、`kernel/`、`tools/`、`scripts/`），无论上游许可证是什么。
+`software/`、`kernel/`、`tools/`、`core/scripts/`），无论上游许可证是什么。
 
 唯一例外见 B-M1 的 `vendored` 档，且**必须同时满足** B-M1 的全部条件。
 该红线与 [DESIGN-ARCH-061]「绝不自动整包合并」同向，本条把它扩展到手工操作。
@@ -378,8 +378,8 @@ bug 在旧实现上修，或在 B-L2 迁移里换，不允许两条路并存。
 
 ### B-G1 新增门（建设项）：`check:feature-ownership`
 
-新建 `scripts/ci/check-feature-ownership.js` + 纯 guard 核心
-`scripts/lib/featureOwnershipGuard.js`（仿 `check-duplication.js` 的
+新建 `core/scripts/ci/check-feature-ownership.js` + 纯 guard 核心
+`core/scripts/lib/featureOwnershipGuard.js`（仿 `check-duplication.js` 的
 「薄 CLI + 零 IO 纯 guard」分层），校验：
 
 | 检查 | 级别 | 判定 |
@@ -411,9 +411,9 @@ bug 在旧实现上修，或在 B-L2 迁移里换，不允许两条路并存。
 已在 [DESIGN-GOV-001] 治理总纲中新增板块 **GOV-BORROW**（§6），
 与既有 GOV-MOD / GOV-MEM / GOV-TOOL / GOV-ACP / GOV-API 并列，
 共六板块；`check-gov-rules.js` 的 `REQUIRED_BLOCKS` 已加入 `GOV-BORROW`，
-其 fixture 测试 `scripts/tests/check-gov-rules.test.js` 同步补齐，
+其 fixture 测试 `core/scripts/tests/check-gov-rules.test.js` 同步补齐，
 `AGENTS.md` 的治理总纲摘要同步改为六板块并指向本文件。
-`node scripts/ci/check-gov-rules.js` 与 `node --test scripts/tests/check-gov-rules.test.js`
+`node core/scripts/ci/check-gov-rules.js` 与 `node --test core/scripts/tests/check-gov-rules.test.js`
 均已验证通过。
 
 ---
@@ -495,4 +495,4 @@ bug 在旧实现上修，或在 B-L2 迁移里换，不允许两条路并存。
 | [DESIGN-ARCH-059] 能力即代码 | 借鉴落地为有界工具的实现形态约束 |
 | [DESIGN-ARCH-100] 模型列表真值校验 | `check-model-hardcoding` 与本文件 B-S4 的共同前置 |
 | `docs/16_设计模式/registry/模式注册表.json` | 实现模式名取值来源（B-U4 第 3 条） |
-| `scripts/ci/check-duplication.js` | 重复实现的现有门（B-G0 / B-G1 的分层模板） |
+| `core/scripts/ci/check-duplication.js` | 重复实现的现有门（B-G0 / B-G1 的分层模板） |

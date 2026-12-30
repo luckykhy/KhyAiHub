@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: RESOLUTION.md -->
+<title>core 解析契约（可复制 / 可同级共用） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../docs/index.html"><img class="brand-mark" src="../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>core 解析契约（可复制 / 可同级共用）</div>
+      <header class="hero reveal"><h1>core 解析契约（可复制 / 可同级共用）</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#core-解析契约-可复制-可同级共用">core 解析契约（可复制 / 可同级共用）</a></li><li class="lvl-2"><a href="#布局-a-同级共用-推荐">布局 A：同级共用（推荐）</a></li><li class="lvl-2"><a href="#布局-b-复制嵌入">布局 B：复制嵌入</a></li><li class="lvl-2"><a href="#解析优先级">解析优先级</a></li><li class="lvl-2"><a href="#约束">约束</a></li><li class="lvl-2"><a href="#布局验证">布局验证</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="core-解析契约-可复制-可同级共用">core 解析契约（可复制 / 可同级共用）<a class="anchor" href="#core-解析契约-可复制-可同级共用" aria-label="锚点">#</a></h1>
+<p><code>core/</code> 支持两种组合布局，产品面（web/apk/terminal/desktop）应通过统一解析逻辑定位 core，而不是硬编码相对路径。</p>
+<h2 id="布局-a-同级共用-推荐">布局 A：同级共用（推荐）<a class="anchor" href="#布局-a-同级共用-推荐" aria-label="锚点">#</a></h2>
+<pre><code>&lt;project-root&gt;/
+  core/
+  web/
+  terminal/
+  ...</code></pre>
+<p>产品面从自身目录向上一级找到 <code>core/</code>（<code>../core/...</code>）。</p>
+<h2 id="布局-b-复制嵌入">布局 B：复制嵌入<a class="anchor" href="#布局-b-复制嵌入" aria-label="锚点">#</a></h2>
+<pre><code>&lt;project-root&gt;/
+  web/
+    core/          # 复制进来的 core
+    ...</code></pre>
+<p>产品面在自身目录内找到 <code>core/</code>（<code>./core/...</code>）。</p>
+<h2 id="解析优先级">解析优先级<a class="anchor" href="#解析优先级" aria-label="锚点">#</a></h2>
+<ol><li>环境变量 <code>KHY_CORE_ROOT</code>（绝对路径）—— 最高优先级，便于覆盖。</li><li>同级 <code>../core</code>（布局 A）。</li><li>内嵌 <code>./core</code>（布局 B）。</li></ol>
+<p>解析结果缓存到进程环境，避免重复探测。产品面脚本与运行时统一调用 <code>core/resolve.js</code>（或等价逻辑）获取 core 根路径，再拼接子路径。</p>
+<h2 id="约束">约束<a class="anchor" href="#约束" aria-label="锚点">#</a></h2>
+<ul><li>core 内部路径一律相对于 core 根，不假设仓库根。</li><li>产品面不得反向硬编码 <code>core/</code> 的绝对位置。</li><li>复制嵌入时，core 的版本以复制时刻为准；升级 core 需重新复制或切换到同级共用布局。</li></ul>
+<p>&quot;</p>
+<h2 id="布局验证">布局验证<a class="anchor" href="#布局验证" aria-label="锚点">#</a></h2>
+<ul><li>同级布局：resolveCoreRoot(web/) → .../core ✅</li><li>嵌套布局：将 core/ 复制到独立目录后 resolveCoreRoot(...) → 该目录/core ✅</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../core/README.html"><div class="dir">← 上一篇</div><div class="ttl">core — 运行时底座与工程基础设施</div></a><a class="next" href="../core/runtime/boot/kernel/bridge/README-联调.html"><div class="dir">下一篇 →</div><div class="ttl">khy-bridge 实战联调指南</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../";window.__KHY_CUR__="core/RESOLUTION.html";</script>
+<script src="../docs/19_资产/site/nav-data.js"></script>
+<script src="../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

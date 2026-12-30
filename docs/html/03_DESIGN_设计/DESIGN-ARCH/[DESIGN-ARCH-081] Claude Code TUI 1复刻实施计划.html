@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-081] Claude Code TUI 1复刻实施计划.md -->
 <title>[DESIGN-ARCH-081] Claude Code TUI 1:1 复刻实施计划（Khy 品牌版） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -33,7 +34,7 @@
 <p>&lt;!-- B7-NAV-BEGIN --&gt;</p>
 <h2 id="阅读导航-按问题定位章节">阅读导航（按问题定位章节）<a class="anchor" href="#阅读导航-按问题定位章节" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>你要找什么</th><th>章节</th></tr></thead><tbody><tr><td>术语与缩略语</td><td><a href="#0-术语表">0. 术语表</a></td></tr><tr><td>渲染性能与优化策略</td><td><a href="#1-性能优化与渲染策略">1. 性能优化与渲染策略</a></td></tr><tr><td>opencode 配置自动读取</td><td><a href="#2-启动时自动读取-opencode-配置">2. 启动时自动读取 opencode 配置</a></td></tr><tr><td>Khy 品牌替换规范</td><td><a href="#3-品牌替换规范">3. 品牌替换规范</a></td></tr><tr><td>OpenAI 协议支持</td><td><a href="#2-openai-协议支持规范">2. OpenAI 协议支持规范</a></td></tr><tr><td>MCP 状态显示</td><td><a href="#3-mcp-状态显示规范">3. MCP 状态显示规范</a></td></tr><tr><td>与 Claude Code 的差距分析</td><td><a href="#4-差距分析-current-khy-os-vs-claude-code">4. 差距分析（Current khy-os vs Claude Code）</a></td></tr><tr><td>环境变量门控策略</td><td><a href="#4-环境变量门控策略">4. 环境变量门控策略</a></td></tr><tr><td>Phase 1 配色与主题系统</td><td><a href="#5-phase-1-配色与主题系统">5. Phase 1: 配色与主题系统</a></td></tr><tr><td>Phase 2 布局结构迁移</td><td><a href="#6-phase-2-布局结构迁移">6. Phase 2: 布局结构迁移</a></td></tr><tr><td>Phase 3 消息显示格式</td><td><a href="#7-phase-3-消息显示格式">7. Phase 3: 消息显示格式</a></td></tr><tr><td>Phase 4 输入框与交互</td><td><a href="#8-phase-4-输入框与交互">8. Phase 4: 输入框与交互</a></td></tr><tr><td>Phase 5 补全菜单与覆盖层</td><td><a href="#9-phase-5-补全菜单与覆盖层">9. Phase 5: 补全菜单与覆盖层</a></td></tr><tr><td>Phase 6 动画与微交互</td><td><a href="#10-phase-6-动画与微交互">10. Phase 6: 动画与微交互</a></td></tr><tr><td>文件变更清单</td><td><a href="#11-文件变更清单">11. 文件变更清单</a></td></tr><tr><td>实施路线图</td><td><a href="#12-实施路线图">12. 实施路线图</a></td></tr><tr><td>风险与缓解</td><td><a href="#13-风险与缓解">13. 风险与缓解</a></td></tr><tr><td>设计对齐检查清单</td><td><a href="#14-设计对齐检查清单">14. 设计对齐检查清单</a></td></tr><tr><td>与现有规范的关系</td><td><a href="#15-与现有规范的关系">15. 与现有规范的关系</a></td></tr><tr><td>附录</td><td><a href="#16-附录">16. 附录</a></td></tr></tbody></table>
-<blockquote><p>上表由 B7 脚本依据本文 <code>##</code> 章节自动生成（锚点算法与 <code>scripts/docs/build_docs_site.js</code> 的 <code>makeSlugger</code> 同构）；章节改名后重跑 <code>.khyos/housekeeping/2026-09-17-doc-plan/_b7_nav_081.py</code> 即可刷新。</p></blockquote>
+<blockquote><p>上表由 B7 脚本依据本文 <code>##</code> 章节自动生成（锚点算法与 <code>core/scripts/docs/build_docs_site.js</code> 的 <code>makeSlugger</code> 同构）；章节改名后重跑 <code>.khyos/housekeeping/2026-09-17-doc-plan/_b7_nav_081.py</code> 即可刷新。</p></blockquote>
 <p>&lt;!-- B7-NAV-END --&gt;</p>
 <blockquote><p><strong>定位</strong>：定义 khy-os TUI 复刻 Claude Code 官方 TUI 的 1:1 视觉与交互实施方案，品牌替换为 Khy，全面支持 OpenAI 协议。<br><strong>适用边界</strong>：覆盖 <code>services/backend/src/cli/tui/</code> 全部 Ink 组件；不替代 <code>[DESIGN-ARCH-079]</code>（TUI 界面设计规范）——冲突时以本规范为准（CC 复刻模式优先）。<br><strong>核心原则</strong>：</p>
 <ol><li><strong>零破坏</strong>：所有变更通过 <code>KHY_CC_TUI=1</code> 环境变量门控，默认关闭，现有行为零改动</li><li><strong>渐进式</strong>：分 6 个 Phase 实施，每个 Phase 可独立验证、独立回滚</li><li><strong>1:1 视觉还原</strong>：颜色、间距、边框、字体、动画全部对齐 Claude Code 官方实现</li><li><strong>品牌替换</strong>：所有 Claude Code 品牌元素替换为 Khy（Logo、标题、提示文本）</li><li><strong>OpenAI 协议支持</strong>：状态栏、模型选择器、格式化函数全面兼容 OpenAI 模型名</li><li><strong>保留 khy 特色功能</strong>：中文优先、过程组、计划模式、语音输入等 khy 独有功能在 CC 模式下仍可访问</li></ol></blockquote>
@@ -2018,7 +2019,7 @@ KHY_CC_TUI=1 /model gpt-4o khy</code></pre>
 <ul><li>2026-09-09：初始版本，包含品牌替换（Khy）、OpenAI 协议支持、MCP 状态显示规范</li><li>2026-09-09：新增帮助菜单覆盖层规范（标签页导航 + 快捷键网格 + 底部状态栏）</li><li>2026-09-09：新增右侧看板规范（5 个面板：Context/Files/Stats/Tools/MCP）</li><li>2026-09-09：整合 Claude Code TUI 设计素材（<code>D:\Portable\Docs\design\claude-code-tui\</code>），更新颜色系统、工具调用格式、思考折叠块、斜杠命令菜单、欢迎界面等规范</li><li>2026-09-09：新增性能优化与渲染策略章节（resize 无残影、绝对值/相对值设置、渲染速度优化、计时器规范、启动速度优化）</li></ul></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-080] 网页端信息架构与四页重设计-2026-09-08.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-080] 网页端信息架构与四页重设计</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-082] CC模式输入框与光标设计.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-082] CC 模式输入框与光标设计</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

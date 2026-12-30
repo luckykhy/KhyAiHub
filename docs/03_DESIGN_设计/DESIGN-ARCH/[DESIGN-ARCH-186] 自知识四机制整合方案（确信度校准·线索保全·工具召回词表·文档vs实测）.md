@@ -5,13 +5,13 @@
 
 > **状态**：已落地（2026-10-13），四个机制全部 **S1 观察者档**（只记录/只注入，不阻断），
 > 登记于 `docs/10_规范/registry/FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms`。
-> **范围**：`runtime/node/backend/src/services/` 的四个纯叶子 + 五个既有接缝 +
+> **范围**：`core/runtime/node/backend/src/services/` 的四个纯叶子 + 五个既有接缝 +
 > 三处共享登记文件（`utils/flagRegistry/index.js`、`services/selfProfile.js`、
 > `services/selfAuditRegistry.js`）+ `docs/10_规范/registry/FEATURE-OWNERSHIP.json`。
 > **不改**：任何路由命令 / 别名 / handler / 规则 ID（命令面棘轮已超:246/245 · 591/591 ·
 > 158/155 · 96/94）——四个机制全部挂进既有的 selfProfile A 层、既有 env 门控、
 > 既有收尾观察接缝与既有自审登记，零新增入口。
-> **验证**：`runtime/node/backend/scripts/selfKnowledgeProbe.js`（19/19 绿）+
+> **验证**：`core/scripts/selfKnowledgeProbe.js`（19/19 绿）+
 > 四套机制测试（24+21+11+15 全绿）+ `check:flag-registry` / `check-rollout-stage` /
 > `check:feature-ownership` 全绿；逐项读数见 §6。
 
@@ -141,12 +141,12 @@ commit 889920fe** 版 `contextCompressor` 锁死（gate off 与基线逐字节�
 
 | 文件 | 落什么 |
 |---|---|
-| `runtime/node/backend/src/utils/flagRegistry/index.js` | 四条门控登记（default-on / CANON），各带中文注释说明缺陷与回退语义 |
-| `runtime/node/backend/src/services/selfProfile.js` | 三处 A 层注入（确信度自检 / CLUE-LEDGER / 文档 vs 实测），全部 fail-soft、门控关返 `''` |
-| `runtime/node/backend/src/services/selfAuditRegistry.js` | #4 的 mitigation/锚点补 `deferredRecallIndex` + `KHY_TOOL_RECALL_INDEX`；新增 #8（文档 vs 实测）；`meta.note` 如实标注 #8 来源 |
+| `core/runtime/node/backend/src/utils/flagRegistry/index.js` | 四条门控登记（default-on / CANON），各带中文注释说明缺陷与回退语义 |
+| `core/runtime/node/backend/src/services/selfProfile.js` | 三处 A 层注入（确信度自检 / CLUE-LEDGER / 文档 vs 实测），全部 fail-soft、门控关返 `''` |
+| `core/runtime/node/backend/src/services/selfAuditRegistry.js` | #4 的 mitigation/锚点补 `deferredRecallIndex` + `KHY_TOOL_RECALL_INDEX`；新增 #8（文档 vs 实测）；`meta.note` 如实标注 #8 来源 |
 | `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 四条 mechanism（S1 / stageSince 2026-10-13 / samples.observed 0 / target 200 / rollback / executorStage）；`updated` 与 `rollout.updated` → 2026-10-13 |
-| `runtime/node/backend/tests/services/selfAuditRegistry.test.js` | #4 期望锚点表更新（严格 deepStrictEqual，未放宽） |
-| `runtime/node/backend/tests/tools/khySelfAlignment.test.js` | 自审面计数 5 → 6（仍是**严格计数**逐项 verified；#8 起随 #1..#7 一并核验） |
+| `core/runtime/node/backend/tests/services/selfAuditRegistry.test.js` | #4 期望锚点表更新（严格 deepStrictEqual，未放宽） |
+| `core/runtime/node/backend/tests/tools/khySelfAlignment.test.js` | 自审面计数 5 → 6（仍是**严格计数**逐项 verified；#8 起随 #1..#7 一并核验） |
 
 > **整合适配（有意的小改，非放宽）**：补丁原文把 #8 的 mitigation 写作
 > `KhySelf self_audit_verify`，与该文件既有测试 ⑪「无核验输入时输出不得含该串
@@ -176,16 +176,16 @@ commit 889920fe** 版 `contextCompressor` 锁死（gate off 与基线逐字节�
 | 检查 | 命令 | 结果 |
 |---|---|---|
 | 门控登记表结构 | `npm run check:flag-registry` | `Flag-registry check passed` |
-| 阶段守卫 | `node scripts/ci/check-rollout-stage.js` | mechanisms: 32 · **0 error** · 3 warning（存量:read-before-edit / cross-model-verify / trajectory-routing） |
-| 归属登记守卫 | `node scripts/ci/check-feature-ownership.js` | 0 error · 3 warning（存量:ai-gateway / token-usage / software-copyright-materials） |
-| 确信度校准测试 | `node --test runtime/node/backend/tests/services/confidenceCalibration.test.js` | 24/24，exit 0 |
-| 线索保全测试 | `node --test runtime/node/backend/tests/services/clueVault.test.js` | 21/21，exit 0 |
-| 工具召回词表测试 | `node --test runtime/node/backend/tests/services/deferredRecallIndex.test.js` | 11/11，exit 0 |
-| 文档 vs 实测测试 | `node --test runtime/node/backend/tests/services/docVsMeasuredPolicy.test.js` | 15/15，exit 0 |
-| 自审登记回归 | `node --test runtime/node/backend/tests/services/selfAuditRegistry.test.js` | 13/13，exit 0 |
-| 四机制门控探针 | `node runtime/node/backend/scripts/selfKnowledgeProbe.js` | 19/19，exit 0（**负路径实测**：桩坏一条叶子即 16/19、exit 1 并点名 FAILED 三条） |
+| 阶段守卫 | `node core/scripts/ci/check-rollout-stage.js` | mechanisms: 32 · **0 error** · 3 warning（存量:read-before-edit / cross-model-verify / trajectory-routing） |
+| 归属登记守卫 | `node core/scripts/ci/check-feature-ownership.js` | 0 error · 3 warning（存量:ai-gateway / token-usage / software-copyright-materials） |
+| 确信度校准测试 | `node --test core/runtime/node/backend/tests/services/confidenceCalibration.test.js` | 24/24，exit 0 |
+| 线索保全测试 | `node --test core/runtime/node/backend/tests/services/clueVault.test.js` | 21/21，exit 0 |
+| 工具召回词表测试 | `node --test core/runtime/node/backend/tests/services/deferredRecallIndex.test.js` | 11/11，exit 0 |
+| 文档 vs 实测测试 | `node --test core/runtime/node/backend/tests/services/docVsMeasuredPolicy.test.js` | 15/15，exit 0 |
+| 自审登记回归 | `node --test core/runtime/node/backend/tests/services/selfAuditRegistry.test.js` | 13/13，exit 0 |
+| 四机制门控探针 | `node core/scripts/selfKnowledgeProbe.js` | 19/19，exit 0（**负路径实测**：桩坏一条叶子即 16/19、exit 1 并点名 FAILED 三条） |
 
-探针（`runtime/node/backend/scripts/selfKnowledgeProbe.js`，只读、不写盘）对每个机制断言
+探针（`core/scripts/selfKnowledgeProbe.js`，只读、不写盘）对每个机制断言
 四件事：叶子门控开→块出现；叶子门控关→逐字节为空；接缝门控开→系统提示含对应块；
 接缝门控关→**逐字节回退**（前三个 = 输出 === 开态去掉该块；第四个 = 该段回退为历史裸名
 清单且首字节起逐字节相等）。另附登记面检查：四门控已登记 default-on/CANON、四叶子阶段

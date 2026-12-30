@@ -28,7 +28,7 @@ Khy-OS 对外暴露单一入口（`khy` 命令 / Web UI / REST API），将内�
 
 - **标注方式**: 文件头部 JSDoc 注释中使用 `@pattern` 标签
 - **机器映射**: `docs/16_设计模式/registry/模式注册表.json` 存储全量映射
-- **CI 验证**: `scripts/ci/check-pattern-coverage.js` 确保 100% 覆盖
+- **CI 验证**: `core/scripts/ci/check-pattern-coverage.js` 确保 100% 覆盖
 
 ## @pattern 标签规范
 
@@ -120,7 +120,7 @@ Khy-OS 对外暴露单一入口（`khy` 命令 / Web UI / REST API），将内�
 ## CI 验证
 
 ```bash
-node scripts/ci/check-pattern-coverage.js
+node core/scripts/ci/check-pattern-coverage.js
 ```
 
 - 覆盖率必须 = 100%

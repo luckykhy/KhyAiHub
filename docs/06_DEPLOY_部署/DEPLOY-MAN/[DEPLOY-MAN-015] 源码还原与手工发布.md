@@ -20,7 +20,7 @@ khy OS 通过两个平行渠道发行，二者携带**完全一致**的多语言
 | pip  | `khy-os`  | Python | Node 运行时（npm）、C/MoonBit 工具链 |
 | npm  | `@khy-os/khy-os` | Node   | Python 工具（pip）、C/MoonBit 工具链 |
 
-npm 渠道的 `prepack`（`packaging/npm/scripts/assemble.js`）直接**复用 pip 渠道的 bundle**（`platform/khy_os/bundled/`），所以两边工作坊字节级一致。
+npm 渠道的 `prepack`（`packaging/npm/core/scripts/assemble.js`）直接**复用 pip 渠道的 bundle**（`platform/khy_os/bundled/`），所以两边工作坊字节级一致。
 
 > **纯净规则（重要）**：发行物里**不含**任何第三方依赖树（`node_modules` / `site-packages` / `_build` / `target` 等）和原生二进制（`*.o/.so/.bin/.elf/...`）。`*.wasm` 是例外（前端离线基线运行时资产，随包）。这意味着还原出来的是**纯源码**，运行前需要触发自愈拉取运行依赖（见 §6.3）。
 
@@ -59,22 +59,22 @@ npm whoami           # 确认登录成功
 
 ## 4. 一键双渠道发布（推荐）
 
-脚本：`scripts/release/publish-dual.sh`。**审计门控**——两个渠道审计全绿之前不上传任何东西；任一审计失败立即中止。
+脚本：`core/scripts/release/publish-dual.sh`。**审计门控**——两个渠道审计全绿之前不上传任何东西；任一审计失败立即中止。
 
 ```bash
 cd {$HOME}/Khy-OS
 
 # 正式双发（会先打印发布计划并要求确认）
-bash scripts/release/publish-dual.sh 0.1.95
+bash core/scripts/release/publish-dual.sh 0.1.95
 
 # 彩排：改版本号 + 跑完整构建/审计，但只 twine check / npm --dry-run，不真正上传
-bash scripts/release/publish-dual.sh 0.1.95 --dry-run
+bash core/scripts/release/publish-dual.sh 0.1.95 --dry-run
 
 # 发布成功后：提交版本改动 + 打 annotated tag v0.1.95
-bash scripts/release/publish-dual.sh 0.1.95 --tag
+bash core/scripts/release/publish-dual.sh 0.1.95 --tag
 
 # 再 push 分支 + tag 到 remote（--push 自动隐含 --tag；默认 origin，否则第一个 remote）
-bash scripts/release/publish-dual.sh 0.1.95 --push
+bash core/scripts/release/publish-dual.sh 0.1.95 --push
 ```
 
 ### 全部开关
@@ -116,9 +116,9 @@ bash scripts/release/publish-dual.sh 0.1.95 --push
 cd {$HOME}/Khy-OS
 
 # (1) 隔离构建 + 纯净/完整双审计
-bash scripts/release/build-and-audit-pip-purity.sh
+bash core/scripts/release/build-and-audit-pip-purity.sh
 #   网络不通时离线兜底：
-#   KHY_OFFLINE_BUILD=1 bash scripts/release/build-and-audit-pip-purity.sh --no-isolation
+#   KHY_OFFLINE_BUILD=1 bash core/scripts/release/build-and-audit-pip-purity.sh --no-isolation
 
 # (2) 审计全绿后上传
 python3 -m twine upload dist/*

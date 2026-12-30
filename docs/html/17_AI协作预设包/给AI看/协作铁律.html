@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 协作铁律.md -->
 <title>⚖ 协作铁律 · 发给 AI，要它照做 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -53,7 +54,7 @@
    executeTool（toolCalling.js）/ toolUseLoop.js / aiManagementServer.js。
    隔离单测全绿 ≠ 在产。没接线就别在报告里写「已落地」。
 
-【R7 · 守卫必须绿】改完跑相关单测；提交前守卫(scripts/check-*.js，git 钩子自动触发)必须全绿。
+【R7 · 守卫必须绿】改完跑相关单测；提交前守卫(core/scripts/check-*.js，git 钩子自动触发)必须全绿。
    守卫红了先修红，绝不用 git --no-verify 跳过。
 
 【R8 · 不建上帝组件】单文件不超过 2500 行。要拆分就把内聚分节抽成纯叶子，
@@ -104,7 +105,7 @@
 <p>自查：<code>grep -rl &quot;require(.*/&lt;你的模块名&gt;&quot; services/backend/src --include=*.js | grep -vE &quot;/&lt;你的模块名&gt;/|tests/&quot;</code><br>若只剩别的治理引擎（而非上面三入口），说明没在产，是死代码。</p>
 <h2 id="r7-展开-守卫清单-提交前自动跑-红了不许提交">R7 展开 · 守卫清单（提交前自动跑，红了不许提交）<a class="anchor" href="#r7-展开-守卫清单-提交前自动跑-红了不许提交" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>守卫</th><th>管什么</th></tr></thead><tbody><tr><td>check-leaf-contract.js</td><td>自称纯叶子的模块是否真零 IO/不抛</td></tr><tr><td>check-flag-registry.js</td><td>KHY_* 是否登记、父子优先级是否一致</td></tr><tr><td>check-model-hardcoding.js</td><td>模型名/默认值是否散落硬编码</td></tr><tr><td>check-tool-contract.js</td><td>工具契约是否合规</td></tr><tr><td>check-change-safety.js</td><td>本次改动是否需补跑检查（如 node-syntax）</td></tr><tr><td>check-agent-rules.js</td><td>agent 规则一致性</td></tr></tbody></table>
-<p>发布另有 scripts/release/release-gate.js（含 node-syntax 阶段）。</p>
+<p>发布另有 core/scripts/release/release-gate.js（含 node-syntax 阶段）。</p>
 <h2 id="r8-展开-拆上帝组件">R8 展开 · 拆上帝组件<a class="anchor" href="#r8-展开-拆上帝组件" aria-label="锚点">#</a></h2>
 <p>上限 2500 行。看待办：<code>npm --prefix services/backend run arch:god</code>。<br>拆法：抽内聚分节成纯叶子，原文件同名别名 re-export 保契约。<br>先例：localBrainCalc / localBrainTextOps / localBrainSessionContext / localBrainFileLookup。</p>
 <h2 id="r9-展开-诚实收尾模板-照填发我">R9 展开 · 诚实收尾模板（照填发我）<a class="anchor" href="#r9-展开-诚实收尾模板-照填发我" aria-label="锚点">#</a></h2>
@@ -117,7 +118,7 @@
 <ul><li>observe ≠ enforce：KHY_EVO_ENGINE/KHY_STRUCTURED_FURNACE 默认观测模式，里面写阻断/改写会被静默忽略。</li><li>门面类是死的，叶子是活的：MetaPlanCoordinator/MarshalCoordinator 无任何 import；改门面不影响线上。</li><li>fail-open vs fail-closed 别搞反：能力/约束求解异常一律 fail-open；红线/审批判定必须 fail-closed。</li><li>bundled 快照会过期：pip 包内是打包时快照；改了仓库源要重新打包才对已装用户生效。</li><li>规范号别猜：现场扫 <code>find docs -name '*DESIGN-ARCH*' | grep -oE 'DESIGN-ARCH-[0-9]+' | sort -u | tail -1</code> 取最大值+1。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/17_AI协作预设包/给AI看/项目情况说明-开场白.html"><div class="dir">← 上一篇</div><div class="ttl">项目情况说明 · 发给 AI 的开场白</div></a><a class="next" href="../../../../docs/html/17_AI协作预设包/给AI看/整改任务卡-架构债.html"><div class="dir">下一篇 →</div><div class="ttl">整改任务卡 · 架构债专项</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

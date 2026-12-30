@@ -1,0 +1,55 @@
+# 改后复诊
+
+设备：PZ261A / StepOS，Khy OS 1.1.54 (44)。
+APK SHA256：`3683d46623c31cffb5c3b42bb5d2f5ffccac841eed64b3669c559fed8f3998b6`。
+
+## 自动配对原始日志
+
+```text
+12-30 14:30:00.248 I/KhyAutoPair( 2226): stage=open_settings
+12-30 14:30:01.378 I/KhyAutoPair( 2226): stage=scroll count=1
+12-30 14:30:01.741 I/KhyAutoPair( 2226): stage=wireless_entry result=true
+12-30 14:30:02.450 I/KhyAutoPair( 2226): stage=find_pairing_dialog result=clicked
+12-30 14:30:02.761 I/KhyAutoPair( 2226): stage=read_pairing_code result=read
+12-30 14:30:06.765 W/ElevationBootstrap( 2226): pair: code 已收到，发现 1 个配对端点 [192.168.2.84:41453]，候选=[192.168.2.84:41453]
+12-30 14:30:06.765 W/ElevationBootstrap( 2226): pair: 开始连 192.168.2.84:41453
+12-30 14:30:06.814 W/ElevationBootstrap( 2226): pair: 192.168.2.84:41453 返回 adb-ZYPZ261A01M6870010L-R9QdlL
+12-30 14:30:06.814 I/KhyAutoPair( 2226): stage=pair ok=true device_auth=paired
+12-30 14:30:06.814 I/KhyAutoPair( 2226): stage=done ok=true
+```
+
+日志不含配对码。
+
+## 提权与 Amoo 复验
+
+点击「让手机自己拉起」后，页面显示：
+
+```text
+提权代理已经在运行。
+```
+
+最终包在「启用提权」已打开时，配对成功后会直接调用同一个 `ElevationBootstrap.bootstrap()`；开关关闭时只配对，不静默提权。最终包覆盖安装后 Amoo 短暂 STARTING，10 秒内恢复（`/sdcard/bridge-amoobridge/status.json`）：
+
+```json
+{
+  "ui": true,
+  "amoo_native": {
+    "running": true,
+    "healthy": true,
+    "agentbus_probe_ok": true,
+    "agentbus_forward_error": "",
+    "state": "HEALTHY",
+    "listener_healthy": true,
+    "backend_healthy": true,
+    "consecutive_failures": 0,
+    "error_code": ""
+  },
+  "driver": "amoo-direct"
+}
+```
+
+## 自动测试
+
+- Gradle JVM：`AccessibilitySetupTest` + `PairingCodeParserTest`，34/34 通过。
+- Flutter：`elevation_test.dart` + `vfs_elevation_guide_test.dart`，23/23 通过。
+- `check-agent-rules.js`：6 个改动文件，0 violation。

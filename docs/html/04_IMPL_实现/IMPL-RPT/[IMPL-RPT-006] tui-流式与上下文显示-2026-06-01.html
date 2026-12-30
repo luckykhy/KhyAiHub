@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-006] tui-流式与上下文显示-2026-06-01.md -->
 <title>TUI 流式显示与上下文窗口修复记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -206,7 +207,7 @@ FooterBar / 欢迎页            → 显示真实值，0 时隐藏</code></pre>
 <table><thead><tr><th>#</th><th>文件</th><th>修复项</th></tr></thead><tbody><tr><td>1</td><td><code>backend/src/cli/tui/store/replStore.js</code></td><td>Spinner 终态保护</td></tr><tr><td>2</td><td><code>backend/src/cli/tui/tuiShell.js</code></td><td>chunker drain + 强制渲染</td></tr><tr><td>3</td><td><code>backend/src/cli/tui/components/TranscriptViewport.js</code></td><td>CJK <code>\n</code> 合并 + 孤字避免</td></tr><tr><td>4</td><td><code>backend/src/cli/ai.js</code></td><td>context 值修正 + gateway 优先</td></tr><tr><td>5</td><td><code>backend/src/cli/hudRenderer.js</code></td><td>删除硬编码表</td></tr><tr><td>6</td><td><code>backend/src/services/gateway/aiGateway.js</code></td><td>异步查询 + 自动缓存</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-005] tui-权限授权掉cooked模式修复-2026-06-09.html"><div class="dir">← 上一篇</div><div class="ttl">TUI 交互式工具授权污染终端修复（终端掉回 cooked 模式）</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-007] v0.1.84-修复说明.html"><div class="dir">下一篇 →</div><div class="ttl">v0.1.84 缺陷修复</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

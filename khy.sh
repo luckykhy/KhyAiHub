@@ -26,7 +26,7 @@ if [[ "${1:-}" == "repair" ]]; then
     # cached "none" would keep sending us to Node until the PATH signature moved.
     rm -f "${KHY_CACHE_HOME:-$SCRIPT_DIR/.khy/cache}/py-probe.txt" 2>/dev/null || true
     shift
-    node "$NODE_SCRIPT_DIR/delivery/extension/scripts/khy-portable/repair-portable.js" "$@"
+    node "$NODE_SCRIPT_DIR/core/delivery/extension/scripts/khy-portable/repair-portable.js" "$@"
     exit $?
 fi
 
@@ -48,7 +48,13 @@ PYTHON_CMD=""
 # KHY_DATA_HOME 设成 "$SCRIPT_DIR/.khy" 会让那个默认值永远不生效 —— POSIX 侧的数据家
 # 就与 Windows 侧分叉了，而且在仓库根留下一棵 .khy 影子树（违反 CLAUDE.md §二 B8，
 # 也会被 check-repo-layout 的 root-shadow-dir 拦下）。
-if [ -z "${KHY_CACHE_HOME:-}" ]; then KHY_CACHE_HOME="$SCRIPT_DIR/works/data/khy/cache"; fi
+if [ -z "${KHY_CACHE_HOME:-}" ]; then
+    if [ -n "${APP_DATA_DIR:-}" ]; then
+        KHY_CACHE_HOME="${APP_DATA_DIR}/${APP_ENV:-dev}/T2-regenerable/cache"
+    else
+        KHY_CACHE_HOME="${TMPDIR:-/tmp}/khy-os-cache"
+    fi
+fi
 PY_CACHE="$KHY_CACHE_HOME/py-probe.txt"
 PYSIG1="${PATH:0:48}"
 PYSIG2="${PATH: -48}"
@@ -147,30 +153,44 @@ set_portable_env() {
     #
     # NOTE: changing this table does NOT move an existing installation. The data
     # home is hard-pinned by ~/.khy/.location.json (base dataHome,
-    # pinnedReason "established-wins") and by works/data/khy/.location.json
+    # pinnedReason "established-wins") and by core/works/data/khy/.location.json
     # (project dataHome, pinnedReason "repair-recalibrate"); the pointer file
     # overrides any default here. Migrating a live install means running
-    # delivery/extension/scripts/khy-portable/consolidate-khy-data.js first and
+    # core/delivery/extension/scripts/khy-portable/consolidate-khy-data.js first and
     # then clearing the stale pointer -- a data migration, not a code change.
+    # 数据与源码分离：APP_* 是唯一真源；dev/test 由 XDG 系统变量推导，
+    # prod 不设默认，缺失即由 Node 自检 fail-fast。
+    export APP_ENV="${APP_ENV:-dev}"
+    if [ "$APP_ENV" != "prod" ]; then
+        export APP_DATA_DIR="${APP_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/khy-os/data}"
+        export APP_CONFIG_DIR="${APP_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/khy-os}"
+        export APP_SECRETS_DIR="${APP_SECRETS_DIR:-$APP_CONFIG_DIR/$APP_ENV/secrets}"
+        export APP_LOG_DIR="${APP_LOG_DIR:-$APP_DATA_DIR/$APP_ENV/T3-archives/logs}"
+        export APP_TMP_DIR="${APP_TMP_DIR:-$APP_DATA_DIR/$APP_ENV/T4-transient/tmp}"
+        export APP_ARCHIVE_DIR="${APP_ARCHIVE_DIR:-$APP_DATA_DIR/$APP_ENV/T3-archives}"
+        export APP_TRANSIENT_DIR="${APP_TRANSIENT_DIR:-$APP_DATA_DIR/$APP_ENV/T4-transient}"
+    fi
+    if [ -n "${APP_DATA_DIR:-}" ]; then
+        export KHY_DATA_HOME="${KHY_DATA_HOME:-$APP_DATA_DIR/$APP_ENV}"
+        export KHY_PROJECT_DATA_HOME="${KHY_PROJECT_DATA_HOME:-$APP_DATA_DIR/$APP_ENV}"
+        export KHYQUANT_DATA_HOME="${KHYQUANT_DATA_HOME:-$APP_DATA_DIR/$APP_ENV}"
+        export KHY_APP_HOME="${KHY_APP_HOME:-$APP_DATA_DIR/$APP_ENV}"
+        export KHYOS_HOME="${KHYOS_HOME:-$APP_DATA_DIR/$APP_ENV/T1-domains/base}"
+    fi
     export KHY_DATA_HOME="${KHY_DATA_HOME:-$SCRIPT_DIR/works/data/khy}"
     export KHY_PROJECT_DATA_HOME="${KHY_PROJECT_DATA_HOME:-$SCRIPT_DIR/works/data/khy}"
     export KHYQUANT_DATA_HOME="${KHYQUANT_DATA_HOME:-$KHY_DATA_HOME}"
-    # KHYOS_HOME is deliberately NOT exported. getBaseHome() in
-    # runtime/node/backend/src/utils/dataHome.js owns the base home; the
-    # KHY_PORTABLE_ROOT/KHYQUANT_PORTABLE_ROOT exports above steer it onto its
-    # portable branch (works/data/khy/T1-domains/base). The pin this replaces
-    # carried works/data/khyos, a compatibility junction retired by the
-    # 2026-11-19 no-junction adjudication -- setting it would recreate the path
-    # as a real directory and fork the base home off the resolver.
+    # KHYOS_HOME 只在 APP_DATA_DIR 注入时指向外置 T1-domains/base（见上方），
+    # 绝不指向仓内 core/works/data/khyos —— 该兼容 junction 已于 2026-11-19 废除。
     export KHY_RUNTIME_HOME="${KHY_RUNTIME_HOME:-$KHY_DATA_HOME/runtime}"
-    export KHY_CACHE_HOME="${KHY_CACHE_HOME:-$KHY_DATA_HOME/cache}"
-    export KHY_LOG_HOME="${KHY_LOG_HOME:-$KHY_DATA_HOME/logs}"
-    export KHY_TEMP_HOME="${KHY_TEMP_HOME:-$KHY_DATA_HOME/tmp}"
-    export KHY_PLATFORM_PATH="$SCRIPT_DIR/runtime/substrate/platform"
+    export KHY_CACHE_HOME="${KHY_CACHE_HOME:-$KHY_DATA_HOME/T2-regenerable/cache}"
+    export KHY_LOG_HOME="${KHY_LOG_HOME:-$KHY_DATA_HOME/T3-archives/logs}"
+    export KHY_TEMP_HOME="${KHY_TEMP_HOME:-$KHY_DATA_HOME/T4-transient/tmp}"
+    export KHY_PLATFORM_PATH="$SCRIPT_DIR/core/runtime/substrate/platform"
     # Tell the platform launcher which entry alias was used (python -m loses argv[0]).
     export KHY_INVOKED_AS="khy"
     # Direct-Node fallback parity: khy_platform.cli pins this for the Node child.
-    export KHYQUANT_ROOT="$SCRIPT_DIR/runtime/node/backend"
+    export KHYQUANT_ROOT="$SCRIPT_DIR/core/runtime/node/backend"
     export KHYQUANT_INVOKED_AS="khy"
     # Windows console handshake, same one khy.bat exports: tells bin/khy.js the
     # console is already UTF-8 so it skips its own synchronous chcp.com spawn
@@ -209,7 +229,7 @@ if ! command -v node >/dev/null 2>&1; then
     exit 1
 fi
 
-NODE_CLI="$SCRIPT_DIR/runtime/node/backend/bin/khy.js"
+NODE_CLI="$SCRIPT_DIR/terminal/bin/khy.js"
 if [ ! -f "$NODE_CLI" ]; then
     echo "[ERROR] Node CLI entry not found: $NODE_CLI"
     echo "Please install Python 3.8+: https://www.python.org/downloads/"
@@ -218,7 +238,7 @@ fi
 
 # The fallback note is printed once per data home, not once per launch: it
 # describes an environment fact, and re-printing it on every command both spams
-# scripts/CI output and misleads — the Node fallback below works, so "Permanent
+# core/scripts/CI output and misleads — the Node fallback below works, so "Permanent
 # fix: install Python" is not an action the user needs to take. Delete the
 # marker file to see it again. Same wording as khy.bat.
 PY_NOTE_FILE="$KHY_CACHE_HOME/python-fallback-noted"

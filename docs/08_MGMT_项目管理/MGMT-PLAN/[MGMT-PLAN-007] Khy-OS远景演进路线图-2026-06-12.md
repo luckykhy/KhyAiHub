@@ -199,7 +199,7 @@
 
 ## 7. 主线 F — 发行 / 可维护 / 社区：从 pip 到开机即用
 
-> 已有 pip/npm 双渠道孪生、双阶段自愈、`.ai/` 种子文档、项目元数据 pre-commit。本主线通向"开机即用"与"可持续维护"。落点 `platform/`、`packaging/`、`scripts/`、`.github/`。
+> 已有 pip/npm 双渠道孪生、双阶段自愈、`.ai/` 种子文档、项目元数据 pre-commit。本主线通向"开机即用"与"可持续维护"。落点 `platform/`、`packaging/`、`core/scripts/`、`.github/`。
 
 ### F1. 开机即用 ISO（M4，终局载体）
 - **细节**：两条 OS 路径并存——①自研内核 ISO（`khy os build`，记忆中已实现一键还原）；②基于稳定 Linux 的"Khy-OS 发行版"（开机直进 Khy Shell，对标定制发行版）。M4 优先 ②作为日用，①作为纯血理想。

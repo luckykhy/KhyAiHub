@@ -94,7 +94,7 @@ KHY 已经具备稳固的基础构件（带空闲超时的工具循环、插件�
 ### 6) P1 — 发布纪律：dry-run 变更日志 + 打标签 + 产物流水线
 
 - Hermes 证据：
-  - `scripts/release.py` 提供 dry-run/publish 模式、semver 版本递增、变更日志生成、标签创建、产物构建、GitHub release。
+  - `core/scripts/release.py` 提供 dry-run/publish 模式、semver 版本递增、变更日志生成、标签创建、产物构建、GitHub release。
 - KHY 现状：
   - `backend/src/cli/handlers/publish.js` 很好地处理了构建/检查/上传，但发布说明/标签编排仍为手动。
 - KHY 可学习：

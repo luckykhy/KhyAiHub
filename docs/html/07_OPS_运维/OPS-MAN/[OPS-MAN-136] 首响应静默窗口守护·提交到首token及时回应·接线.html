@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-136] 首响应静默窗口守护·提交到首token及时回应·接线.md -->
 <title>[OPS-MAN-136] 首响应静默窗口守护 · 提交提示词到首个模型 token 之间及时回应（让 khy 在交互终端里不再「提交后一片死寂」） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-136-首响应静默窗口守护-提交提示词到首个模型-token-之间及时回应-让-khy-在交互终端里不再-提交后一片死寂">[OPS-MAN-136] 首响应静默窗口守护 · 提交提示词到首个模型 token 之间及时回应（让 khy 在交互终端里不再「提交后一片死寂」）</a></li><li class="lvl-2"><a href="#这一层闭合什么-提交提示词-首个模型-token-之间是-静默窗口">这一层闭合什么：提交提示词 → 首个模型 token 之间是**静默窗口**</a></li><li class="lvl-2"><a href="#离机场景为什么也吃这一亏">离机场景为什么也吃这一亏</a></li><li class="lvl-2"><a href="#这一层怎么做-全-additive-门-default-on-di-计时器可测-绝不卡死">这一层怎么做（全 additive · 门 default-on · DI 计时器可测 · 绝不卡死）</a></li><li class="lvl-3"><a href="#判定叶-纯叶子-di-计时器调度器-绝不抛">判定叶（纯叶子 + DI 计时器调度器·绝不抛）</a></li><li class="lvl-3"><a href="#接线-replsession-js-外科-四处">接线 `replSession.js`（外科·四处）</a></li><li class="lvl-2"><a href="#中途选项也要及时回应-selection-变体-门-khy-first-response-ack-selection">中途选项也要及时回应（selection 变体 · 门 `KHY_FIRST_RESPONSE_ACK_SELECTION`）</a></li><li class="lvl-2"><a href="#工具迭代之间也要及时回应-resume-变体-门-khy-first-response-ack-resume">工具迭代之间也要及时回应（resume 变体 · 门 `KHY_FIRST_RESPONSE_ACK_RESUME`）</a></li><li class="lvl-2"><a href="#图片提示词也要及时回应-image-变体-门-khy-first-response-ack-image">图片提示词也要及时回应（image 变体 · 门 `KHY_FIRST_RESPONSE_ACK_IMAGE`）</a></li><li class="lvl-2"><a href="#和-turnackvoice-的分工-正交-不重叠">和 turnAckVoice 的分工（正交，不重叠）</a></li><li class="lvl-2"><a href="#恒久红线">恒久红线</a></li><li class="lvl-2"><a href="#验证">验证</a></li><li class="lvl-2"><a href="#how-to-extend-抄写式">HOW-TO-EXTEND（抄写式）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-136-首响应静默窗口守护-提交提示词到首个模型-token-之间及时回应-让-khy-在交互终端里不再-提交后一片死寂">[OPS-MAN-136] 首响应静默窗口守护 · 提交提示词到首个模型 token 之间及时回应（让 khy 在交互终端里不再「提交后一片死寂」）<a class="anchor" href="#ops-man-136-首响应静默窗口守护-提交提示词到首个模型-token-之间及时回应-让-khy-在交互终端里不再-提交后一片死寂" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件为手写维护文档（此层是运行时接线，无 <code>--gen-doc</code> 生成器）。承接 turn 级即时确认<br><code>turnAckVoice</code>（门 <code>KHY_TURN_ACK</code>）——那一层只在<strong>首个工具即将派发</strong>时出，本层补它够不到的<br>「首个模型 token 迟迟不来」这段静默窗口。<br>判定叶：<code>runtime/node/backend/src/cli/firstResponseAckVoice.js</code>（纯叶子 + DI 计时器调度器·绝不抛）。<br>接线：<code>runtime/node/backend/src/cli/replSession.js</code>（create/arm 于 <code>spinner.start('request')</code>、<br>markChunk 于 onChunk 首 chunk、disarm 于 finally）。</p></blockquote>
+<blockquote><p>本文件为手写维护文档（此层是运行时接线，无 <code>--gen-doc</code> 生成器）。承接 turn 级即时确认<br><code>turnAckVoice</code>（门 <code>KHY_TURN_ACK</code>）——那一层只在<strong>首个工具即将派发</strong>时出，本层补它够不到的<br>「首个模型 token 迟迟不来」这段静默窗口。<br>判定叶：<code>terminal/src/cli/firstResponseAckVoice.js</code>（纯叶子 + DI 计时器调度器·绝不抛）。<br>接线：<code>terminal/src/cli/replSession.js</code>（create/arm 于 <code>spinner.start('request')</code>、<br>markChunk 于 onChunk 首 chunk、disarm 于 finally）。</p></blockquote>
 <h2 id="这一层闭合什么-提交提示词-首个模型-token-之间是-静默窗口">这一层闭合什么：提交提示词 → 首个模型 token 之间是<strong>静默窗口</strong><a class="anchor" href="#这一层闭合什么-提交提示词-首个模型-token-之间是-静默窗口" aria-label="锚点">#</a></h2>
 <p>用户 <code>/goal</code>：「当我向 Khy 输入提示词时，khy 要及时回应」。</p>
 <p>复盘交互路径发现一段<strong>看不到任何动静</strong>的窗口：</p>
@@ -108,12 +109,12 @@
 <p>主流程；首个 chunk 一到即取消，正常快响应的回合<strong>永远不会出这句</strong>。</p>
 <ul><li><strong>不碰密钥 / 不碰用户输入内容</strong>：只产固定短句（按 turnIndex 轮换），不复述用户原话、不读任何文件。</li><li><strong>确定性</strong>：无随机（按 turnIndex 轮换）；异步时序经 DI 计时器，单测用假计时器完全可控。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node --check runtime/node/backend/src/cli/firstResponseAckVoice.js
-node --check runtime/node/backend/src/cli/replSession.js
-node --check runtime/node/backend/src/services/flagRegistry.js
+<pre><code>node --check terminal/src/cli/firstResponseAckVoice.js
+node --check terminal/src/cli/replSession.js
+node --check core/runtime/node/backend/src/services/flagRegistry.js
 npm run test:first-response-ack                # 纯叶 + DI 假计时器 68/68 全绿
 npm run test:maintainer:safety                 # 聚合无回归
-node scripts/check-flag-registry.js            # KHY_FIRST_RESPONSE_ACK(+_MS numeric / _SELECTION / _RESUME / _IMAGE 子门) 登记</code></pre>
+node core/scripts/check-flag-registry.js            # KHY_FIRST_RESPONSE_ACK(+_MS numeric / _SELECTION / _RESUME / _IMAGE 子门) 登记</code></pre>
 <p><strong>LIVE 真计时器证据</strong>（用真实 <code>setTimeout</code> / <code>clearTimeout</code>，不用假计时器）：</p>
 <ul><li>A 静默超过 delay（<code>KHY_FIRST_RESPONSE_ACK_MS=250</code>，真等 450ms，无 chunk）→ <code>emit</code> 真的触发，</li></ul>
 <p>打出「收到，正在为你连接模型，请稍候…」。</p>
@@ -122,7 +123,7 @@ node scripts/check-flag-registry.js            # KHY_FIRST_RESPONSE_ACK(+_MS num
 <p>改静默窗口默认阈值 → 改 flagRegistry 的 <code>KHY_FIRST_RESPONSE_ACK_MS.default</code>（并同步叶内<br><code>_DEFAULT_DELAY_MS</code>）。加 / 改等待短句 → 改 <code>_ACK_LINES</code>（保持 ≥2 条且互异，治相邻回合重复）。<br>接线新的「首响应窗口」消费者（如 TUI 侧）→ 复用同一个 <code>createFirstResponseAckScheduler</code>，注入该端的<br><code>emit</code> 渲染回调即可，判定逻辑一处不动。<strong>切勿</strong>把 <code>emit</code> 放进热路径每 chunk 调用——它只由计时器<br>在「静默到点」时触发一次。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-135] 工作流列表载入本页降级不泄漏全局横幅.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-135] 工作流列表载入本页降级 · 不泄漏全局横幅</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-137] 网页代理内核二进制去哪下载·接确切官方URL到前端横幅.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-137] 网页代理内核二进制去哪下载 · 把确切官方 URL 接到前端横幅</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

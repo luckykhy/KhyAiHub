@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-AGENT-002] 智能体工具授权矩阵.md -->
 <title>[DESIGN-AGENT-002] 智能体工具授权矩阵 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -69,7 +70,7 @@
 <p><strong>关键修正</strong>：<code>verify</code> 与 <code>explore</code> 的需求<strong>不同</strong>——<code>verify</code> 要跑 build/test，<br>所以它<strong>需要</strong> <code>Bash</code>。本规范的做法<strong>不是</strong>一刀切禁 <code>Bash</code>，而是：<br><strong>把 <code>Bash</code> 的授予写进 <code>verify</code> 的显式声明里，并从 <code>explore</code> 的授权面移除。</strong></p>
 <hr>
 <h2 id="6-落地路线-按-process-008-s1-起步">6. 落地路线（按 <code>PROCESS-008</code>，S1 起步）<a class="anchor" href="#6-落地路线-按-process-008-s1-起步" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>步骤</th><th>动作</th><th>验收</th></tr></thead><tbody><tr><td>S1</td><td>新增守卫 <code>scripts/ci/check-agent-authz.js</code>，<strong>只记录不阻断</strong></td><td>门档 <code>commit</code> + <code>severity: advisory</code>（⚠ <code>gate='advisory'</code> 永不执行）</td></tr><tr><td>S1</td><td>修正三处 fail-open：未知 profile 收敛、<code>formatAgentLine</code> 输出警告</td><td>单元测试断言&quot;未知 profile ≠ 全放行&quot;</td></tr><tr><td>S2</td><td>从 <code>explore</code> profile 移除 shell 家族；<code>Bash</code> 改为只读子命令白名单</td><td>误报率 &lt; 10%</td></tr><tr><td>S2</td><td><code>executeTool</code> 补读 <code>agentContext.disallowedTools</code></td><td>端到端测试：子代理 deny 的工具<strong>执行面拒绝</strong></td></tr><tr><td>S3</td><td>统一只读角色集合为单一真源</td><td>加断言：两侧集合相等</td></tr></tbody></table>
+<table><thead><tr><th>步骤</th><th>动作</th><th>验收</th></tr></thead><tbody><tr><td>S1</td><td>新增守卫 <code>core/scripts/ci/check-agent-authz.js</code>，<strong>只记录不阻断</strong></td><td>门档 <code>commit</code> + <code>severity: advisory</code>（⚠ <code>gate='advisory'</code> 永不执行）</td></tr><tr><td>S1</td><td>修正三处 fail-open：未知 profile 收敛、<code>formatAgentLine</code> 输出警告</td><td>单元测试断言&quot;未知 profile ≠ 全放行&quot;</td></tr><tr><td>S2</td><td>从 <code>explore</code> profile 移除 shell 家族；<code>Bash</code> 改为只读子命令白名单</td><td>误报率 &lt; 10%</td></tr><tr><td>S2</td><td><code>executeTool</code> 补读 <code>agentContext.disallowedTools</code></td><td>端到端测试：子代理 deny 的工具<strong>执行面拒绝</strong></td></tr><tr><td>S3</td><td>统一只读角色集合为单一真源</td><td>加断言：两侧集合相等</td></tr></tbody></table>
 <blockquote><p><strong>阶段规则</strong>（<code>PROCESS-008</code>）：禁止直进 S3；<strong>毕业按样本量计</strong>——<br>S1 ≥200 样本 → S2 误报率 &lt;10% → S3 方可豁免；<br><strong>S1/S2 必须旁路记录、禁止阻断</strong>；<strong>禁止同时升两阶</strong>。</p></blockquote>
 <hr>
 <h2 id="7-与其他规范的关系">7. 与其他规范的关系<a class="anchor" href="#7-与其他规范的关系" aria-label="锚点">#</a></h2>
@@ -79,7 +80,7 @@
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-22</td><td>首版。基于对 <code>exploreAgent</code> / <code>roleToolScope</code> / <code>toolProfile</code> / <code>toolAccessGateway</code> / <code>builtInAgents</code> / <code>aiMessageBuilder</code> 的只读取证，确立「默认拒绝、显式授予」原则与 7 条红线</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-AGENT-001] 子智能体交接契约.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-AGENT-001] 子智能体交接契约</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-AGENT-003] 人在环交互与工具审批统一契约.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-AGENT-003] 人在环交互与工具审批统一契约</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

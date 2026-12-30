@@ -267,7 +267,7 @@ hoist-pattern[]=typescript
 
 ## 10. 依赖来源（原生官方源）
 
-> 规则 `PROCESS-013`；守卫 `scripts/ci/check-native-registry.js`
+> 规则 `PROCESS-013`；守卫 `core/scripts/ci/check-native-registry.js`
 > （`npm run check:native-registry`）。
 
 ### 10.1 唯一允许的源
@@ -294,7 +294,7 @@ C1/C2 是**零容忍**：开关本身就是「把镜像塞进构建」的口子�
 
 **为什么 `package.json` 也在 C1 的判定面里**：它的 `scripts.*` 是构建入口，而
 `build.electronDownload.mirror` 这类字段会把镜像钉进**构建期下载**。2026-09-23 独立审计实测：
-`apps/khyos-desktop/package.json` 的 `build.electronDownload.mirror` 指向 `npmmirror.com`
+`desktop/package.json` 的 `build.electronDownload.mirror` 指向 `npmmirror.com`
 且无任何开关门控 —— 守卫最初因 basename 集合不含 `package.json` 而**静默漏检**。
 需要国内加速请在构建机设 `ELECTRON_MIRROR` 环境变量，而不是写进仓库。
 C4 不是零容忍 —— 见 §10.3。

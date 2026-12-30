@@ -1,7 +1,7 @@
 # [OPS-MAN-105] 还原快照格式兼容性对账
 
-> 本文件由 `scripts/restore-check-format.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/snapshotFormatCompat.js`，再重新生成。
+> 本文件由 `core/scripts/restore-check-format.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/snapshotFormatCompat.js`，再重新生成。
 
 ## 这一层闭合什么：format / formatVersion 是死字段
 
@@ -26,9 +26,9 @@
 先回答最基础的一问——「这个快照的格式，本机 khy 的还原代码到底看不看得懂？」
 
 ```bash
-node scripts/restore-check-format.js ./Khy-OS --json    # ① 先判格式：本机看得懂吗？
+node core/scripts/restore-check-format.js ./Khy-OS --json    # ① 先判格式：本机看得懂吗？
 khy restore ./Khy-OS                                    # ② 格式兼容才敢解密还原
-node scripts/restore-verify-complete.js ./Khy-OS --json # ③ 再对账数量：真完整吗？（095）
+node core/scripts/restore-verify-complete.js ./Khy-OS --json # ③ 再对账数量：真完整吗？（095）
 ```
 
 ## 判定档：格式契约门（最保守优先）

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-DELIV-001] 可交付性判断标准.md -->
 <title>[DESIGN-DELIV-001] 可交付性判断标准 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -39,7 +40,7 @@
 <p>本文先把&quot;可交付性差&quot;这个模糊感受，拆成<strong>可证伪的实测发现</strong>（§1），<br>再用 ZCode / opencode v2 的 GitHub 实证提炼<strong>判断标准</strong>（§2–§3），<br>最后给出<strong>适配本仓的落地判据与首轮体检结论</strong>（§4–§5）。</p>
 <h3 id="0-2-本文的定位">0.2 本文的定位<a class="anchor" href="#0-2-本文的定位" aria-label="锚点">#</a></h3>
 <ul><li>本文是<strong>判断标准</strong>（standard），不是整改清单。它定义&quot;什么叫可交付&quot;以及如何度量。</li><li>它<strong>不替代</strong>任何既有单一真源：发布流程真源仍为</li></ul>
-<p><code>scripts/release/publish-dual.sh</code> 及其头注，门禁真源仍为<br>  <code>scripts/release/lib/releaseGateStages.js</code>。</p>
+<p><code>core/scripts/release/publish-dual.sh</code> 及其头注，门禁真源仍为<br>  <code>core/scripts/release/lib/releaseGateStages.js</code>。</p>
 <ul><li>本文定义的度量<strong>应被实现为一个记分板</strong>（对标既有的 <code>check-zcode-baseline.js</code>），</li></ul>
 <p>但<strong>首轮以 S1 观察者落地</strong>（只记录不拦截），理由见 §4.3。</p>
 <hr>
@@ -61,7 +62,7 @@ git <span class="hljs-built_in">log</span> --oneline --all                      
 <p>复现：</p>
 <pre><code class="language-bash">grep -n -A6 -B4 <span class="hljs-string">&quot;sbom&quot;</span> .github/workflows/dual-channel-release.yml
 grep -n <span class="hljs-string">&quot;non-fatal&quot;</span> .github/workflows/dual-channel-release.yml
-node scripts/ci/check-zcode-baseline.js   <span class="hljs-comment"># PASS 7 · 但&quot;恒返回 0&quot;</span></code></pre>
+node core/scripts/ci/check-zcode-baseline.js   <span class="hljs-comment"># PASS 7 · 但&quot;恒返回 0&quot;</span></code></pre>
 <p><strong>要害</strong>：<code>check-zcode-baseline.js</code> 的记分板打印 <strong>PASS 7 · PARTIAL 0 · GAP 0</strong>，<br>看起来无懈可击。但它<strong>同时自述&quot;S1 观察者档不参与放行判定，本脚本恒返回 0&quot;</strong>。<br>即：<strong>这份漂亮成绩单对发布结果零影响</strong>。</p>
 <p>更关键的是，该记分板<strong>没有任何&quot;关掉守卫它应该变红&quot;的反向验证</strong><br>（<code>grep -iE &quot;防空转|变红|self-test&quot;</code> 无命中）。</p>
 <blockquote><p>⚠ 这与项目记忆中已记录的一条判据完全同源：<br><strong>&quot;验收必须实测关掉守卫时它真变红，防空转断言&quot;</strong>。<br>一个恒真的断言，与没有断言，在交付质量上等价。</p></blockquote>
@@ -70,11 +71,11 @@ node scripts/ci/check-zcode-baseline.js   <span class="hljs-comment"># PASS 7 ·
 <p>实测处于 S1 / 恒不阻断的项：</p>
 <ul><li><code>source-hygiene-scan.js</code>（<code>STAGE = 'S1'</code>，头注自述 &quot;ALWAYS exits 0&quot;）</li><li><code>check-zcode-baseline.js</code>（<code>STAGE = 'S1'</code>，头注自述 &quot;恒返回 0&quot;）</li><li><code>check-staged-secrets.js</code> 头注<strong>明确引用</strong>上述事实作为自身的说明</li></ul>
 <p>复现：</p>
-<pre><code class="language-bash">grep -n <span class="hljs-string">&quot;STAGE = &quot;</span> scripts/release/source-hygiene-scan.js scripts/ci/check-zcode-baseline.js
-grep -n <span class="hljs-string">&quot;ALWAYS exits 0\|恒返回 0&quot;</span> scripts/release/source-hygiene-scan.js scripts/ci/check-zcode-baseline.js</code></pre>
+<pre><code class="language-bash">grep -n <span class="hljs-string">&quot;STAGE = &quot;</span> core/scripts/release/source-hygiene-scan.js core/scripts/ci/check-zcode-baseline.js
+grep -n <span class="hljs-string">&quot;ALWAYS exits 0\|恒返回 0&quot;</span> core/scripts/release/source-hygiene-scan.js core/scripts/ci/check-zcode-baseline.js</code></pre>
 <p><strong>判断</strong>：这不是&quot;机制设计错&quot;，而是<strong>毕业机制没有被执行</strong>——<br>S1 的样本量门槛（≥200 条）从未被任何人结算，于是 S1 成了事实上的墓碑。</p>
 <h3 id="1-4-发布流程依赖-人的记忆-而非可重复的自动化">1.4 发布流程依赖&quot;人的记忆&quot;，而非可重复的自动化<a class="anchor" href="#1-4-发布流程依赖-人的记忆-而非可重复的自动化" aria-label="锚点">#</a></h3>
-<p><code>scripts/release/publish-dual.sh</code> 的头注完整记录了真实痛点，摘录：</p>
+<p><code>core/scripts/release/publish-dual.sh</code> 的头注完整记录了真实痛点，摘录：</p>
 <ul><li>标准发版命令需要 <code>yes y | bash ...</code> <strong>喂交互确认</strong>（非交互环境才这么用）</li><li><strong>已知坑</strong>：离线时 <code>python3 -m build --sdist</code> <strong>静默失败</strong>，<code>dist/</code> 只剩 wheel，</li></ul>
 <p>审计报 <code>[FAIL] No sdist (*.tar.gz) found</code> —— <strong>失败点与根因不在同一处</strong></p>
 <ul><li>PyPI 单项目 <strong>10GB 累计配额</strong>可能挡上传</li><li>需要 <code>--skip-pip</code> / <code>--no-isolation</code> / <code>--tag</code> / <code>--push</code> 等多个手动开关组合</li></ul>
@@ -181,7 +182,7 @@ grep -c <span class="hljs-string">&quot;^## &quot;</span> CHANGELOG.md          
 <ul><li>其余先 S1/S2 记录，<strong>但必须在本文档的&quot;下一轮结算&quot;中给出升阶决定</strong>，</li></ul>
 <p>否则重蹈 §1.3 的墓碑化。</p></blockquote>
 <h3 id="4-2-记分板设计-对标-check-zcode-baseline-js">4.2 记分板设计（对标 <code>check-zcode-baseline.js</code>）<a class="anchor" href="#4-2-记分板设计-对标-check-zcode-baseline-js" aria-label="锚点">#</a></h3>
-<p>建议新增 <code>scripts/ci/check-delivery-baseline.js</code>，输出<strong>同构</strong>的记分板：</p>
+<p>建议新增 <code>core/scripts/ci/check-delivery-baseline.js</code>，输出<strong>同构</strong>的记分板：</p>
 <pre><code>== 可交付性记分板（[DESIGN-DELIV-001]）==
 阶段: &lt;S1|S2|S3&gt;   根: &lt;repoRoot&gt;
 ------------------------------------------------------------------
@@ -208,11 +209,11 @@ grep -c <span class="hljs-string">&quot;^## &quot;</span> CHANGELOG.md          
 <blockquote><p>⚠ <strong>此判断需在评审时确认</strong>。若评审认为仍应从 S1 起，则 D1 至少必须以<br><strong>&quot;独立于发布门的手动体检项&quot;</strong>存在，并在 §5 的首轮体检中立刻执行——<br><strong>不允许它进入 S1 墓碑队列</strong>。</p></blockquote>
 <h3 id="4-4-接线清单-参照本仓四触点">4.4 接线清单（参照本仓四触点）<a class="anchor" href="#4-4-接线清单-参照本仓四触点" aria-label="锚点">#</a></h3>
 <p>新增 <code>check-delivery-baseline.js</code> 后，按既有接线契约补齐：</p>
-<ol><li><strong>门表面</strong>：<code>package.json</code> 增 <code>&quot;check:delivery&quot;: &quot;node scripts/ci/check-delivery-baseline.js&quot;</code></li><li><strong>登记表</strong>：<code>RULES-REGISTRY.json</code> 补条目（<code>ssot</code> = 本文档、</li></ol>
+<ol><li><strong>门表面</strong>：<code>package.json</code> 增 <code>&quot;check:delivery&quot;: &quot;node core/scripts/ci/check-delivery-baseline.js&quot;</code></li><li><strong>登记表</strong>：<code>RULES-REGISTRY.json</code> 补条目（<code>ssot</code> = 本文档、</li></ol>
 <p><code>exec.script</code> = 上述路径）；同步 <code>meta.ruleCount</code></p>
 <ol><li><strong>真源标记</strong>：本文档头部加 <code>&lt;!-- RULES-REGISTRY: &lt;新规则ID&gt; --&gt;</code>；</li></ol>
 <p><code>AGENTS.md</code> 第 3 行 marker 补 ID 并补规则正文</p>
-<ol><li><strong>规则卡</strong>：<code>npm run docs:rules-cards</code> 重生成（<strong>禁止手改卡片</strong>）</li><li><strong>发布门阶段表</strong>：<code>scripts/release/lib/releaseGateStages.js</code> <strong>追加阶段</strong>，</li></ol>
+<ol><li><strong>规则卡</strong>：<code>npm run docs:rules-cards</code> 重生成（<strong>禁止手改卡片</strong>）</li><li><strong>发布门阶段表</strong>：<code>core/scripts/release/lib/releaseGateStages.js</code> <strong>追加阶段</strong>，</li></ol>
 <p>D1 阶段 <code>tier='must'</code></p>
 <blockquote><p>⚠ 依据项目记忆：阶段表匹配是 <code>text.includes(&lt;执行器 basename&gt;)</code> 且取全文，<br><strong>无 stage 过滤器</strong> ⇒ 端到端验收只能跑整门；<br>且契约测试只锁 <code>length&gt;0</code>+id 唯一 ⇒ <strong>加阶段不会被既有测试发现</strong> ⇒<br><strong>必须补断言，并实测&quot;关掉守卫它真变红&quot;</strong>。</p></blockquote>
 <hr>
@@ -250,24 +251,24 @@ git status --porcelain | <span class="hljs-built_in">cut</span> -c1-2 | <span cl
 <span class="hljs-built_in">ls</span> apps/ai-frontend/src/views/admin/ | <span class="hljs-built_in">wc</span> -l          <span class="hljs-comment"># 27（未跟踪的真实缺件）</span>
 
 <span class="hljs-comment"># D4 失败须阻断</span>
-grep -rn <span class="hljs-string">&quot;|| echo\|continue-on-error&quot;</span> .github/workflows scripts/release | grep -iE <span class="hljs-string">&quot;sign|verify|checksum|audit&quot;</span>
+grep -rn <span class="hljs-string">&quot;|| echo\|continue-on-error&quot;</span> .github/workflows core/scripts/release | grep -iE <span class="hljs-string">&quot;sign|verify|checksum|audit&quot;</span>
 
 <span class="hljs-comment"># D6 SBOM 被消费</span>
 grep -n -A6 -B4 <span class="hljs-string">&quot;sbom&quot;</span> .github/workflows/dual-channel-release.yml
 
 <span class="hljs-comment"># D7 债务棘轮</span>
-node scripts/ci/check-zcode-baseline.js              <span class="hljs-comment"># managed 498/0 ‖ legacy 3037/566</span>
+node core/scripts/ci/check-zcode-baseline.js              <span class="hljs-comment"># managed 498/0 ‖ legacy 3037/566</span>
 
 <span class="hljs-comment"># 记分板自述（恒不阻断）</span>
-grep -n <span class="hljs-string">&quot;恒返回 0\|ALWAYS exits 0&quot;</span> scripts/ci/check-zcode-baseline.js scripts/release/source-hygiene-scan.js</code></pre>
+grep -n <span class="hljs-string">&quot;恒返回 0\|ALWAYS exits 0&quot;</span> core/scripts/ci/check-zcode-baseline.js core/scripts/release/source-hygiene-scan.js</code></pre>
 <h2 id="附录-b-外部对标来源">附录 B 外部对标来源<a class="anchor" href="#附录-b-外部对标来源" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>来源</th><th>采信的要点</th></tr></thead><tbody><tr><td><code>github.com/zai-org/ZCode</code> README + 文件列表</td><td>多形态同源、<code>bundle:desktop</code>/<code>build:zcode</code>、<code>ZCODE_DIST_BASE_URL</code> + <code>latest.json</code> + <code>install.sh</code>、<code>sha256.txt</code>、<code>architecture-policy.yaml</code> + <code>.architecture-baseline.json</code>、<code>managed/legacy</code>、mise/nvmrc/npmrc 四重锁定、<code>THIRD-PARTY-NOTICES.md</code></td></tr><tr><td><code>opencode.ai/v2/docs</code></td><td>v2 版本号 <strong>2.0.6</strong>、<code>/v2/install</code> 一行脚本、7+ 包管理器、<strong>每平台独立二进制</strong>（darwin/win/linux × arm64/x64 × glibc/musl × baseline）、<code>postinstall</code> 选原生二进制、Desktop 五格式、<code>opencode pair</code>、Docker 版本化 tag、安装目录优先级链、<strong>&quot;Windows package managers are not supported&quot;</strong></td></tr><tr><td><code>github.com/sst/opencode</code></td><td>Oxlint（type-aware）/ Prettier / <strong>Gitleaks</strong> / Husky / Conventional Commits、<code>sync release versions</code> 统一同步、<code>SECURITY.md</code> 拒绝 AI 生成安全报告、18+ 语言 README</td></tr><tr><td><code>scripts/ci/check-zcode-baseline.js</code>（仓内）</td><td>阈值来源说明（对齐 ZCode <code>architecture-policy.yaml</code> <code>global</code>）、<code>managedOnly</code> 语义、S1 自述</td></tr></tbody></table>
+<table><thead><tr><th>来源</th><th>采信的要点</th></tr></thead><tbody><tr><td><code>github.com/zai-org/ZCode</code> README + 文件列表</td><td>多形态同源、<code>bundle:desktop</code>/<code>build:zcode</code>、<code>ZCODE_DIST_BASE_URL</code> + <code>latest.json</code> + <code>install.sh</code>、<code>sha256.txt</code>、<code>architecture-policy.yaml</code> + <code>.architecture-baseline.json</code>、<code>managed/legacy</code>、mise/nvmrc/npmrc 四重锁定、<code>THIRD-PARTY-NOTICES.md</code></td></tr><tr><td><code>opencode.ai/v2/docs</code></td><td>v2 版本号 <strong>2.0.6</strong>、<code>/v2/install</code> 一行脚本、7+ 包管理器、<strong>每平台独立二进制</strong>（darwin/win/linux × arm64/x64 × glibc/musl × baseline）、<code>postinstall</code> 选原生二进制、Desktop 五格式、<code>opencode pair</code>、Docker 版本化 tag、安装目录优先级链、<strong>&quot;Windows package managers are not supported&quot;</strong></td></tr><tr><td><code>github.com/sst/opencode</code></td><td>Oxlint（type-aware）/ Prettier / <strong>Gitleaks</strong> / Husky / Conventional Commits、<code>sync release versions</code> 统一同步、<code>SECURITY.md</code> 拒绝 AI 生成安全报告、18+ 语言 README</td></tr><tr><td><code>core/scripts/ci/check-zcode-baseline.js</code>（仓内）</td><td>阈值来源说明（对齐 ZCode <code>architecture-policy.yaml</code> <code>global</code>）、<code>managedOnly</code> 语义、S1 自述</td></tr></tbody></table>
 <hr>
 <h2 id="附录-c-术语">附录 C 术语<a class="anchor" href="#附录-c-术语" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>术语</th><th>含义</th></tr></thead><tbody><tr><td><strong>可交付性</strong>（deliverability）</td><td>陌生人能否在陌生机器上从公开渠道安装、运行、信任并升级本产品</td></tr><tr><td><strong>交付面</strong></td><td>决定可交付性的最小检查集合（克隆完整性 / 产物 / 校验 / 阻断 / 黄金路径 / 边界）</td></tr><tr><td><strong>内部一致性</strong></td><td>仓库自身自洽（分层、命名、登记、孪生件等）——<strong>不等于</strong>可交付性</td></tr><tr><td><strong>managed / legacy</strong></td><td>ZCode 的债务双态：未纳管豁免、纳管必达标，逐模块迁移</td></tr><tr><td><strong>恒真断言 / 空转断言</strong></td><td>无论输入如何都不失败的检查——与无检查等价</td></tr><tr><td><strong>S1 墓碑</strong></td><td>登记为观察者后从未结算、也从不阻断的机制</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-DB-001] 数据库规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-DB-001] 数据库规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-DELIV-002] 产品任务面与交付律.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-DELIV-002] 产品任务面与交付律</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

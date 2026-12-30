@@ -71,5 +71,5 @@
 
 ## 5. 守卫现状与计划
 
-- **已机械化**：manifest 存在性与分类名白名单 → `check:layout` 的 `extension-contract`；工具注册契约 → `node scripts/ci/check-tool-contract.js`（GOV-TOOL-002）。
+- **已机械化**：manifest 存在性与分类名白名单 → `check:layout` 的 `extension-contract`；工具注册契约 → `node core/scripts/ci/check-tool-contract.js`（GOV-TOOL-002）。
 - **待工具化**（登记在 070 §3，落地前先读本文）：① `lifecycle` 形状 + 「deprecated 必带 migration」校验；② `sunsetVersion` 已到达但目录仍在 `extensions/` 的残留检查；③ manifest 声明 `false` 而代码实际发起网络/spawn 的越权检测（可复用 `check:agent-rules` 端点扫描）。

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.md -->
 <title>[DESIGN-PROCESS-001] 委派边界决策矩阵（第六通道：外部智能体） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -90,7 +91,7 @@
 <table><thead><tr><th>既有件</th><th>关系</th></tr></thead><tbody><tr><td><code>[DESIGN-ARCH-071] 通道选择决策矩阵</code></td><td>本文件是其<strong>前置第 0 问</strong>（谁做）；071 的五问只在「khy 自做」分支内适用</td></tr><tr><td><code>services/backend/src/services/externalAgentDirective.js</code></td><td>认知层 + 准入判定的<strong>代码真源</strong>；<code>EXTERNAL_AGENTS</code> 是外部 agent 注册表真源</td></tr><tr><td><code>services/backend/src/tools/AgentTool/claudeDelegation.js</code></td><td>路由层委派决策；auto 路径必须经准入判定，无闸门即不委派</td></tr><tr><td><code>services/backend/src/services/domain/agents/agents/delegationPromptPolicy.js</code></td><td>教「怎么把活讲清楚」（worker 侧契约）；本文件 5.1「理解不可外包」与之同源，不重复</td></tr><tr><td><code>[DESIGN-SOURCING-001] 借鉴与实现统一规则</code></td><td>从外部 agent 借鉴实现仍走该流程；委派执行不豁免借鉴登记</td></tr><tr><td><code>[DESIGN-ARCH-111] 规则遵守保障机制</code></td><td>本条的 <code>exec</code> 绑定、门档与抑制语义沿用该绑定层</td></tr><tr><td><code>PROCESS-003 验收门禁</code></td><td>外部产出的验收判据沿用该条，本文件不另立标准</td></tr></tbody></table>
 <hr>
 <h2 id="10-规则登记映射与执行器">10. 规则登记映射与执行器<a class="anchor" href="#10-规则登记映射与执行器" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>规则</th><th>ID</th><th>档位</th><th>执行器</th></tr></thead><tbody><tr><td>委派边界（默认自做 + 三闸门 + 禁止项 + 契约 + 留痕）</td><td><code>PROCESS-004</code></td><td><code>pr</code></td><td><code>scripts/ci/check-delegation-boundary.js</code></td></tr></tbody></table>
+<table><thead><tr><th>规则</th><th>ID</th><th>档位</th><th>执行器</th></tr></thead><tbody><tr><td>委派边界（默认自做 + 三闸门 + 禁止项 + 契约 + 留痕）</td><td><code>PROCESS-004</code></td><td><code>pr</code></td><td><code>core/scripts/ci/check-delegation-boundary.js</code></td></tr></tbody></table>
 <p>执行器<strong>静态</strong>校验（确定性、零依赖）：</p>
 <ol><li>代码 SSOT 的闸门集合（id + key）与本文件 §3 表格<strong>双向一致</strong>（防漂移）。</li><li>注入文案必须含「默认自做」标记与三闸门 id；<strong>不得</strong>含开放式授权黑名单措辞。</li><li>委派 nudge 必须携带闸门要求。</li><li><code>claudeDelegation.js</code> 必须经 <code>evaluateDelegationAdmission()</code> 判定（静态断言 require + 调用）。</li><li>外部 CLI 名（claude / codex / opencode）的进程拉起点必须收敛在白名单目录内，</li></ol>
 <p>禁止在别处旁路 spawn。</p>
@@ -104,7 +105,7 @@
 <p>准入条件在注入文案里是开放式授权（「或某任务更适合交给外部 agent 时」）。本版把默认档定为<strong>自做</strong>，<br>  委派收敛为 G1/G2/G3 三闸门，并配套代码收紧与静态执行器。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-PRIV-001] 数据隐私规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-PRIV-001] 数据隐私规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-PROCESS-002] 新机制落地四阶段流程.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-PROCESS-002] 新机制落地四阶段流程</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

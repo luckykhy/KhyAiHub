@@ -2,8 +2,8 @@
 
 > 每日板块轮转调研（索引 5/12，第二次进入本板块，上轮为 [MGMT-RPT-027] 2026-09-14）。
 > 架构已变：HQ（指挥部）2026-09-17 归档，协作收敛为「单仓 + 租约」——本轮调研对象是收敛后的
-> 租约机制（`runtime/node/backend/src/cli/hqStore.js` + `hq.js`）与统一状态视图
-> （`scripts/sync/sync-status.js`），对标 GitHub 分布式租约/锁与任务同步项目。
+> 租约机制（`terminal/src/cli/hqStore.js` + `hq.js`）与统一状态视图
+> （`core/scripts/sync/sync-status.js`），对标 GitHub 分布式租约/锁与任务同步项目。
 
 ## 调研对象
 
@@ -11,9 +11,9 @@ khy-os 双机同步板块现状（HQ 归档后的单仓 + 租约形态，三套�
 
 | 机制 | 位置 | 形态 |
 |---|---|---|
-| 状态真源 + 租约 | `runtime/node/backend/src/cli/hqStore.js` + `handlers/hq.js` | `works/record/ai/hq/{BUGS,PROGRESS}.json`（git 入仓）为任务/Bug 真源；租约三字段 `claimed_by/claimed_at/lease_expires`（默认 120 分钟）；机器身份 `KHY_MACHINE_ID`/hostname 大小写不敏感（`sameMachine`）；五档瀑布 `pickNext` G0–G4 + WSJF 评分；`khy hq` 命令面（status/next/verify/accept/scope/release/states） |
-| 镜像推送 + 补推队列 | `scripts/sync/mirror-sync.js` + `scripts/lib/mirrorSyncQueue.js` | post-commit 推 origin+gitee，失败分类落队列，滑动超时，CI 兜底 |
-| 统一只读视图 | `scripts/sync/sync-status.js` | 027 落地：两仓（现单仓 + 可选归档 HQ）ahead/behind/dirty + 镜像队列欠账 + manifest 一致性，`--json` |
+| 状态真源 + 租约 | `terminal/src/cli/hqStore.js` + `handlers/hq.js` | `core/works/record/ai/hq/{BUGS,PROGRESS}.json`（git 入仓）为任务/Bug 真源；租约三字段 `claimed_by/claimed_at/lease_expires`（默认 120 分钟）；机器身份 `KHY_MACHINE_ID`/hostname 大小写不敏感（`sameMachine`）；五档瀑布 `pickNext` G0–G4 + WSJF 评分；`khy hq` 命令面（status/next/verify/accept/scope/release/states） |
+| 镜像推送 + 补推队列 | `core/scripts/sync/mirror-sync.js` + `core/scripts/lib/mirrorSyncQueue.js` | post-commit 推 origin+gitee，失败分类落队列，滑动超时，CI 兜底 |
+| 统一只读视图 | `core/scripts/sync/sync-status.js` | 027 落地：两仓（现单仓 + 可选归档 HQ）ahead/behind/dirty + 镜像队列欠账 + manifest 一致性，`--json` |
 
 **短板（4 条，本轮新观察）**：
 
@@ -80,7 +80,7 @@ etcd `lease list` 列存活租约。状态视图必须覆盖**全部**并存机�
 **khy-os 现状差在哪**：`sync-status.js` 的聚合缺租约段——答不了「本机持几条租约、
 几条临近到期、几条已死」。短板 #4（027）以新形态回归。
 
-**改哪些文件**：`scripts/sync/sync-status.js` 增纯读解析（直接读 `works/record/ai/hq/*.json`，
+**改哪些文件**：`core/scripts/sync/sync-status.js` 增纯读解析（直接读 `core/works/record/ai/hq/*.json`，
 **不跨层级 require** backend src——scripts 层依赖方向只向下）+ 租约汇总（held-by-me /
 expiring ≤30min / expired 计数与明细），人类表格与 `--json` 同步输出。
 
@@ -129,7 +129,7 @@ expiring ≤30min / expired 计数与明细），人类表格与 `--json` 同步
 - 实测案例（旧机器 ID 改名后 `release` 认机不认时清不掉的死占用）由此收敛。
 
 **P0-3 `sync-status.js` 统一视图增租约段（k8s `kubectl get leases` 模式）** — 已实现
-- 纯读解析 `works/record/ai/hq/{BUGS,PROGRESS}.json`（**不跨层级 require** backend src，scripts 层依赖只向下）；机器身份内联 `KHY_MACHINE_ID`/hostname 大小写不敏感比较（与 `hqStore.js` 同款约定）。
+- 纯读解析 `core/works/record/ai/hq/{BUGS,PROGRESS}.json`（**不跨层级 require** backend src，scripts 层依赖只向下）；机器身份内联 `KHY_MACHINE_ID`/hostname 大小写不敏感比较（与 `hqStore.js` 同款约定）。
 - 汇总 `heldByMe`（本机持有）/ `expiring`（≤30 分钟内到期）/ `expired`（已过期死占用）计数 + 逐条明细（含持有者、状态、剩余分钟、修复指引）；人类表格与 `--json` 同步输出；真源文件缺失/不可读时静默跳过（fail-soft）。
 - 导出 `leaseCollect` 供夹具测试。
 
@@ -137,9 +137,9 @@ expiring ≤30min / expired 计数与明细），人类表格与 `--json` 同步
 
 | 文件 | 类型 | 说明 |
 |---|---|---|
-| `runtime/node/backend/src/cli/handlers/hq.js` | 改 | P0-1 `cmdRenew` + switch/help/usage 登记；P0-2 `cmdRelease --expired` |
-| `runtime/node/backend/src/cli/hqStore.js` | 改 | P0-1 G0 howto 指向真实命令（声明面补齐） |
-| `scripts/sync/sync-status.js` | 改 | P0-3 租约段（heldByMe/expiring/expired + 明细，`--json`） |
+| `terminal/src/cli/handlers/hq.js` | 改 | P0-1 `cmdRenew` + switch/help/usage 登记；P0-2 `cmdRelease --expired` |
+| `terminal/src/cli/hqStore.js` | 改 | P0-1 G0 howto 指向真实命令（声明面补齐） |
+| `core/scripts/sync/sync-status.js` | 改 | P0-3 租约段（heldByMe/expiring/expired + 明细，`--json`） |
 | `docs/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-033] …md` | 新增 | 本调研报告 |
 
 ### 检查结果
@@ -147,13 +147,13 @@ expiring ≤30min / expired 计数与明细），人类表格与 `--json` 同步
 | 检查 | 结果 |
 |---|---|
 | 夹具驱动功能验证（`KHY_HQ_DIR` 指向 `.khyos/tmp` 夹具，真源零触碰） | **17/17 全过**：renew 4 类拒绝 + 2 条续租路径 + `--minutes` 覆盖；release 默认语义不变 + `--expired` 只清死占用；leaseCollect heldByMe/expiring/expired 计数与明细 |
-| `node scripts/sync/sync-status.js`（真实数据） | ✓ 正常输出：main @ 4613564f，领先 0/落后 0/未提交 664，镜像队列 1 条，租约「无」，manifest 未找到 |
-| `node scripts/ci/check-agent-rules.js --changed` | **0 error**，7 warning（全部为本次未触碰的存量文件：khyquant 前端 4 + release 脚本 3；本次 3 个改动文件零命中） |
-| `node scripts/ci/check-delivery-baseline.js` | exit 0（S1 只记录不阻断）。任务面棘轮 warning：`routerCommands=246/245`（+1 来自本轮 `renew` 子命令）；`handlerFiles=158/155`、`ruleCount=96/94` 为存量漂移，本轮零贡献（未新增 handler 文件、未加规则） |
+| `node core/scripts/sync/sync-status.js`（真实数据） | ✓ 正常输出：main @ 4613564f，领先 0/落后 0/未提交 664，镜像队列 1 条，租约「无」，manifest 未找到 |
+| `node core/scripts/ci/check-agent-rules.js --changed` | **0 error**，7 warning（全部为本次未触碰的存量文件：khyquant 前端 4 + release 脚本 3；本次 3 个改动文件零命中） |
+| `node core/scripts/ci/check-delivery-baseline.js` | exit 0（S1 只记录不阻断）。任务面棘轮 warning：`routerCommands=246/245`（+1 来自本轮 `renew` 子命令）；`handlerFiles=158/155`、`ruleCount=96/94` 为存量漂移，本轮零贡献（未新增 handler 文件、未加规则） |
 
 ### 未实现项（待人工决策：1 条）
 
 - **P2 fencing token 防双领（`claim_seq`）**：`_claim` 读-改-写无 CAS，两机同 base 双领后 git merge 撞或静默互覆——修法需给 BUGS.json/PROGRESS.json 加 `claim_seq` 字段 = **改 schema**（用户红线明令禁止），须人拍板后才动。短期缓解：`khy hq verify` 已有占用/租约一致性体检项，双领会在下一轮 verify 以「ID 重复/状态不同步」形态可见。
 
-> 夹具与临时脚本已清理（`.khyos/tmp/hq-fixture*`、`_scan_lease.js`、`_gh_info.js`、`_verify_lease.js`），真源 `works/record/ai/hq/` 全程零触碰。
+> 夹具与临时脚本已清理（`.khyos/tmp/hq-fixture*`、`_scan_lease.js`、`_gh_info.js`、`_verify_lease.js`），真源 `core/works/record/ai/hq/` 全程零触碰。
 > 棘轮基线（routerCommands 245）未代改——「加一个先退役一个」与基线下调是人的决定，按 `[DESIGN-DELIV-002]` §5.2 处理。

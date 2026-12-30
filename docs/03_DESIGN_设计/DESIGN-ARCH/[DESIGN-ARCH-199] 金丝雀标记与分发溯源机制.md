@@ -12,13 +12,13 @@
 > project_profile.g.dart，见 §3.1 排除类③）+ T2 后端核心 120 文件（cap）+ T3 桌面端
 > 103 文件（2026-11-02 增，可标全量：在册 104 减 1 个 tracked 已删；electron-vite
 > main/preload 包不压缩、注释随 out/ 进 asar——桌面源码层即发行层），marker 值
-> `Khy-<批次>-<序号>-<随机段>` 全局唯一，台账 `scripts/release/canary-manifest.json`
+> `Khy-<批次>-<序号>-<随机段>` 全局唯一，台账 `core/scripts/release/canary-manifest.json`
 > 逐文件记 sha256；**层 2 APK**——构建脚本生成逐接收人唯一值
 > `Khy-<versionName>+<versionCode>-<yyyyMMddHHmm>-<rand8>`，经
 > canary.properties / resValue / manifest placeholder / cmake 宏 / --dart-define
 > 七个注入面落进 arsc、binary manifest、dex、libkhyjs.so 永久层，台账
 > `works/data/khy/canary/ledger.jsonl`（gitignore 区，不入仓）。
-> 工具 `node scripts/release/canary-mark.js` 三个子命令 stamp / verify / report，
+> 工具 `node core/scripts/release/canary-mark.js` 三个子命令 stamp / verify / report，
 > **恒不拦任何流程**：不挂 git hook、不进 CI、不进 npm script、不接 khy CLI、
 > verify/report 恒 exit 0、不登记 FEATURE-OWNERSHIP、**不触发 `PROCESS-008` 四阶段**。
 >
@@ -78,7 +78,7 @@
 |---|---|
 | 不挂 git hook（pre-commit / pre-push / commit-msg 一概不接） | 打标与取证是离线人工动作，不是提交流程的一部分 |
 | 不进 CI（pr-gate.yml 零改动） | marker 丢失不该拦 PR——有人在编辑器里删一行注释是合法编辑，不是违规 |
-| 不新增 npm script、不新增 khy CLI 命令 | 唯一入口是 `node scripts/release/canary-mark.js …`（直接调脚本，与 `hygiene-allowlist` 同类）；避免命令面棘轮（`[DESIGN-DELIV-002]` 任务面只降不升） |
+| 不新增 npm script、不新增 khy CLI 命令 | 唯一入口是 `node core/scripts/release/canary-mark.js …`（直接调脚本，与 `hygiene-allowlist` 同类）；避免命令面棘轮（`[DESIGN-DELIV-002]` 任务面只降不升） |
 | verify / report **恒 exit 0** | 它们是盘点工具不是门；drift/stripped/missing 是**线索**不是**违规** |
 | 不登记 `FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms[]` | 该表管「拦截型机制」的升阶候选；本机制不拦任何东西，登记它等于谎报门第 |
 | **不触发 `PROCESS-008` 四阶段** | `PROCESS-008` 的前提是「会阻断 AI 或 CI 的钩子/检查器/门禁」——本机制没有阻断面，S1 观察期、样本量毕业、升阶裁决全部不适用。这不是规避，是**不满足触发条件本身** |
@@ -195,7 +195,7 @@ git 在册口径，`git ls-files` 取池；本会话复现命令与读数见 §�
 |---|---|---|---|
 | T1 移动端 | lib dart 81 + main 层 kt/java 27 + test 层 kt/java 25 + res xml 7 = 140，减 B 独占 5 = 135，再减生成物 project_profile.g.dart（*.g.dart 命中排除类③） | **134，可标全量** | 最可能被抄的代码；B 独占 5 = MainActivity.kt / HttpBridge.java / BridgeService.java / app_logger.dart / network_diagnostic.dart |
 | T2 后端核心 | gateway 全树 229 + services 根层 705 + cli 三件 3 + khy_platform 17 = **954 原始池** | **cap 120** | 候选远超上限——AGENTS.md「关键入口点」表内文件优先，余下按路径字典序确定性补足；排除 COPYRIGHT-MATERIALS 候选与 khy_platform 深层 `_resources/` |
-| T3 桌面端 | `apps/khyos-desktop/src/` 在册 ts 47 + tsx 57 = **104 可标** | **103**（2026-11-02 增） | electron-vite main/preload 包默认不压缩（out/main/index.js 162KB 注释逐字存活，实测）——源码层标记直接进 asar 发行层；1 个 tracked 文件已从磁盘删除（ContextUsage.tsx，skip missing-on-disk）；48 个未在册盲区按「只标在册」不标；桌面 typecheck 基线按 file\|line\|code 记键，打标行号 +1 后已重生成基线重锚定（4 条既有错误重录，「无新增错误」） |
+| T3 桌面端 | `desktop/src/` 在册 ts 47 + tsx 57 = **104 可标** | **103**（2026-11-02 增） | electron-vite main/preload 包默认不压缩（out/main/index.js 162KB 注释逐字存活，实测）——源码层标记直接进 asar 发行层；1 个 tracked 文件已从磁盘删除（ContextUsage.tsx，skip missing-on-disk）；48 个未在册盲区按「只标在册」不标；桌面 typecheck 基线按 file\|line\|code 记键，打标行号 +1 后已重生成基线重锚定（4 条既有错误重录，「无新增错误」） |
 | T4 其他 | — | **默认关闭** | `--tier all` 才启用，本轮不标 |
 
 > 两个口径注解（防读偏）：
@@ -214,7 +214,7 @@ git 在册口径，`git ls-files` 取池；本会话复现命令与读数见 §�
 2. 二进制（*.ico / *.png / *.apk / *.aab / *.db / *.keystore）；
 3. 生成/压缩物（*.min.*、*_gen.*、*_blob.h、`Generated*`、*.g.dart / *.freezed.dart /
    *.mocks.dart、docs/html/ 孪生）；
-4. 取证/证据区：`works/record/evidence/**`、`scripts/copyright/vendor/**`、
+4. 取证/证据区：`core/works/record/evidence/**`、`core/scripts/copyright/vendor/**`、
    MD5 钉死的 app_functions_schema.xsd、KhyAppFunctionsTest 实钉 function_id 的
    app_functions*.xml；
 5. 指令文件 AGENTS.md / CLAUDE.md / README.md——运行时读取有 8000 字符/文件静默截断
@@ -228,7 +228,7 @@ git 在册口径，`git ls-files` 取池；本会话复现命令与读数见 §�
 
 ### 3.2 层 2：APK 注入面
 
-**值唯一生成点 = `scripts/release/build-android.ps1`**。构建段新增 canary 段：
+**值唯一生成点 = `core/scripts/release/build-android.ps1`**。构建段新增 canary 段：
 读 pubspec 版本 → 拼值 → 三通道分发 → 收尾对账：
 
 ```
@@ -305,41 +305,41 @@ HttpBridge 响应）或 **R8 不管的面**（manifest 字面值、arsc、so 内
 
 ### 4.1 三子命令
 
-`scripts/release/canary-mark.js`——Node 标准库、零第三方依赖。**保持三个子命令**；
+`core/scripts/release/canary-mark.js`——Node 标准库、零第三方依赖。**保持三个子命令**；
 撤销做成 `stamp` 的 `--undo` 开关而非第四子命令（对「三子命令」字面要求的偏离如实声明，
 理由：撤销是打标的逆操作，分开写会鼓励「只 undo 不 verify」的用法）。
 
 ```
-node scripts/release/canary-mark.js stamp [--release <批次号>] [--max <n>]
+node core/scripts/release/canary-mark.js stamp [--release <批次号>] [--max <n>]
                                           [--tier mobile|backend|desktop|all]
                                           [--only <路径>...] [--plan]
                                           [--resync-only] [--undo [--batch <release>]]
-node scripts/release/canary-mark.js verify [--manifest <path>] [--json]
-node scripts/release/canary-mark.js report [--manifest <path>] [--json]
+node core/scripts/release/canary-mark.js verify [--manifest <path>] [--json]
+node core/scripts/release/canary-mark.js report [--manifest <path>] [--json]
 ```
 
 **使用方法速查**（都是直接调脚本，无 npm script、无 khy 子命令）：
 
 ```bash
 # ① 干跑：看将标/跳过/dirty/盲区/excluded 全清单，人工审阅
-node scripts/release/canary-mark.js stamp --plan
+node core/scripts/release/canary-mark.js stamp --plan
 
 # ② 真打标（T1 全量 + T2 cap 120 + T3 桌面全量，默认批次号 = 今天）
-node scripts/release/canary-mark.js stamp
+node core/scripts/release/canary-mark.js stamp
 
 # ③ 核对：清单条目 vs 磁盘现状
-node scripts/release/canary-mark.js verify
+node core/scripts/release/canary-mark.js verify
 
 # ④ 盘点报告（可贴进取证记录）
-node scripts/release/canary-mark.js report --json
+node core/scripts/release/canary-mark.js report --json
 
 # ⑤ 撤销（整单或按批次）
-node scripts/release/canary-mark.js stamp --undo
-node scripts/release/canary-mark.js stamp --undo --batch 20261101
+node core/scripts/release/canary-mark.js stamp --undo
+node core/scripts/release/canary-mark.js stamp --undo --batch 20261101
 
 # ⑥ 冻结表重同步（只重定位坐标写回表，不打标、不插行）
 #    用途：B 后动接线文件致冻结坐标漂移时由 A 补跑（§7.2 顺序倒置补救）
-node scripts/release/canary-mark.js stamp --resync-only
+node core/scripts/release/canary-mark.js stamp --resync-only
 ```
 
 **stamp 真跑逐文件**：含 `khy-canary:` → skip(already)；否则生成唯一 marker → 按语法表
@@ -353,7 +353,7 @@ node scripts/release/canary-mark.js stamp --resync-only
 
 ### 4.2 amoo 冻结表文本锚点重同步
 
-`scripts/ci/check-amoo-package-literals.cjs` 的 `FROZEN` 表按 **`file:line` 坐标 + 整行
+`core/scripts/ci/check-amoo-package-literals.cjs` 的 `FROZEN` 表按 **`file:line` 坐标 + 整行
 文本双匹配**（`scanLiterals()` 引擎 + 逐条比对），文件首插行使冻结坐标全体下移 →
 `frozen-line-missing` 与 `unregistered-literal` 双红，而它是 pr-gate 的**硬步**。
 消解机制（工具的 stamp 前置两步）：
@@ -387,7 +387,7 @@ KhyAppFunctions.java 1 条（untracked 不在池；将来收编后重同步同�
 T2 池 17 个文件带未暂存改动——评审实测，本会话同口径复现同值；`git restore` 会抹掉
 它们，故 undo 是首选，git 还原降为辅路，见 §十）。
 
-### 4.4 清单 schema（`scripts/release/canary-manifest.json`）
+### 4.4 清单 schema（`core/scripts/release/canary-manifest.json`）
 
 ```json
 { "schema": "khy-canary-manifest/1",
@@ -401,7 +401,7 @@ T2 池 17 个文件带未暂存改动——评审实测，本会话同口径复�
 ```
 
 `batches` 追加式。**beforeSha256 是 `--undo` 的安全阀，afterSha256 是 verify 的 drift
-判据**——两个哈希各管一头，缺一不可。该文件与工具同目录（`scripts/release/`，
+判据**——两个哈希各管一头，缺一不可。该文件与工具同目录（`core/scripts/release/`，
 hygiene-allowlist 先例），刻意不落 `docs/10_规范/registry/`（守卫判据真源区，不稀释
 语义）；数据落点登记见 §八（DATA-SSOT）。
 
@@ -429,7 +429,7 @@ hygiene-allowlist 先例），刻意不落 `docs/10_规范/registry/`（守卫�
 
 - **命中** → 得到 `file` + 批次 `release` + `afterSha256`。此时：① 被抄的**具体文件**直接
   得知（marker 反查到文件 + 批次）；② `afterSha256` 与疑似品对应文件哈希比对可证「逐字节
-  同源」或「改过但同源」；③ 跑 `node scripts/release/canary-mark.js verify` 固化「本仓清单
+  同源」或「改过但同源」；③ 跑 `node core/scripts/release/canary-mark.js verify` 固化「本仓清单
   现状与打标时一致」的陈述；
 - **未命中** → 对手剥了这条，或值被改。转**同形检测**：按批次在疑似品全量 grep `Khy-`
   前缀与 `khy-canary` 信封；再不行，用清单里该批次文件的 sha256 逐文件比对疑似品结构
@@ -441,7 +441,7 @@ hygiene-allowlist 先例），刻意不落 `docs/10_规范/registry/`（守卫�
   直接定位（这正是逐接收人唯一值存在的目的）；
 - **未命中** → 台账批次之外（对方拿旧包重建、或 ledger 未归档丢失）——退回源码层面取证。
 
-**第 4 步 · 证据固化**：`node scripts/release/canary-mark.js report --json` 输出 + 提取的
+**第 4 步 · 证据固化**：`node core/scripts/release/canary-mark.js report --json` 输出 + 提取的
 marker 逐字值 + sha256 链 + `SHA256SUMS.txt` 对账行，一并归档进取证记录。**不裁剪、
 不摆拍**（`PROCESS-010` 证据纪律 C-MAT1 同款）。
 
@@ -451,7 +451,7 @@ marker 逐字值 + sha256 链 + `SHA256SUMS.txt` 对账行，一并归档进取�
 
 | 台账 | 位置 | 收什么 | 入仓？ | 消费方 |
 |---|---|---|---|---|
-| 源码层清单 | `scripts/release/canary-manifest.json` | file → marker → before/afterSha256，按批次追加 | **入仓**（可递交） | stamp / verify / report；取证第 2 步 |
+| 源码层清单 | `core/scripts/release/canary-manifest.json` | file → marker → before/afterSha256，按批次追加 | **入仓**（可递交） | stamp / verify / report；取证第 2 步 |
 | 出包对账行 | `works/…/SHA256SUMS.txt` 追加行 | `# khy-canary: <APK层值>` | 随产物分发 | 把「某 APK 文件」与「某 canary 值」锁死 |
 | 接收人台账 | `works/data/khy/canary/ledger.jsonl` | `{ts, canary, apkSha256, aabSha256}` 逐次追加 | **不入仓**（gitignore 区） | 取证第 3 步的逐接收人定位 |
 
@@ -469,7 +469,7 @@ marker 逐字值 + sha256 链 + `SHA256SUMS.txt` 对账行，一并归档进取�
 
 | 施工员 | 拥有 | 禁碰 |
 |---|---|---|
-| **A** 工具+源码打标+清单+冻结表 | `scripts/release/canary-mark.js`（新增）、`canary-manifest.json`（新增）、T1/T2/T3 池内源码（目标 357）、`scripts/ci/check-amoo-package-literals.cjs`（FROZEN 坐标，A 独占）、桌面 `tsconfig.check-baseline.json`（打标行号重锚定，与 amoo 冻结表同一「文本/坐标随行号漂移重锚定」纪律） | B 的 12 文件、build-android.ps1 以外的一切接线、docs/**、CHANGELOG.md、根 .gitignore、DATA-LOCATIONS / DATA-SSOT 登记表 |
+| **A** 工具+源码打标+清单+冻结表 | `core/scripts/release/canary-mark.js`（新增）、`canary-manifest.json`（新增）、T1/T2/T3 池内源码（目标 357）、`core/scripts/ci/check-amoo-package-literals.cjs`（FROZEN 坐标，A 独占）、桌面 `tsconfig.check-baseline.json`（打标行号重锚定，与 amoo 冻结表同一「文本/坐标随行号漂移重锚定」纪律） | B 的 12 文件、build-android.ps1 以外的一切接线、docs/**、CHANGELOG.md、根 .gitignore、DATA-LOCATIONS / DATA-SSOT 登记表 |
 | **B** 端上标记与构建接线 | 12 文件封闭清单：build.gradle、AndroidManifest.xml、keep.xml（新增）、MainActivity.kt、HttpBridge.java、BridgeService.java、CMakeLists.txt、khy_js_jni.cpp、app_logger.dart、network_diagnostic.dart、build-android.ps1、android/.gitignore；运行时落盘 canary.properties 与 ledger.jsonl | check-amoo-package-literals.cjs（A 独占）；docs/**；登记表 |
 | **C** 设计文档+CHANGELOG+数据落点登记 | 本文、DESIGN-ARCH 总目录索引、CHANGELOG.md（Unreleased）、DATA-LOCATIONS.json、DATA-SSOT.json | **一切代码与脚本** |
 
@@ -489,16 +489,16 @@ marker 逐字值 + sha256 链 + `SHA256SUMS.txt` 对账行，一并归档进取�
 1. **前置（人）**：把 mobile 未入库核心源码与 B 的三个 untracked 接线文件提交入基线
    （细目与 .gitignore 交互见 7.3）；
 2. **B 先行**：12 文件接线改动落盘（MainActivity 的两处插入在内）；
-3. **A 后跑**：`node scripts/release/canary-mark.js stamp --plan` 人工审阅 → 真跑 stamp
+3. **A 后跑**：`node core/scripts/release/canary-mark.js stamp --plan` 人工审阅 → 真跑 stamp
    ——文本锚点重同步在**每次 stamp 运行时**执行，B 造成的坐标漂移在这一步被吸收；
 4. **收口核验**（A 与 B 各自交付门槛都含）：
-   `node scripts/ci/check-amoo-package-literals.cjs` → **0 error**（本会话实测当前基线
+   `node core/scripts/ci/check-amoo-package-literals.cjs` → **0 error**（本会话实测当前基线
    冻结 26 / 实测 26 / 0 error / exit 0；打标与接线后必须仍绿）；
    A 另有 `node --check`、verify 全 ok、report 存档；B 另有 flutter release 出包五面抽查
    （§十一）。
 
 **顺序倒置的补救**：若 A 已先 stamp 而 B 后动 MainActivity → B 落盘后**必须由 A 补跑
-一次 `node scripts/release/canary-mark.js stamp --resync-only`**——该开关只按整行文本
+一次 `node core/scripts/release/canary-mark.js stamp --resync-only`**——该开关只按整行文本
 重定位冻结坐标并写回冻结表，**不打任何标、不插任何行**（有漂移则报
 `freeze table resynced: N coordinate(s) updated`，无漂移报 `freeze table already
 anchored` 且不写文件，无法锚定的条目响亮列出后 exit 0）；补跑后核验 0 error。
@@ -515,7 +515,7 @@ AndroidManifest.xml、CMakeLists.txt、khy_js_jni.cpp 当前 **untracked**（本
 | 文件 | 处置 | 为什么 |
 |---|---|---|
 | CMakeLists.txt、khy_js_jni.cpp | 普通 `git add` 即可 | 不被任何 ignore 规则命中（本会话 `git check-ignore -v` 无输出） |
-| **AndroidManifest.xml** | **普通 `git add` 会被静默拒绝**——根 `.gitignore:40` 的 `AndroidManifest.xml` 是**无前导斜杠的全局模式**，把 `delivery/mobile/…/src/main/AndroidManifest.xml` 一起忽略（本会话 `git check-ignore -v` 实证命中 `.gitignore:40`）。两个合规选项：**`git add -f <该文件>`**（一次性强制入库，零仓库文件改动，推荐）或根 `.gitignore` 加例外行 `!delivery/mobile/khy-os-client-app/android/app/src/main/AndroidManifest.xml` | `.gitignore:37-38` 的注释自己承认这类缺斜杠模式曾把 MainActivity.kt 坑得无法入库——同型事故复发点。**例外行方案涉及根 .gitignore，而 ownership 三方都无权碰它（A 禁碰、B 只有 android/.gitignore、C 只碰登记表）→ 若选例外行，属人裁决**；`git add -f` 可由 B（或人）直接执行，推荐后者 |
+| **AndroidManifest.xml** | **普通 `git add` 会被静默拒绝**——根 `.gitignore:40` 的 `AndroidManifest.xml` 是**无前导斜杠的全局模式**，把 `core/delivery/mobile/…/src/main/AndroidManifest.xml` 一起忽略（本会话 `git check-ignore -v` 实证命中 `.gitignore:40`）。两个合规选项：**`git add -f <该文件>`**（一次性强制入库，零仓库文件改动，推荐）或根 `.gitignore` 加例外行 `!core/delivery/mobile/khy-os-client-app/android/app/src/main/AndroidManifest.xml` | `.gitignore:37-38` 的注释自己承认这类缺斜杠模式曾把 MainActivity.kt 坑得无法入库——同型事故复发点。**例外行方案涉及根 .gitignore，而 ownership 三方都无权碰它（A 禁碰、B 只有 android/.gitignore、C 只碰登记表）→ 若选例外行，属人裁决**；`git add -f` 可由 B（或人）直接执行，推荐后者 |
 | 兜底 | 逐字节备份（.bak）并登记路径 | 三件都适用；备份是「不落基线」时的最低保障，此时该三件只能靠备份还原 |
 
 同时顺带完成「mobile 未入库核心源码入基线」：untracked 盲区 29 个源码条目（构成见
@@ -532,11 +532,11 @@ VaultEnvelope.java、ProvisioningCode.java 等）。人提交入基线后池自�
 
 | 守卫 | 影响与裁定 |
 |---|---|
-| `check-agent-rules.js` | **按扩展名全量扫描、不读 registry paths 裁剪**。`CODE_EXTS` 含 `.dart`（自 2026-10-26 起，源码注释明示补 .dart 的动机即 delivery/mobile 此前完全没被扫过），**不含** .kt/.java/.xml。合成实验 `node scripts/ci/check-agent-rules.js <tmpdir> --strict-warnings` → "no violations found"——mobile dart 在扫描面内且**标记注释文本实测清洁**（规则 1–4 的模式都不命中注释信封） |
+| `check-agent-rules.js` | **按扩展名全量扫描、不读 registry paths 裁剪**。`CODE_EXTS` 含 `.dart`（自 2026-10-26 起，源码注释明示补 .dart 的动机即 core/delivery/mobile 此前完全没被扫过），**不含** .kt/.java/.xml。合成实验 `node core/scripts/ci/check-agent-rules.js <tmpdir> --strict-warnings` → "no violations found"——mobile dart 在扫描面内且**标记注释文本实测清洁**（规则 1–4 的模式都不命中注释信封） |
 | `check-amoo-package-literals.cjs` | pr-gate **硬步**（无 continue-on-error）。当前基线冻结 26 / 实测 26 / 0 error（本会话实跑）。坐标+整行双匹配 → 打标靠 §4.2 文本锚点重同步吸收；**A 交付门槛与 B 交付门槛都含 0 error 核验**（§7.2 第 4 步） |
 | `check-node-syntax.js` | 默认目标含 `scripts`（源码默认 targets 数组）→ canary-mark.js 必须过 `node --check`，已列 A 门槛 |
-| `check-wiring.js` | **不适用**——全文 190 行无一引用 `scripts/release/`（本会话 grep 零命中）；本机制不新增 npm script，也无「孤儿检查器」问题（canary-mark 不是 check-*，不需要门引用） |
-| `check-repo-layout.js` | ① 本文已登记进 DESIGN-ARCH 总目录索引（计数 190→191），docs-index 完备性不退化；② `dangling-task` 判据**只查 `npm run <token>` 字面**（git grep 正则提取）——本文与 CHANGELOG 的调用一律写 `node scripts/release/canary-mark.js …`，不产生悬空任务 |
+| `check-wiring.js` | **不适用**——全文 190 行无一引用 `core/scripts/release/`（本会话 grep 零命中）；本机制不新增 npm script，也无「孤儿检查器」问题（canary-mark 不是 check-*，不需要门引用） |
+| `check-repo-layout.js` | ① 本文已登记进 DESIGN-ARCH 总目录索引（计数 190→191），docs-index 完备性不退化；② `dangling-task` 判据**只查 `npm run <token>` 字面**（git grep 正则提取）——本文与 CHANGELOG 的调用一律写 `node core/scripts/release/canary-mark.js …`，不产生悬空任务 |
 | `check-copyright-readiness.js` | COPYRIGHT-MATERIALS 候选**运行时**从 registry JSON 排除（实测 21 个代码候选；∩T2 仅 sessionPersistence.js 与 sessionSearchIndex.js，均排除）。守卫自身 S1 恒 exit 0；打标不改产品名/版本串/模块清单，`PROCESS-010` 五处一致性不触发；60 页选材面因排除 ⑥ 而零接触 |
 | `check:data-layout`（`DATA-LOCATIONS.json`） | `works/data/khy/canary/` 已登记 seedEntries（ledger.jsonl，T3-archives）。**如实记录**：`works/data/khy` 顶层预算 6（五档 + 索引），`canary/` 目录落盘后将被 S1 观察者记一条 `L-1/unregistered`（目录尚未落盘时无此 finding——本会话实测守卫 EXIT=0、输出零 canary 命中）——与本根现存未归位条目同属既有观察口径债，S1 只记录不阻断；将来若做 tier 前缀迁移一并收编 |
 | `check:ssot-data`（`DATA-SSOT.json`） | `canary-manifest.json` 已登记为 marker 台账真源（sources[]）。登记理由：marker→文件映射是本工具自产的新数据事实、真源唯一无镜像——**先登记防将来**：有人再写一份 marker 映射时，守卫按影子副本报，而不是因为「没登记」而看不见。**窗口期如实记录**：登记后、A 交付 manifest 文件前，守卫记一条 `ssot-source-missing`（查不到真源必须报红、不许假绿——本会话实测）；pr-gate 跑的是无 `--strict` 档（pr-gate.yml 的 `check-ssot-data.js` 步），S1 观察者恒 exit 0，CI 不红；A 交付文件后该 finding 自然归零 |
@@ -567,7 +567,7 @@ VaultEnvelope.java、ProvisioningCode.java 等）。人提交入基线后池自�
 > （§4.3 实测），`git restore` 会抹掉未暂存的他人工作——「restore 后逐字节一致」只对
 > 干净文件成立，不能当首选。
 
-1. **首选：`node scripts/release/canary-mark.js stamp --undo`**（整单或
+1. **首选：`node core/scripts/release/canary-mark.js stamp --undo`**（整单或
    `--batch <release>`）：按清单（file + line + lang）逐文件只删工具自己插入的标记行 →
    删后 sha256 对比 beforeSha256，相等才落盘并移除清单条目；不等（打标后文件另有演化）
    拒删并列出交人。全程不触碰未暂存改动、不需工作区干净。amoo 冻结表坐标由**同一次
@@ -582,7 +582,7 @@ VaultEnvelope.java、ProvisioningCode.java 等）。人提交入基线后池自�
    与 `works/data/khy/canary/ledger.jsonl` 手工删除即可。**已发出的 APK 收不回**；stamp
    与 ledger 记录不受回滚影响、永久有效——**回滚前先归档 ledger.jsonl**（它不在 git
    里，删了就没了）。
-4. **不触碰**：`works/record/evidence/**`、COPYRIGHT-MATERIALS 候选（本就未标）；已推送
+4. **不触碰**：`core/works/record/evidence/**`、COPYRIGHT-MATERIALS 候选（本就未标）；已推送
    后的回滚走人工 revert（红线 `PROCESS-001`，AI 不自动 push）。部分回滚：只撤 APK 层 =
    还原 B 12 文件；只撤源码层 = `--undo`；两层路径互不相交，可独立撤销。
 
@@ -596,17 +596,17 @@ VaultEnvelope.java、ProvisioningCode.java 等）。人提交入基线后池自�
 |---|---|
 | T1 池 | `git ls-files`（lib dart / main kt+java / test kt+java / res xml 四组 glob，**根层文件须单独 `dir/*.ext` 匹配——git pathspec 的 `**` 不匹配零层目录**，首轮 80/71/1511 的偏差全部由此而来）→ 81+27+25+7−5(B 独占) = 135，其中 `lib/core/config/project_profile.g.dart` 命中生成物排除（canary-mark.js `GENERATED_RE` 的 `*.g.dart`，§3.1 类③）→ **可标 134** |
 | T2 原始池 | 同法 → gateway 229 + services 根层 705 + cli 三件 3 + khy_platform 17 = **954**（services 全树 2216 = 根层 705 + 子树 1511，根层=目录直下深度 1） |
-| T3 桌面池（2026-11-02 扩） | `git ls-files apps/khyos-desktop/src` 按扩展名 → ts 47 + tsx 57 + json 1 + html 1 + css 1 = **107 在册**，可标语法 **104**（工具 SLASH_EXT 补 .tsx/.jsx 后 tsx 入池）；electron.vite.config.ts 无 minify 配置，out/main/index.js（162KB）实测非压缩、注释逐字存活 → 桌面源码层标记随构建进 asar 发行层（main/preload 两面）；renderer 走 vite 默认压缩，产物注释存活**未实测**，按「会坏」处理 |
+| T3 桌面池（2026-11-02 扩） | `git ls-files desktop/src` 按扩展名 → ts 47 + tsx 57 + json 1 + html 1 + css 1 = **107 在册**，可标语法 **104**（工具 SLASH_EXT 补 .tsx/.jsx 后 tsx 入池）；electron.vite.config.ts 无 minify 配置，out/main/index.js（162KB）实测非压缩、注释逐字存活 → 桌面源码层标记随构建进 asar 发行层（main/preload 两面）；renderer 走 vite 默认压缩，产物注释存活**未实测**，按「会坏」处理 |
 | 打标结果（T3 扩池 2026-11-02） | `stamp` → 103 文件入批次 20261102（missing-on-disk 1：ContextUsage.tsx；未在册盲区 48 不标）；`verify` → `357 entr(y/ies) across 2 batch(es)`，`states: {"ok":357}`，uniqueness 全过；`report` → `by tier: {"mobile":134,"backend":120,"desktop":103}`；`check-amoo` → 26/26/0 error（桌面打标与冻结表零交集，无需重同步）；桌面 `typecheck-baseline` 打标后先红（行号 +1，4 条既有错误重记为「新增」）→ 重生成基线（4 条重锚定）→「无新增错误」；桌面测试套件 194/194 pass；`check-agent-rules --changed` → 0 error / 7 warning（warning 均为既有代码，非金丝雀注释引入） |
-| 打标结果（修补轮 2026-11-01 复测） | `node scripts/release/canary-mark.js verify` → `254 entr(y/ies) across 1 batch(es)`，`states: {"ok":254}`，uniqueness 全过；`report` → `by tier: {"mobile":134,"backend":120}`。首轮文档口径 135/255 即漏减上述生成物所致，已订正 |
+| 打标结果（修补轮 2026-11-01 复测） | `node core/scripts/release/canary-mark.js verify` → `254 entr(y/ies) across 1 batch(es)`，`states: {"ok":254}`，uniqueness 全过；`report` → `by tier: {"mobile":134,"backend":120}`。首轮文档口径 135/255 即漏减上述生成物所致，已订正 |
 | dirty | `git diff --name-only` ∩ 池 → T1 **21**、T2(954 池) **17** |
-| amoo 基线 | `node scripts/ci/check-amoo-package-literals.cjs` → 冻结 26 / 实测 26 / 0 error / exit 0 |
+| amoo 基线 | `node core/scripts/ci/check-amoo-package-literals.cjs` → 冻结 26 / 实测 26 / 0 error / exit 0 |
 | 冻结表结构 | 读 `check-amoo-package-literals.cjs` 全表 → `{file,line,text,why}`，T1 池内 12 条 / 5 文件 + MainActivity 4 条 + KhyAppFunctions 1 条(untracked)；CRLF 归一化在 `scanLiterals()`（命中行剥行尾 `\r`，表文本 LF） |
 | .gitignore 交互 | `git check-ignore -v` → AndroidManifest.xml 命中 `.gitignore:40`（无前导斜杠全局模式）；CMakeLists/khy_js_jni 不命中 |
 | 盲区 29 | `git ls-files --others --exclude-standard` 分类 → lib dart 3 + flutter test dart 6 + android src/main 20（19 个未忽略未入库 + AndroidManifest.xml 被忽略但在盘）＝ **29 个源码条目**（方案初稿写 31，评审订正采纳） |
 | khy_platform | 17 个在册 .py（根层 16 + `_resources/__init__.py`），首两行逐一读 → **0 shebang、0 coding cookie** |
 | CODE_EXTS | 读 `check-agent-rules.js` 扩展名清单 → 含 .dart（2026-10-26 补），不含 .kt/.java/.xml |
-| 守卫接线 | check-wiring.js 全文 190 行零 `scripts/release` 引用；check-repo-layout 的 dangling-task 只 grep `npm run <token>` 字面；check-node-syntax 默认 targets 含 `scripts` |
+| 守卫接线 | check-wiring.js 全文 190 行零 `core/scripts/release` 引用；check-repo-layout 的 dangling-task 只 grep `npm run <token>` 字面；check-node-syntax 默认 targets 含 `scripts` |
 | 版本锚点 | pubspec.yaml → `1.1.17+2` |
 | 索引完备 | DESIGN-ARCH 目录 190 个 .md = 索引 190 条 → 本文登记后 191/191 |
 

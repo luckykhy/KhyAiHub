@@ -44,8 +44,8 @@
    （`archDebtScan.js:1266-1270`），`main()` 命中即 `return 0`（`:1302`）。实测输出
    「超限文件: 31 个」而 EXIT=0。**CLAUDE.md §三 把它列为验收门禁是误导性的**——
    它是一份只读拆分待办清单。真正阻断的只有默认模式
-   `node runtime/node/backend/scripts/archDebtScan.js`（`.github/workflows/pr-gate.yml:99`）。
-2. **`runtime/node/backend/` 下曾有一个空的嵌套 git 仓库**（`.git`、0 objects、unborn
+   `node core/scripts/archDebtScan.js`（`.github/workflows/pr-gate.yml:99`）。
+2. **`core/runtime/node/backend/` 下曾有一个空的嵌套 git 仓库**（`.git`、0 objects、unborn
    master、只有 `git init` 骨架），使 `computeRepoPrefix()` 返回空串 ⇒
    `archDebtScan --changed` 无条件 `undetermined=true` 且 `scanned=3689`（实为整棵 src 树），
    `check-file-ratchet` 的 `before` 大面积取不到 ⇒ 文件被当成新增按绝对 caps 判。
@@ -127,7 +127,7 @@ D3 侧只新增一个零 IO 钩子 `src/constants/modelRegistryHooks.js`，形�
 | 1 | 是否授权本任务范围内 `git commit`（不含 push） | **授权，每 phase 一次** | 买到的是「20 个新文件以 status 'A' 进 `check-file-ratchet` 扫描面、被 caps 机器强制执行」。买不到清掉 615 条 error，对已在 delta 内的 9 个文件的度量也毫无影响。不授权则新文件只能靠 T4-transient 求值器手工等价物，验收记录里必须注明「这是手工等价物」。R1 的推送红线不放宽。 |
 | 2 | `arch-debt-baseline` 是否跑 `--update-baseline` | **跑，但必须单独提交** | 今天 34 项（R1×5 / R2×3 / R2b×24 / R3×2）没有一项落在本计划改动面上，一行不改门禁也照样红。出口只有 `pr-gate.yml:97` 认可的那条。**必须与模型仓库化分开提交**，否则「承认 34 项存量债」会被埋进「模型列表落库」的 diff 里，审阅者看不出自己批准了什么。 |
 | 3 | `MODEL_IDS` 公开导出去留 | **保留为语义常量，同批改测试** | `prompts.js:21` 的 PRIMARY 在 `:59-64` 摊平为 `MODEL_IDS` 公开导出，`tests/modelConstants.test.js:127` 消费它。从新真源重新派生会 +1 条 d3-purity，而 domain-direction 今天 202>199 **无余量**；且 opus/sonnet/haiku 是 code-level 契约不是可变数据。 |
-| 4 | `runtime/node/backend/` 空嵌套 git 仓库是否删 | **已删（开工前）** | 它是本机所有 `--changed` 读数失真的根因。删除后 `archDebtScan --changed` undetermined True→False、scanned 3689→119。已备份到仓库外。 |
+| 4 | `core/runtime/node/backend/` 空嵌套 git 仓库是否删 | **已删（开工前）** | 它是本机所有 `--changed` 读数失真的根因。删除后 `archDebtScan --changed` undetermined True→False、scanned 3689→119。已备份到仓库外。 |
 | 5 | python 侧五槽 tier→model 表是否也从 DB 读 | **不同批，登记为刻意不对称** | `_bootstrap.py:1381-1429`（含 `cli.py:1597-1604` hybrid 分支 3 个 dated id）写进 `~/.claude/settings.json` 后由**外部 Claude Code 直接消费**，khy 侧改库改不到它；让 python 读 sqlite 是大动小收益。但要写进文档并在 §六 登记清单留痕，否则「模型全部落库」在 python 侧静默不成立。 |
 | 6 | env 种子两侧不对称是否刻意 | **补齐 python 侧，同批** | JS `init.js:689-702` 播 5 个 key，python `_bootstrap.py:2088-2091` 只播 3 个，缺 `PROXY_MODEL_ROUTE_MAP` / `PROXY_PRIMARY_ADAPTER` / `GATEWAY_PREFERRED_MODEL`。不补齐则「pip 安装与电脑侧开箱可用的模型族不同」被固化，且无守卫能发现。 |
 | 7 | `UNTRUSTED_SOURCES` 补 `'baseline'`/`'injected'` | **补** | `modelListTruth.js:64`。这是行为变更不是纯重构：补进去会让 kiro 的 11 条基线行与 kiro/trae 注入行开始被上游权威覆盖律过滤/隐藏。不补则把这个绕过**永久固化进 DB**，T-029 幽灵模型治理在 kiro/trae 两个通道上继续失效，且搬迁后无人说得清回落路径。 |
@@ -148,7 +148,7 @@ D3 侧只新增一个零 IO 钩子 `src/constants/modelRegistryHooks.js`，形�
    改为「**不得高于 Phase 0 存档值，且 `--list=domain-direction` 中不得出现本 phase 触碰
    文件的新增项**」；≤199 只保留在 Phase 6 之后的 Phase 10 验收里。
 3. **`pathCount` 语义统一声明**：不含同名同目录测试。据此 P4 改 13、P9c 改 15，全文一致。
-4. **Phase 1 补一条**：`node scripts/ci/check-change-safety.js --promote=sensitive-paths
+4. **Phase 1 补一条**：`node core/scripts/ci/check-change-safety.js --promote=sensitive-paths
    <flagRegistry/index.js 路径>` 必须无 `weak-model-banner` error——该文件在
    `WEAK_MODEL_BANNER_FILES`（`:117`）里。
 5. **Phase 8 标注为全文唯一无机器绿灯的 phase**：python 侧验收只能靠人工两侧 env key
@@ -242,8 +242,8 @@ Phase 6 用 prompts.js 的删边同时喂饱两个棘轮；Phase 7 必须**先�
 5. `src/utils/flagRegistry/index.js` FLAGS 登记 `KHY_MODEL_REGISTRY`（`default-on`）+ 裁决 8 的三个既有门
 6. `src/services/gateway/modelListTruth.js:64` `UNTRUSTED_SOURCES` 补 `'baseline'`/`'injected'`，并加守卫测试断言 src/ 下所有 `discoverySource` 字面量都是 `UNTRUSTED_SOURCES ∪ AUTHORITATIVE_SOURCES` 成员（含 `commandCodeAdapter.js:195` 的 `'commandcode-config'`）
 7. `src/services/modelRegistry/` **不新建** `khy.module.json`（被 `src/services/khy.module.json` 覆盖）；13 个新源文件必须同批带 13 份同名同目录 `*.test.js`（entry-buffer 基线 2444、余量 26；不带则腰斩，带了净 0）
-8. `scripts/ci/check-model-registry-boundary.js` 新建并接进 `package.json` 的 check 族；**明确标注它不在 `pr-gate.yml`**，只在本地与人工评审生效
-9. 绝对路径 require 三站显式登记（相对路径重构抓不到）：`runtime/node/ai-backend/src/constants/models.js:24`、`delivery/channel/khyquant/constants/models.js:14`、`src/services/selfEditAdvisoryService.js:235`
+8. `core/scripts/ci/check-model-registry-boundary.js` 新建并接进 `package.json` 的 check 族；**明确标注它不在 `pr-gate.yml`**，只在本地与人工评审生效
+9. 绝对路径 require 三站显式登记（相对路径重构抓不到）：`core/runtime/node/ai-backend/src/constants/models.js:24`、`core/delivery/channel/khyquant/constants/models.js:14`、`src/services/selfEditAdvisoryService.js:235`
 10. 本文登记进 `00_INDEX_DESIGN-ARCH-总目录.md`
 
 ---

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: LOG.md -->
 <title>TUI 人机交互夜间优化日志 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -70,7 +71,7 @@
 <ol><li><strong>工作树不干净</strong>：<code>git status --porcelain</code> 共 117 项（65 已跟踪改动 +</li></ol>
 <p>50 未跟踪）。其中直接覆盖本任务靶区的文件与 07:25 轮次记录的<strong>完全同一批</strong>，<br>   即已滞留 2 小时无人收口：<br>   <code>tui/app.js</code>、<code>tui/AGENTS.md</code>、<code>hooks/useCompletions.js</code>、<br>   <code>ink-components/{App,CcApp,CompletionMenu,HelpMenu,HistorySearchOverlay,PermissionsPrompt,ToolLines,Viewport}.js</code>、<br>   <code>tui/{mouseButtons,selection}.js</code>，以及 6 个测试文件<br>   （含 4 个未跟踪新测试 <code>viewportDragEdgeScroll</code> / <code>toolLinesClipWidth</code> /<br>   <code>selectionDisplayCol</code> / <code>useCompletions.refRootRegression</code>、<br>   <code>liveFrameGeometry</code> / <code>viewportIndicatorRowBudget</code>）。<br>   本轮候选切入点（键位可发现性 → <code>HelpMenu.js</code>；确认提示默认项 →<br>   <code>PermissionsPrompt.js</code>）<strong>两个都正好在这批 dirty 文件里</strong>，无处可绕。</p>
 <ol><li><strong>已过停工线</strong>：取系统时间为 09:25，晚于 06:45，按收尾规则只允许记录。</li></ol>
-<p><strong>处置</strong>：按流程第 2 条，不 stash / reset / checkout --，以 pathspec 方式只提交<br>本日志文件，保留他人 65 项已跟踪改动与 50 项未跟踪文件的原有状态（其中<br><code>scripts/gen_keys.py</code>、<code>scripts/release/hygiene-allowlist.json</code> 仍处于暂存区，<br>本轮未取消暂存）。</p>
+<p><strong>处置</strong>：按流程第 2 条，不 stash / reset / checkout --，以 pathspec 方式只提交<br>本日志文件，保留他人 65 项已跟踪改动与 50 项未跟踪文件的原有状态（其中<br><code>core/scripts/gen_keys.py</code>、<code>core/scripts/release/hygiene-allowlist.json</code> 仍处于暂存区，<br>本轮未取消暂存）。</p>
 <p><strong>已核实的低风险事实</strong>（供后续轮次参考）：<br><code>chore/tui-ux-nightly</code> <strong>没有配置 upstream</strong>（<code>git rev-parse --abbrev-ref @{upstream}</code><br>→ fatal）。因此本分支上的 commit 在结构上无法被误推；08:10 轮次提到的<br>「post-commit 钩子自行补推」来自其它分支的上游跟踪，不是本分支。<br>仓库当前 <code>.git/hooks/</code> 只有 <code>post-checkout</code> 与 <code>post-commit</code> 两个 Qoder 统计脚本<br>（均以 <code>|| true</code> 兜底），<strong>没有 pre-commit 钩子</strong>。</p>
 <p><strong>遗留风险 / 需要人处理</strong>：夜检已连续两轮（07:25、09:25）被同一批未提交改动拦停。<br>这批改动体量（117 项）与滞留时长都不像瞬时中间态，更像是有人正在进行的成套工作。<br>在不违反「禁止 push、不擅动他人工作」的前提下，本任务无法自行解除阻塞——<br>需要人来收口（提交或明确废弃）。若第三轮仍是同一批文件，建议<strong>不要再原地重跑</strong>，<br>改为人工指定一条不与该批冲突的切入点。</p>
 <p><strong>下一轮建议</strong>：</p>
@@ -91,7 +92,7 @@
 <p>即入口时那 50 个未跟踪文件里，有 121 个条目（含子目录展开）被一次性加入了暂存区。</p>
 <p><strong>归因</strong>：本轮（09:25 起）至 09:26 期间<strong>未执行过任何 <code>git add</code></strong>。最可能的触发点是<br>仓库自带的 <code>.git/hooks/post-commit</code>（Qoder AI 代码统计钩子）——本任务分支上<br>09:26 的这次提交是窗口内唯一一次提交。旧记录「07:25 入口索引 = 2 项」系转述更早<br>的 <code>git diff --cached --stat</code> 输出、且当时被管道 <code>tail -5</code> 截断，可信度低于本轮的<br>直接计数，故不据此反推发生时刻。<strong>无论归因如何，事实是：任何一次 <code>git commit</code><br>之后，工作树都会被整体纳入暂存区。</strong></p>
 <p><strong>为什么必须处理</strong>：此刻任何人跑一次<strong>裸</strong> <code>git commit</code>（不带 pathspec），就会把<br>121 个杂物一次性提交，其中包括明显是误创建的垃圾文件名：<br><code>x[1].toUpperCase()+'</code>、<code>0)</code>、<code>...md</code>，以及 <code>.zcode/</code>、<code>.workbuddy/</code>、<br><code>gui-test-screenshots/</code>、<code>services/backend/note.txt</code> 等工具中间态。</p>
-<p><strong>安全扫描结果（本轮已做）</strong>：暂存集中<strong>无</strong> <code>.env</code>、凭据、密钥、<code>node_modules</code><br>类文件命中（仅 <code>scripts/ci/check-staged-secrets.js</code> 这个检查器脚本本身按关键词<br>匹配到）。所以这是「提交卫生」问题，不是泄露问题。</p>
+<p><strong>安全扫描结果（本轮已做）</strong>：暂存集中<strong>无</strong> <code>.env</code>、凭据、密钥、<code>node_modules</code><br>类文件命中（仅 <code>core/scripts/ci/check-staged-secrets.js</code> 这个检查器脚本本身按关键词<br>匹配到）。所以这是「提交卫生」问题，不是泄露问题。</p>
 <p><strong>本任务处置：不修。</strong> 按硬性约束「不 stash / reset / checkout --、不擅动他人工作」，<br>取消暂存（<code>git restore --staged .</code>）会连带抹掉他人刻意保留的 staged/unstaged<br>边界，属于不可逆的破坏性动作，超出夜检任务的授权范围。<strong>留给人工收口。</strong></p>
 <p><strong>给下一轮的注意事项（重要）</strong>：</p>
 <ol><li>本任务后续所有提交<strong>一律用 pathspec 形式</strong></li></ol>
@@ -125,12 +126,12 @@
 <ul><li>实机复验（当前工作树、含他人 49 个 dirty TUI 文件）：<code>/usage</code> 与 <code>/cost</code> 通知首行均为</li></ul>
 <p><code>· Token 用量 &amp; 费用</code>，上下方向键重绘后驻留 transcript（↑20/↑42）。证据 <code>.khy/tmp/pty_s5b.log</code>。</p>
 <ul><li>驱动通道变更：node-repl 内核（Electron, ABI 148）加载不了 node-pty（ABI 127），</li></ul>
-<p>改用 <code>D:/Portable/2-tools/node-runtime/node.exe</code>（v22.18.0）+ 仓库根 pnpm node-pty，<br>  以确定性脚本 + Bash 后台任务驱动。<strong>注意</strong>：<code>&quot;/usage\r&quot;</code> 一次性合写在本工作树上不被提交，<br>  分开两次写（先文本、间隔 1.2s、再 <code>&quot;\r&quot;</code>）才复现提交流程——待后续节判定是否真实转义处理问题。</p>
+<p>改用 <code>D:/Portable/2-tools/node-core/runtime/node.exe</code>（v22.18.0）+ 仓库根 pnpm node-pty，<br>  以确定性脚本 + Bash 后台任务驱动。<strong>注意</strong>：<code>&quot;/usage\r&quot;</code> 一次性合写在本工作树上不被提交，<br>  分开两次写（先文本、间隔 1.2s、再 <code>&quot;\r&quot;</code>）才复现提交流程——待后续节判定是否真实转义处理问题。</p>
 <ul><li>上轮日志中 <code>桌面应该在d盘上</code> 幽灵文本已查明 = 方向键上翻触发输入行<strong>历史召回</strong>，非缺陷注入。</li><li><strong>钩子缺陷（人工件）</strong>：git 在 pre-commit 通过后才写 <code>.git/COMMIT_EDITMSG</code>，</li></ul>
 <p>故 <code>.githooks/pre-commit</code> 第 139 行校验的永远是<strong>上一提交</strong>的遗留消息——<br>  上提交 <code>fix(sync,guards):</code> 的逗号 scope 不合校验器正则，导致其后<strong>所有提交被假阳性阻断</strong><br>  （本轮两次 <code>-m</code>/<code>-F</code> 均因此失败）。临时绕行：提交前覆写该陈旧文件。<br>  根治建议：把消息校验移到 <code>commit-msg</code> 钩子（那里能拿到真实消息文件）。</p>
       </article>
-      <nav class="pager"><a class="prev" href="../../../docs/html/tui-interaction-optimize/00_INDEX_tui-interaction-优化日志-总目录.html"><div class="dir">← 上一篇</div><div class="ttl">00INDEX — tui-interaction-optimize（TUI 人机交互夜间优化）</div></a><span></span></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <nav class="pager"><a class="prev" href="../../../docs/html/tui-interaction-optimize/01_终端结构化-统一文法-2026-12-07.html"><div class="dir">← 上一篇</div><div class="ttl">终端显示唯一文法（Ink TUI + 无 Ink 逐行适配器）</div></a><span></span></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>
