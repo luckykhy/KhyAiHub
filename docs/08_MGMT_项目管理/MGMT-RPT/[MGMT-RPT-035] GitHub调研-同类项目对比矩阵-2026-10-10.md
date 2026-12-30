@@ -39,14 +39,14 @@
 
 | # | 能力域 | khy-os 实测锚点（2026-10-10） | 落地度 |
 |---|---|---|---|
-| **A** | 多供应商 / 多协议统一接入 | `runtime/node/backend/src/services/gateway/adapters/` 下 **19 个 `*Adapter.js`**：acpAgent / api / claude / cliTool / clipboardRelay / codex / commandCode / cursor2api / cursor / kiro / localLLM / ollama / openclaw / opencode / relayApi / trae / vscode / warp / webRelay | ✅ 已落地 |
+| **A** | 多供应商 / 多协议统一接入 | `core/runtime/node/backend/src/services/gateway/adapters/` 下 **19 个 `*Adapter.js`**：acpAgent / api / claude / cliTool / clipboardRelay / codex / commandCode / cursor2api / cursor / kiro / localLLM / ollama / openclaw / opencode / relayApi / trae / vscode / warp / webRelay | ✅ 已落地 |
 | **B** | 订阅套利（接别家订阅） | **自实现转换**（非调外部服务）：`kiroAdapter.js` 读 `~/.aws/sso/cache/kiro-auth-token.json` + Social/IdC 自动刷新 + 调 Q Developer 流式 API（token 逻辑移植自 kiro-proxy）；`traeAdapter.js` 四级策略（Trae 原生协议 `x-cloudide-token` → CodeWhisperer → Trae Network SDK → OpenAI 兼容端点）；`warpAdapter.js` 剪贴板 relay 桥接；`relayApiAdapter.js` 接三方中转站（OpenAI-SB/API2D/OhMyGPT/CF Workers）；`cursor2apiAdapter.js` 则**委派**外部 cursor2api 服务（`cursor2apiIntegrationService`） | ✅ 机制在（覆盖 5 家），**报告缺位**（T-026 todo） |
 | **C** | 容错 / 熔断 / 降级 / 自动路由 | `services/circuitBreaker.js`（`computeBackoffMs`）+ `gateway/aiGatewayCooldownMethods.js`（指数冷却升级，注释明确「熔断态 vs fast-fail 探测」边界）+ `gateway/autoModelRouting.js`（**[DESIGN-ARCH-185] §5.4**：档位带约束 + 成本 λ + 「池内任一价格不可知则 λ 整项退出」硬规则 + top1−top2 margin 供低置信升档）+ `autoModelSelect.js`（连续打分，decorate-sort-undecorate 稳定排序）+ `channelHealthBroadcaster.js` + `streamHealthSink.js` | ✅ 已落地（**含成本感知路由，本文核验后认为优于多数开源网关**） |
 | **D** | 用量与成本核算 | `services/tokenUsageService.js`（`USD_TO_CNY = 7.25`，输出 `{costUSD, costCNY}`）+ `services/costByModel.js` | ✅ 计价在，**「省了多少钱」的报告缺位**（T-026 todo） |
 | **E** | 智能体终端（TUI/REPL） | `src/cli/tui/` 下 **192 个 `*.js`**（CC 风格，`KHY_CC_TUI=1` 门控）+ `toolUseLoopCore.js`（工具调用循环，正按 T-021 拆分） | ✅ 已落地 |
-| **F** | 跨形态同一会话（终端/桌面/Web/手机/微信） | 终端 TUI ✅；桌面 Electron（`apps/khyos-desktop`）✅；Web（`delivery/web/ai-frontend` + `provider-hub`）✅；微信 ilink（`services/domain/messaging/` 共 **85 个 `*.js`**）⚠ 代码在、端到端手测未收尾（**T-001 todo**）；手机 APK ✗ **工程不存在**（`android/` 目录实测缺失，`scripts/release/build-android.ps1` 引用了尚未创建的工程；T-013/014/015 全 todo）；四端同步 ✗（**T-022 todo**） | ⚠ **半落地** |
+| **F** | 跨形态同一会话（终端/桌面/Web/手机/微信） | 终端 TUI ✅；桌面 Electron（`desktop`）✅；Web（`core/delivery/web/ai-frontend` + `provider-hub`）✅；微信 ilink（`services/domain/messaging/` 共 **85 个 `*.js`**）⚠ 代码在、端到端手测未收尾（**T-001 todo**）；手机 APK ✗ **工程不存在**（`android/` 目录实测缺失，`core/scripts/release/build-android.ps1` 引用了尚未创建的工程；T-013/014/015 全 todo）；四端同步 ✗（**T-022 todo**） | ⚠ **半落地** |
 | **G** | 吸收第三方 agent 为工具 | `khy app cli-gen <repo-url-or-local-path> [--runtime python\|node]`（`cli/handlers/app.js:1235-1239`）+ 网关「定向指挥」类适配器：`openclawAdapter` / `opencodeAdapter` / `commandCodeAdapter` / `acpAgentAdapter`（外部智能体保留自己的模型配置，经 `preferredAdapter`/`preferredModel` 定向路由，不抢占自动 LLM 回退）+ `cliToolAdapter.js` 以子进程调本地 AI CLI（Claude Code / Codex / Aider，支持 stream-json 实时思考流）+ 仓内 Abu 案例 | ✅ 已落地（**本文核验后认为这是开源界最难复制的一格**） |
-| **H** | 扩展 / 插件运行时 | 全仓 **10 个 `khy.extension.json`** + `works/ship/modules/modules.json` 模块化打包清单 | ✅ 已落地（规模小） |
+| **H** | 扩展 / 插件运行时 | 全仓 **10 个 `khy.extension.json`** + `core/works/ship/modules/modules.json` 模块化打包清单 | ✅ 已落地（规模小） |
 | **I** | 本地优先 / 私有 / 便携 | source-available、数据全本地、`portable-setup.bat` / `portable-setup.sh` 便携安装、路径全部相对定位（无硬编码盘符） | ✅ 已落地 |
 | **J** | 中文本土化 | `cli/aliases.js` 拼音命令别名、中文面向用户消息、`USD_TO_CNY` 人民币计价、国内模型与镜像优先 | ✅ 已落地 |
 | **K** | 分发 | pip（PyPI `khy-os`）+ npm（`@khy-os/khy-os`）双渠道 | ✅ 已落地（无 dmg/installer/应用商店，见 INIT-PRD-005 §六） |
@@ -345,9 +345,9 @@
 
 **对方怎么做**：pi（113.8k★）把 extensions / skills / prompt-templates / themes / **packages** 做成 npm 可分发的独立单元——技能不是内置文件，是装得进别人的包。
 
-**khy-os 现状差在哪**：全仓仅 **10 个 `khy.extension.json`**（`delivery/extension/` 下 bridges 2 + scripts 5 + tools 3）+ `works/ship/modules/modules.json` 6 个模块。**没有版本字段、没有分发渠道、没有安装命令**——技能系统方向正确（pi / crush / qwen-code / AionUi 都在 2025–2026 集中落地 skills），但形态停在「仓内文件」。
+**khy-os 现状差在哪**：全仓仅 **10 个 `khy.extension.json`**（`core/delivery/extension/` 下 bridges 2 + scripts 5 + tools 3）+ `core/works/ship/modules/modules.json` 6 个模块。**没有版本字段、没有分发渠道、没有安装命令**——技能系统方向正确（pi / crush / qwen-code / AionUi 都在 2025–2026 集中落地 skills），但形态停在「仓内文件」。
 
-**改哪些文件**：`khy.extension.json`  schema 补 `version`/`entry`；`works/ship/modules/` 增加单扩展打包目标；`app.js` 的 `cli-gen` 输出侧直接产出一个可分发扩展包（与 G 格合流）。
+**改哪些文件**：`khy.extension.json`  schema 补 `version`/`entry`；`core/works/ship/modules/` 增加单扩展打包目标；`app.js` 的 `cli-gen` 输出侧直接产出一个可分发扩展包（与 G 格合流）。
 
 ### 3. AionUi 的「自动探测并托管已装 CLI agent」（P1，G 格从「生成」补到「发现」）
 
@@ -367,7 +367,7 @@
 
 ### 5. License：先把声明补上（P0，但**这是人的决定，本文只登记**）
 
-**事实**：`pyproject.toml` 无 `license` 字段、无 `classifiers`；`works/ship/npm/package.json` 无 `license` 字段；**仓库无 LICENSE 文件**。`node scripts/ci/check-license-tiers.js` 已就此告警（「发布包缺少 license 字段，按规则取最严档处理」）。README 徽章写 "Source-Available"，但没有任何文件兑现它。
+**事实**：`pyproject.toml` 无 `license` 字段、无 `classifiers`；`core/works/ship/npm/package.json` 无 `license` 字段；**仓库无 LICENSE 文件**。`node core/scripts/ci/check-license-tiers.js` 已就此告警（「发布包缺少 license 字段，按规则取最严档处理」）。README 徽章写 "Source-Available"，但没有任何文件兑现它。
 
 **对比**：本矩阵 45 行里，几乎每个头部项目都做了明确 license 声明——sub2api LGPL-3.0、new-api AGPL-3.0、AIClient2API GPL-3.0、crush **FSL-1.1-MIT（非 OSI 开源）**、LiteLLM 核心 MIT + `enterprise/` 另许可。**没有一个 30k★ 级项目是「无 license」状态。**
 
@@ -379,7 +379,7 @@
 
 **khy-os 现状差在哪**：khy-os 的便携是**目录级**（整目录拷贝 + 路径全相对），这一点 aichat 做不到；但首跑仍需自动补装 Node 依赖（BUG-017：慢网 8.8 分钟 + bundled `node_modules` 缺失）。**预编译 backend 单文件分发能把「首跑 10 分钟承诺」从「修复」变成「结构上成立」。**
 
-**改哪些文件**：发布链（`scripts/release/`）+ 首跑 bootstrap，**不改运行时逻辑**。与 T-027 同向。
+**改哪些文件**：发布链（`core/scripts/release/`）+ 首跑 bootstrap，**不改运行时逻辑**。与 T-027 同向。
 
 ### 7. 五个停更项目的警示：竞品风险的第一名是自己停更（无代码动作）
 
@@ -408,16 +408,16 @@ one-api（main 2025-02-21 后无提交）、RouteLLM（2024-08-10）、plandex�
 
 ```bash
 # khy-os 自侧锚点（2026-10-10 实测，均可复现）
-ls runtime/node/backend/src/services/gateway/adapters/*Adapter.js | wc -l   # 19
-find runtime/node/backend/src/cli/tui -name '*.js' | wc -l                 # 192
+ls core/runtime/node/backend/src/services/gateway/adapters/*Adapter.js | wc -l   # 19
+find terminal/src/cli/tui -name '*.js' | wc -l                 # 192
 find . -name 'khy.extension.json' -not -path './node_modules/*' | wc -l    # 10
-find runtime/node/backend/src -path '*messaging*' -name '*.js' | wc -l      # 85（微信 ilink）
-grep -n "USD_TO_CNY" runtime/node/backend/src/services/tokenUsageService.js # 7.25
-grep -n "app cli-gen" runtime/node/backend/src/cli/handlers/app.js         # CLI-Anything 入口
+find core/runtime/node/backend/src -path '*messaging*' -name '*.js' | wc -l      # 85（微信 ilink）
+grep -n "USD_TO_CNY" core/runtime/node/backend/src/services/tokenUsageService.js # 7.25
+grep -n "app cli-gen" terminal/src/cli/handlers/app.js         # CLI-Anything 入口
 ls android/ 2>/dev/null || echo "android/ 不存在（T-013 未启动）"            # 手机 APK 缺口实测
 
 # 任务面状态（矩阵中「落地度」列的真源）
-node -e "const j=require('./works/record/ai/hq/PROGRESS.json');\
+node -e "const j=require('./core/works/record/ai/hq/PROGRESS.json');\
 for(const i of (j.items||[])) if(/T-0(01|13|14|15|22|25|26)/.test(i.id))\
 console.log(i.id, i.state, i.title)"
 

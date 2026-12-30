@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-135] TUI长任务会话中断与压缩不接续修复方案.md -->
 <title>[DESIGN-ARCH-135] TUI 长任务会话中断与压缩不接续修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -129,7 +130,7 @@
 <table><thead><tr><th>不做</th><th>原因</th></tr></thead><tbody><tr><td><strong>无限续跑</strong></td><td>与 <code>RUNTIME-003</code> 冲突，且会把「任务卡死」变成「烧钱卡死」。有界是硬约束</td></tr><tr><td><strong>把 Ralph Loop 整个搬进 <code>useQueryBridge</code></strong></td><td>该文件已 ~3000 行，逻辑进去就测不到（藏在 <code>useCallback</code> 里）。正确做法是把循环体抽成可测的纯函数，两边共用</td></tr><tr><td><strong>压缩后自动 re-plan（重新生成执行计划）</strong></td><td>计划已由 <code>&lt;execution_plan&gt;</code> 承载，重生成会丢掉已完成的步骤进度，退化为「从头再来」</td></tr><tr><td><strong>删除被压缩的原始消息</strong></td><td>压缩是<strong>视图切换</strong>不是<strong>数据销毁</strong>。归档区保留原文，出问题可回溯</td></tr><tr><td><strong>新增 env 门做开关</strong></td><td>详见 §6 —— 撞门预算棘轮</td></tr></tbody></table>
 <hr>
 <h2 id="6-反模式-这条路别走">6. 反模式（这条路别走）<a class="anchor" href="#6-反模式-这条路别走" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>✗ 别做</th><th>为什么</th></tr></thead><tbody><tr><td><strong>用「把 <code>conversationMessages</code> 直接赋给 <code>_chatState.messages</code>」实现回写</strong></td><td>会把 TUI 的<strong>显示历史</strong>与模型的<strong>工作历史</strong>合并成一个真源。二者语义不同（显示历史需要保留用户看到的完整原文），合并后用户会看到界面历史被摘要顶掉，且丢证据</td></tr><tr><td><strong>为「让功能变正确」新增 <code>KHY_AUTO_CONTINUE</code> 之类 env 门</strong></td><td><code>scripts/ci/check-tui-gates.js</code> 的 <code>MAX_GATES = 237</code> 是<strong>只降不升</strong>的棘轮；且 <code>utils/selectGates.js:18</code> 明写「只有当开关对应一种真实的用户可见权衡时才值得加门」。回滚能力用<strong>可选参数</strong>（<code>undefined</code> → 老行为）即可，既不加门、又保住 B-P1 豁免</td></tr><tr><td><strong>在 <code>useQueryBridge</code> 里就地写续跑 <code>while</code> 循环</strong></td><td>见 §5。逻辑进叶子/纯函数，App 层只负责取数据传进去（<code>[DESIGN-ARCH-132]</code> §6 同款纪律）</td></tr><tr><td><strong>只补 UI 文案（「达到上限」）就算修好了</strong></td><td>文案只解决「可见性」（二期），不解决「压缩不接续」（一期）。二者都要做，但<strong>一期才是长任务能不能活下去的关键</strong></td></tr></tbody></table>
+<table><thead><tr><th>✗ 别做</th><th>为什么</th></tr></thead><tbody><tr><td><strong>用「把 <code>conversationMessages</code> 直接赋给 <code>_chatState.messages</code>」实现回写</strong></td><td>会把 TUI 的<strong>显示历史</strong>与模型的<strong>工作历史</strong>合并成一个真源。二者语义不同（显示历史需要保留用户看到的完整原文），合并后用户会看到界面历史被摘要顶掉，且丢证据</td></tr><tr><td><strong>为「让功能变正确」新增 <code>KHY_AUTO_CONTINUE</code> 之类 env 门</strong></td><td><code>core/scripts/ci/check-tui-gates.js</code> 的 <code>MAX_GATES = 237</code> 是<strong>只降不升</strong>的棘轮；且 <code>utils/selectGates.js:18</code> 明写「只有当开关对应一种真实的用户可见权衡时才值得加门」。回滚能力用<strong>可选参数</strong>（<code>undefined</code> → 老行为）即可，既不加门、又保住 B-P1 豁免</td></tr><tr><td><strong>在 <code>useQueryBridge</code> 里就地写续跑 <code>while</code> 循环</strong></td><td>见 §5。逻辑进叶子/纯函数，App 层只负责取数据传进去（<code>[DESIGN-ARCH-132]</code> §6 同款纪律）</td></tr><tr><td><strong>只补 UI 文案（「达到上限」）就算修好了</strong></td><td>文案只解决「可见性」（二期），不解决「压缩不接续」（一期）。二者都要做，但<strong>一期才是长任务能不能活下去的关键</strong></td></tr></tbody></table>
 <hr>
 <h2 id="7-验收方式-可复现命令-关联门禁">7. 验收方式（可复现命令 + 关联门禁）<a class="anchor" href="#7-验收方式-可复现命令-关联门禁" aria-label="锚点">#</a></h2>
 <h3 id="7-1-单元层">7.1 单元层<a class="anchor" href="#7-1-单元层" aria-label="锚点">#</a></h3>
@@ -161,7 +162,7 @@ npm run check:changed</code></pre>
 <h3 id="10-2-与方案的偏离及原因">10.2 与方案的偏离及原因<a class="anchor" href="#10-2-与方案的偏离及原因" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>偏离</th><th>原因</th></tr></thead><tbody><tr><td><strong>一期不落盘归档</strong>被替换掉的原文</td><td>提案 §3 契约 A 原本写了「写入归档区，不删原始历史只切分」。落地时<strong>主动去掉</strong>：<code>aiConversationOps.js</code> 目前是<strong>零 IO 的纯内存操作</strong>，为一次压缩引入写盘，会把 IO 失败面塞进本回合的收尾路径（该路径本就 <code>try/catch</code> 成 best-effort）。原文仍可经 <code>khy resume</code> 的 transcript 回溯。若日后确需归档，应沿用 <code>agenticHarnessService</code> 既有 archiveDir 口径，<strong>不在此另开一条</strong>。已写进 <code>_applyCompactedView</code> 的 JSDoc</td></tr><tr><td><strong>二期未把终态信号接到 <code>result</code> 之外</strong></td><td>提案 §3 契约 B 说「把 <code>hasPendingWork</code> 作为可续跑判据交给契约 C」。三/四期未落地，故本次只做到「透出 + 提示」，未定义 <code>hasPendingWork</code> 语义 —— 避免造一个无人消费的字段</td></tr><tr><td>提示文案用 <code>⚠</code> 前缀 + 括号明细</td><td>对齐 <code>RUNTIME-002</code> §2.5「显示等待目标 + 耗时」：把「为什么停」与「做到哪了」放在同一行，不新造消息类型</td></tr></tbody></table>
 <h3 id="10-3-验收实测">10.3 验收实测<a class="anchor" href="#10-3-验收实测" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>项</th><th>命令</th><th>结果</th></tr></thead><tbody><tr><td>语法</td><td><code>node --check</code> × 2 个改动文件</td><td>exit=0</td></tr><tr><td><strong>新单测</strong></td><td><code>node --test tests/cli/aiConversationOps.compactWriteback.test.js</code></td><td><strong><code># tests 10 / # pass 10 / # fail 0</code></strong></td></tr><tr><td>notice 形状</td><td><code>node --test tests/cli/tui/noticeShape.test.js</code></td><td>2/2 绿（确认 <code>role:'notice'</code> 是正确形状）</td></tr><tr><td>纯叶子契约</td><td><code>node scripts/ci/check-leaf-contract.js services/backend/src/cli/aiConversationOps.js</code></td><td><code>Leaf-contract check passed</code></td></tr><tr><td>适用规则</td><td><code>node scripts/ruleguard/index.js apply &lt;两个文件&gt;</code></td><td>正常输出，无新增违规</td></tr><tr><td>门预算</td><td><code>node scripts/ci/check-tui-gates.js</code></td><td>226/220 FAIL —— <strong>既有红，非本次引入</strong>（本次 <strong>零新增 env 门</strong>）</td></tr></tbody></table>
+<table><thead><tr><th>项</th><th>命令</th><th>结果</th></tr></thead><tbody><tr><td>语法</td><td><code>node --check</code> × 2 个改动文件</td><td>exit=0</td></tr><tr><td><strong>新单测</strong></td><td><code>node --test tests/cli/aiConversationOps.compactWriteback.test.js</code></td><td><strong><code># tests 10 / # pass 10 / # fail 0</code></strong></td></tr><tr><td>notice 形状</td><td><code>node --test tests/cli/tui/noticeShape.test.js</code></td><td>2/2 绿（确认 <code>role:'notice'</code> 是正确形状）</td></tr><tr><td>纯叶子契约</td><td><code>node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/aiConversationOps.js</code></td><td><code>Leaf-contract check passed</code></td></tr><tr><td>适用规则</td><td><code>node core/scripts/ruleguard/index.js apply &lt;两个文件&gt;</code></td><td>正常输出，无新增违规</td></tr><tr><td>门预算</td><td><code>node core/scripts/ci/check-tui-gates.js</code></td><td>226/220 FAIL —— <strong>既有红，非本次引入</strong>（本次 <strong>零新增 env 门</strong>）</td></tr></tbody></table>
 <p><strong>改动的回归面实测</strong>：<code>reconcileTurnHistory</code> 的调用方<strong>唯一</strong> —— <code>cli/tui/hooks/useQueryBridge.js:3069</code>，经 <code>ai.js:660</code> 转发导出。第三参旧形态在别处不存在 ⇒ 无第三方回归面。</p>
 <h3 id="10-4-归因记录-clearresetshistory-test-js-的-3-处失败-非本次引入">10.4 归因记录：<code>clearResetsHistory.test.js</code> 的 3 处失败<strong>非本次引入</strong><a class="anchor" href="#10-4-归因记录-clearresetshistory-test-js-的-3-处失败-非本次引入" aria-label="锚点">#</a></h3>
 <p>该测试读的是 <strong><code>App.js</code></strong> 的源码（<code>appSrc</code>），不是本次改动的文件。对照实验（<code>git show HEAD:</code> 版 vs 工作区版，逐条断言）：</p>
@@ -222,7 +223,7 @@ npm run check:changed</code></pre>
 <ul><li>未给 <code>runLoopRoundWithContinuation</code> 加 env 门（撞门预算棘轮；回滚靠 <code>hooks</code> 可选参数）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-134] TUI 启动屏视觉重设计.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-134] TUI 启动屏视觉重设计</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-136] 零尝试失败被误报为钉选抑制的修复方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-136] 零尝试失败被误报为「钉选抑制」的修复方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

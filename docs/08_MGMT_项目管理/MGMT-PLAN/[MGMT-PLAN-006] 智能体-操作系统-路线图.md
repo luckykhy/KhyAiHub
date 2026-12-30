@@ -226,7 +226,7 @@ AI Agent 工作区的秒级快照与回滚。
   - 自定义策略评分器
 
 ### 7.3 Unikernel 部署模式
-- **位置**: `scripts/unikernel/`
+- **位置**: `core/scripts/unikernel/`
 - **实现**: 将核心 API 网关编译为 MoonBit WASM → 跑在 Firecracker 微虚拟机上
 - **目标**: 冷启动 < 5ms，镜像 < 500KB
 - **适用**: 无状态 API 网关节点、Serverless 策略执行器、边缘行情转发节点
@@ -260,7 +260,7 @@ AI Agent 工作区的秒级快照与回滚。
 打包为可安装的操作系统层。
 
 ### 8.1 RPM/DEB 打包
-- **位置**: `scripts/packaging/`
+- **位置**: `core/scripts/packaging/`
 - **产物**: `khy-quant-os`, `khy-copilot-shell`, `khy-agent-sec`, `khy-agentsight`, `khy-tokenless`, `khy-os-skills`, `khy-ws-ckpt`, `khy-wasm-runtime`
 - **依赖**: Node.js 20+, Python 3.10+, 可选 Rust runtime
 
@@ -338,7 +338,7 @@ packages/
 │   │   ├── lib.mbt            # 插件标准接口
 │   │   └── examples/
 │   └── moon.pkg.json
-scripts/
+core/scripts/
 ├── packaging/                  # [新] 系统打包
 │   ├── rpm/
 │   ├── deb/

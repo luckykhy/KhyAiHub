@@ -61,15 +61,15 @@
 
 **顶层轴必须是「引起变化的原因」（业务域 / 变更源），不是技术栈。**
 
-顶层按 `runtime/`、`delivery/`、`apps/` 切，等于用「用什么写」当坐标第一位；而变更的语义第一位是「为什么变」。后果是一个需求的 diff 撒满全仓。
+顶层按 `runtime/`、`core/delivery/`、`apps/` 切，等于用「用什么写」当坐标第一位；而变更的语义第一位是「为什么变」。后果是一个需求的 diff 撒满全仓。
 
 ## 五、本仓实测证物（2026-11-18）
 
 1. **唯一性破裂（最重）**：根 `khy-Trajectory/` 与 `runtime/khy-Trajectory/` 都是 junction，均指向 `works/data/khy`（各 246 项）。一份内容两个家，还分属两层；名字像代码层，实际是数据主目录别名。写入方从任一路径出发都「看起来对」。
 
-2. **同层混轴**：`docs/` 下 `01_INIT_立项` … `19_资产` 是文档类型轴，`html/` 是生成物落点（`scripts/docs/build_docs_site.js` 产出），`tui-interaction-optimize/` 是一个工作项——三个轴并列。`html/` 的位置必须靠「落点由 `htmlRelFor` 单一定义」的说明交代，而不能靠位置自解释。**需要解释，就是 f⁻¹ 走不通的物证。**
+2. **同层混轴**：`docs/` 下 `01_INIT_立项` … `19_资产` 是文档类型轴，`html/` 是生成物落点（`core/scripts/docs/build_docs_site.js` 产出），`tui-interaction-optimize/` 是一个工作项——三个轴并列。`html/` 的位置必须靠「落点由 `htmlRelFor` 单一定义」的说明交代，而不能靠位置自解释。**需要解释，就是 f⁻¹ 走不通的物证。**
 
-3. **同层混轴 + 层粒度不一致**：`delivery/` 下 `channel` / `extension` 是层级轴（`scripts/ci/check-repo-layout.js` 的 `LAYERS` 里 L4 / L5），`web` / `mobile` / `market` / `brand` 是形态 / 资产轴，守卫名册只登记前两个，其余被吞进粗粒度的 `delivery`＝D4。同层兄弟不同轴时，按目录前缀判层这件事自身失效。
+3. **同层混轴 + 层粒度不一致**：`core/delivery/` 下 `channel` / `extension` 是层级轴（`core/scripts/ci/check-repo-layout.js` 的 `LAYERS` 里 L4 / L5），`web` / `mobile` / `market` / `brand` 是形态 / 资产轴，守卫名册只登记前两个，其余被吞进粗粒度的 `delivery`＝D4。同层兄弟不同轴时，按目录前缀判层这件事自身失效。
 
 4. **命名不平行**：`runtime/` 下 `boot` / `node` / `substrate` 与 `khy-Trajectory` 同层，PascalCase 混在小写单词里。**视觉上「多出来的那个」与逻辑上「不属于这个轴的那个」是同一个东西**——一条正则盖不住全部兄弟，即有异物。这是最便宜的轴污染检测器。
 
@@ -83,7 +83,7 @@
 
 ## 七、验收
 
-**把 `scripts/ci/check-repo-layout.js` 里 `CROSSCUTTING` 的解释性注释删掉，树还读得懂吗？**
+**把 `core/scripts/ci/check-repo-layout.js` 里 `CROSSCUTTING` 的解释性注释删掉，树还读得懂吗？**
 
 读不懂，说明位置 ⟺ 语义是靠注释与人传人撑着的，不是靠结构本身——那就是「结构还没做好」的定义。
 

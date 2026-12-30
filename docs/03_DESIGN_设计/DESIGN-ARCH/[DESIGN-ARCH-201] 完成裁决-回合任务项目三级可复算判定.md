@@ -4,8 +4,8 @@
 > **需求来源**：用户原话——「khyos对项目的结束，无法用准确的确认，需要相关方案准确的判断任务是否完成或阶段性的完成」。
 > **姊妹机制**：[`[DESIGN-ARCH-202] 开工裁决`](%5BDESIGN-ARCH-202%5D%20开工裁决-任务与项目两级可复算判定.md) —— 「真的开工了吗」。与本篇同一条纪律：自述封顶 `partial`/`declared`，`unknown` 是合法结论。
 > **定位**：把「完成了吗」从**散文自述**改成**判据可执行 → 系统执行 → 运行记录 → 四值裁决**，任务级与项目级共用同一套读数。
-> **状态**：已落地。纯叶子 `runtime/node/backend/src/cli/acceptanceVerdict.js`、执行面 `runtime/node/backend/src/cli/acceptanceRunner.js`、门 `runtime/node/backend/src/cli/hqStore.js`、命令 `runtime/node/backend/src/cli/handlers/hq.js`。
-> **不改**：不改 `works/record/ai/hq/PROGRESS.json` 的存量任务（迁移由 `khy hq accept <ID> --scaffold` 逐条做）；不新增规则 ID；不新增顶层命令（`hq accept` / `hq close` 挂在既有 `hq` 子命令下，`PROCESS-014` 棘轮不变）。
+> **状态**：已落地。纯叶子 `terminal/src/cli/acceptanceVerdict.js`、执行面 `terminal/src/cli/acceptanceRunner.js`、门 `terminal/src/cli/hqStore.js`、命令 `terminal/src/cli/handlers/hq.js`。
+> **不改**：不改 `core/works/record/ai/hq/PROGRESS.json` 的存量任务（迁移由 `khy hq accept <ID> --scaffold` 逐条做）；不新增规则 ID；不新增顶层命令（`hq accept` / `hq close` 挂在既有 `hq` 子命令下，`PROCESS-014` 棘轮不变）。
 
 ---
 
@@ -52,7 +52,7 @@ unknown  没有可机器核对的判据（或全是自述）
                                     // 或 {"kind":"stdout-match","re":"..."} / "stdout-not-match"
     "timeoutMs": 300000
   },
-  "paths": ["runtime/node/backend/src/cli"]   // 运行记录锁定的覆盖范围
+  "paths": ["terminal/src/cli"]   // 运行记录锁定的覆盖范围
 }
 ```
 
@@ -77,7 +77,7 @@ unknown  没有可机器核对的判据（或全是自述）
 
 ### 5.1 回合（只记账，不阻断）
 
-`runtime/node/backend/src/services/tool/toolUseLoopHelpers.js` 在唯一的收尾漏斗里计算 `completion`：
+`core/runtime/node/backend/src/services/tool/toolUseLoopHelpers.js` 在唯一的收尾漏斗里计算 `completion`：
 
 - `executed` — 有工具调用 + 有结论；
 - `declared` — 零工具调用却有结论（**宣告未执行**）；
@@ -101,7 +101,7 @@ khy hq task set T-030 done                         # 门读裁决：只有 done 
 `khy hq close` 把任务面与交付面**分成两条轴报，绝不合并成一个布尔**：
 
 - 任务面：done / review 任务逐条算四值，其余算未结，再由 `rollupTasks` 折叠 —— 任一 failed → failed；还有任务没到 done（含 review）→ partial（「阶段性完成」）；全部 done 但有条目 partial/unknown → partial/unknown；全部 done 且全部可复算 → done。
-- 交付面：D1–D10 记分板（默认读**运行时缓存**，该缓存由 `scripts/ci/check-delivery-baseline.js --json` 生成；本机未跑过该检查，故缓存文件不在仓库里，`--run-delivery` 可现跑生成），GAP 不许被「任务全绿」遮住。
+- 交付面：D1–D10 记分板（默认读**运行时缓存**，该缓存由 `core/scripts/ci/check-delivery-baseline.js --json` 生成；本机未跑过该检查，故缓存文件不在仓库里，`--run-delivery` 可现跑生成），GAP 不许被「任务全绿」遮住。
 
 输出同时落 `works/data/khy/reports/PROJECT-STATUS.json`，供后续复核。总裁决非 done/partial 时 `khy hq close` 退出码 1。
 
@@ -118,9 +118,9 @@ khy hq task set T-030 done                         # 门读裁决：只有 done 
 
 | 判据 | 证据 |
 |---|---|
-| 纯叶子确定性 | `runtime/node/backend/tests/cli/acceptanceVerdict.test.js`（22 例：四值、legacy 不 done、过期/HEAD 改写/路径改动/判据改动、人工签名、项目折叠） |
-| 执行面与记录 | `runtime/node/backend/tests/cli/acceptanceRunner.test.js`（10 例：pass/fail/stdout-match/超时/人工/判据变更/校验） |
-| 门的行为锁 | `runtime/node/backend/tests/cli/hqReviewGate.test.js`（27 例，含 5 个真实 CLI spawn：拒绝非零退出、状态不变、放行落盘 done） |
+| 纯叶子确定性 | `core/runtime/node/backend/tests/cli/acceptanceVerdict.test.js`（22 例：四值、legacy 不 done、过期/HEAD 改写/路径改动/判据改动、人工签名、项目折叠） |
+| 执行面与记录 | `core/runtime/node/backend/tests/cli/acceptanceRunner.test.js`（10 例：pass/fail/stdout-match/超时/人工/判据变更/校验） |
+| 门的行为锁 | `core/runtime/node/backend/tests/cli/hqReviewGate.test.js`（27 例，含 5 个真实 CLI spawn：拒绝非零退出、状态不变、放行落盘 done） |
 | 端到端 | 夹具 `.qoder/tmp/acc-e2e`：failed（rc=1）、阶段性 partial（rc=0）、全 done（rc=0）三条路径逐一实跑 |
 
-运行方式：`node --test runtime/node/backend/tests/cli/hqReviewGate.test.js`；`cd runtime/node/backend && node node_modules/jest/bin/jest.js tests/cli/acceptanceVerdict.test.js tests/cli/acceptanceRunner.test.js`。
+运行方式：`node --test core/runtime/node/backend/tests/cli/hqReviewGate.test.js`；`cd core/runtime/node/backend && node node_modules/jest/bin/jest.js tests/cli/acceptanceVerdict.test.js tests/cli/acceptanceRunner.test.js`。

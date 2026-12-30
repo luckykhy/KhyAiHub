@@ -1,0 +1,59 @@
+{
+  "limits": {
+    "maxChars": 16384,
+    "minIntervalMs": 800,
+    "maxPerMin": 30,
+    "pollMs": 1000,
+    "echoCapacity": 16
+  },
+  "vectors": [
+    {
+      "name": "crlf-trailing-lf",
+      "input": "line1\r\nline2\r\n",
+      "normalized": "line1\nline2",
+      "digest": "683376e290829b482c2655745caffa7a1dccfa10afaa62dac2b42dd6c68d0f83"
+    },
+    {
+      "name": "cr-only",
+      "input": "a\rb\r",
+      "normalized": "a\nb",
+      "digest": "7e18f737311b2dc3b2f269dd78396b0351f14fb66efa879f768cb23181883c78"
+    },
+    {
+      "name": "drops-at-most-one-lf",
+      "input": "a\n\n",
+      "normalized": "a\n",
+      "digest": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+    },
+    {
+      "name": "single-trailing-lf",
+      "input": "a\n",
+      "normalized": "a",
+      "digest": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+    },
+    {
+      "name": "chinese-crlf",
+      "input": "你好\r\n第二行\n",
+      "normalized": "你好\n第二行",
+      "digest": "3d5dc1f41529e3ba08a66a5e6eef54fe72f362c41c72615f9f7f792ace7a8dbe"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "normalized": "",
+      "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "url",
+      "input": "https://example.com/a?b=c\r\n",
+      "normalized": "https://example.com/a?b=c",
+      "digest": "e0512f29180d11adcc238f3bae1af95f6c157cb8973a904ef73d628c684aba58"
+    },
+    {
+      "name": "multiline",
+      "input": "第一行\r\n第二行\r第三行",
+      "normalized": "第一行\n第二行\n第三行",
+      "digest": "ae4f6df039c62b53932681965f7c478cc013f6f05c9ded1c881b56cb47c97fb2"
+    }
+  ]
+}

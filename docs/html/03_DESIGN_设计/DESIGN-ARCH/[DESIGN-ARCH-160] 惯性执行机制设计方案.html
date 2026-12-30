@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-160] 惯性执行机制设计方案.md -->
 <title>[DESIGN-ARCH-160] 惯性执行机制设计方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -120,7 +121,7 @@
 <p>S1（全部可复现）：</p>
 <pre><code class="language-bash">node --<span class="hljs-built_in">test</span> services/backend/tests/inertia/momentum.test.js      <span class="hljs-comment"># 衰减/恢复/七类停机全分支</span>
 node --<span class="hljs-built_in">test</span> services/backend/tests/inertia/planSchema.test.js    <span class="hljs-comment"># 放宽预算必拒 / 缺白名单必拒 / deny 模式先于 allow</span>
-node scripts/ci/check-leaf-contract.js services/backend/src/services/inertia/momentum.js</code></pre>
+node core/scripts/ci/check-leaf-contract.js services/backend/src/services/inertia/momentum.js</code></pre>
 <ul><li>影子对照表：同一任务「虚拟停机点（S1 记录）」vs「Ralph 实际轮数消耗」，样本 ≥5。</li><li>既有套件零回归：agenticHarness 相关测试以 <code># tests / # pass / # fail</code> 实测三行为基线（<strong>落地时实测，不预估</strong>），改前改后对比零漂移。</li><li>S2 手工验收单：<code>khy inertia run --plan example.json</code> 全流程（启动四查 → 推进 → stop(status) → 信封 → resume 剩余预算制）。</li><li>门禁：<code>npm run check:changed</code>；新文件不触碰 layout 红线（<code>.khy/</code> 运行态不入仓）。</li></ul>
 <h2 id="8-待核实项">8. 待核实项<a class="anchor" href="#8-待核实项" aria-label="锚点">#</a></h2>
 <ol><li><strong>costCny 闸在免费通道形同虚设</strong>：gateway 免费适配器 cost 常缺（printOutputFormat.js:259-283 自述 &quot;cost is usually unknown → 0&quot;）。S2 前须定降级语义：cost 未知时 turns 为主闸、cost 闸挂起并披露。不阻断本设计。</li><li><strong>completion 探针与交付门的挂接深度</strong>：S2 评审时确认 KHY_DELIVERY_GATE 的 remediation 轮语义能否直接映射 <code>completed</code> 判据，还是只作参考信号。</li><li><strong><code>inertia_kick</code> 工具注册面</strong>（路径 A 的模型发起形态）：S2 才动工具注册表；S1 无影响。</li><li><strong>boulderState <code>hasPending</code> 同型查询能否直接复用</strong>（boulderState.js:86-88 按 cwd_hash 判 in_progress）——若语义不合（惯性 runId ≠ cwd 唯一），在 inertialRunService 内加一层 runId 索引查询，仍不改 boulderState 写路径。</li></ol>
@@ -134,7 +135,7 @@ node scripts/ci/check-leaf-contract.js services/backend/src/services/inertia/mom
 <h3 id="10-3-验收实测-2026-09-27-全部实测非预估">10.3 验收实测（2026-09-27，全部实测非预估）<a class="anchor" href="#10-3-验收实测-2026-09-27-全部实测非预估" aria-label="锚点">#</a></h3>
 <pre><code class="language-text">node --test tests/inertia/{momentum,planSchema,inertialRunService}.test.js
   → # tests 47 / # pass 47 / # fail 0
-node scripts/ci/check-leaf-contract.js src/services/inertia/momentum.js
+node core/scripts/ci/check-leaf-contract.js src/services/inertia/momentum.js
   → &quot;no violations found&quot;（exit=0）
 语法冒烟 → inertia registered=true; sub=[&quot;run&quot;]; handleType=function
 node --test 既有 8 文件（cli/router 系 + constants/commandSchema 系）
@@ -146,7 +147,7 @@ node --test 既有 8 文件（cli/router 系 + constants/commandSchema 系）
 <ul><li><strong>待核实 4（boulderState 寻址）已关闭</strong>：实测 <code>loadBoulderStateByTaskId</code>（boulderState.js:484）按 task_id 寻址、导出面 :713-732——runId 可直接作恢复主键，无需额外 runId 索引层，不改 boulderState 写路径。</li><li>待核实 1（cost 未知降级语义）/ 2（completion 探针与交付门挂接深度）：按方案留 S2；实施中 cost 未知已按「闸挂起 + 披露」处理。</li><li>待核实 3（<code>inertia_kick</code> 工具注册面）：留 S2，S1 无影响。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-159] CLI命令输出层次化与缩进统一方案.html"><div class="dir">← 上一篇</div><div class="ttl">《khy-os CLI 命令输出层次化与缩进统一方案》</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-161] 任务执行时延与质量优化方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-161] 任务执行时延与质量优化方案（对标 ZCode 主循环）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -47,8 +47,8 @@
 - `services/backend/src/services/a2a/serverMethods.js`（新）
 - `services/backend/src/routes/a2a.js`（新）
 - `services/backend/server.js`（改：新增 `app.use('/v1', require('./src/routes/a2a'))`）
-- `scripts/ci/check-protocol-conformance.js`（改：3 个 S3 探针）
-- `scripts/ci/test-a2a-mcp-server-smoke.js`（新）
+- `core/scripts/ci/check-protocol-conformance.js`（改：3 个 S3 探针）
+- `core/scripts/ci/test-a2a-mcp-server-smoke.js`（新）
 
 ---
 
@@ -76,14 +76,14 @@
 ### 2.4 落地文件
 - `services/backend/src/services/domain/messaging/mcp/mcpServerProtocol.js`（改：版本声明 + 两个纯函数 + 两个 required 标志）
 - `services/backend/src/services/domain/messaging/mcp/mcpHttpServer.js`（改：SSE 流 + `Last-Event-ID` 重放）
-- `scripts/ci/check-protocol-conformance.js`（改：S4 两个探针）
-- `scripts/ci/test-a2a-mcp-server-smoke.js`（新：S4 纯函数单测）
+- `core/scripts/ci/check-protocol-conformance.js`（改：S4 两个探针）
+- `core/scripts/ci/test-a2a-mcp-server-smoke.js`（新：S4 纯函数单测）
 
 ---
 
 ## 3. 债务台账清偿排期
 
-台账真源：`scripts/ci/debt-ledger.json`；守卫：`scripts/ci/check-debt-ledger.js`（`npm run check:debt-ledger`）。
+台账真源：`core/scripts/ci/debt-ledger.json`；守卫：`core/scripts/ci/check-debt-ledger.js`（`npm run check:debt-ledger`）。
 当前 **9 条 open / 3 条 closed**，`plan` 字段已标注阶段标签（阶段A–D）。棘轮铁律：**target 必须严格小于 measured**，逾期必须 `slipped` 留痕（禁止静默滑动）。
 
 ### 3.1 分阶段排期
@@ -114,7 +114,7 @@
 ### 4.1 现状盘点（重要：避免重复造轮子）
 经核，编排器与 npm 脚本**早已就位**（工作树内，待提交），本次**只需补 workflow 文件**：
 
-- `scripts/ci/conformance-runner.mjs`：官方套件编排器。仅在校验「套件确实已安装」后执行，绝不自动 npx/uv 下载；缺失降级 `SKIPPED`（本地不阻塞）；`--required` 时缺失即门禁失败；产出 `.khy/conformance-report.json`。
+- `core/scripts/ci/conformance-runner.mjs`：官方套件编排器。仅在校验「套件确实已安装」后执行，绝不自动 npx/uv 下载；缺失降级 `SKIPPED`（本地不阻塞）；`--required` 时缺失即门禁失败；产出 `.khy/conformance-report.json`。
 - `package.json` 根脚本：`conform:mcp` / `conform:a2a` / `conform:all` 均已指向该 runner。
 - 本次**新增** `.github/workflows/conformance.yml`（见下）。
 
@@ -148,7 +148,7 @@
 ## 5. 风险与未闭环项
 
 ### 5.1 `check-protocol-naming` 当前 2 处错误（预先存在，非本次引入）
-`R1-forbidden-method` 命中 `a2a.discovery.register`，出现在 `docs/10_规范/registry/RULES-REGISTRY.json:1686` 与 `scripts/ruleguard/register-external-rules.js:53`——均为文档/登记引用，非代码实现，且**非 S3/S4 改动引入**。建议另立清理项：或在 registry 中改用真实方法集 `acpTransport.ACP_METHODS` 的命名，或登记豁免。本计划四项缺口不依赖其修复。
+`R1-forbidden-method` 命中 `a2a.discovery.register`，出现在 `docs/10_规范/registry/RULES-REGISTRY.json:1686` 与 `core/scripts/ruleguard/register-external-rules.js:53`——均为文档/登记引用，非代码实现，且**非 S3/S4 改动引入**。建议另立清理项：或在 registry 中改用真实方法集 `acpTransport.ACP_METHODS` 的命名，或登记豁免。本计划四项缺口不依赖其修复。
 
 ### 5.2 S3 executor 接入（后续独立项，超出本次范围）
 `serverMethods` 的 `executor` 现为 `defaultExecutor`（如实回声）。将 14 个 builtin agent 运行时接入，使 `message/send` 真正派发到 agent，是独立大任务：需定义 agent 入参/产物映射、鉴权透传、超时与失败语义。建议单列里程碑，不阻塞 S3 验收（S3 验收标准是「标准 REST 绑定 + 状态机正确」，已达）。

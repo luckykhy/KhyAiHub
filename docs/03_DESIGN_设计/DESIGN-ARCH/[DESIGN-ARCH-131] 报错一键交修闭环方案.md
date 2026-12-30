@@ -46,7 +46,7 @@ await runAssistantTurn(text, msg, attachmentIds);
 
 ### 1.2 已有的另一半：三模态契约在了，但没有生产者
 
-`scripts/ci/check-agent-feedback.js`（629 行）实现了完整契约：`detectMode()` 纯函数（`:122`）、
+`core/scripts/ci/check-agent-feedback.js`（629 行）实现了完整契约：`detectMode()` 纯函数（`:122`）、
 `EVIDENCE` 存证清单（`:162`）、`auditFiveQuestions()` 反形式主义（`:185`）、
 `docsBackedTokens()` 文档背书写护（`:245`）、`customerSpeech()` 客户回话文案（`:293`）。
 
@@ -54,7 +54,7 @@ await runAssistantTurn(text, msg, attachmentIds);
 
 | 规则 | 优先级 | gate | severity | 执行器 |
 |---|---|---|---|---|
-| `RUNTIME-007` 修复先复现 | P1 | commit | **advisory** | `scripts/ci/check-agent-feedback.js` |
+| `RUNTIME-007` 修复先复现 | P1 | commit | **advisory** | `core/scripts/ci/check-agent-feedback.js` |
 | `RUNTIME-008` 新增先提问 | P2 | commit | advisory | 同上 |
 | `RUNTIME-009` 删除先报部位 | P1 | commit | advisory | 同上 |
 
@@ -81,7 +81,7 @@ const EVIDENCE = {
 ```bash
 # ① 字段在真源吗 → 在（EVIDENCE 常量）
 # ② 写入函数在吗 → 只有 checker 内部自测才写（:435 fs.writeFileSync，在 scenario 分支内）
-git grep -n "khy/feedback\|evidenceDir" -- 'services/**' 'scripts/**' | grep -v "/tests/"
+git grep -n "khy/feedback\|evidenceDir" -- 'services/**' 'core/scripts/**' | grep -v "/tests/"
 # → 生产侧命中 0 处 createEvidence/writeEvidence；checker 侧全部是 readEvidence()
 ```
 
@@ -509,7 +509,7 @@ function judgeFix(beforeText, afterText, signature) {
 ┌────────────────────────────────────────────────────┐
 │ ✓ 已修复  E04 工具执行崩溃                          │
 │                                                     │
-│ 复现命令    node scripts/ci/check-agent-feedback.js │
+│ 复现命令    node core/scripts/ci/check-agent-feedback.js │
 │                                                     │
 │ 改前        Error: Cannot find module '...'         │
 │ 改后        Summary: 0 error(s), 0 warning(s).      │
@@ -569,7 +569,7 @@ git grep -n "PrePrompt" -- 'services/backend/src/services/domain/extensions/hook
 git grep -n "structuredErrorEvent" -- 'apps/ai-frontend/src/views/aiChatEventUtils.js'
 
 # 1) ★ 存证零生产写入的复核（本方案的核心立论）
-git grep -n "khy/feedback\|evidenceDir" -- 'services/**' 'scripts/**' | grep -v "/tests/"
+git grep -n "khy/feedback\|evidenceDir" -- 'services/**' 'core/scripts/**' | grep -v "/tests/"
 
 # 2) 端侧结构化能力缺口
 git grep -n "errorCode\|error_code\|E0[1-8]" -- 'services/backend/src/cli/tui/**' | grep -v ".html"
@@ -578,16 +578,16 @@ git grep -n "errorCode\|error_code\|E0[1-8]" -- 'services/backend/src/cli/tui/**
 node -e "const j=require('./docs/10_规范/registry/RULES-REGISTRY.json');for(const r of j.rules){if(/^RUNTIME-00[789]\$/.test(r.id))console.log(r.id,r.gate,r.severity,(r.exec||{}).script)}"
 
 # 4) 契约自测（既有入口，确认判据可用）
-node scripts/ci/check-agent-feedback.js --scenario=fix-no-repro
-node scripts/ci/check-agent-feedback.js --scenario=fix-with-repro
+node core/scripts/ci/check-agent-feedback.js --scenario=fix-no-repro
+node core/scripts/ci/check-agent-feedback.js --scenario=fix-with-repro
 ```
 
 ### 交付前自检
 
 ```bash
-node scripts/docs/build_docs_site.js     # 生成 .html 孪生件（非零副作用，见 §12）
-node scripts/docs/verify_docs_site.js    # 期望「全部通过」
-node scripts/ci/check-repo-layout.js     # 逐条确认没点到自己
+node core/scripts/docs/build_docs_site.js     # 生成 .html 孪生件（非零副作用，见 §12）
+node core/scripts/docs/verify_docs_site.js    # 期望「全部通过」
+node core/scripts/ci/check-repo-layout.js     # 逐条确认没点到自己
 ```
 
 ---
@@ -595,7 +595,7 @@ node scripts/ci/check-repo-layout.js     # 逐条确认没点到自己
 ## 12. 交付说明（必须向用户点明）
 
 1. **本文档为设计提案，未落地任何代码。** §7 的三步是待执行计划。
-2. `node scripts/docs/build_docs_site.js` **不是零副作用**：它会重写全站陈旧 `.html` 孪生件
+2. `node core/scripts/docs/build_docs_site.js` **不是零副作用**：它会重写全站陈旧 `.html` 孪生件
    （历史实测 232 个），属预期且有益的修复（顺手修好指向已改名资产的断链）。
 3. **本方案不新建注入通道**：`additionalContext` 已是 `PrePrompt` 的既有白名单字段
    （`hookRunner.js:31`），本方案只**消费**这个既有通道。

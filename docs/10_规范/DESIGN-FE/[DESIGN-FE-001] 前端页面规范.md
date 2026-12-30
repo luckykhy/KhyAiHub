@@ -260,7 +260,7 @@ AI 对话等流式场景的超时必须是**空闲/滑动超时**（收到分块
 ## 9. 性能
 
 - **代码分割**：路由级懒加载是默认（`component: () => import(...)`）；重组件（Vue Flow 编辑器、xterm 终端、K 线图）必须 `defineAsyncComponent` 或独立 chunk。
-- **体积门禁**：`npm run check:frontend-size`（`scripts/ci/check-frontend-size.js` + `frontend-size-baseline.json`）——与仓库其他基线同一套路，**只降不升**。
+- **体积门禁**：`npm run check:frontend-size`（`core/scripts/ci/check-frontend-size.js` + `frontend-size-baseline.json`）——与仓库其他基线同一套路，**只降不升**。
 - **预取**：路由级预取走 `useRoutePrefetch.js` composable，不在组件里手写 `import()` 预取。
 - **图片**：懒加载 `loading="lazy"` + `decoding="async"`；图标优先 SVG/图标库，不引位图图标包。
 
@@ -286,8 +286,8 @@ AI 对话等流式场景的超时必须是**空闲/滑动超时**（收到分块
 | `npm run frontend:fix-var` / `:apply` | CSS 变量声明问题修复 | 含样式改动时 |
 | `npm run frontend:cleanup-console` | 前端 console 调试残留清理 | 提交前 |
 | `npm run test:frontend` | ai-frontend 的 vitest | 提交前 |
-| `node scripts/ci/check-agent-rules.js --changed` | 全仓红线（硬编码端点/含糊状态/硬超时等） | 提交前 |
-| `npm run lint`（各前端目录内） | eslint（ai-frontend 走 `scripts/lint.mjs`，门禁覆盖 `.vue`，error 硬 0、warning 预算只减不增） | 提交前 |
+| `node core/scripts/ci/check-agent-rules.js --changed` | 全仓红线（硬编码端点/含糊状态/硬超时等） | 提交前 |
+| `npm run lint`（各前端目录内） | eslint（ai-frontend 走 `core/scripts/lint.mjs`，门禁覆盖 `.vue`，error 硬 0、warning 预算只减不增） | 提交前 |
 
 **测试约定**：本仓库前端测试的特色是 **wiring test**（`*.wiring.test.js`，如 `nav.wiring.test.js`、`useProjects.wiring.test.js`）——验证「声明的数据/路由/调用」与「真实接线」一致，而非测渲染像素。新增导航项、新增 API 模块时，同步补对应 wiring test。
 

@@ -12,7 +12,7 @@ KHY OS 的 AI 管理系统有 **两条独立的 daemon 启动路径**，它们�
 
 | 启动路径 | 入口文件 | 触发方式 |
 |----------|---------|---------|
-| 路径 A | `backend/scripts/ai-manage-daemon.js` | `khy gateway manage start` |
+| 路径 A | `backend/core/scripts/ai-manage-daemon.js` | `khy gateway manage start` |
 | 路径 B | `backend/src/services/daemonEntry.js` | `daemonManager.daemonStart()` |
 
 ### 为什么会冲突

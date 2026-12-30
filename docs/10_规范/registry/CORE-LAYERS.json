@@ -1,5 +1,5 @@
 {
-  "_note": "【洋葱分层契约 —— 剥洋葱方案的机器可读真源】\n\n目标：把「khyos 太重（体积与逻辑）」变成可度量、可约束、可持续下降的量。\n\n【分轴】\n  逻辑轴 L0 芯 / L1 膜 / L2 皮 —— 按**加载时机**分（顶层 require 即入内存 = 芯），不按目录分。\n  视觉轴 V0 芯 / V1 膜 / V2 皮 —— 同一套语义用在「首屏要付多少代价」上。\n  体积轴 —— 运行时 require.cache 的事实侧度量（逻辑侧有；视觉侧因场景性质没有，见 visual.runtimeFootprintNote）。\n\n【三层机制】\n  1. 契约（本文件）：层定义、重量预算、方向矩阵、倒挂清单 —— 唯一的数真源。\n  2. 守卫：scripts/ci/check-core-layers.js（静态）+ check-runtime-footprint.js（运行时）。\n     两者都已接进 .github/workflows/pr-gate.yml 的 contract-checks job。\n  3. 刀口：每一刀改完，守卫的 --update 会把基线**收紧**到新值（只许减不许增）。\n\n【核心洞察（都是实测，不是推演）】\n  · 冷启动只要 2602 行；73 万行是懒加载边在运行期逐步拖进来的 —— 重量 = 冷闭包 + 被触发路径的懒加载边。\n  · lite 路径 427 个模块里 services 占 72%、cli 只占 5.2% —— 重在服务层，不在编排层。\n  · 视觉侧：8 个「终端几何/能力纯叶子」住在 cli/tui/ 导致逻辑芯渗入视觉皮；下沉后归零。\n  · 桌面端首屏：11 处低频组件改懒加载，73 文件/19385 行 → 40 文件/9815 行。\n\n【读这份契约前先读这条】测量工具本身也会骗人 —— 本文件所有数字都经过两法独立复核，\n详见 runtimeFootprint._note 与设计文档 §7.7。",
+  "_note": "【洋葱分层契约 —— 剥洋葱方案的机器可读真源】\n\n目标：把「khyos 太重（体积与逻辑）」变成可度量、可约束、可持续下降的量。\n\n【分轴】\n  逻辑轴 L0 芯 / L1 膜 / L2 皮 —— 按**加载时机**分（顶层 require 即入内存 = 芯），不按目录分。\n  视觉轴 V0 芯 / V1 膜 / V2 皮 —— 同一套语义用在「首屏要付多少代价」上。\n  体积轴 —— 运行时 require.cache 的事实侧度量（逻辑侧有；视觉侧因场景性质没有，见 visual.runtimeFootprintNote）。\n\n【三层机制】\n  1. 契约（本文件）：层定义、重量预算、方向矩阵、倒挂清单 —— 唯一的数真源。\n  2. 守卫：core/scripts/ci/check-core-layers.js（静态）+ check-runtime-footprint.js（运行时）。\n     两者都已接进 .github/workflows/pr-gate.yml 的 contract-checks job。\n  3. 刀口：每一刀改完，守卫的 --update 会把基线**收紧**到新值（只许减不许增）。\n\n【核心洞察（都是实测，不是推演）】\n  · 冷启动只要 2602 行；73 万行是懒加载边在运行期逐步拖进来的 —— 重量 = 冷闭包 + 被触发路径的懒加载边。\n  · lite 路径 427 个模块里 services 占 72%、cli 只占 5.2% —— 重在服务层，不在编排层。\n  · 视觉侧：8 个「终端几何/能力纯叶子」住在 cli/tui/ 导致逻辑芯渗入视觉皮；下沉后归零。\n  · 桌面端首屏：11 处低频组件改懒加载，73 文件/19385 行 → 40 文件/9815 行。\n\n【读这份契约前先读这条】测量工具本身也会骗人 —— 本文件所有数字都经过两法独立复核，\n详见 runtimeFootprint._note 与设计文档 §7.7。",
   "version": 1,
   "updated": "2026-10-30",
   "loading": {
@@ -18,7 +18,7 @@
         "L0 内的模块不得 require 任何 cli/ 路径下的模块（表现层）。"
       ],
       "roots": [
-        "runtime/node/backend/bin/khy.js"
+        "terminal/bin/khy.js"
       ],
       "budget": {
         "_note": "冷闭包（仅顶层边）的硬预算。存量超标先按 baseline 记账，只许减不许增；归零后收紧到新值。",
@@ -39,26 +39,26 @@
         "L1 不得跨层反向依赖 L0 内部的具体实现模块（只能依赖 L0 公开面）。"
       ],
       "roots": [
-        "runtime/node/backend/src/services/tool/toolUseLoopCore.js",
-        "runtime/node/backend/src/services/gateway/aiGateway.js",
-        "runtime/node/backend/src/cli/repl/startup.js"
+        "core/runtime/node/backend/src/services/tool/toolUseLoopCore.js",
+        "core/runtime/node/backend/src/services/gateway/aiGateway.js",
+        "terminal/src/cli/repl/startup.js"
       ],
       "budget": {
         "_note": "L1 是按入口分别计的冷闭包预算。同一入口的冷闭包越大，说明该入口越重。",
         "perRoot": {
-          "runtime/node/backend/src/services/tool/toolUseLoopCore.js": {
+          "core/runtime/node/backend/src/services/tool/toolUseLoopCore.js": {
             "maxFiles": 71,
             "maxLines": 30175,
             "baselineFiles": 71,
             "baselineLines": 30175
           },
-          "runtime/node/backend/src/services/gateway/aiGateway.js": {
+          "core/runtime/node/backend/src/services/gateway/aiGateway.js": {
             "maxFiles": 122,
             "maxLines": 71078,
             "baselineFiles": 122,
             "baselineLines": 71078
           },
-          "runtime/node/backend/src/cli/repl/startup.js": {
+          "terminal/src/cli/repl/startup.js": {
             "maxFiles": 1,
             "maxLines": 385,
             "baselineFiles": 1,
@@ -78,19 +78,19 @@
         "L2 内部的重量增长不计入冷启动预算 —— 它不进冷路径。"
       ],
       "roots": [
-        "runtime/node/backend/src/cli/tui/app.js",
-        "apps/khyos-desktop/src/renderer/App.tsx"
+        "terminal/src/cli/tui/app.js",
+        "desktop/src/renderer/App.tsx"
       ],
       "budget": {
         "_note": "L2 不设冷启动硬预算（不进冷路径），但设「视觉层重量」记账基线，供可视化与趋势用。",
         "accountingOnly": true,
         "measuredAt": "2026-10-30",
         "measured": {
-          "runtime/node/backend/src/cli/tui": {
+          "terminal/src/cli/tui": {
             "files": 204,
             "lines": 50834
           },
-          "apps/khyos-desktop/src": {
+          "desktop/src": {
             "files": 104,
             "lines": 24952
           }
@@ -116,7 +116,7 @@
       "会被误判成懒加载（低估）；旧口径的 braceDepthMap 不识别正则字面量，",
       "正则里的括号被当成代码结构 ⇒ 从文件中第一个正则起深度整体偏移，",
       "函数体内的 require 被误判成顶层（虚高，实测 96% 的字符深度失真）。",
-      "两个方向都错，最多差 2.4 倍。详见 scripts/lib/requireGraph.js 头注。",
+      "两个方向都错，最多差 2.4 倍。详见 core/scripts/lib/requireGraph.js 头注。",
       "",
       "【实测（2026-10-31，AST 口径）】",
       "入口直接顶层 require：6 个第一方模块 / 999 行",
@@ -128,7 +128,7 @@
       "  ../package.json                          245 行",
       "（node 内置 require 不计重量：path / fs / os / module / child_process）"
     ],
-    "entry": "runtime/node/backend/bin/khy.js",
+    "entry": "terminal/bin/khy.js",
     "maxTopLevelRequires": 6,
     "maxTopLevelLines": 999,
     "baselineTopLevelRequires": 6,
@@ -155,15 +155,15 @@
     ],
     "entries": [
       {
-        "from": "runtime/node/backend/src/tools/AgentTool/index.js",
-        "to": "runtime/node/backend/src/cli/ai.js",
+        "from": "core/runtime/node/backend/src/tools/AgentTool/index.js",
+        "to": "terminal/src/cli/ai.js",
         "kind": "L1->L2",
         "status": "known",
         "note": "AgentTool 为拿 ai.chat 而 require CLI 层，把 cli/ai → aiConversationOps → handlers/gateway → gatewayManageDaemon → aiManagementServer 整条网关管理栈拖进 L1 闭包（实测支配子树 12.6 万行）。"
       },
       {
-        "from": "runtime/node/backend/src/services/tool/toolUseLoopCore.js",
-        "to": "runtime/node/backend/src/cli/toolPrefaceVoice.js",
+        "from": "core/runtime/node/backend/src/services/tool/toolUseLoopCore.js",
+        "to": "terminal/src/cli/toolPrefaceVoice.js",
         "kind": "L1->L2",
         "status": "known",
         "note": "懒加载边，仅影响可达闭包不影响冷闭包；候选下沉点见剪边计划。"
@@ -252,7 +252,7 @@
       {
         "topic": "顶层/懒加载的分类口径",
         "status": "fixed-2026-10-31",
-        "note": "旧口径用「require 处的括号深度」判定顶层 vs 懒加载，而括号深度 ≠ 函数作用域。实测两个方向都错：顶层 try{}/if{} 块里的 require、以及多行解构赋值里的 require（require( 落在花括号内）被误判成懒加载（低估）；旧口径的 braceDepthMap 不识别正则字面量，正则里的括号被当成代码结构 ⇒ 从文件中第一个正则起深度整体偏移，函数体内的 require 被误判成顶层（虚高，实测 toolUseLoopCore.js 第 360 行起 96% 的字符深度失真）。最大偏差 2.4 倍。现已改为：静态侧 AST 函数作用域（scripts/lib/requireGraph.js），运行时侧「加载者是否正在求值」（scripts/lib/runtimeFootprint.js）。"
+        "note": "旧口径用「require 处的括号深度」判定顶层 vs 懒加载，而括号深度 ≠ 函数作用域。实测两个方向都错：顶层 try{}/if{} 块里的 require、以及多行解构赋值里的 require（require( 落在花括号内）被误判成懒加载（低估）；旧口径的 braceDepthMap 不识别正则字面量，正则里的括号被当成代码结构 ⇒ 从文件中第一个正则起深度整体偏移，函数体内的 require 被误判成顶层（虚高，实测 toolUseLoopCore.js 第 360 行起 96% 的字符深度失真）。最大偏差 2.4 倍。现已改为：静态侧 AST 函数作用域（core/scripts/lib/requireGraph.js），运行时侧「加载者是否正在求值」（core/scripts/lib/runtimeFootprint.js）。"
       },
       {
         "topic": "AST 解析器不可用时的降级",
@@ -267,17 +267,17 @@
       {
         "topic": "视觉侧的顶层判定仍是括号深度",
         "status": "fixed-2026-10-31",
-        "note": "已于 2026-10-31 修正：scripts/lib/visualLayerGraph.js 改用 AST 判定「静态边 vs 动态边」，并显式处理视觉侧特有的三条语义 —— ESM import 是**提升**的（恒为装载期边）、ESM 重导出（export ... from）同样提升、类型导入被**擦除**（不算运行时边）。实测 651 个视觉侧文件 0 降级。影响面：11 个 V0 根里只有 1 个变化（Transcript.js 首屏冷闭包 15→17 文件 / 4,019→4,178 行，因为 ProcessGroup.js 里两个顶层 try{} 中的 require 被旧口径误判成懒加载 ⇒ 旧数字是**低估**）；同时修掉一类**假边** —— 旧正则会匹配注释里的 require 文本（实测 caretGeometry.js 的注释写着「本叶子绝不 require('./PromptFrame')」，工具把这句话当成了一条真实静态边）。"
+        "note": "已于 2026-10-31 修正：core/scripts/lib/visualLayerGraph.js 改用 AST 判定「静态边 vs 动态边」，并显式处理视觉侧特有的三条语义 —— ESM import 是**提升**的（恒为装载期边）、ESM 重导出（export ... from）同样提升、类型导入被**擦除**（不算运行时边）。实测 651 个视觉侧文件 0 降级。影响面：11 个 V0 根里只有 1 个变化（Transcript.js 首屏冷闭包 15→17 文件 / 4,019→4,178 行，因为 ProcessGroup.js 里两个顶层 try{} 中的 require 被旧口径误判成懒加载 ⇒ 旧数字是**低估**）；同时修掉一类**假边** —— 旧正则会匹配注释里的 require 文本（实测 caretGeometry.js 的注释写着「本叶子绝不 require('./PromptFrame')」，工具把这句话当成了一条真实静态边）。"
       },
       {
         "topic": "RUNTIME-012 顶层副作用守卫仍用括号深度",
         "status": "open-by-design",
-        "note": "scripts/lib/toplevelSideEffectGuard.js 仍用手写词法扫描（深度 + 语句前缀）判定「顶层副作用」，**这不是同一个缺陷**：它的判据真源是 [DESIGN-ARCH-178] §3.1/§4，判的是「顶层是否调用了会 require/spawn/connect 的函数」，不是加载时机分类；且该文件有**零依赖硬约束**（仓库 94 个检查器无一 require 外部 npm 包，原型曾用 acorn 但它不是直接依赖，已弃用），并要扫 3035 个文件 / 27MB（AST 解析在这个量级上不可接受）。它的深度判定只影响**候选建议**（可切 / 需人判），不进入任何重量预算；其保守偏向与已知取舍写在该文件的 LIMITATIONS 与 SCENARIOS 里。"
+        "note": "core/scripts/lib/toplevelSideEffectGuard.js 仍用手写词法扫描（深度 + 语句前缀）判定「顶层副作用」，**这不是同一个缺陷**：它的判据真源是 [DESIGN-ARCH-178] §3.1/§4，判的是「顶层是否调用了会 require/spawn/connect 的函数」，不是加载时机分类；且该文件有**零依赖硬约束**（仓库 94 个检查器无一 require 外部 npm 包，原型曾用 acorn 但它不是直接依赖，已弃用），并要扫 3035 个文件 / 27MB（AST 解析在这个量级上不可接受）。它的深度判定只影响**候选建议**（可切 / 需人判），不进入任何重量预算；其保守偏向与已知取舍写在该文件的 LIMITATIONS 与 SCENARIOS 里。"
       }
     ]
   },
   "runtimeFootprint": {
-    "_note": "运行时重量预算 —— 「体积」轴的事实侧度量。,,【为什么静态闭包不够】静态图是估算（「如果全加载会进多少」），运行时才是事实。,实测（2026-10-30）：khy --version 静态冷闭包 3 文件 2602 行 → 运行时 11 文件 7805 行；,khy ai -p 'hi' 静态全可达闭包 2178 文件 → 运行时 468 文件 / 21 万行。,差 80 倍，**但静态分析没有盲区**（实测盲区 = 0 个模块）——,差在懒加载边于运行期被求值。故两个数字都要：,  静态冷闭包 = 启动瞬间的重量（check-core-layers.js 管）,  运行时足迹 = 一条真实命令路径的总重量（本段管）,,【口径】跑真实命令，用 --require 预挂 scripts/lib/runtimeFootprint.js，,在 process exit 时读 require.cache：第一方模块数 / 行数 / 字节 + heapUsed + rss。,探针绝不抛、绝不阻塞退出。,,【棘轮语义】只许减不许增 —— 与静态侧同一哲学。\n【外部依赖也是体积的一半】lite 路径实测拉了 419 个外部模块 / 3.15 MB —— 只管第一方会漏掉「多 require 了一个重量级依赖」这类膨胀，故外部模块数与字节数一并纳入预算。\n【归因重量闸门】静态图答不了「哪条懒加载边被触发了」，运行时归因能答：\n拦截 Module._load 记录「加载者 → 被加载者」，算每个加载者的第一方可达重量。\nlite 路径的总闸门是 src/cli/ai.js（直接 26 个模块 / 可达 460 个 / 20.1 万行），\n与支配树分析互相印证（cli/ai.js 支配子树 12.7 万行）。\n守卫判据 runtime-attribution-gate-* 盯住这个闸门不許变大；\n闸门换了人会报 warning（需人工判读新闸门是否更合理）。\n【2026-10-30 修正】旧基线（468 文件 / 210454 行）作废 —— 那是「探针把自己算进外部依赖\n+ 归因钩子干扰加载」两个探针自身缺陷造成的假读数。修正后由两法独立复核：\n  正式探针（scripts/lib/runtimeFootprint.js）：427 文件 / 188282 行 / 外部 423 个\n  纯计数探针（无归因、无读盘、同路径口径）：完全一致\n探针已修：① 排除自身文件（--require 预挂必然在 require.cache 里）；\n② 归因钩子只读不改；③ 探针内部异常会留 .err 痕迹，不再被空 catch 静默吞掉。\n【闸门不取入口】bin/khy.js 是所有路径的根，天然可达全部模块（lite 路径 444 个），\n但它是「按需加载的调度者」而非「重量来源」—— 拿它当闸门等于把「入口存在」当违规，\n无法指导任何瘦身动作。故闸门取**非入口加载者**中拽进最多的那个：\n  version  → src/bootstrap/init.js（27 个 / 1.2 万行）\n  doctor   → src/cli/router.js（45 个 / 2.1 万行）\n  ai-lite  → src/cli/ai.js（417 个 / 17.9 万行）——重量编排层\n【读这份契约前先读这条】\n本文件的所有数字都是**实测**，但**测量工具本身也会骗人**。本次工作中探针自身踩了五个坑：\n  1. 路径没规范化（Windows 上 D:/x 与 D:\\x 不同）→ 第一方计数恒为 0，守卫却「绿」着；\n  2. 钩子只定义不安装 → 场景全判「不可测」，等于没有守卫；\n  3. --update 漏字段（运行时侧漏 external、静态侧漏视觉）→ 更新后仍报红，像有非确定性；\n  4. 探针把自己算进测量 → 数字随探针自身体积漂移，被测对象一点没变；\n  5. 异常被空 catch 吞掉 → 快照静默降级，守卫读残缺数据却不知情。\n所以：**每个数字都做了两法独立复核**（正式探针 vs 纯计数探针，不归因、不读盘、路径口径一致），\n并且反向注入验证过判据会红、连跑三次验证过基线不随机红。\n若你发现某个读数与直觉不符，**怀疑测量工具比怀疑结论更可能是对的**。",
+    "_note": "运行时重量预算 —— 「体积」轴的事实侧度量。,,【为什么静态闭包不够】静态图是估算（「如果全加载会进多少」），运行时才是事实。,实测（2026-10-30）：khy --version 静态冷闭包 3 文件 2602 行 → 运行时 11 文件 7805 行；,khy ai -p 'hi' 静态全可达闭包 2178 文件 → 运行时 468 文件 / 21 万行。,差 80 倍，**但静态分析没有盲区**（实测盲区 = 0 个模块）——,差在懒加载边于运行期被求值。故两个数字都要：,  静态冷闭包 = 启动瞬间的重量（check-core-layers.js 管）,  运行时足迹 = 一条真实命令路径的总重量（本段管）,,【口径】跑真实命令，用 --require 预挂 core/scripts/lib/runtimeFootprint.js，,在 process exit 时读 require.cache：第一方模块数 / 行数 / 字节 + heapUsed + rss。,探针绝不抛、绝不阻塞退出。,,【棘轮语义】只许减不许增 —— 与静态侧同一哲学。\n【外部依赖也是体积的一半】lite 路径实测拉了 419 个外部模块 / 3.15 MB —— 只管第一方会漏掉「多 require 了一个重量级依赖」这类膨胀，故外部模块数与字节数一并纳入预算。\n【归因重量闸门】静态图答不了「哪条懒加载边被触发了」，运行时归因能答：\n拦截 Module._load 记录「加载者 → 被加载者」，算每个加载者的第一方可达重量。\nlite 路径的总闸门是 src/cli/ai.js（直接 26 个模块 / 可达 460 个 / 20.1 万行），\n与支配树分析互相印证（cli/ai.js 支配子树 12.7 万行）。\n守卫判据 runtime-attribution-gate-* 盯住这个闸门不許变大；\n闸门换了人会报 warning（需人工判读新闸门是否更合理）。\n【2026-10-30 修正】旧基线（468 文件 / 210454 行）作废 —— 那是「探针把自己算进外部依赖\n+ 归因钩子干扰加载」两个探针自身缺陷造成的假读数。修正后由两法独立复核：\n  正式探针（core/scripts/lib/runtimeFootprint.js）：427 文件 / 188282 行 / 外部 423 个\n  纯计数探针（无归因、无读盘、同路径口径）：完全一致\n探针已修：① 排除自身文件（--require 预挂必然在 require.cache 里）；\n② 归因钩子只读不改；③ 探针内部异常会留 .err 痕迹，不再被空 catch 静默吞掉。\n【闸门不取入口】bin/khy.js 是所有路径的根，天然可达全部模块（lite 路径 444 个），\n但它是「按需加载的调度者」而非「重量来源」—— 拿它当闸门等于把「入口存在」当违规，\n无法指导任何瘦身动作。故闸门取**非入口加载者**中拽进最多的那个：\n  version  → src/bootstrap/init.js（27 个 / 1.2 万行）\n  doctor   → src/cli/router.js（45 个 / 2.1 万行）\n  ai-lite  → src/cli/ai.js（417 个 / 17.9 万行）——重量编排层\n【读这份契约前先读这条】\n本文件的所有数字都是**实测**，但**测量工具本身也会骗人**。本次工作中探针自身踩了五个坑：\n  1. 路径没规范化（Windows 上 D:/x 与 D:\\x 不同）→ 第一方计数恒为 0，守卫却「绿」着；\n  2. 钩子只定义不安装 → 场景全判「不可测」，等于没有守卫；\n  3. --update 漏字段（运行时侧漏 external、静态侧漏视觉）→ 更新后仍报红，像有非确定性；\n  4. 探针把自己算进测量 → 数字随探针自身体积漂移，被测对象一点没变；\n  5. 异常被空 catch 吞掉 → 快照静默降级，守卫读残缺数据却不知情。\n所以：**每个数字都做了两法独立复核**（正式探针 vs 纯计数探针，不归因、不读盘、路径口径一致），\n并且反向注入验证过判据会红、连跑三次验证过基线不随机红。\n若你发现某个读数与直觉不符，**怀疑测量工具比怀疑结论更可能是对的**。",
     "measuredAt": "2026-10-30",
     "scenarios": [
       {
@@ -286,7 +286,7 @@
           "bin/khy.js",
           "--version"
         ],
-        "cwd": "runtime/node/backend",
+        "cwd": "core/runtime/node/backend",
         "role": "最轻场景：只读版本号。这条是「启动瞬间」的下界参照。",
         "timeoutMs": 60000,
         "budget": {
@@ -315,7 +315,7 @@
           "doctor",
           "--quick"
         ],
-        "cwd": "runtime/node/backend",
+        "cwd": "core/runtime/node/backend",
         "role": "诊断命令：不碰模型与网关，但会拉起一批服务层模块。用 --quick 跳过工具链探测组（不 spawn），读数完全确定 —— 默认模式随 doctor-toolchain.json 的缓存冷/热漂移（实测 62 / 67 / 68 / 74 四种取值）。",
         "timeoutMs": 120000,
         "budget": {
@@ -346,7 +346,7 @@
           "-p",
           "hi"
         ],
-        "cwd": "runtime/node/backend",
+        "cwd": "core/runtime/node/backend",
         "role": "轻量 AI 模式（khy ai / khy --lite）：真实使用路径的重量上界参照。",
         "timeoutMs": 180000,
         "budget": {
@@ -546,8 +546,8 @@
         "    实例：toolUseLoopCore.js 第 360 行起，96% 的字符深度失真 ⇒ 冷闭包虚高 2.4 倍。",
         "  ⇒ 偏移方向取决于文件里先出现哪种字符，**不可预测** —— 这不是某个文件写得不规范，",
         "    是判据本身没有定义（「括号深度 ≠ 函数作用域」）。",
-        "现在静态侧改用 AST 函数作用域（scripts/lib/requireGraph.js），",
-        "运行时侧改用「加载者是否正在求值」的运行时真相（scripts/lib/runtimeFootprint.js）。",
+        "现在静态侧改用 AST 函数作用域（core/scripts/lib/requireGraph.js），",
+        "运行时侧改用「加载者是否正在求值」的运行时真相（core/scripts/lib/runtimeFootprint.js）。",
         "实测差异最大到 2.4 倍（toolUseLoopCore 冷闭包 170 → 71 文件）。",
         "详见设计文档 [DESIGN-ARCH-197] §1.5。"
       ],
@@ -650,7 +650,7 @@
       "三者用同一套口径度量。"
     ],
     "edgePolicy": {
-      "_note": "视觉侧方向矩阵，与逻辑侧同构：芯(V0) 不依赖膜(V1) 与皮(V2)；膜(V1) 不依赖皮(V2)。V0→V1 判 false 是有实据的：apps/khyos-desktop 的 WorkspaceSidebar（属 V0 闭包）静态 import 了文件树面板 FileTree（V1）—— 文件树是「点开才看」的面板，却进了首屏闭包。",
+      "_note": "视觉侧方向矩阵，与逻辑侧同构：芯(V0) 不依赖膜(V1) 与皮(V2)；膜(V1) 不依赖皮(V2)。V0→V1 判 false 是有实据的：desktop 的 WorkspaceSidebar（属 V0 闭包）静态 import 了文件树面板 FileTree（V1）—— 文件树是「点开才看」的面板，却进了首屏闭包。",
       "V0->V0": true,
       "V0->V1": false,
       "V0->V2": false,
@@ -667,82 +667,82 @@
         "name": "视觉芯",
         "role": "首屏必需：入口 + 布局骨架 + 主题 + 输入框 + 转录区（含转录内的工具行渲染）+ 落地视图。不含任何可选面板。web 前端的 V0 根取**落地视图**而非 main.js —— web 前端用集中式 viewLoaders 懒加载表，冷闭包只有几个文件，但真实首屏成本是「落地路由 chunk + 预取集」，冷闭包测不到。",
         "roots": [
-          "apps/khyos-desktop/src/renderer/App.tsx",
-          "apps/khyos-desktop/src/renderer/components/layout/AppLayout.tsx",
-          "apps/khyos-desktop/src/renderer/components/composer/Composer.tsx",
-          "runtime/node/backend/src/cli/tui/ink-components/PromptFrame.js",
-          "runtime/node/backend/src/cli/tui/ink-components/Transcript.js",
-          "runtime/node/backend/src/cli/tui/ink-components/ToolLines.js",
-          "delivery/channel/web/ai-frontend/src/views/Layout.vue",
-          "delivery/channel/web/ai-frontend/src/views/UserHome.vue",
-          "delivery/channel/khyquant/frontend/src/App.vue",
-          "delivery/channel/khyquant/frontend/src/views/Dashboard.vue",
-          "runtime/node/backend/src/cli/tui/app.js"
+          "desktop/src/renderer/App.tsx",
+          "desktop/src/renderer/components/layout/AppLayout.tsx",
+          "desktop/src/renderer/components/composer/Composer.tsx",
+          "terminal/src/cli/tui/ink-components/PromptFrame.js",
+          "terminal/src/cli/tui/ink-components/Transcript.js",
+          "terminal/src/cli/tui/ink-components/ToolLines.js",
+          "web/ai-frontend/src/views/Layout.vue",
+          "web/ai-frontend/src/views/UserHome.vue",
+          "core/delivery/channel/khyquant/frontend/src/App.vue",
+          "core/delivery/channel/khyquant/frontend/src/views/Dashboard.vue",
+          "terminal/src/cli/tui/app.js"
         ],
         "budget": {
           "_note": "视觉芯的首屏冷闭包（仅静态 import/require 边）重量预算。低频页面被静态引入即计入 —— 这正是要治的病。基线为 2026-10-30 实测值，只许减不许增。",
           "perRoot": {
-            "apps/khyos-desktop/src/renderer/App.tsx": {
+            "desktop/src/renderer/App.tsx": {
               "maxFiles": 37,
               "maxLines": 9415,
               "baselineFiles": 37,
               "baselineLines": 9415
             },
-            "apps/khyos-desktop/src/renderer/components/layout/AppLayout.tsx": {
+            "desktop/src/renderer/components/layout/AppLayout.tsx": {
               "maxFiles": 18,
               "maxLines": 4535,
               "baselineFiles": 18,
               "baselineLines": 4535
             },
-            "apps/khyos-desktop/src/renderer/components/composer/Composer.tsx": {
+            "desktop/src/renderer/components/composer/Composer.tsx": {
               "maxFiles": 11,
               "maxLines": 2382,
               "baselineFiles": 11,
               "baselineLines": 2382
             },
-            "runtime/node/backend/src/cli/tui/ink-components/PromptFrame.js": {
+            "terminal/src/cli/tui/ink-components/PromptFrame.js": {
               "maxFiles": 4,
               "maxLines": 1404,
               "baselineFiles": 4,
               "baselineLines": 1404
             },
-            "runtime/node/backend/src/cli/tui/ink-components/Transcript.js": {
+            "terminal/src/cli/tui/ink-components/Transcript.js": {
               "maxFiles": 17,
               "maxLines": 4178,
               "baselineFiles": 17,
               "baselineLines": 4178
             },
-            "runtime/node/backend/src/cli/tui/ink-components/ToolLines.js": {
+            "terminal/src/cli/tui/ink-components/ToolLines.js": {
               "maxFiles": 10,
               "maxLines": 2681,
               "baselineFiles": 10,
               "baselineLines": 2681
             },
-            "delivery/channel/web/ai-frontend/src/views/Layout.vue": {
+            "web/ai-frontend/src/views/Layout.vue": {
               "maxFiles": 1,
               "maxLines": 9,
               "baselineFiles": 1,
               "baselineLines": 9
             },
-            "delivery/channel/web/ai-frontend/src/views/UserHome.vue": {
+            "web/ai-frontend/src/views/UserHome.vue": {
               "maxFiles": 1,
               "maxLines": 944,
               "baselineFiles": 1,
               "baselineLines": 944
             },
-            "delivery/channel/khyquant/frontend/src/App.vue": {
+            "core/delivery/channel/khyquant/frontend/src/App.vue": {
               "maxFiles": 1,
               "maxLines": 211,
               "baselineFiles": 1,
               "baselineLines": 211
             },
-            "delivery/channel/khyquant/frontend/src/views/Dashboard.vue": {
+            "core/delivery/channel/khyquant/frontend/src/views/Dashboard.vue": {
               "maxFiles": 1,
               "maxLines": 2241,
               "baselineFiles": 1,
               "baselineLines": 2241
             },
-            "runtime/node/backend/src/cli/tui/app.js": {
+            "terminal/src/cli/tui/app.js": {
               "maxFiles": 2,
               "maxLines": 773,
               "baselineFiles": 2,
@@ -757,10 +757,10 @@
         "name": "视觉膜",
         "role": "按需挂载的交互面板：侧栏、文件树、Git、浏览器、工具行；web 前端的聊天/交易视图（经 viewLoaders 懒加载表按需拉取）。",
         "roots": [
-          "runtime/node/backend/src/cli/tui/ink-components/SidebarPanel.js",
-          "apps/khyos-desktop/src/renderer/components/filetree/FileTree.tsx",
-          "delivery/channel/web/ai-frontend/src/views/AIChat.vue",
-          "delivery/channel/khyquant/frontend/src/views/Trading.vue"
+          "terminal/src/cli/tui/ink-components/SidebarPanel.js",
+          "desktop/src/renderer/components/filetree/FileTree.tsx",
+          "web/ai-frontend/src/views/AIChat.vue",
+          "core/delivery/channel/khyquant/frontend/src/views/Trading.vue"
         ]
       },
       {
@@ -768,21 +768,21 @@
         "name": "视觉皮",
         "role": "完整外壳里的低频页面：设置、自动化、密钥管理、远程控制。它们在各自的入口（桌面端 App.tsx / TUI app.js）里以 React.lazy 挂载 —— 外壳本身属 V0，低频子页面属 V2。",
         "roots": [
-          "runtime/node/backend/src/cli/tui/ink-components/App.js",
-          "apps/khyos-desktop/src/renderer/components/settings/SettingsPage.tsx",
-          "apps/khyos-desktop/src/renderer/components/automations/AutomationsPage.tsx",
-          "apps/khyos-desktop/src/renderer/components/keyManager/KeyManagerPage.tsx",
-          "delivery/channel/web/ai-frontend/src/views/admin/Settings.vue",
-          "delivery/channel/khyquant/frontend/src/views/AdminLogin.vue"
+          "terminal/src/cli/tui/ink-components/App.js",
+          "desktop/src/renderer/components/settings/SettingsPage.tsx",
+          "desktop/src/renderer/components/automations/AutomationsPage.tsx",
+          "desktop/src/renderer/components/keyManager/KeyManagerPage.tsx",
+          "web/ai-frontend/src/views/admin/Settings.vue",
+          "core/delivery/channel/khyquant/frontend/src/views/AdminLogin.vue"
         ],
         "budget": {
           "_note": "视觉皮的「应懒加载」清单：这些页面若出现在 V0/V1 的静态冷闭包里即判违规（skin-into-visual-core）。",
           "lazyRequired": [
-            "apps/khyos-desktop/src/renderer/components/settings/SettingsPage.tsx",
-            "apps/khyos-desktop/src/renderer/components/automations/AutomationsPage.tsx",
-            "apps/khyos-desktop/src/renderer/components/keyManager/KeyManagerPage.tsx",
-            "apps/khyos-desktop/src/renderer/components/browser/BrowserPane.tsx",
-            "apps/khyos-desktop/src/renderer/components/remote/WebRemoteControlPanel.tsx"
+            "desktop/src/renderer/components/settings/SettingsPage.tsx",
+            "desktop/src/renderer/components/automations/AutomationsPage.tsx",
+            "desktop/src/renderer/components/keyManager/KeyManagerPage.tsx",
+            "desktop/src/renderer/components/browser/BrowserPane.tsx",
+            "desktop/src/renderer/components/remote/WebRemoteControlPanel.tsx"
           ],
           "measuredAt": "2026-10-30"
         }
@@ -790,77 +790,77 @@
     ],
     "measured": {
       "_note": "2026-10-30 实测。ink-components/App.js 单文件 367 KB，是视觉侧最大的单点。",
-      "runtime/node/backend/src/cli/tui": {
+      "terminal/src/cli/tui": {
         "files": 204,
         "lines": 48118
       },
-      "runtime/node/backend/src/cli/tui/ink-components": {
+      "terminal/src/cli/tui/ink-components": {
         "files": 86,
         "lines": 26793
       },
-      "runtime/node/backend/src/cli/tui/hooks": {
+      "terminal/src/cli/tui/hooks": {
         "files": 12,
         "lines": 7131
       },
-      "apps/khyos-desktop/src": {
+      "desktop/src": {
         "files": 104,
         "lines": 24952
       },
-      "delivery/channel/web/ai-frontend/src": {
+      "web/ai-frontend/src": {
         "files": 202,
         "lines": 52020
       },
-      "delivery/channel/khyquant/frontend/src": {
+      "core/delivery/channel/khyquant/frontend/src": {
         "files": 133,
         "lines": 47114
       },
       "coldClosures": {
         "_note": "各视觉入口的静态冷闭包（仅静态 import/require 边）。web 前端因路由懒加载仅 4 文件 —— 它已经剥好了；桌面端与 TUI 尚未剥。",
-        "apps/khyos-desktop/src/renderer/App.tsx": {
+        "desktop/src/renderer/App.tsx": {
           "files": 37,
           "lines": 9415
         },
-        "delivery/channel/web/ai-frontend/src/main.js": {
+        "web/ai-frontend/src/main.js": {
           "files": 4,
           "lines": 983
         },
-        "runtime/node/backend/src/cli/tui/app.js": {
+        "terminal/src/cli/tui/app.js": {
           "files": 2,
           "lines": 773
         },
-        "apps/khyos-desktop/src/renderer/components/layout/AppLayout.tsx": {
+        "desktop/src/renderer/components/layout/AppLayout.tsx": {
           "files": 18,
           "lines": 4535
         },
-        "apps/khyos-desktop/src/renderer/components/composer/Composer.tsx": {
+        "desktop/src/renderer/components/composer/Composer.tsx": {
           "files": 11,
           "lines": 2382
         },
-        "runtime/node/backend/src/cli/tui/ink-components/PromptFrame.js": {
+        "terminal/src/cli/tui/ink-components/PromptFrame.js": {
           "files": 4,
           "lines": 1404
         },
-        "runtime/node/backend/src/cli/tui/ink-components/Transcript.js": {
+        "terminal/src/cli/tui/ink-components/Transcript.js": {
           "files": 17,
           "lines": 4178
         },
-        "runtime/node/backend/src/cli/tui/ink-components/ToolLines.js": {
+        "terminal/src/cli/tui/ink-components/ToolLines.js": {
           "files": 10,
           "lines": 2681
         },
-        "delivery/channel/web/ai-frontend/src/views/Layout.vue": {
+        "web/ai-frontend/src/views/Layout.vue": {
           "files": 1,
           "lines": 9
         },
-        "delivery/channel/web/ai-frontend/src/views/UserHome.vue": {
+        "web/ai-frontend/src/views/UserHome.vue": {
           "files": 1,
           "lines": 944
         },
-        "delivery/channel/khyquant/frontend/src/App.vue": {
+        "core/delivery/channel/khyquant/frontend/src/App.vue": {
           "files": 1,
           "lines": 211
         },
-        "delivery/channel/khyquant/frontend/src/views/Dashboard.vue": {
+        "core/delivery/channel/khyquant/frontend/src/views/Dashboard.vue": {
           "files": 1,
           "lines": 2241
         }
@@ -909,7 +909,7 @@
       ],
       "safe": [
         {
-          "file": "apps/khyos-desktop/src/renderer/App.tsx",
+          "file": "desktop/src/renderer/App.tsx",
           "components": [
             "SettingsPage",
             "AutomationsPage",
@@ -921,7 +921,7 @@
           "note": "低频全屏页与浮层 —— 全部按需加载（ContextUsagePanel 于 2026-11-01 整体删除，故不在名单）"
         },
         {
-          "file": "apps/khyos-desktop/src/renderer/components/layout/SidePane.tsx",
+          "file": "desktop/src/renderer/components/layout/SidePane.tsx",
           "components": [
             "TerminalPanel",
             "GitPanel",
@@ -934,21 +934,21 @@
           "note": "侧栏多标签面板 —— 按 tab 加载"
         },
         {
-          "file": "apps/khyos-desktop/src/renderer/components/layout/WorkspaceSidebar.tsx",
+          "file": "desktop/src/renderer/components/layout/WorkspaceSidebar.tsx",
           "components": [
             "FileTree"
           ],
           "note": "文件树 —— 按 view 加载"
         },
         {
-          "file": "apps/khyos-desktop/src/renderer/components/layout/AppLayout.tsx",
+          "file": "desktop/src/renderer/components/layout/AppLayout.tsx",
           "components": [
             "CommandCenter"
           ],
           "note": "Ctrl+K 命令面板 —— 自身 if (!visible) return null"
         },
         {
-          "file": "apps/khyos-desktop/src/renderer/components/layout/TitleBar.tsx",
+          "file": "desktop/src/renderer/components/layout/TitleBar.tsx",
           "components": [
             "ProcessMonitorDialog"
           ],
@@ -964,15 +964,15 @@
         {
           "module": "Composer.tsx: ModeSelector",
           "reason": "有 useEffect / addEventListener / window.* —— 条件挂载会漏订阅",
-          "source": "静态扫描（scripts/lib/visualLayerGraph.js 的候选分析）"
+          "source": "静态扫描（core/scripts/lib/visualLayerGraph.js 的候选分析）"
         },
         {
           "module": "AppLayout.tsx: TitleBar",
           "reason": "有 useEffect / addEventListener / window.* —— 条件挂载会漏订阅",
-          "source": "静态扫描（scripts/lib/visualLayerGraph.js 的候选分析）"
+          "source": "静态扫描（core/scripts/lib/visualLayerGraph.js 的候选分析）"
         }
       ],
-      "method": "【怎么找候选】不是靠肉眼，也不是靠归因排序（归因给的是重量序，不是可切清单），\n而是扫出全部条件渲染形态（`{cond && <X/>}` 与 `{cond ? <X/> : ...}`），\n再逐个量：① 传递重量 ② 副作用标记 ③ cleanup 是否完整 ④ 是否被入口直接引用 ⑤ 入边广度。\n\n【已在库里】scripts/lib/visualLayerGraph.js 的 findLazyCandidates()，\n守卫的「懒加载候选扫描」段直接消费它 —— 候选判定从此是机器做的，不靠人读代码。\n\n【实测一轮扫出 9 个条件渲染组件，最终切了 4 个】：\n  切 —— DiffSummary（2 文件/493 行）、ElicitationPanel（1 文件/151 行）、\n        ProcessMonitorDialog（2 文件/453 行，副作用有 cleanup）；\n        （另有前三批共 10 处）\n  不切 —— MessageBubble（14 文件/2602 行）：是消息列表主体，拆它等于拆首屏；\n  不切 —— ModeSelector：第三条判据不过（依赖常驻状态）；\n  不切 —— WorkspacePicker：是 Composer 的 header prop，始终渲染（非条件渲染）；\n  不切 —— Icon（329 行）：被 29 个模块静态引用，是共用基础设施。",
+      "method": "【怎么找候选】不是靠肉眼，也不是靠归因排序（归因给的是重量序，不是可切清单），\n而是扫出全部条件渲染形态（`{cond && <X/>}` 与 `{cond ? <X/> : ...}`），\n再逐个量：① 传递重量 ② 副作用标记 ③ cleanup 是否完整 ④ 是否被入口直接引用 ⑤ 入边广度。\n\n【已在库里】core/scripts/lib/visualLayerGraph.js 的 findLazyCandidates()，\n守卫的「懒加载候选扫描」段直接消费它 —— 候选判定从此是机器做的，不靠人读代码。\n\n【实测一轮扫出 9 个条件渲染组件，最终切了 4 个】：\n  切 —— DiffSummary（2 文件/493 行）、ElicitationPanel（1 文件/151 行）、\n        ProcessMonitorDialog（2 文件/453 行，副作用有 cleanup）；\n        （另有前三批共 10 处）\n  不切 —— MessageBubble（14 文件/2602 行）：是消息列表主体，拆它等于拆首屏；\n  不切 —— ModeSelector：第三条判据不过（依赖常驻状态）；\n  不切 —— WorkspacePicker：是 Composer 的 header prop，始终渲染（非条件渲染）；\n  不切 —— Icon（329 行）：被 29 个模块静态引用，是共用基础设施。",
       "criteria": "① 不显示时**确实不渲染任何东西**（return null 语义），而不是「渲染了但藏起来」；\n② 挂载/卸载**不会漏掉或重复注册**订阅型副作用 ——\n   **副作用带完整 cleanup 时（clearInterval / clearTimeout / removeEventListener）这条自动通过**：\n   条件挂载时 cleanup 会跑，不存在漏订阅；反过来常驻挂载会让本不该跑的副作用一直跑\n   （ProcessMonitorDialog 的 1s 轮询即如此 —— 改懒加载后，对话框关着时不再轮询）；\n③ **没有依赖常驻**的状态（快捷键注册、全局单例、跨挂载周期存活的句柄）；\n④ **不是首屏主体** —— 被入口根直接引用的组件（Composer / ModeSelector）摘掉等于拆首屏；\n⑤ **不是共用基础设施** —— 被 ≥3 个模块静态引用的组件（Icon 被 29 个引用）\n   改懒加载不仅没收益，还把「一个必用组件」变成「N 处异步等待」。",
       "regressionGuard": {
         "rule": "visual-lazy-regression",
@@ -1020,7 +1020,7 @@
     "_note": [
       "「最小核心」这个说法最直接的证据：最轻使用路径实际加载了多少。",
       "",
-      "2026-10-30 实测（node -r scripts/lib/runtimeFootprint.js bin/khy.js --version）：",
+      "2026-10-30 实测（node -r core/scripts/lib/runtimeFootprint.js bin/khy.js --version）：",
       "  第一方模块 11 个 / 7,805 行 / 0 个外部模块 / heap 6.5 MB / rss 54 MB",
       "",
       "对照：后端 src 总量 3,510 文件 / 896,817 行。",

@@ -1,11 +1,11 @@
 # [DESIGN-ARCH-117] khy 多端入口矩阵
 
 > **定位**：回答一个问题——**「khy 有哪些端，每个端的入口在哪，怎么起，怎么构建，现在能不能用？」**
-> 本文件是该问题的规范真源；机器可读的数据真源是仓库根的 `entries/entries.json`。
+> 本文件是该问题的规范真源；机器可读的数据真源是仓库根的 `core/entries/entries.json`。
 > 两者是「规范 ↔ 落地」关系，不是两份真源：改端先改数据表，改约定先改本文件。
 >
 > **数据与实现分居两处**（有意的分工，不是没搬完）：
-> 表在根 `entries/`，读表的实现在 `services/backend/src/services/entrypoints/`。
+> 表在根 `core/entries/`，读表的实现在 `services/backend/src/services/entrypoints/`。
 > 理由见 §二.2。
 >
 > **本文不新增任何规则**，因此不携带 `<!-- RULES-REGISTRY -->` 标记。它登记的是
@@ -19,7 +19,7 @@
 
 ## 一、现状：同一个问题有五份答案（2026-09-17 实测）
 
-在 `entries/` 与 `services/backend/src/services/entrypoints/` 出现之前，问「khy 有哪些端、怎么起」，
+在 `core/entries/` 与 `services/backend/src/services/entrypoints/` 出现之前，问「khy 有哪些端、怎么起」，
 会得到五份互不相同的回答：
 
 | # | 答案所在 | 它说有哪些端 | 它的问题 |
@@ -38,7 +38,7 @@
   （**2026-09-17 收口**：两处引用已改指 `apps/khy-os-client-app`，目录已隔离，`mobile-legacy`
   端登记已移除——见 `[DESIGN-ARCH-120]`。本条保留为历史现状记录。）
 - **桌面三条线**：根 `electron/`（无 electron-builder 配置、无 `main` 字段，产不出 exe）、
-  `apps/khyos-desktop/`（唯一配齐 electron-builder）、`apps/provider-hub/`（只有 electron-vite 构建，无安装包）。
+  `desktop/`（唯一配齐 electron-builder）、`apps/provider-hub/`（只有 electron-vite 构建，无安装包）。
 - **移动三条线**：Flutter `apps/khy-os-client-app/`（唯一有完整构建链）、
   Capacitor `apps/khy-mobile/`（已损坏）、`software/khyquant/frontend` 的 Capacitor 配置（依赖不存在的 `android/`）。
 - **网页两条线**：`apps/ai-frontend/`（平台自带）、`software/khyquant/frontend/`（独立项目 khyquant 的界面，随平台分发）。
@@ -48,7 +48,7 @@
 
 ---
 
-## 二、落点决策：数据在根 `entries/`，实现在 L2
+## 二、落点决策：数据在根 `core/entries/`，实现在 L2
 
 ### 2.1 决策过程
 
@@ -80,11 +80,11 @@
 |---|---|---|
 | Python 启动器（`khy.bat` / `khy.sh` → `python -m khy_platform`） | L1 | 端清单（规划中；用于 `khy entry` 的 Python 侧分派） |
 | Node CLI（`khy entry`、`bin/khy.js`、`packaging/npm/bin/khy.js`、`khy-cli.bat`） | L2 | 端清单 + 三个动作（解析 / 检活 / 执行） |
-| 脚本与文档（CI 守卫、`scripts/`、`README`） | 横切 | 端清单 |
+| 脚本与文档（CI 守卫、`core/scripts/`、`README`） | 横切 | 端清单 |
 
 端清单埋进 L1，L2 的四个入口就得反向读 L1 的实现目录；埋进 L2，Python 侧与文档就得
 读 L2 的实现目录。**两种都会让部分读取方绕路，或触碰 `[DESIGN-LAY-005]` §2 的禁止边**。
-放在根，全部读取方只需一条 `<appRoot>/entries/entries.json`——
+放在根，全部读取方只需一条 `<appRoot>/core/entries/entries.json`——
 `<appRoot>` 由 `utils/dataHome.getAppRoot()` 解析（可被 `KHY_OS_ROOT` 覆盖），
 不引入任何新的层间依赖方向。
 
@@ -96,7 +96,7 @@
 **那为什么不干脆把代码也搬到根？** 因为根目录不是层。把含 `child_process` 的实现放根，
 会让它成为一块无层可归的运行时代码——`check-repo-layout.js` 无法为它判定依赖方向，
 `[DESIGN-LAY-005]` §6 第 3 条也明确「Node 业务逻辑 → `services/`」。
-更直接的问题：L2 要 `require` 它就必须走深层相对路径（`../../../entries/...`），
+更直接的问题：L2 要 `require` 它就必须走深层相对路径（`../../../core/entries/...`），
 那正是 §2 列为**禁止边**、且守卫计入基线棘轮的写法。
 
 ### 2.3 被排除的另外三个落点
@@ -104,15 +104,15 @@
 | 候选落点 | 排除理由 |
 |---|---|
 | **`apps/`（L3）** | L3 的定位是「平台自带的**前端**」（`[DESIGN-LAY-005]` §1、守卫 `check-repo-layout.js:91`）。端清单里没有 UI，放进去是贴错层标 |
-| **`extensions/scripts/khy-entries/`（L5）** | L5 是「用户会整块启用或整块删掉的能力域」（`[DESIGN-TOOL-002]` §1.4）。端清单删掉后 `khy entry` 就没真源了，它不是可卸载能力，是平台自身的索引 |
+| **`extensions/core/scripts/khy-entries/`（L5）** | L5 是「用户会整块启用或整块删掉的能力域」（`[DESIGN-TOOL-002]` §1.4）。端清单删掉后 `khy entry` 就没真源了，它不是可卸载能力，是平台自身的索引 |
 | **L1 `platform/khy_platform/`（只放数据）** | Python 侧确实已有 `android_build.py` 与 `cli.py` 的端分派，但 `khy-cli.bat`、`packaging/npm/bin/khy.js` 与 `services/backend/bin/khy.js` 三个入口**绕过 Python 直达 Node**，会读不到 |
 
 ### 2.4 本次为落地改动的层级契约
 
 | 文件 | 改动 |
 |---|---|
-| `[DESIGN-LAY-005]` §1.2 | 横切层表补 `entries/` 一行 + 补「本节新增目录的门槛」段（与 §1.4 同规） |
-| `scripts/ci/check-repo-layout.js` | `CROSSCUTTING` 补 `entries` 键，否则 `layer-registry`（error 级）会判「未登记顶层目录」 |
+| `[DESIGN-LAY-005]` §1.2 | 横切层表补 `core/entries/` 一行 + 补「本节新增目录的门槛」段（与 §1.4 同规） |
+| `core/scripts/ci/check-repo-layout.js` | `CROSSCUTTING` 补 `entries` 键，否则 `layer-registry`（error 级）会判「未登记顶层目录」 |
 
 两处必须同时改。**只改脚本不改本文、或只改本文不改脚本，都是违规**——
 前者让守卫失去真源依据，后者让 CI 直接红。
@@ -122,7 +122,7 @@
 ## 三、目录结构
 
 ```
-entries/                          ← 仓库根，横切层（§1.2）
+core/entries/                          ← 仓库根，横切层（§1.2）
 ├── entries.json                  单一真源（数据）：7 个现行端条目、平台档、定档状态
 ├── README.md                     人读的端地图：三条进入方式、端清单、四条硬约束
 └── launch.js                     跨平台入口壳：只要 Node，不要 Python
@@ -134,7 +134,7 @@ services/backend/src/services/entrypoints/    ← L2，读表的实现
 └── index.js                      门面（唯一 import 面）
 ```
 
-### 3.1 `entries/launch.js` 为什么存在
+### 3.1 `core/entries/launch.js` 为什么存在
 
 它**不重复实现**任何东西——解析、检活、启动三件事都在 L2 的实现里，它只按
 `[DESIGN-LAY-005]` §2 允许的「进程启动」边（`L1 → L2` 的唯一允许边就是 spawn，不是 import）
@@ -143,7 +143,7 @@ services/backend/src/services/entrypoints/    ← L2，读表的实现
 | 进入方式 | 依赖 | 适用 |
 |---|---|---|
 | `khy entry ...` | Python 3.8+ 或 Node 20+ | 日常；CLI 的完整命令面 |
-| `node entries/launch.js ...` | **只要 Node 20+** | 便携 / 裸目录；没有 Python；非 Windows（`khy-cli.bat` 在那边不可用） |
+| `node core/entries/launch.js ...` | **只要 Node 20+** | 便携 / 裸目录；没有 Python；非 Windows（`khy-cli.bat` 在那边不可用） |
 
 它**不是**「CLI 坏掉时的备份」——CLI 坏掉它一样坏（它就是去拉 CLI 的）。
 把它当备份是误读，此处特意写明。
@@ -262,7 +262,7 @@ services/backend/src/services/entrypoints/    ← L2，读表的实现
   （例如 `desktop-provider-hub` 的降级理由是「没有 electron-builder 配置」，
   那不是文件缺失，探测看不见）。这类报 `note` 并附上 `statusNote`，不算漂移。
 
-**数据文件不被静默改写**：probe 从不回写 `entries/entries.json`。
+**数据文件不被静默改写**：probe 从不回写 `core/entries/entries.json`。
 表是数据不是代码，探测结果与表不一致时，报出来让人决定改哪一边。
 
 ---
@@ -297,11 +297,11 @@ khy 多端                           中文/拼音别名（多端 / duan / 有�
 **第二条等价入口（不要 Python）**：
 
 ```text
-node entries/launch.js              等价于 khy entry list
-node entries/launch.js desktop      等价于 khy entry launch desktop
-node entries/launch.js desktop --build
-node entries/launch.js probe [<id>]
-node entries/launch.js info <id>
+node core/entries/launch.js              等价于 khy entry list
+node core/entries/launch.js desktop      等价于 khy entry launch desktop
+node core/entries/launch.js desktop --build
+node core/entries/launch.js probe [<id>]
+node core/entries/launch.js info <id>
 ```
 
 它是薄壳，不含任何解析逻辑（见 §3.1）——只是把 `khy entry <子命令>` 拉起来。
@@ -348,10 +348,10 @@ await entrypoints.build('mobile');      // 构建
 3. **`software/khyquant/frontend/dist` 未登记进 BUILD-OUTPUTS.json**（表内只有它的
    coverage 条目）。按 LAYOUT-005，每个构建产物都要登记 `path + rebuild + inBuildAll`。
 4. **端清单本身尚未登记为规则**：新增一个端**不会**被任何守卫拦住。
-   要让「新增端必须登记进 `entries/entries.json`」真的被强制执行，需要按
+   要让「新增端必须登记进 `core/entries/entries.json`」真的被强制执行，需要按
    `[DESIGN-ARCH-111]` 的绑定层契约登记一条规则（补 `gate` + `exec` + `paths`，
    门会自动纳入），检查器形状建议为：扫描仓库内出现 `apps/<name>/package.json`
-   等端特征的目录，凡有端特征却未出现在 `entries/entries.json` 的 `entries[].source` 中即报 finding。
+   等端特征的目录，凡有端特征却未出现在 `core/entries/entries.json` 的 `entries[].source` 中即报 finding。
    本轮未做——登记规则会改动 `RULES-REGISTRY.json` 与门档强度，属独立一轮工作。
 5. **`--dry-run` 曾被静默忽略**（2026-09-17 实测，已修 + 已加回归）：`router.js` 的
    `parseCommandArgs` 会把 `--flags` 从 `args` 里剥走、放进 `parsed.options`，
@@ -384,11 +384,11 @@ node -e "console.log(require('./services/backend/src/services/entrypoints').over
 
 # 人看的全景（两条进入方式等价，第二条不要 Python）
 node services/backend/bin/khy.js entry list
-node entries/launch.js
+node core/entries/launch.js
 
 # 产物盘点：exe / apk / html 在哪、产出来没有、怎么得到
 node services/backend/bin/khy.js entry status
-node entries/launch.js status
+node core/entries/launch.js status
 
 # 检活（人看）
 node services/backend/bin/khy.js entry probe
@@ -398,7 +398,7 @@ node services/backend/bin/khy.js entry probe --json
 
 # 不执行、只核对计划（两条入口方式都试一次）
 node services/backend/bin/khy.js entry launch desktop --dry-run
-node entries/launch.js desktop --dry-run
+node core/entries/launch.js desktop --dry-run
 
 # 端矩阵的契约测试（21 条：数据自洽 / 无端口字面量 / 解析不崩 / 产物坐标 / 4 条实测回归）
 node services/backend/node_modules/jest/bin/jest.js \
@@ -419,7 +419,7 @@ npm run check:agent-rules
 
 ## 关联
 
-- 层级落点与「放东西的决策流程」：`[DESIGN-LAY-005] 仓库层级板块规范` §1.2（`entries/` 的登记处）/ §2（允许边与禁止边）/ §6（决策流程）
+- 层级落点与「放东西的决策流程」：`[DESIGN-LAY-005] 仓库层级板块规范` §1.2（`core/entries/` 的登记处）/ §2（允许边与禁止边）/ §6（决策流程）
 - 规则如何从声明接到执行（本文 §七.4 的登记路径）：`[DESIGN-ARCH-111] 规则遵守保障机制`
 - 操作选路（CH-2 服务直调 / CH-3 CLI）：`[DESIGN-ARCH-071] 通道选择决策矩阵`
 - 生态应用接入（与本文分工不同，勿混）：`[DESIGN-ARCH-011] 应用接入标准`

@@ -118,7 +118,7 @@ the same time can hit SQLITE_BUSY」，靠 `MAX_OPEN_ATTEMPTS = 3` 有界重试�
   `:29-41` 显式转移表，`:544-545` 一带的 `task_attempts`/`task_checkpoints`/events。
 - 观测：append-only `events-YYYY-MM-DD.jsonl`，事件 `{ts,seq,type,source,traceId,payload}`，
   带 fan-out + replay/snapshot（`src/observability/eventLog.js:21-47` 门面，
-  本体在 `runtime/substrate/platform/packages/core/src/server/events/eventLog.js:8-35`）；
+  本体在 `core/runtime/substrate/platform/packages/core/src/server/events/eventLog.js:8-35`）；
   审计轮转 `services/cleanupService.js:839-840`。
 - token 归因按 model/day/month，**session 作用域不落盘**：`services/tokenUsageService.js:5`、
   `:36-56`（进程内累加器）、`:249-274`（`recordUsage`，含 `costState`/`estimated` provenance）。

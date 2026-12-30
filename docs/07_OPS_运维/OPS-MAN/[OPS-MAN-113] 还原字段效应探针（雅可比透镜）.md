@@ -1,7 +1,7 @@
 # [OPS-MAN-113] 还原字段效应探针（雅可比透镜）
 
-> 本文件由 `scripts/restore-effect-probe.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/restoreEffectProbe.js`，再重新生成。
+> 本文件由 `core/scripts/restore-effect-probe.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/restoreEffectProbe.js`，再重新生成。
 
 ## 这一层闭合什么：把「死字段」的静态狩猎升级成动态守卫
 

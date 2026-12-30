@@ -6,10 +6,10 @@
 
 ## 1. 实现入口
 
-- 路由：`runtime/node/backend/src/routes/oauth.js`
-- 挂载：`runtime/node/backend/server.js` 的 `/api/oauth`
+- 路由：`core/runtime/node/backend/src/routes/oauth.js`
+- 挂载：`core/runtime/node/backend/server.js` 的 `/api/oauth`
 - 元数据：`/.well-known/oauth-authorization-server`
-- 授权码模型：`runtime/substrate/platform/packages/shared/src/models/OAuthAuthorizationCode.js`
+- 授权码模型：`core/runtime/substrate/platform/packages/shared/src/models/OAuthAuthorizationCode.js`
 - 模型注册：共享模型 `index.js`；backend vendored shared 同步登记
 - 会话签发：复用 `authSessionService.issueSessionForUser()` 与 `refreshSession()`
 - 代理：Vite 与 Nginx 已增加 `/.well-known/oauth-authorization-server`、`/api/oauth`、`/api/community`、`/api/auth`、`/api/users` 到 backend:3000 的精确转发

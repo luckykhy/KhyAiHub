@@ -6,9 +6,9 @@
 > 哪条测试证明了哪条性质、性质对应哪段代码」。它不讲动机、不复述背景、不承诺未落地的东西。
 >
 > **锚点根目录约定**（全文生效）：
-> - 代码锚点以 `runtime/node/backend/src/services/` 为根（例：`domain/maintenance/selfHeal/microLoopExecutor.js`
->   的全路径是 `runtime/node/backend/src/services/domain/maintenance/selfHeal/microLoopExecutor.js`）；
-> - 测试锚点以 `runtime/node/backend/` 为根（例：`tests/services/selfHeal/selfHeal.test.js`）；
+> - 代码锚点以 `core/runtime/node/backend/src/services/` 为根（例：`domain/maintenance/selfHeal/microLoopExecutor.js`
+>   的全路径是 `core/runtime/node/backend/src/services/domain/maintenance/selfHeal/microLoopExecutor.js`）；
+> - 测试锚点以 `core/runtime/node/backend/` 为根（例：`tests/services/selfHeal/selfHeal.test.js`）；
 > - 与源码同目录的伴随测试写作 `src/services/domain/.../xxx.test.js`；
 > - 守卫脚本以仓库根 `D:/Portable/1-code/Khyaihub/` 为根。
 >
@@ -84,7 +84,7 @@ $\sigma$ 是处方签名、$\varsigma$ 是调用签名、$\mathrm{Issued}$/$\mat
 | 评分裁决 | 加权均值 + 三档决策边界 | $\theta\in[0,1]$，$0.8/0.5$ 含等号 | `evals/index.js` | `src/services/evals/index.test.js` |
 | 审计修复环 | 有界视野的确定性迭代 + 诚实披露 | 至多 $n=2$ 轮；`exhausted` 诚实披露 | `domain/maintenance/auditFixLoop/triggerGate.js`、`index.js` | `tests/auditFixLoop.test.js` |
 | 修复事务 | 带补偿的六段事务 | 校验失败 ∧ 有快照 ⇒ 回滚改动集 | `domain/maintenance/selfRepair/transactionRunner.js`、`primitives.js` | `src/services/domain/maintenance/selfRepair/{transactionRunner,primitives}.test.js` |
-| 爆炸半径 | 改动集大小的三段阈值 | $>20$ 报错、$>8$ 警告、新文件 $>3$ 警告 | `scripts/ci/check-change-safety.js` | 守卫自身（CI 红线） |
+| 爆炸半径 | 改动集大小的三段阈值 | $>20$ 报错、$>8$ 警告、新文件 $>3$ 警告 | `core/scripts/ci/check-change-safety.js` | 守卫自身（CI 红线） |
 
 **统一性论断（订正，R-2）**：本域所有局部度量最终只做三件事——**贡献** $J$ 的分量、
 或者升级为 $J$ 的**约束（比喻）**、或者兑现为终势 $\Phi$。降级树把「多走几步」贡献为
@@ -128,12 +128,12 @@ $\Delta t/\Delta\text{tok}$ 的增量；风险分级把 $\mathrm{Risk}$ 编码�
 | $w_i$ | 评测项权重 | `evals/index.js` `item.weight` |
 | $\theta$ | 自动评分 $=\sum w_i\mathbf 1[\text{pass}_i]/\sum w_i$ | `evals/index.js` `_aggregate`（:32） |
 | $\tau_\text{pass},\tau_\text{partial}$ | 裁决阈值 $0.8 / 0.5$ | 同文件 `PASS_THRESHOLD`（:29）/ `PARTIAL_THRESHOLD`（:30） |
-| $\mathcal B_\text{warn},\mathcal B_\text{err},\mathcal B_\text{new}$ | 爆炸半径阈值 $8 / 20 / 3$ | `scripts/ci/check-change-safety.js`（:67-69） |
+| $\mathcal B_\text{warn},\mathcal B_\text{err},\mathcal B_\text{new}$ | 爆炸半径阈值 $8 / 20 / 3$ | `core/scripts/ci/check-change-safety.js`（:67-69） |
 | $g(s,a,s')$ | 单步代价（五分量加权和） | 继承 CB-SSP §1；本域只贡献其分量，不重新声明 $\lambda$ |
 | $\Phi(s_T)$ | 终势：交付为空且无归因则 $\infty$，否则 $0$ | `domain/maintenance/selfHeal/fallbackTree.js` `_fallbackReport`（:130） |
 
 > **订正（R-11）**：原 §1/§0 表把 `evals/index.js` 写成 `services/evals/index.js`。按本文自订的
-> 锚点根目录 `runtime/node/backend/src/services/` 解析，后者指向不存在的文件；真实路径是
+> 锚点根目录 `core/runtime/node/backend/src/services/` 解析，后者指向不存在的文件；真实路径是
 > `src/services/evals/index.js`（根下相对写法 `evals/index.js`）。已全文订正。
 
 ---
@@ -432,7 +432,7 @@ $L0$ 零询问恰一次重试；$L1$ 未获批记 `declined`（`:179-189`）；$
 `:1705` 在主路径调用点。
 
 > **订正（R-15）**：原稿写 `domain/tool/toolCalling.js`。按本文 §0 的锚点根目录
-> `runtime/node/backend/src/services/` 解析，该路径指向**不存在的文件**
+> `core/runtime/node/backend/src/services/` 解析，该路径指向**不存在的文件**
 > （`src/services/domain/tool/toolCalling.js` 无此文件）。真实载体是
 > `src/services/tool/toolCalling.js`——Glob `**/toolCalling.js` 在 backend 下命中两处
 > （`src/services/toolCalling.js` 与 `src/services/tool/toolCalling.js`），前者是同名不同目录的
@@ -838,10 +838,10 @@ $$
 
 **命题 007.24（爆炸半径有硬上界）.**
 $|\mathcal X|>20$ 是 CI 红线级 error，附带处置建议（拆分任务或缩小爆炸半径），
-不是可忽略的提示。*测试锚点*：`scripts/ci/check-change-safety.js:507-519` 的两段分支
+不是可忽略的提示。*测试锚点*：`core/scripts/ci/check-change-safety.js:507-519` 的两段分支
 （`:512` 明示 `Threshold: 20`、`:519` 明示 `Warning threshold: 8`）与 `:534-539` 的新文件段。
 
-**接入点.** `scripts/ci/check-change-safety.js` → `WARN_CHANGED_FILE_COUNT` /
+**接入点.** `core/scripts/ci/check-change-safety.js` → `WARN_CHANGED_FILE_COUNT` /
 `ERROR_CHANGED_FILE_COUNT` / `WARN_NEW_FILE_COUNT`。
 
 ---
@@ -1054,7 +1054,7 @@ $$
 | `MAX_LOOP` | `1` | `domain/maintenance/selfHeal/microLoopExecutor.js:29` | 「恰一轮」是微循环的定义，不是旋钮 |
 | `FALLBACK_CODE` | `'E04'` | `domain/security/failsafe/errorCodes.js:119` | 兜底码可配则「归因永不为空」不可判定 |
 | `PASS_THRESHOLD` / `PARTIAL_THRESHOLD` | `0.8` / `0.5` | `evals/index.js:29-30` | 决策边界；已由测试钉死含等号行为 |
-| `WARN/ERROR_CHANGED_FILE_COUNT` / `WARN_NEW_FILE_COUNT` | `8` / `20` / `3` | `scripts/ci/check-change-safety.js:67-69` | CI 红线，随仓演进而非随运行期配置变 |
+| `WARN/ERROR_CHANGED_FILE_COUNT` / `WARN_NEW_FILE_COUNT` | `8` / `20` / `3` | `core/scripts/ci/check-change-safety.js:67-69` | CI 红线，随仓演进而非随运行期配置变 |
 
 **$\lambda$ 家族不归本域**：$g(s,a,s')$ 的五个权重继承 CB-SSP §1，本域不新开一套 env 旋钮，
 只贡献分量与约束（见 §14）。本域若自行引入 $\lambda$ 旋钮，等于在两域之间制造第二个 $J$——

@@ -21,7 +21,7 @@
 
 **工作流**：登记→执行→裁决→交付→台账的任务收尾循环，20 道质量门把关。
 **记忆**：会话续接、向量召回与 RAG 注入的跨回合连续性设施。
-**拓展契约**：`khy.extension.json` 一套机制承载 tool/plugin/scripts/mcp/software/协议六类拓展。
+**拓展契约**：`khy.extension.json` 一套机制承载 tool/plugin/core/scripts/mcp/software/协议六类拓展。
 
 ## 证据锚点
 
@@ -41,7 +41,7 @@
 
 ## 定位裁决（非核心）
 
-- **技能 / MCP**：不单列核心——[DESIGN-TOOL-002] §1.2 明确 tool/plugin/scripts/mcp/software/协议是同一套拓展机制下的六类实现，归入拓展契约。
+- **技能 / MCP**：不单列核心——[DESIGN-TOOL-002] §1.2 明确 tool/plugin/core/scripts/mcp/software/协议是同一套拓展机制下的六类实现，归入拓展契约。
 - **内核**（`kernel/`）：不占核心席位——「操作系统」定位的实验分支：零 build 产物、零 ISO、零启动日志，CI `continue-on-error`，README 自评「教学/实验/爱好级」。
 - **khyquant**（`software/khyquant/`）：不属核心——内置默认示例应用：无独立 `package.json`/`bin`，靠构建期拷贝 `services/backend` 才能运行。
 - **前端 / 桌面端**（`apps/ai-frontend`、khyquant frontend、desktop）：应用层，经 Web API/bridge 消费核心，不属核心。

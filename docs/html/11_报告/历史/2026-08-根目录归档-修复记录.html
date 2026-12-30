@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 2026-08-根目录归档-修复记录.md -->
 <title>2026-08 根目录归档：修复记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -47,18 +48,18 @@
 <span class="hljs-variable">$env:KHY_MODEL_PROBE_TIMEOUT_MS</span> = <span class="hljs-string">&quot;2000&quot;</span>
 khy</code></pre>
 <p>不想进菜单也可以绕开：<code>gateway status</code> 看通道状态、<code>gateway config</code> 直接配。</p>
-<blockquote><p><strong>遗留</strong>：这五个开关<strong>尚未登记进 flag registry</strong>（<code>scripts/ci/check-flag-registry.js</code> 的真源表），因此也不在 <code>[OPS-MAN-058] 环境开关与文档命名规范</code> 的清单里。补登记是独立一项工作，不在本次归档范围内。</p></blockquote>
+<blockquote><p><strong>遗留</strong>：这五个开关<strong>尚未登记进 flag registry</strong>（<code>core/scripts/ci/check-flag-registry.js</code> 的真源表），因此也不在 <code>[OPS-MAN-058] 环境开关与文档命名规范</code> 的清单里。补登记是独立一项工作，不在本次归档范围内。</p></blockquote>
 <hr>
 <h2 id="三-khy-全局命令-fix-khy-command-md-的处置">三、<code>khy</code> 全局命令（<code>FIX_KHY_COMMAND.md</code> 的处置）<a class="anchor" href="#三-khy-全局命令-fix-khy-command-md-的处置" aria-label="锚点">#</a></h2>
 <p>原文给了三套让 <code>khy</code> 全局可用的办法（PowerShell profile 函数、<code>pip install -e .</code>、把 <code>.bat</code> 拷进 PATH 目录），全部写着具体的 <code>C:\khy-os</code> 路径。这些内容<strong>已被仓库里的正式入口取代</strong>，不再于归档件中保留操作步骤：</p>
-<ul><li><code>portable-setup.bat</code> / <code>portable-setup.sh</code> —— 便携部署的全局命令配置入口</li><li><code>extensions/scripts/khy-portable/install-path-wrappers.bat</code> / <code>.sh</code> —— PATH wrapper 安装</li><li><code>pip install khy-os</code> —— 正式分发路径</li></ul>
+<ul><li><code>portable-setup.bat</code> / <code>portable-setup.sh</code> —— 便携部署的全局命令配置入口</li><li><code>extensions/core/scripts/khy-portable/install-path-wrappers.bat</code> / <code>.sh</code> —— PATH wrapper 安装</li><li><code>pip install khy-os</code> —— 正式分发路径</li></ul>
 <p>现行说明见 <code>docs/06_DEPLOY_部署/PORTABLE.md</code> 与 <code>[OPS-MAN-027] 快速开始</code>。</p>
 <hr>
 <h2 id="关联">关联<a class="anchor" href="#关联" aria-label="锚点">#</a></h2>
 <ul><li>首次运行自动登录与凭据（现行手册）：<code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-175] 首次运行自动登录与凭据.md</code></li><li>便携版部署：<code>docs/06_DEPLOY_部署/PORTABLE.md</code></li><li>环境开关规范：<code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-058] 环境开关与文档命名规范.md</code></li><li>症状分诊速查：<code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-067] 症状分诊速查表.md</code></li><li>根目录零散落铁律：<code>docs/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-001] 项目文档结构与索引铁律规范.md</code> 第一章</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/历史/2026-08-部署报告.html"><div class="dir">← 上一篇</div><div class="ttl">Khy-OS 部署完成报告</div></a><a class="next" href="../../../../docs/html/11_报告/历史/2026-08-项目规模报告.html"><div class="dir">下一篇 →</div><div class="ttl">Khy-OS 项目规模报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

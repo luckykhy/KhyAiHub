@@ -5,7 +5,7 @@
 > 本文档是**落地后的形式化规格**：讲「系统现在是什么数学对象、每个构件满足什么性质、哪条测试
 > 证明哪条性质、性质对应哪段代码」，不讲动机、不复述背景。
 >
-> **代码锚点根为 `runtime/node/backend/src/`**。为少写前缀，本文采用以下缩写约定，凡与此
+> **代码锚点根为 `core/runtime/node/backend/src/`**。为少写前缀，本文采用以下缩写约定，凡与此
 > 约定不符的路径一律写全：
 >
 > | 文中写法 | 实际路径 |
@@ -15,7 +15,7 @@
 > | `tools/…` / `utils/…` | `src/tools/…` / `src/utils/…`（**不在** `services/` 下） |
 > | `domain/…` / `gateway/…` / `cli/…` | `src/services/domain/…` / `src/services/gateway/…` / `src/services/cli/…` |
 >
-> 测试锚点根为 `runtime/node/backend/tests/`。
+> 测试锚点根为 `core/runtime/node/backend/tests/`。
 > 目标函数 $J$ 与约束格 $\Pi_{\mathcal C}$ 沿用 [`[DESIGN-ARCH-002]` Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
 > **本篇只形式化约束侧**：本域（tool-loop）目前没有任何一处把工具循环的决策折进 $J$，
 > 该接线状态如实登记在 §15 与 §16，不写成事实。
@@ -489,7 +489,7 @@ _VERBOSE_RE         = /\b(?:use|spend)\s+(\d+(?:\.\d+)?)\s*(k|m|b)\s*tokens?\b/i
 
 > **为什么正则不进数学模式（本轮修正）**：`\s`、`\d`、`\b` 在 LaTeX / KaTeX / MathJax 的
 > 数模式里是控制序列而非字面量（`\s`、`\d` 未定义会直接报错，`\b` 是下加杠 accent），
-> 本仓文档渲染链走 KaTeX（`delivery/channel/web/ai-frontend/public/vendor/khyos-muya.js` 内含 katex），
+> 本仓文档渲染链走 KaTeX（`web/ai-frontend/public/vendor/khyos-muya.js` 内含 katex），
 > 把正则原文塞进 `$…$` 会让整段渲染失败。故这里只把**语言**（正则描述的集合）写成数学，
 > 正则字面量留在代码块里。同理，金额维度一律写 `\mathrm{cny}` 而不写 `$`（见 §15）。
 

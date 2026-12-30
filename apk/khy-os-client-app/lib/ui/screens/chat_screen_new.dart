@@ -32,6 +32,7 @@ import '../../core/services/audit_log.dart';
 import '../../core/services/amoo_stream_client.dart';
 import '../../core/services/chat_destination.dart';
 import '../../core/services/chat_target.dart';
+import '../../core/services/error_translator.dart';
 import '../../core/db/amoo_turn_store.dart';
 import '../../core/services/keep_awake.dart';
 import '../widgets/khy_brand_mark.dart';
@@ -69,7 +70,8 @@ import '../../core/services/device_control.dart';
 import '../../core/services/shell_command_guard.dart';
 import '../../core/services/file_service.dart';
 import '../../core/agent/execution_log.dart';
-import '../../core/agent/agent_loop.dart' show AgentLoop;
+import '../../core/agent/checker_agent.dart' show CheckVerdict;
+import '../../core/agent/agent_step_budget.dart';
 import '../../core/agent/amoo_native_turn_runner.dart';
 import '../../core/agent/amoo_artifact_importer.dart';
 import '../../core/agent/task_completion_guard.dart';
@@ -102,6 +104,7 @@ import '../../ui/widgets/wechat_send_approval_dialog.dart';
 import '../../core/config/model_registry.dart';
 import 'connection_screen.dart';
 import 'settings_screen_new.dart';
+import 'amoo_mirror_list_screen.dart';
 
 /// App mode: standalone (direct API) or remote (via khy-os backend)
 enum AppMode { remote, standalone }
@@ -279,6 +282,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   int _a11yRequestGeneration = 0;
   Timer? _a11yPollTimer;
   bool _appResumed = true;
+
   /// 屏幕捕获是运行态：late final 只会问一次，启动成功后这里会永远显示
   /// 「启动」。改成可重置，并在每次打开能力面板时重问（低频入口，值得）。
   Future<bool> _screenReady = DeviceControl.isScreenCaptureReady();
@@ -411,6 +415,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         cancelTokenFactory: () => _activeCancelToken,
       ),
     );
+    gateDangerousTools(_toolEngine);
     unawaited(_ensureUiAgentRuntime());
     _wechatSender = WechatFileTransferSender(
       onStage: _onWechatDisplayStage,
@@ -507,8 +512,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   UiAgentRunner _buildUiAgentRunner({bool standalone = false}) {
     final runtime = _uiRuntime;
     if (runtime == null) throw StateError('UI Agent 运行时尚未就绪');
-    final transport =
-        standalone ? _buildUiAgentTransport() : (_uiTransportOverride ?? _buildUiAgentTransport());
+    final transport = standalone
+        ? _buildUiAgentTransport()
+        : (_uiTransportOverride ?? _buildUiAgentTransport());
     // The gateway and runner must observe/execute through the same adapter
     // instance so a pre-dispatch re-observation uses one coherent device lane.
     final accessibility = AccessibilityUiAdapter();
@@ -547,21 +553,19 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             String? appQuery,
             AppInfo? targetApp,
           }) async {
-            final allowlist = await UiAppAllowlistResolver(
-              loadInstalledApps: DeviceControl.listApps,
-            ).resolve(
-              goal: goal,
-              currentPackage: currentPackage,
-              appQuery: appQuery,
-              targetApp: targetApp,
-            );
+            final allowlist =
+                await UiAppAllowlistResolver(
+                  loadInstalledApps: DeviceControl.listApps,
+                ).resolve(
+                  goal: goal,
+                  currentPackage: currentPackage,
+                  appQuery: appQuery,
+                  targetApp: targetApp,
+                );
             _logger.i(
               LogCategory.system,
               'UI 任务授权包名',
-              details: {
-                'goal': goal,
-                'packages': allowlist.summary,
-              },
+              details: {'goal': goal, 'packages': allowlist.summary},
             );
             return allowlist.packages;
           },
@@ -665,9 +669,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   String _expandUiPronouns(String goal, List<String> packages) {
-    final label = packages.length == 1
-        ? '应用 ${packages.first}'
-        : '上次授权的应用';
+    final label = packages.length == 1 ? '应用 ${packages.first}' : '上次授权的应用';
     return goal.replaceAll(_uiPronounPattern, label);
   }
 
@@ -1044,13 +1046,15 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// system 角色不进上送后端的历史（_compactHistory 处过滤），只作界面记录。
   void _appendSteerLine(String text) {
     setState(() {
-      _msgs.add(ChatMessage(
-        id: 'steer-${DateTime.now().microsecondsSinceEpoch}',
-        conversationId: _currentConvId,
-        role: MessageRole.system,
-        content: '↳ 插话：$text',
-        timestamp: DateTime.now(),
-      ));
+      _msgs.add(
+        ChatMessage(
+          id: 'steer-${DateTime.now().microsecondsSinceEpoch}',
+          conversationId: _currentConvId,
+          role: MessageRole.system,
+          content: '↳ 插话：$text',
+          timestamp: DateTime.now(),
+        ),
+      );
     });
   }
 
@@ -1937,10 +1941,25 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         );
       }
 
-      for (var loop = 0; loop < AgentLoop.maxSteps; loop++) {
-        _currentAction = loop == 0
-            ? '分析请求'
-            : '继续执行 (${loop + 1}/${AgentLoop.maxSteps})';
+      final health = AgentRunHealth();
+      var promptTokens = 0;
+
+      for (var loop = 0; ; loop++) {
+        if (loop > 0) {
+          final stop = health.check(promptTokens: promptTokens);
+          if (stop != null) {
+            execLog.fail(stop.message);
+            _logExecution(execLog);
+            await _completeChatTurn(
+              turn,
+              overlay,
+              error: stop.message,
+              outcome: TaskPhase.unknown,
+            );
+            return;
+          }
+        }
+        _currentAction = loop == 0 ? '分析请求' : '继续执行 (第 ${loop + 1} 步)';
         overlay.modelRequest(stepNo: loop + 1);
         if (mounted) setState(() {});
         final requestData = {
@@ -1993,6 +2012,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               usageRaw['completion_tokens'] ?? usageRaw['completionTokens'];
           final total = usageRaw['total_tokens'] ?? usageRaw['totalTokens'];
           if (prompt is num && completion is num && total is num) {
+            promptTokens = prompt.toInt();
             _rows.patch(
               id,
               (message) => message.copyWith(
@@ -2141,6 +2161,21 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           _setContent(id, '正在执行工具...');
         }
 
+        final contextStop = health.check(promptTokens: promptTokens);
+        if (contextStop != null) {
+          execLog.fail(contextStop.message);
+          _logExecution(execLog);
+          await _completeChatTurn(
+            turn,
+            overlay,
+            error: contextStop.message,
+            outcome: TaskPhase.unknown,
+          );
+          return;
+        }
+        var verifiedProgress = false;
+        final failedSignatures = <String>[];
+
         for (final tc in toolCalls) {
           final toolName = tc.name;
           final args = tc.args;
@@ -2179,6 +2214,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             }
             if (!approved) {
               result = ToolResult.fail('用户拒绝了该操作');
+              failedSignatures.add('$toolName:${jsonEncode(args)}');
               _rows.toolCards.last = ToolCardData.failed(
                 index: step.index,
                 toolName: toolName,
@@ -2213,11 +2249,11 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           result = await activeEngine.execute(toolName, args);
           final elapsed = DateTime.now().difference(startT).inMilliseconds;
 
-          // 记录结果
+          // 记录结果（用户可见路径翻译为中文；喂回 LLM 的 _feedBack 保持原文）
           if (result.success) {
             step.complete(result.output);
           } else {
-            step.fail(result.output);
+            step.fail(translateError(result.output));
           }
           final producedArtifacts = toolArtifactsFromMetadata(result.metadata);
           if (result.success && producedArtifacts.isNotEmpty) {
@@ -2240,7 +2276,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   toolName: toolName,
                   label: label,
                   args: args,
-                  error: result.output,
+                  error: translateError(result.output),
                   durationMs: elapsed,
                 );
           _rows.toolCards.last = updatedCard;
@@ -2253,11 +2289,18 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           // 模型没法把一次失败读成一次成功。五处回喂点都用它，理由见
           // tool_verdict.dart 的库注释。
           final verdict = ToolVerdictFactory.of(toolName, result);
+          if (result.success && verdict.verdict != CheckVerdict.contradicted) {
+            verifiedProgress = true;
+          } else {
+            failedSignatures.add('$toolName:${jsonEncode(args)}');
+          }
           overlay.toolFinished(
             stepNo: loop + 1,
             toolName: toolName,
             success: result.success,
-            output: result.output,
+            output: result.success
+                ? result.output
+                : translateError(result.output),
           );
           if (wechatScoped) {
             final verified =
@@ -2280,17 +2323,11 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             ),
           );
         }
+        health.recordRound(
+          verifiedProgress: verifiedProgress,
+          failedSignatures: failedSignatures,
+        );
       }
-
-      const message = '已达到最大步骤数（${AgentLoop.maxSteps}），任务可能未完成，请继续或拆分任务';
-      execLog.fail(message);
-      _logExecution(execLog);
-      await _completeChatTurn(
-        turn,
-        overlay,
-        error: message,
-        outcome: TaskPhase.unknown,
-      );
     } on AmooStreamException catch (e) {
       if (!mounted || turn.generation != _turnGeneration) return;
       execLog.fail(e.message);
@@ -3403,7 +3440,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         // steer 行（system 角色）：中性小行，不套气泡——它是界面记录不是对话轮次。
         if (msg.role == MessageRole.system) {
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page, vertical: 2),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.page,
+              vertical: 2,
+            ),
             child: Row(
               children: [
                 Icon(Icons.push_pin_rounded, size: 14, color: palette.primary),
@@ -3411,7 +3451,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                 Flexible(
                   child: Text(
                     msg.content,
-                    style: AppText.secondary.copyWith(color: palette.textSecondary),
+                    style: AppText.secondary.copyWith(
+                      color: palette.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -3439,7 +3481,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       controller: _scroll,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.page,
-        vertical: AppSpacing.cardGap,
+        vertical: AppSpacing.cardGap + 4,
       ),
       itemCount: _msgs.length + (_rows.toolCards.isNotEmpty ? 1 : 0),
       itemBuilder: (_, i) {
@@ -3598,13 +3640,13 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         mainAxisSize: MainAxisSize.min,
         children: [
           _workspaceModelBar(palette),
-          const SizedBox(height: AppSpacing.dense),
+          const SizedBox(height: AppSpacing.dense + 2),
           _quickBar(palette),
           if (_pendingAttachments.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.dense),
+            const SizedBox(height: AppSpacing.dense + 2),
             _pendingAttachmentRow(palette),
           ],
-          const SizedBox(height: AppSpacing.dense),
+          const SizedBox(height: AppSpacing.dense + 2),
           _inputRow(palette),
           _inputMetrics(palette),
         ],
@@ -3903,9 +3945,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     }
 
     // 拉一次模型列表。拉不到就退回内置默认列表——离线时也要能换，
-    // 否则「随时切换」在有网时才成立。Amoo uses its fixed validated group.
+    // 否则「随时切换」在有网时才成立。Amoo 激活时也拉云端列表——用户要能从
+    // Amoo 切回任何云端提供商，不能只看到 Amoo 固定模型组。
     List<ModelInfo> models = const [];
-    if (!cfg.isAmooLocalProvider && cfg.baseUrl.isNotEmpty) {
+    if (cfg.baseUrl.isNotEmpty) {
       try {
         models = await ModelRegistry.fetchModels(
           cfg.baseUrl,
@@ -4192,8 +4235,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         final onTap = canStop
             ? _stopActiveAmooTurn
             : steerReady
-                ? _sendSteer
-                : (ready ? _sendMessage : null);
+            ? _sendSteer
+            : (ready ? _sendMessage : null);
         return PressableScale(
           onTap: onTap,
           child: Container(
@@ -4201,18 +4244,28 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: (!_busy && (ready || steerReady)) ? AppGradients.brand : null,
+              gradient: (!_busy && (ready || steerReady))
+                  ? AppGradients.brand
+                  : null,
               color: _busy
                   ? palette.error
                   : (ready || steerReady)
-                      ? null
-                      : palette.surfaceHigh,
-              boxShadow: !_busy && (ready || steerReady) ? AppShadows.glowPrimary : null,
+                  ? null
+                  : palette.surfaceHigh,
+              boxShadow: !_busy && (ready || steerReady)
+                  ? AppShadows.glowPrimary
+                  : null,
             ),
             child: Icon(
-              _busy ? Icons.stop : steerReady ? Icons.send_rounded : Icons.send_rounded,
+              _busy
+                  ? Icons.stop
+                  : steerReady
+                  ? Icons.send_rounded
+                  : Icons.send_rounded,
               size: 22,
-              color: _busy || ready || steerReady ? Colors.white : palette.textFaint,
+              color: _busy || ready || steerReady
+                  ? Colors.white
+                  : palette.textFaint,
             ),
           ),
         );
@@ -4249,7 +4302,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _enterItem(0, _heroLogo()),
-              const SizedBox(height: AppSpacing.page),
+              const SizedBox(height: AppSpacing.page + 4),
               _enterItem(
                 1,
                 Text(
@@ -4257,7 +4310,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   style: AppText.title.copyWith(color: palette.textPrimary),
                 ),
               ),
-              const SizedBox(height: AppSpacing.dense),
+              const SizedBox(height: AppSpacing.dense + 2),
               _enterItem(
                 2,
                 Text(
@@ -4270,7 +4323,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.page),
+              const SizedBox(height: AppSpacing.page + 4),
               _enterItem(3, _exampleChips(palette)),
               const SizedBox(height: AppSpacing.section),
               _enterItem(4, _welcomeGrid(palette)),
@@ -4403,11 +4456,18 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     VoidCallback? onTap,
   }) {
     final card = Container(
-      padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
+      padding: const EdgeInsets.all(AppSpacing.cardPad),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.large),
         border: Border.all(color: palette.stroke, width: AppStroke.thin),
+        boxShadow: [
+          BoxShadow(
+            color: palette.textPrimary.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4417,8 +4477,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: tone.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(AppRadius.small),
@@ -4645,6 +4705,21 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   color: AppPalette.of(context).textSecondary,
                 ),
               ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.forum_outlined, color: cs.primary, size: 22),
+              title: const Text('Amoo 聊天记录'),
+              subtitle: const Text('查看 Amoo 的历史会话与消息（只读镜像）'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AmooMirrorListScreen(),
+                  ),
+                );
+              },
             ),
           ],
         ),

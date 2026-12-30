@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: DEBT.md -->
 <title>测试债务登记 (Test Debt Register) · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -123,7 +124,7 @@ node node_modules/jest/bin/jest.js --listTests</code></pre>
 <p>覆盖 NetworkMonitor 单例的 checkConnection 三路径 / handleOnline 重置 /<br>  handleOffline 累计 ≥3 次触发 returnToSplash / getSplashUrl 协议分支。<br>  测试技巧：jsdom 下不可 redefine <code>window.location.protocol</code>，改用<br>  <code>vi.stubGlobal('window', {...})</code>；单例方法用 <code>vi.spyOn</code> 而非 Proxy。</p>
 <ul><li>回归：khyquant 前端 32 文件 / 381 全绿（语句覆盖 17.05% → 17.28%）；</li></ul>
 <p>ai-frontend 531 全绿；Python 187 全绿；<code>check-agent-rules.js</code> 2 个新增文件零违规；<br>  <code>khy doctor</code> 36 通过 / 5 警告（均为预存环境项）。</p>
-<ul><li><strong>test:scripts 2 个失败为预存债务，非本轮引入</strong>（本轮未改 scripts/tests/ 任何文件）：<ul><li><code>coverage-gate.test.js:15</code>：期望 threshold=60，实际 <code>undefined</code>（coverage-gate 配置 fixture 漂移）；</li><li><code>provider-contract.test.js:14</code>：期望 18 个 generate exporter，实际发现 19 个（fixture 漂移）。</li></ul></li><li>后端 jest 全量仍 OOM（预存），本轮未触及 §一 465 桶；80% 总目标未达成，</li></ul>
+<ul><li><strong>test:scripts 2 个失败为预存债务，非本轮引入</strong>（本轮未改 core/scripts/tests/ 任何文件）：<ul><li><code>coverage-gate.test.js:15</code>：期望 threshold=60，实际 <code>undefined</code>（coverage-gate 配置 fixture 漂移）；</li><li><code>provider-contract.test.js:14</code>：期望 18 个 generate exporter，实际发现 19 个（fixture 漂移）。</li></ul></li><li>后端 jest 全量仍 OOM（预存），本轮未触及 §一 465 桶；80% 总目标未达成，</li></ul>
 <p>下一轮优先目标：khyquant <code>requestInterceptor.js</code> + <code>sandboxExecute.js</code>。</p>
 <h2 id="十-夜班组值回收记录-2026-09-18-第五轮">十、夜班组值回收记录（2026-09-18 第五轮）<a class="anchor" href="#十-夜班组值回收记录-2026-09-18-第五轮" aria-label="锚点">#</a></h2>
 <blockquote><p>本轮主攻 khyquant 前端 5 个弱覆盖模块，全部新增测试全绿且 eslint/agent-rules 零告警；未改任何产品代码：</p></blockquote>
@@ -139,7 +140,7 @@ node node_modules/jest/bin/jest.js --listTests</code></pre>
 <p>锁 <code>src/composables/useDashboardLanAccess.js</code>（LAN URL 规则 IP:8080 vs 域名、<br>  toggleQrCode + generateQrCode 短路、copyLanUrl 剪贴板成功/降级 execCommand）。<br>  技巧：jsdom 未实现 <code>document.execCommand</code>，<code>vi.spyOn</code> 会抛 &quot;does not exist&quot;，<br>  须直接赋值 <code>document.execCommand = vi.fn(() =&gt; true)</code>。</p>
 <ul><li>回归：khyquant 前端 37 文件 / 438 全绿（语句覆盖 17.28% → <strong>18.52%</strong>，分支 81.64%）；</li></ul>
 <p>ai-frontend 43 文件 / 544 全绿；Python 187 全绿；<code>check-agent-rules.js</code> 5 个新增文件零违规；<br>  <code>khy doctor</code> 36 通过 / 5 警告（均为预存环境项）。</p>
-<ul><li><strong>test:scripts 3 个失败为预存债务，非本轮引入</strong>（本轮未改 scripts/tests/ 任何文件）：<ul><li><code>coverage-gate.test.js:15</code> 与 <code>provider-contract.test.js:14</code>：09-16 已登记的 fixture 漂移；</li><li><code>externalRules.test.js:139</code>（<strong>新增登记</strong>）：断言 <code>ARCH-068 是已知的外部规则</code> 失败——</li></ul></li></ul>
+<ul><li><strong>test:scripts 3 个失败为预存债务，非本轮引入</strong>（本轮未改 core/scripts/tests/ 任何文件）：<ul><li><code>coverage-gate.test.js:15</code> 与 <code>provider-contract.test.js:14</code>：09-16 已登记的 fixture 漂移；</li><li><code>externalRules.test.js:139</code>（<strong>新增登记</strong>）：断言 <code>ARCH-068 是已知的外部规则</code> 失败——</li></ul></li></ul>
 <p>09-16 该用例通过，09-16→09-18 间工作树大规模 churn（3500+ 文件修改）改了外部规则表<br>    导致漂移，需对齐期望值（根因待人工核对 RULES-REGISTRY 中 ARCH-068 条目）。</p>
 <ul><li>80% 总目标未达成（khyquant 18.52%），下一轮优先目标：</li></ul>
 <p>khyquant <code>useDashboardHandover</code> SSE 状态机（挂载级）+ <code>simpleTradingMarketData.js</code>；<br>  后端继续挑 <code>services/</code> 零依赖叶子模块（node:test）。</p>
@@ -172,7 +173,7 @@ node node_modules/jest/bin/jest.js --listTests</code></pre>
 <blockquote><p>⚠ <strong>为什么当时敢换</strong>：判据从「距离代理」换成「结构事实」，<strong>表达的是同一条意图</strong><br>（调用点在 move 分支体内），且<strong>只增不减</strong>；并用上表的端到端变异对照逐条证明<br>它仍能抓住原缺陷、且比旧判据多抓两类变异。<br>换判据后<strong>必须</strong>做这个变异对照 —— 否则就只是「把守卫改绿」而已。</p></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/05_TEST_测试/tests-debt/00_INDEX_tests-debt-总目录.html"><div class="dir">← 上一篇</div><div class="ttl">tests-debt</div></a><span></span></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

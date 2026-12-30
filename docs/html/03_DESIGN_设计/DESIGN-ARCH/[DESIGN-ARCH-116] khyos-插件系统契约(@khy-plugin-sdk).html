@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-116] khyos-插件系统契约(@khy-plugin-sdk).md -->
 <title>[DESIGN-ARCH-116] khyos 插件系统契约（@khy/plugin-sdk） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -38,7 +39,7 @@
 <p>无 schema 常量，「哪条源是惰性、哪条是即时」无法被测试钉死。</p>
 <p>补 <code>@khy/plugin-sdk</code> 即把<strong>契约真源</strong>独立出来，让 ② 与 ③ 各就各位：<br>CC 侧继续「发现/安装」，khyos 侧「运行/校验」。</p>
 <h2 id="2-落地件">2. 落地件<a class="anchor" href="#2-落地件" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>项</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>包</td><td><code>platform/packages/plugin-sdk/</code>（<code>@khy/plugin-sdk</code>，G2 v1.6.5）</td><td>与 <code>@khy/shared</code> 同版本轨道</td></tr><tr><td>入口</td><td><code>platform/packages/plugin-sdk/index.js</code></td><td>零依赖、require 时零副作用</td></tr><tr><td>测试</td><td><code>services/backend/tests/plugin-sdk.test.js</code>（26 条全绿）</td><td>标准本体</td></tr><tr><td>wire</td><td><code>services/backend/src/plugin-loader/index.js</code></td><td><code>require('@khy/plugin-sdk')</code> 成功即用，缺包回退内置校验器（逐字节一致）</td></tr><tr><td>版本轨道</td><td><code>scripts/ci/check-version-sync.js</code> G2 组 9 源→10 源</td><td>加 <code>platform/packages/plugin-sdk/package.json</code></td></tr><tr><td>workspace</td><td><code>pnpm-workspace.yaml</code></td><td>packages + <code>khy-os-backend&gt;@khy/plugin-sdk: workspace:*</code> override</td></tr></tbody></table>
+<table><thead><tr><th>项</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>包</td><td><code>platform/packages/plugin-sdk/</code>（<code>@khy/plugin-sdk</code>，G2 v1.6.5）</td><td>与 <code>@khy/shared</code> 同版本轨道</td></tr><tr><td>入口</td><td><code>platform/packages/plugin-sdk/index.js</code></td><td>零依赖、require 时零副作用</td></tr><tr><td>测试</td><td><code>services/backend/tests/plugin-sdk.test.js</code>（26 条全绿）</td><td>标准本体</td></tr><tr><td>wire</td><td><code>services/backend/src/plugin-loader/index.js</code></td><td><code>require('@khy/plugin-sdk')</code> 成功即用，缺包回退内置校验器（逐字节一致）</td></tr><tr><td>版本轨道</td><td><code>core/scripts/ci/check-version-sync.js</code> G2 组 9 源→10 源</td><td>加 <code>platform/packages/plugin-sdk/package.json</code></td></tr><tr><td>workspace</td><td><code>pnpm-workspace.yaml</code></td><td>packages + <code>khy-os-backend&gt;@khy/plugin-sdk: workspace:*</code> override</td></tr></tbody></table>
 <h2 id="3-sdk-导出-契约真源">3. SDK 导出（契约真源）<a class="anchor" href="#3-sdk-导出-契约真源" aria-label="锚点">#</a></h2>
 <p><code>@khy/plugin-sdk</code> 导出 6 个成员：</p>
 <table><thead><tr><th>导出</th><th>类型</th><th>作用</th></tr></thead><tbody><tr><td><code>validateManifest(m)</code></td><td>函数</td><td>manifest 校验真源：4 必填字段，返回 <code>{ valid, errors }</code></td></tr><tr><td><code>MANIFEST_FIELDS</code></td><td>常量数组</td><td>4 必填字段（<code>name</code>/<code>namespace</code>/<code>engines.khy</code>/<code>main</code>）+ 各自 error 文案</td></tr><tr><td><code>SOURCES</code></td><td>常量数组</td><td>发现源 6 路 schema：<code>{ source, eager, notes }</code></td></tr><tr><td><code>SOURCE_ORDER</code></td><td>常量数组</td><td>6 路优先级序（高→低）</td></tr><tr><td><code>PERMISSIONS</code></td><td>常量数组</td><td>权限键（<code>network</code>/<code>fs</code>/<code>shell</code>/<code>http</code>）</td></tr><tr><td><code>defineKhyPlugin(def)</code></td><td>工厂</td><td>补 no-op 生命周期，作者只实现自己用到的钩子</td></tr></tbody></table>
@@ -67,7 +68,7 @@
 <p>版本门控、校验。</p>
 <p>二者并行、互不替代。本契约只钉死自有侧的标准，不触碰 CC 桥。</p>
 <h2 id="6-校验">6. 校验<a class="anchor" href="#6-校验" aria-label="锚点">#</a></h2>
-<ul><li><code>node services/backend/node_modules/jest/bin/jest.js tests/plugin-sdk.test.js</code> — 26 条全绿</li><li><code>node scripts/ci/check-version-sync.js</code> — G2 10 源全绿（EXIT=0）</li><li><code>node scripts/ci/check-agent-rules.js --changed</code> — EXIT=0</li><li>8 个 plugin 相关套件（plugin-sdk / plugin-system / pluginContribResolver /</li></ul>
+<ul><li><code>node services/backend/node_modules/jest/bin/jest.js tests/plugin-sdk.test.js</code> — 26 条全绿</li><li><code>node core/scripts/ci/check-version-sync.js</code> — G2 10 源全绿（EXIT=0）</li><li><code>node core/scripts/ci/check-agent-rules.js --changed</code> — EXIT=0</li><li>8 个 plugin 相关套件（plugin-sdk / plugin-system / pluginContribResolver /</li></ul>
 <p>pluginInvoker / pluginToolBridge / cli-plugins / pluginChain / pluginDoctorPort）全绿</p>
 <blockquote><p>本文件为 <code>.md</code>，按仓库 FILE-FORMAT-PROTOCOL 同步生成 <code>.html</code>（<code>npm run docs:build</code>）。</p></blockquote>
 <h2 id="6-hooks-配置层契约-khy-hooks-json-姊妹篇">6. Hooks 配置层契约（.khy/hooks.json）—— 姊妹篇<a class="anchor" href="#6-hooks-配置层契约-khy-hooks-json-姊妹篇" aria-label="锚点">#</a></h2>
@@ -87,9 +88,9 @@
 <pre><code class="language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;hooks&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
-    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PreToolUse&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;command&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;node \&quot;scripts/security/guardDangerousCommand.js\&quot;&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PreToolUse&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;command&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;node \&quot;core/scripts/security/guardDangerousCommand.js\&quot;&quot;</span><span class="hljs-punctuation">,</span>
       <span class="hljs-attr">&quot;timeout&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5000</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;khy:DangerousCommandGuard&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PreToolUse&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;command&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;node \&quot;scripts/security/detectFileLeak.js\&quot;&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PreToolUse&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;command&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;node \&quot;core/scripts/security/detectFileLeak.js\&quot;&quot;</span><span class="hljs-punctuation">,</span>
       <span class="hljs-attr">&quot;timeout&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5000</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">20</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;khy:SecretLeakGuard&quot;</span> <span class="hljs-punctuation">}</span>
   <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;disabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">]</span>
@@ -102,10 +103,10 @@
 <h3 id="6-5-校验">6.5 校验<a class="anchor" href="#6-5-校验" aria-label="锚点">#</a></h3>
 <ul><li><code>node services/backend/node_modules/jest/bin/jest.js tests/hooksConfig.test.js</code> — 17 条全绿</li><li>6 个 hooks 相关套件（hooksConfig / hook-lifecycle / hookContribSeams /</li></ul>
 <p>hookApprovableMetadata / hookFaultIsolation / hookTelemetry）全绿（63 条）</p>
-<ul><li><code>node scripts/ci/check-agent-rules.js --changed</code> — EXIT=0</li></ul>
+<ul><li><code>node core/scripts/ci/check-agent-rules.js --changed</code> — EXIT=0</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-115] TUI 启动板块设计.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-115] TUI 启动板块设计</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-117] khy-多端入口矩阵.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-117] khy 多端入口矩阵</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

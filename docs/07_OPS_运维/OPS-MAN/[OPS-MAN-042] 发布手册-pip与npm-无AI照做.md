@@ -2,7 +2,7 @@
 
 > 目的：把"发布一个新版本"变成**照抄命令**就能完成的机械流程，不依赖 AI、不依赖记忆。
 > 适用：把 `khy-os` 发到 PyPI、把 `@khy-os/khy-os` 发到 npm。
-> 单一真源脚本：`scripts/release/publish-dual.sh`（双渠道、审计门禁、可打 tag）。
+> 单一真源脚本：`core/scripts/release/publish-dual.sh`（双渠道、审计门禁、可打 tag）。
 
 ---
 
@@ -11,10 +11,10 @@
 **正常情况下，你只需要跑一条命令：**
 
 ```bash
-bash scripts/release/publish-dual.sh <新版本号> --tag --push -y
+bash core/scripts/release/publish-dual.sh <新版本号> --tag --push -y
 ```
 
-例：发 0.1.126 → `bash scripts/release/publish-dual.sh 0.1.126 --tag --push -y`
+例：发 0.1.126 → `bash core/scripts/release/publish-dual.sh 0.1.126 --tag --push -y`
 
 这条命令会：①把版本号同步进 4 个文件 → ②pip 干净构建+纯净度审计 → ③npm 组装+审计 → ④两边都审计通过后才上传（pip 走 twine，npm 走 npm publish）→ ⑤提交版本号改动 + 打 `v<版本>` 标签并推送远端。
 
@@ -60,7 +60,7 @@ bash scripts/release/publish-dual.sh <新版本号> --tag --push -y
 | `pyproject.toml` `[project] version` | **pip 构建的真源**（wheel/sdist 的版本由它决定） |
 | `platform/khy_platform/__init__.py` | 运行时 `__version__`——其实是 `_detect_version()` 动态读取（先读已安装元数据，再回退读最近的 `pyproject.toml`），**没有硬编码常量**，所以只要 pyproject 对了它就对 |
 | `packaging/npm/package.json` `version` | npm 渠道 `@khy-os/khy-os` 的版本 |
-| `runtime/node/backend/package.json` `version` | `khy --version` 报告的版本 |
+| `core/runtime/node/backend/package.json` `version` | `khy --version` 报告的版本 |
 
 > 校验：仓库里有 `npm run check:version-sync` 检查这几处是否一致；CI 发布前会自动跑。
 
@@ -74,10 +74,10 @@ bash scripts/release/publish-dual.sh <新版本号> --tag --push -y
 git status
 
 # 2) 先彩排（不上传）
-bash scripts/release/publish-dual.sh 0.1.126 --dry-run
+bash core/scripts/release/publish-dual.sh 0.1.126 --dry-run
 
 # 3) 彩排全绿后，真发 + 打 tag + 推送
-bash scripts/release/publish-dual.sh 0.1.126 --tag --push -y
+bash core/scripts/release/publish-dual.sh 0.1.126 --tag --push -y
 ```
 
 ### 脚本选项速查
@@ -105,7 +105,7 @@ bash scripts/release/publish-dual.sh 0.1.126 --tag --push -y
 
 ```bash
 # 第 1 步：构建 + 纯净度审计（只构建审计，不上传）
-bash scripts/release/build-and-audit-pip-purity.sh --no-isolation
+bash core/scripts/release/build-and-audit-pip-purity.sh --no-isolation
 #   产物落在 dist/ ：khy_os-<版本>-py3-none-any.whl 和 khy_os-<版本>.tar.gz
 #   审计行打印 “PURE” 即干净
 
@@ -161,17 +161,17 @@ pip install khy-os==0.1.126     # 能装上即真上线
 | `twine upload` 报 400 文件已存在 | 该版本号已发过，PyPI 不允许覆盖；**版本号 +1 重发** |
 | 构建依赖装不上 / 离线 | 加 `--no-isolation` 用本地已装依赖构建 |
 | npm 预检失败 `npm whoami` | 没登录；`npm login`，或只发 pip 加 `--skip-npm` |
-| 审计 FAIL 提到 `.iso`/`node_modules` | 包里混进了不该有的产物；别强发，先查 `MANIFEST.in`（用 `python scripts/release/render_manifest.py` 重生，**勿手改**） |
-| `khy --version` 和 PyPI 版本对不上 | `runtime/node/backend/package.json` 没同步；用脚本发布会自动同步，手动法要记得改 |
+| 审计 FAIL 提到 `.iso`/`node_modules` | 包里混进了不该有的产物；别强发，先查 `MANIFEST.in`（用 `python core/scripts/release/render_manifest.py` 重生，**勿手改**） |
+| `khy --version` 和 PyPI 版本对不上 | `core/runtime/node/backend/package.json` 没同步；用脚本发布会自动同步，手动法要记得改 |
 
 ---
 
 ## 8. 相关文件索引
 
-- 发布脚本（双渠道，单一真源）：`scripts/release/publish-dual.sh`
-- pip 构建+审计（手动法第 1 步）：`scripts/release/build-and-audit-pip-purity.sh`
-- MANIFEST 重生（确定性，勿手改）：`scripts/release/render_manifest.py`
-- 打包规则真源：`scripts/release/pip_packaging_rules.py`
+- 发布脚本（双渠道，单一真源）：`core/scripts/release/publish-dual.sh`
+- pip 构建+审计（手动法第 1 步）：`core/scripts/release/build-and-audit-pip-purity.sh`
+- MANIFEST 重生（确定性，勿手改）：`core/scripts/release/render_manifest.py`
+- 打包规则真源：`core/scripts/release/pip_packaging_rules.py`
 - 版本一致性校验：`npm run check:version-sync`
 - CI 发布工作流：`.github/workflows/release.yml`
 - 安装布局参考：`[OPS-MAN-022] pip-安装布局参考.md`

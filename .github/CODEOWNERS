@@ -4,8 +4,8 @@
 # In CODEOWNERS, the first matching pattern takes precedence.
 
 # 面向小白概念文档 + 修仙学 AI 故事内容（作者向房屋风格 + 单人维护体检）
-scripts/docs/check_beginner_docs.js @beginner-docs-content
-scripts/docs/check_beginner_docs.test.js @beginner-docs-content
+core/scripts/docs/check_beginner_docs.js @beginner-docs-content
+core/scripts/docs/check_beginner_docs.test.js @beginner-docs-content
 docs/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.md @beginner-docs-content
 docs/09_STORY_修仙学AI/00_INDEX_修仙学AI-总目录.md @beginner-docs-content
 
@@ -94,12 +94,12 @@ services/backend/tests/publish.dbPreflight.test.js @workspace-publish-verify
 # Maintenance Safety and Rule Gates
 AGENTS.md @maintenance-safety
 .github/CONTRIBUTING.md @maintenance-safety
-scripts/check-agent-rules.js @maintenance-safety
-scripts/check-change-safety.js @maintenance-safety
-scripts/install-git-hooks.js @maintenance-safety
-scripts/ci/check-version-sync.js @maintenance-safety
-scripts/ci/check-node-syntax.js @maintenance-safety
-scripts/ci/check-python-syntax.py @maintenance-safety
+core/scripts/check-agent-rules.js @maintenance-safety
+core/scripts/check-change-safety.js @maintenance-safety
+core/scripts/install-git-hooks.js @maintenance-safety
+core/scripts/ci/check-version-sync.js @maintenance-safety
+core/scripts/ci/check-node-syntax.js @maintenance-safety
+core/scripts/ci/check-python-syntax.py @maintenance-safety
 docs/_维护者/维护映射表.json @maintenance-safety
 
 # Release and Rollback
@@ -107,8 +107,8 @@ maintenance/stable-release.json @release-rollback
 maintenance/lib/ops.js @release-rollback
 maintenance/lib/ops-lib.js @release-rollback
 services/backend/src/cli/handlers/publish.js @release-rollback
-scripts/release/build-and-audit-pip-purity.sh @release-rollback
-scripts/ci/check-version-sync.js @release-rollback
+core/scripts/release/build-and-audit-pip-purity.sh @release-rollback
+core/scripts/ci/check-version-sync.js @release-rollback
 maintenance/tests/ops-lib.test.js @release-rollback
 
 # Build Best Environment (Self-check / Repair / Probes)
@@ -125,50 +125,50 @@ services/backend/tests/services/envRepair.test.js @env-optimize
 services/backend/tests/services/envPlatform.test.js @env-optimize
 
 # Evolution Prompt Playbook (1000 preset prompts)
-scripts/docs/gen-evolution-prompts.js @evolution-prompts
-scripts/tests/gen-evolution-prompts.test.js @evolution-prompts
+core/scripts/docs/gen-evolution-prompts.js @evolution-prompts
+core/scripts/tests/gen-evolution-prompts.test.js @evolution-prompts
 docs/_维护者/维护映射表.json @evolution-prompts
 
 # Symptom Triage (route a symptom to its subsystem)
-scripts/lib/maintainerTriage.js @triage
-scripts/triage.js @triage
-scripts/tests/maintainerTriage.test.js @triage
+core/scripts/lib/maintainerTriage.js @triage
+core/scripts/triage.js @triage
+core/scripts/tests/maintainerTriage.test.js @triage
 docs/_维护者/维护映射表.json @triage
 
 # Off-machine Restore Readiness
-scripts/lib/restoreReadiness.js @restore-readiness
-scripts/restore-check.js @restore-readiness
-scripts/tests/restoreReadiness.test.js @restore-readiness
+core/scripts/lib/restoreReadiness.js @restore-readiness
+core/scripts/restore-check.js @restore-readiness
+core/scripts/tests/restoreReadiness.test.js @restore-readiness
 
 # Installed-copy Integrity
-scripts/lib/installIntegrity.js @install-integrity
-scripts/verify-install.js @install-integrity
-scripts/tests/installIntegrity.test.js @install-integrity
+core/scripts/lib/installIntegrity.js @install-integrity
+core/scripts/verify-install.js @install-integrity
+core/scripts/tests/installIntegrity.test.js @install-integrity
 
 # First-run Hydration Health
-scripts/lib/hydrationHealth.js @hydration-health
-scripts/hydration-doctor.js @hydration-health
-scripts/tests/hydrationHealth.test.js @hydration-health
+core/scripts/lib/hydrationHealth.js @hydration-health
+core/scripts/hydration-doctor.js @hydration-health
+core/scripts/tests/hydrationHealth.test.js @hydration-health
 
 # Agent Restore Plan Synthesizer
-scripts/lib/agentRestorePlan.js @agent-restore-plan
-scripts/restore-plan.js @agent-restore-plan
-scripts/tests/agentRestorePlan.test.js @agent-restore-plan
+core/scripts/lib/agentRestorePlan.js @agent-restore-plan
+core/scripts/restore-plan.js @agent-restore-plan
+core/scripts/tests/agentRestorePlan.test.js @agent-restore-plan
 
 # Cross-mirror Restore Conflict Detector
-scripts/lib/restoreConflictDetector.js @restore-conflict-detector
-scripts/restore-conflicts.js @restore-conflict-detector
-scripts/tests/restoreConflictDetector.test.js @restore-conflict-detector
+core/scripts/lib/restoreConflictDetector.js @restore-conflict-detector
+core/scripts/restore-conflicts.js @restore-conflict-detector
+core/scripts/tests/restoreConflictDetector.test.js @restore-conflict-detector
 
 # Cross-mirror Restore Conflict Resolver
-scripts/lib/restoreConflictResolver.js @restore-conflict-resolver
-scripts/restore-resolve.js @restore-conflict-resolver
-scripts/tests/restoreConflictResolver.test.js @restore-conflict-resolver
+core/scripts/lib/restoreConflictResolver.js @restore-conflict-resolver
+core/scripts/restore-resolve.js @restore-conflict-resolver
+core/scripts/tests/restoreConflictResolver.test.js @restore-conflict-resolver
 
 # Off-machine Launch-entry Contract
-scripts/lib/bundleLaunchContract.js @bundle-launch-contract
-scripts/tests/bundleLaunchContract.test.js @bundle-launch-contract
-scripts/release/pip_packaging_rules.py @bundle-launch-contract
+core/scripts/lib/bundleLaunchContract.js @bundle-launch-contract
+core/scripts/tests/bundleLaunchContract.test.js @bundle-launch-contract
+core/scripts/release/pip_packaging_rules.py @bundle-launch-contract
 packaging/npm/scripts/audit-purity.js @bundle-launch-contract
 
 # Proxy Egress Bridge (select node + enable/disable)
@@ -299,9 +299,9 @@ packaging/npm/test/nodeVersionPreflight.test.js @npm-node-preflight
 packaging/npm/bin/khy.js @npm-node-preflight
 
 # Restore Convergence & Loop-Guard Verifier
-scripts/lib/restoreConvergenceVerifier.js @restore-convergence-verifier
-scripts/restore-converge.js @restore-convergence-verifier
-scripts/tests/restoreConvergenceVerifier.test.js @restore-convergence-verifier
+core/scripts/lib/restoreConvergenceVerifier.js @restore-convergence-verifier
+core/scripts/restore-converge.js @restore-convergence-verifier
+core/scripts/tests/restoreConvergenceVerifier.test.js @restore-convergence-verifier
 
 # Dependency-aware WAVE scheduling + fault-aware execution
 services/backend/src/services/orchestrator/dependencyWaveScheduler.js @dependency-wave-scheduler
@@ -321,69 +321,69 @@ services/backend/src/services/orchestrator/mergeRoleAttribution.js @dependency-w
 services/backend/tests/services/orchestrator/mergeRoleAttribution.test.js @dependency-wave-scheduler
 
 # Restore Self-Drive Authorization Gate
-scripts/lib/restoreAutonomyGate.js @restore-autonomy-gate
-scripts/restore-authorize.js @restore-autonomy-gate
-scripts/tests/restoreAutonomyGate.test.js @restore-autonomy-gate
+core/scripts/lib/restoreAutonomyGate.js @restore-autonomy-gate
+core/scripts/restore-authorize.js @restore-autonomy-gate
+core/scripts/tests/restoreAutonomyGate.test.js @restore-autonomy-gate
 
 # Restore Recourse / Actionable Denial
-scripts/lib/restoreRecoursePlan.js @restore-recourse-plan
-scripts/restore-recourse.js @restore-recourse-plan
-scripts/tests/restoreRecoursePlan.test.js @restore-recourse-plan
+core/scripts/lib/restoreRecoursePlan.js @restore-recourse-plan
+core/scripts/restore-recourse.js @restore-recourse-plan
+core/scripts/tests/restoreRecoursePlan.test.js @restore-recourse-plan
 
 # Restore Trace Journal / Durable Agent Memory
-scripts/lib/restoreTraceJournal.js @restore-trace-journal
-scripts/restore-trace.js @restore-trace-journal
-scripts/tests/restoreTraceJournal.test.js @restore-trace-journal
+core/scripts/lib/restoreTraceJournal.js @restore-trace-journal
+core/scripts/restore-trace.js @restore-trace-journal
+core/scripts/tests/restoreTraceJournal.test.js @restore-trace-journal
 
 # Restore Strategy Ledger / Cross-Session Learning
-scripts/lib/restoreStrategyLedger.js @restore-strategy-ledger
-scripts/restore-ledger.js @restore-strategy-ledger
-scripts/tests/restoreStrategyLedger.test.js @restore-strategy-ledger
+core/scripts/lib/restoreStrategyLedger.js @restore-strategy-ledger
+core/scripts/restore-ledger.js @restore-strategy-ledger
+core/scripts/tests/restoreStrategyLedger.test.js @restore-strategy-ledger
 
 # Restore Skip Applier / Apply Cross-Session Learning
-scripts/lib/restoreSkipApplier.js @restore-skip-applier
-scripts/restore-apply.js @restore-skip-applier
-scripts/tests/restoreSkipApplier.test.js @restore-skip-applier
+core/scripts/lib/restoreSkipApplier.js @restore-skip-applier
+core/scripts/restore-apply.js @restore-skip-applier
+core/scripts/tests/restoreSkipApplier.test.js @restore-skip-applier
 
 # Restore Navigator / Single Next-Action
-scripts/lib/restoreNavigator.js @restore-navigator
-scripts/restore-navigate.js @restore-navigator
-scripts/tests/restoreNavigator.test.js @restore-navigator
+core/scripts/lib/restoreNavigator.js @restore-navigator
+core/scripts/restore-navigate.js @restore-navigator
+core/scripts/tests/restoreNavigator.test.js @restore-navigator
 
 # Restore Extraction-Completeness Verifier
-scripts/lib/restoreCompletenessVerifier.js @restore-completeness-verifier
-scripts/restore-verify-complete.js @restore-completeness-verifier
-scripts/tests/restoreCompletenessVerifier.test.js @restore-completeness-verifier
+core/scripts/lib/restoreCompletenessVerifier.js @restore-completeness-verifier
+core/scripts/restore-verify-complete.js @restore-completeness-verifier
+core/scripts/tests/restoreCompletenessVerifier.test.js @restore-completeness-verifier
 
 # Restore Snapshot-Format Compatibility Gate
-scripts/lib/snapshotFormatCompat.js @snapshot-format-compat
-scripts/restore-check-format.js @snapshot-format-compat
-scripts/tests/snapshotFormatCompat.test.js @snapshot-format-compat
+core/scripts/lib/snapshotFormatCompat.js @snapshot-format-compat
+core/scripts/restore-check-format.js @snapshot-format-compat
+core/scripts/tests/snapshotFormatCompat.test.js @snapshot-format-compat
 
 # Restore Provenance Reconciler
-scripts/lib/restoreProvenance.js @restore-provenance
-scripts/restore-provenance.js @restore-provenance
-scripts/tests/restoreProvenance.test.js @restore-provenance
+core/scripts/lib/restoreProvenance.js @restore-provenance
+core/scripts/restore-provenance.js @restore-provenance
+core/scripts/tests/restoreProvenance.test.js @restore-provenance
 
 # Restore Archive-Extract Compatibility Gate
-scripts/lib/archiveExtractCompat.js @archive-extract-compat
-scripts/restore-check-archive.js @archive-extract-compat
-scripts/tests/archiveExtractCompat.test.js @archive-extract-compat
+core/scripts/lib/archiveExtractCompat.js @archive-extract-compat
+core/scripts/restore-check-archive.js @archive-extract-compat
+core/scripts/tests/archiveExtractCompat.test.js @archive-extract-compat
 
 # Restore Crypto-Suite Performability Gate
-scripts/lib/cryptoSuiteCompat.js @crypto-suite-compat
-scripts/restore-check-crypto.js @crypto-suite-compat
-scripts/tests/cryptoSuiteCompat.test.js @crypto-suite-compat
+core/scripts/lib/cryptoSuiteCompat.js @crypto-suite-compat
+core/scripts/restore-check-crypto.js @crypto-suite-compat
+core/scripts/tests/cryptoSuiteCompat.test.js @crypto-suite-compat
 
 # Restore Field Effect Probe / Jacobian Lens
-scripts/lib/restoreEffectProbe.js @restore-effect-probe
-scripts/restore-effect-probe.js @restore-effect-probe
-scripts/tests/restoreEffectProbe.test.js @restore-effect-probe
+core/scripts/lib/restoreEffectProbe.js @restore-effect-probe
+core/scripts/restore-effect-probe.js @restore-effect-probe
+core/scripts/tests/restoreEffectProbe.test.js @restore-effect-probe
 
 # Restore Field-Consumer Attribution Probe / Label Preservation
-scripts/lib/restoreFieldAttribution.js @restore-field-attribution
-scripts/restore-field-attribution.js @restore-field-attribution
-scripts/tests/restoreFieldAttribution.test.js @restore-field-attribution
+core/scripts/lib/restoreFieldAttribution.js @restore-field-attribution
+core/scripts/restore-field-attribution.js @restore-field-attribution
+core/scripts/tests/restoreFieldAttribution.test.js @restore-field-attribution
 
 # Restore Completeness Reconciliation -- RUNTIME wiring
 services/backend/src/services/restoreCompletenessCheck.js @restore-completeness-check
@@ -445,9 +445,9 @@ services/backend/tests/tools/filePreReadHangGuard.test.js @file-preread-hang-gua
 services/backend/src/tools/unpackTool.js @file-preread-hang-guard
 
 # Multi-Model-Type Provider Config Reconciler
-scripts/lib/modelTypeProviderPlan.js @model-type-provider-plan
-scripts/model-type-providers.js @model-type-provider-plan
-scripts/tests/modelTypeProviderPlan.test.js @model-type-provider-plan
+core/scripts/lib/modelTypeProviderPlan.js @model-type-provider-plan
+core/scripts/model-type-providers.js @model-type-provider-plan
+core/scripts/tests/modelTypeProviderPlan.test.js @model-type-provider-plan
 
 # 卡住任务的强制结束会话逃生舱
 services/backend/src/cli/repl/busyInterruptEscalation.js @busy-interrupt-escalation
@@ -637,11 +637,11 @@ services/backend/tests/gateway/ocrRescueStatusNoticeRealImage.test.js @ocr-rescu
 
 # CI Duplicate-code Detection Gate + Shared OCR-gateway Test Harness
 services/backend/tests/gateway/_ocrGatewayHarness.js @ci-duplication-guard
-scripts/lib/duplicationGuard.js @ci-duplication-guard
-scripts/check-duplication.js @ci-duplication-guard
-scripts/ci/duplication-baseline.json @ci-duplication-guard
-scripts/tests/duplicationGuard.test.js @ci-duplication-guard
-scripts/tests/check-duplication.test.js @ci-duplication-guard
+core/scripts/lib/duplicationGuard.js @ci-duplication-guard
+core/scripts/check-duplication.js @ci-duplication-guard
+core/scripts/ci/duplication-baseline.json @ci-duplication-guard
+core/scripts/tests/duplicationGuard.test.js @ci-duplication-guard
+core/scripts/tests/check-duplication.test.js @ci-duplication-guard
 
 # Text-only-model Image OCR Fallback -- DETERMINISTIC live-STATUS at PREP-time sites
 services/backend/src/services/gateway/ocrRescueStatusNotice.js @ocr-rescue-status-prep
@@ -739,15 +739,15 @@ services/backend/tests/actionContractVerifier.test.js @action-contract-verifier-
 services/backend/src/services/flagRegistry.js @action-contract-verifier-ci-guard
 
 # 离线文档站生成器
-scripts/docs/build_docs_site.js @docs-site-generator
-scripts/docs/verify_docs_site.js @docs-site-generator
-scripts/docs/build_docs_site.test.js @docs-site-generator
-scripts/docs/lint_docs_widgets.js @docs-site-generator
-scripts/docs/lint_docs_widgets.test.js @docs-site-generator
+core/scripts/docs/build_docs_site.js @docs-site-generator
+core/scripts/docs/verify_docs_site.js @docs-site-generator
+core/scripts/docs/build_docs_site.test.js @docs-site-generator
+core/scripts/docs/lint_docs_widgets.js @docs-site-generator
+core/scripts/docs/lint_docs_widgets.test.js @docs-site-generator
 docs/_assets/docs-site.css @docs-site-generator
 docs/_assets/docs-site.js @docs-site-generator
 docs/_assets/nav-data.js @docs-site-generator
-scripts/release/docs_bundle_regen.py @docs-site-generator
+core/scripts/release/docs_bundle_regen.py @docs-site-generator
 platform/khy_platform/docs_site.py @docs-site-generator
 setup.py @docs-site-generator
 tests/unit/test_docs_site_build.py @docs-site-generator

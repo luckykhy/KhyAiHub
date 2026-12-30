@@ -5,9 +5,9 @@
 > 本文档是**落地后的形式化规格**：「系统现在是什么数学对象、每个构件满足什么性质、
 > 哪条测试证明了哪条性质、性质对应哪段代码」。不讲动机、不复述背景。
 > 上位文档为 `[DESIGN-ARCH-190]`（额度/成本域的缺陷台账）；本文只陈述**已在代码中成立**的结构。
-> 代码锚点根目录为 `runtime/node/backend/src/services/`（下称 `services/`）；
-> 另一条数据平面的锚点根目录为 `runtime/node/ai-backend/src/services/`（下称 `ai-backend/`）；
-> 配置锚点根目录为 `runtime/node/backend/config/`（下称 `backend-config/`）。
+> 代码锚点根目录为 `core/runtime/node/backend/src/services/`（下称 `services/`）；
+> 另一条数据平面的锚点根目录为 `core/runtime/node/ai-backend/src/services/`（下称 `ai-backend/`）；
+> 配置锚点根目录为 `core/runtime/node/backend/config/`（下称 `backend-config/`）。
 > 命题编号统一为 `003.x`。
 >
 > **本轮修订纪律**：凡证明不成立、锚点不存在、或公式在代码中无载体的，一律「改对」或
@@ -273,7 +273,7 @@ $B_{\$}<0$ 表示退款超额，属欠债，在任何花费之前即拦截（`sc
 `getMonthUsage`（`:301-312`）把两份相加后判定 ⇒ 同一月度配额跨双平面生效且无丢失更新。
 **测试**：`:200` 的 `usage merges across planes: peer (ai-backend) + own gateway metering`。
 
-**测试锚点.** `runtime/node/backend/tests/gateway/customerQuotaEnforcer.test.js`（15 条，命题分散在各条内）：
+**测试锚点.** `core/runtime/node/backend/tests/gateway/customerQuotaEnforcer.test.js`（15 条，命题分散在各条内）：
 `:80` 守 003.3；`:105`/`:122`/`:138` 三条 `monthly … exceeded → 429` 各守一档阈值；
 `:153` 的 `month rollover: …` 守 003.2 的月段独立；`:167` 守部分和累加；`:200` 守 003.8；
 `:218` 守 003.4 的形状；`:232` 守 003.3 的负值路径；`:93` 守启用位这一独立门；
@@ -732,7 +732,7 @@ $\le now-w$ 的过期成员（`:21`），即离开窗口者。$\mathrm{retryAfte
 **不变量 / 复杂度.** Lua 单脚本原子 ⇒ 无 check-then-act 竞态；Redis 路径每请求 $O(\log n)$（ZSET 操作）。
 内存路径 `shift()` 是 $O(n)$ 每次弹出、单次 consume 最坏 $O(M)$。
 
-**测试锚点. 无。** 本轮 Glob `runtime/node/backend/**/redisRateLimiter.test.js` 零命中，
+**测试锚点. 无。** 本轮 Glob `core/runtime/node/backend/**/redisRateLimiter.test.js` 零命中，
 故命题 003.21 的原子性、降级同构性与 `retryAfter` 非负性**均无测试锚点**（已登记于 §13 第二档）。
 
 **接入点.** `services/gateway/redisRateLimiter.js :: createRedisRateLimiter / SLIDING_WINDOW_LUA /

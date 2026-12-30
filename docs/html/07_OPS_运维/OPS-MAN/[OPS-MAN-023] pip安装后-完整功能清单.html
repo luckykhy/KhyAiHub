@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-023] pip安装后-完整功能清单.md -->
 <title>pip 安装后：开启完整功能清单 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,9 +30,8 @@
 <p>&lt;!-- 文档分类: OPS-MAN-023 | 阶段: 运维 | 原路径: docs/指南/pip安装后-完整功能清单.md --&gt;</p>
 <h1 id="pip-安装后-开启完整功能清单">pip 安装后：开启完整功能清单<a class="anchor" href="#pip-安装后-开启完整功能清单" aria-label="锚点">#</a></h1>
 <blockquote><p>适用对象：通过 <code>pip install khy-os</code> 安装的用户（Windows / macOS / Linux）。</p>
-<p>pip 只装好「Python 启动器」这一层。KHY OS 的核心是 Node.js 后端 + Vue 管理前端 + 多语言工作坊（C 内核 / MoonBit / WASM），完整功能需要再满足几层运行时依赖。本清单按「先验证 → 再配置 → 后使用」的顺序，把所有要做的事一次列清。</p></blockquote>
-<blockquote><p><strong>pip 安装后，先读哪篇？</strong></p>
-<table><thead><tr><th>你的目的</th><th>看这篇</th></tr></thead><tbody><tr><td>第一次装完，想最快跑起来</td><td>[OPS-MAN-027] 快速开始</td></tr><tr><td>想按成长阶梯一步步进阶</td><td>[OPS-MAN-043] 从 0 到高手</td></tr><tr><td><strong>本文</strong></td><td>装完到底能干什么（功能清单速查）</td></tr><tr><td>想按需开启某个具体功能</td><td>[OPS-MAN-024] 按需配置体验</td></tr><tr><td>安装与运行的软硬件门槛</td><td>[OPS-MAN-028] 环境要求</td></tr><tr><td>还原源码树 / 自研内核全功能</td><td>[OPS-MAN-037] 完整还原与全功能开启</td></tr></tbody></table></blockquote>
+<p><strong>这份清单解决一个具体问题</strong>：pip 只装好了「Python 启动器」这一层，而 KHY OS 的核心是 Node.js 后端 + Vue 管理前端 + 多语言工作坊（C 内核 / MoonBit / WASM）。少任何一层，对应的功能就用不了——比如没装 Node 就进不了对话终端，没配 AI 密钥就只能看不能问。本清单按「先验证 → 再配置 → 后使用」的顺序，把所有要做的事一次列清，让你对「我到底能干什么」心里有数。</p></blockquote>
+<blockquote><p><strong>入口在 README「快速开始（一页通）」</strong>——本文是「装完到底能干什么」的逐项清单，<br>按「先验证 → 再配置 → 后使用」一次列清。</p></blockquote>
 <hr>
 <h2 id="0-一句话速通">0. 一句话速通<a class="anchor" href="#0-一句话速通" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">khy preflight     <span class="hljs-comment"># 1) 体检：缺什么、怎么修，一屏看完</span>
@@ -209,7 +209,7 @@ help                 完整命令帮助</code></pre>
 <blockquote><p>标注原则：上面这些<strong>不删除、不隐藏</strong>，只如实说明状态，避免误导。<code>khy deps install</code>（[OPS-MAN-056]）、<code>khy workflow run</code>（[OPS-MAN-057]）等是<strong>真实执行</strong>的命令，不在此列。</p></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-022] pip-安装布局参考.html"><div class="dir">← 上一篇</div><div class="ttl">pip 安装目录结构与源码映射参考</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-024] pip安装后-按需配置体验.html"><div class="dir">下一篇 →</div><div class="ttl">pip 安装后 — 按需配置体验</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

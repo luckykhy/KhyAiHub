@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RESEARCH-015] HQ合并入khyos-可行性调研-2026-09-17.md -->
 <title>khy-os-hq 合并入 khy-os 可行性调研与实施方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -40,7 +41,7 @@
 <hr>
 <h2 id="二-五条硬约束-决定方案取舍">二、五条硬约束（决定方案取舍）<a class="anchor" href="#二-五条硬约束-决定方案取舍" aria-label="锚点">#</a></h2>
 <h3 id="c1-路径自推算-是合并的-阻断性-约束">C1 ● 「路径自推算」是合并的<strong>阻断性</strong>约束<a class="anchor" href="#c1-路径自推算-是合并的-阻断性-约束" aria-label="锚点">#</a></h3>
-<p><code>scripts/hq_common.py:26-29</code>：</p>
+<p><code>core/scripts/hq_common.py:26-29</code>：</p>
 <pre><code class="language-python">SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 HQ_ROOT      = os.path.dirname(SCRIPT_DIR)
 PROJECTS_DIR = os.path.dirname(HQ_ROOT)
@@ -55,11 +56,11 @@ PORTABLE_ROOT= os.path.dirname(PROJECTS_DIR)          <span class="hljs-comment"
 <h3 id="c2-hq-check-py-会把整个-khy-os-当成自己的源码来扫">C2 ● <code>hq_check.py</code> 会把整个 khy-os 当成自己的源码来扫<a class="anchor" href="#c2-hq-check-py-会把整个-khy-os-当成自己的源码来扫" aria-label="锚点">#</a></h3>
 <p><code>iter_files()</code> 只跳过 <code>{.git, node_modules, __pycache__, logs}</code>，<strong>会递归进入同级目录树</strong>。<br>若 HQ 嵌套在 khy-os 内：</p>
 <ul><li>扫描量从 <strong>35 个文件</strong> 暴涨到 <strong>3985 个</strong>（<code>.py/.md/.json/.bat/.ps1</code>）；</li><li><code>check_portability</code> 会对 khy-os 的 <strong>407 个含盘符引用的文件</strong>逐一报 ERROR</li></ul>
-<p>（实测：<code>khy.bat</code>、<code>platform/khy_platform/*.py</code>、<code>scripts/release/*.ps1</code> 等）；</p>
+<p>（实测：<code>khy.bat</code>、<code>platform/khy_platform/*.py</code>、<code>core/scripts/release/*.ps1</code> 等）；</p>
 <ul><li><strong><code>hq_check.py</code> 从此永远不可能全绿 → <code>sync.py</code> 的收工门禁永久卡死 → 自动同步彻底瘫痪。</strong></li></ul>
 <blockquote><p>这条比undefined更致命：C1 让脚本「找不到 khy-os」，C2 让门禁「必然红」。<br>两者叠加 = <strong>双机流水线当场死亡</strong>。</p></blockquote>
 <h3 id="c3-文件命名正面冲突">C3 ● 文件命名正面冲突<a class="anchor" href="#c3-文件命名正面冲突" aria-label="锚点">#</a></h3>
-<p>HQ 与 khy-os 的<strong>根目录都有</strong> <code>README.md</code>、<code>AGENTS.md</code>、<code>CLAUDE.md</code>（实测均存在）。<br>若把 HQ 内容摊平或按原样嵌到可被扫描的位置，会与 khy-os 的<br><code>ROOT_DOC_WHITELIST</code>（<code>scripts/ci/check-repo-layout.js:124</code>）及其<br><code>DESIGN-LAY-005</code> §1.3 根目录白名单<strong>直接冲突</strong>。</p>
+<p>HQ 与 khy-os 的<strong>根目录都有</strong> <code>README.md</code>、<code>AGENTS.md</code>、<code>CLAUDE.md</code>（实测均存在）。<br>若把 HQ 内容摊平或按原样嵌到可被扫描的位置，会与 khy-os 的<br><code>ROOT_DOC_WHITELIST</code>（<code>core/scripts/ci/check-repo-layout.js:124</code>）及其<br><code>DESIGN-LAY-005</code> §1.3 根目录白名单<strong>直接冲突</strong>。</p>
 <h3 id="c4-已有-嵌套仓库导致自动同步瘫痪-的-真实前科">C4 ● 已有「嵌套仓库导致自动同步瘫痪」的<strong>真实前科</strong><a class="anchor" href="#c4-已有-嵌套仓库导致自动同步瘫痪-的-真实前科" aria-label="锚点">#</a></h3>
 <p><code>khy-os/.gitignore:172-180</code> 明文记录了完全相同的故障：</p>
 <blockquote><p><code>tools/deepseek-eyes</code>: originally an <strong>accidental phantom git link</strong> (mode 160000,<br>with no <code>.gitmodules</code> mapping). A nested repo <strong>can't be checked out on clone</strong>,<br>and its local HEAD drifting made <code>git status</code> permanently dirty — which in turn<br><strong>kept the dual-machine autopull <code>--clean-only</code> gate from ever firing<br>(the direct cause of the task loop never closing)</strong>.</p></blockquote>
@@ -96,7 +97,7 @@ PORTABLE_ROOT= os.path.dirname(PROJECTS_DIR)          <span class="hljs-comment"
 <ul><li><strong>工作量</strong>：小（1 篇规范 + 1 个守卫 + 2 处指针）</li><li><strong>风险</strong>：低 —— 完全不触碰 HQ 的路径与同步地基</li><li><strong>判定</strong>：✓ <strong>推荐</strong></li></ul>
 <hr>
 <h2 id="五-推荐执行路径-若采纳方案-c">五、推荐执行路径（若采纳方案 C）<a class="anchor" href="#五-推荐执行路径-若采纳方案-c" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>步骤</th><th>动作</th><th>验收</th></tr></thead><tbody><tr><td>1</td><td>写规范 <code>docs/10_规范/[DESIGN-HQ-001] 指挥部契约与边界.md</code>（含 HQ⇄khy-os 接口、真源分工、降级行为）</td><td>孪生件生成，索引登记</td></tr><tr><td>2</td><td>登记规则 <code>PROCESS-006</code>（HQ 边界）到 <code>RULES-REGISTRY.json</code></td><td><code>check:rules</code> 绿</td></tr><tr><td>3</td><td>写守卫 <code>scripts/ci/check-hq-contract.js</code>（防内嵌 + 探测可用性）</td><td><code>check:wiring</code> 绿，<code>pr-gate.yml</code> 有引用</td></tr><tr><td>4</td><td>khy-os <code>AGENTS.md</code> 自举节补 HQ 契约指针</td><td><code>check:agent-docs</code> 0 error</td></tr><tr><td>5</td><td><strong>可选</strong>：<code>khy hq status</code> 只读视图</td><td>真收益落地</td></tr></tbody></table>
+<table><thead><tr><th>步骤</th><th>动作</th><th>验收</th></tr></thead><tbody><tr><td>1</td><td>写规范 <code>docs/10_规范/[DESIGN-HQ-001] 指挥部契约与边界.md</code>（含 HQ⇄khy-os 接口、真源分工、降级行为）</td><td>孪生件生成，索引登记</td></tr><tr><td>2</td><td>登记规则 <code>PROCESS-006</code>（HQ 边界）到 <code>RULES-REGISTRY.json</code></td><td><code>check:rules</code> 绿</td></tr><tr><td>3</td><td>写守卫 <code>core/scripts/ci/check-hq-contract.js</code>（防内嵌 + 探测可用性）</td><td><code>check:wiring</code> 绿，<code>pr-gate.yml</code> 有引用</td></tr><tr><td>4</td><td>khy-os <code>AGENTS.md</code> 自举节补 HQ 契约指针</td><td><code>check:agent-docs</code> 0 error</td></tr><tr><td>5</td><td><strong>可选</strong>：<code>khy hq status</code> 只读视图</td><td>真收益落地</td></tr></tbody></table>
 <blockquote><p><strong>本次只交付调研与方案。</strong> 任何写入动作（规范/规则/守卫）须你点头后再执行，<br>且按 <code>SOURCING-006</code>「一次提交只做一步」分批。</p></blockquote>
 <hr>
 <h2 id="六-需要你决策的三点">六、需要你决策的三点<a class="anchor" href="#六-需要你决策的三点" aria-label="锚点">#</a></h2>
@@ -109,10 +110,10 @@ PORTABLE_ROOT= os.path.dirname(PROJECTS_DIR)          <span class="hljs-comment"
 <hr>
 <h2 id="附-复现命令-供你自行验证结论">附：复现命令（供你自行验证结论）<a class="anchor" href="#附-复现命令-供你自行验证结论" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash"><span class="hljs-comment"># C1 路径自推算（读 hq_common.py 的 26-29 行与 find_khyos）</span>
-sed -n <span class="hljs-string">&#x27;26,29p;77,91p&#x27;</span> /d/Portable/Projects/khy-os-hq/scripts/hq_common.py
+sed -n <span class="hljs-string">&#x27;26,29p;77,91p&#x27;</span> /d/Portable/Projects/khy-os-hq/core/scripts/hq_common.py
 
 <span class="hljs-comment"># C2 扫描边界（只跳 4 个目录）</span>
-sed -n <span class="hljs-string">&#x27;26,27p;51,58p&#x27;</span> /d/Portable/Projects/khy-os-hq/scripts/hq_check.py
+sed -n <span class="hljs-string">&#x27;26,27p;51,58p&#x27;</span> /d/Portable/Projects/khy-os-hq/core/scripts/hq_check.py
 
 <span class="hljs-comment"># C3 根文件冲突</span>
 <span class="hljs-built_in">ls</span> /d/Portable/Projects/khy-os-hq/*.md; <span class="hljs-built_in">ls</span> /d/Portable/khy-os/{README,AGENTS,CLAUDE}.md
@@ -125,7 +126,7 @@ git -C /d/Portable/Projects/khy-os-hq rev-list --count HEAD   <span class="hljs-
 git -C /d/Portable/khy-os rev-list --count HEAD               <span class="hljs-comment"># 152</span></code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-014] khy-os-四轮对抗式诊断与修复-最终总结.html"><div class="dir">← 上一篇</div><div class="ttl">Khy-OS 四轮对抗式诊断与修复 — 最终总结</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-016] HQ丢弃-多机协作保留-方案-2026-09-17.html"><div class="dir">下一篇 →</div><div class="ttl">丢弃 HQ + 保留多机协作：可行方案（修订版）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

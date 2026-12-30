@@ -1,0 +1,7 @@
+{
+  "$comment": "非敏感默认配置模板。真实 config.json 与密钥 .env 只落在 APP_CONFIG_DIR，绝不入库。",
+  "appEnv": "dev",
+  "logLevel": "info",
+  "strictDataHome": true,
+  "tiers": ["T0-authoritative", "T1-domains", "T2-regenerable", "T3-archives", "T4-transient"]
+}

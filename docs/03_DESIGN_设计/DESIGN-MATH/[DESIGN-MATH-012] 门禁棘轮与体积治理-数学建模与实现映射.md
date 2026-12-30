@@ -6,9 +6,9 @@
 > 哪段代码」，不讲动机、不复述背景。
 >
 > **锚点根**（下文所有相对路径以此为根）：
-> 运行期 `runtime/node/backend/src/services/`；CI 扫描器 `scripts/ci/` 与
-> `runtime/node/backend/scripts/`；遍历预算 `runtime/node/backend/src/tools/`；
-> 测试 `runtime/node/backend/tests/`、`scripts/tests/`，以及与源码同目录的 `*.test.js`。
+> 运行期 `core/runtime/node/backend/src/services/`；CI 扫描器 `core/scripts/ci/` 与
+> `core/scripts/`；遍历预算 `core/runtime/node/backend/src/tools/`；
+> 测试 `core/runtime/node/backend/tests/`、`core/scripts/tests/`，以及与源码同目录的 `*.test.js`。
 >
 > **本文经过一轮对抗式复核并逐条修正。** 所有被驳回的叙述不再出现在正文，集中登记在
 > §10 第四档「不许再写」；所有修正处均以「*旧版抄错处* / *原命题被驳回* / *本条同时撤回*」
@@ -64,12 +64,12 @@ $$
 
 | 构件 | 数学对象 | 核心性质 | 模块 | 测试 |
 |---|---|---|---|---|
-| 逐文件改前→改后棘轮 | $\mathbb N^{k}$ 上的单侧差分算子 $\partial^{+}$ | HARD 指标任何增长即 error；新增文件改比绝对 cap | `scripts/ci/check-file-ratchet.js` | **无测试**（见 §10） |
-| 存量巨石增长棘轮 | 离散导数 $\Delta=\mathrm{loc}-\mathrm{loc}_{B}$ | $\Delta>0$ 即违规（**严格**），按 $\Delta$ 降序 | `backend/scripts/archDebtScan.js` | `tests/scripts/archDebtScan.test.js` (R2b describe) |
-| 新增项判定 | 指纹集差 $\mathcal N=\{c:\varphi(c)\notin\varphi(B)\}$ | $\mathcal N$ 对 $B$ 反变；降债不被惩罚 | `backend/scripts/archDebtScan.js` | `tests/scripts/archDebtScan.test.js` + `cycleDrift.test.js` |
-| 体积预算七条线 | $\mathbb R^{n}$ 里的盒 $\mathcal B$ + 三态锥 | 分量逐条判；hard 零容差 / tolerance 相对 / report 不拦 | `scripts/ci/check-repo-size.js` | `scripts/tests/check-repo-size.test.js` (7) |
-| 依赖体积 | 确定性度量 vs 随机度量的双轨 | 包数硬预算、字节容差 5% | `scripts/ci/check-dependency-size.js` | `scripts/tests/`（未确认直盖 tolerance 语义，见 §10） |
-| 产物路径逐条棘轮 | 父子重叠的深度降序扣减 | 每个字节只归属一条路径（可加守恒） | `scripts/ci/check-repo-size.js` | `scripts/tests/check-repo-size.test.js` |
+| 逐文件改前→改后棘轮 | $\mathbb N^{k}$ 上的单侧差分算子 $\partial^{+}$ | HARD 指标任何增长即 error；新增文件改比绝对 cap | `core/scripts/ci/check-file-ratchet.js` | **无测试**（见 §10） |
+| 存量巨石增长棘轮 | 离散导数 $\Delta=\mathrm{loc}-\mathrm{loc}_{B}$ | $\Delta>0$ 即违规（**严格**），按 $\Delta$ 降序 | `backend/core/scripts/archDebtScan.js` | `tests/core/scripts/archDebtScan.test.js` (R2b describe) |
+| 新增项判定 | 指纹集差 $\mathcal N=\{c:\varphi(c)\notin\varphi(B)\}$ | $\mathcal N$ 对 $B$ 反变；降债不被惩罚 | `backend/core/scripts/archDebtScan.js` | `tests/core/scripts/archDebtScan.test.js` + `cycleDrift.test.js` |
+| 体积预算七条线 | $\mathbb R^{n}$ 里的盒 $\mathcal B$ + 三态锥 | 分量逐条判；hard 零容差 / tolerance 相对 / report 不拦 | `core/scripts/ci/check-repo-size.js` | `core/scripts/tests/check-repo-size.test.js` (7) |
+| 依赖体积 | 确定性度量 vs 随机度量的双轨 | 包数硬预算、字节容差 5% | `core/scripts/ci/check-dependency-size.js` | `core/scripts/tests/`（未确认直盖 tolerance 语义，见 §10） |
+| 产物路径逐条棘轮 | 父子重叠的深度降序扣减 | 每个字节只归属一条路径（可加守恒） | `core/scripts/ci/check-repo-size.js` | `core/scripts/tests/check-repo-size.test.js` |
 | 写入期红线预检 | 阈值函数 + 三个判定谓词 | 严格大于；过阈信号取最强；惰性读取 | `domain/project/projectHygiene/` | `thresholds.test.js` / `godFile.test.js` |
 | 有界清理 | 三元素可行性格 + fail-closed 偏序 | 红线不可松弛；删除默认拒删；执行前复检 | `domain/backup/diskCleanup/` | `planner.test.js`（其余无测试） |
 | 遍历预算 | 三重上限 + 墙钟截止 | 截断必诚实上报，绝不静默 | `domain/backup/diskAnalyze/` + `src/tools/_walkBudget.js` | `walker.test.js` / `index.test.js` / `tests/tools/_walkBudget.test.js` |
@@ -157,19 +157,19 @@ $\bigvee_{m\in\mathcal M}(x^{+}_m>c_m)$，即把该文件投影到盒 $\prod_m[0
 `listChangedFiles(baseRef)`（`:145-158`，**内部函数、未导出**）用
 `git diff --name-status --diff-filter=ACMR` 取得，**不含 D**（已删文件没有「改后」内容）。
 
-**测试锚点.** ⚠ **本模块全仓无测试文件**——`scripts/tests/` 下 110 个 `*.test.js` 中
+**测试锚点.** ⚠ **本模块全仓无测试文件**——`core/scripts/tests/` 下 110 个 `*.test.js` 中
 没有 `check-file-ratchet.test.js`（本轮 Glob 全量确认）。本域数学含量最高的单侧差分算子
 目前零测试兜底，`evaluateFile` / `computeMetrics` 虽已导出备测，无人调用。
 详见 §10 台账第 1 条。
 
-**接入点.** `scripts/ci/check-file-ratchet.js` 的导出面（`:422-434`）：
+**接入点.** `core/scripts/ci/check-file-ratchet.js` 的导出面（`:422-434`）：
 `computeMetrics` / `evaluateFile` / `analyzeStructure` / `countConsole` / `countDebugger` /
 `countTodo` / `computeDup` / `parseNameStatus` / `resolveBaseRef` / `isExcepted` /
 `DEFAULT_CONFIG`。`listChangedFiles`（`:145`）是模块内部函数、**不在导出面里**，
 外部与测试只能经 CLI 或 `resolveBaseRef` 间接触及——旧版把它列成接入点会让人以为可直接
 调用（见 §10 第四档 #11）。
 
-同一算子的第二个实例在 `runtime/node/backend/scripts/archDebtScan.js::scanGodGrowth:314`：
+同一算子的第二个实例在 `core/scripts/archDebtScan.js::scanGodGrowth:314`：
 
 $$
 \Delta = \mathrm{loc} - \mathrm{loc}_{B},\qquad \text{违规}\iff \Delta>0
@@ -177,7 +177,7 @@ $$
 
 基线条目缺 `loc`（旧格式）时**跳过该文件**——「无法比对就诚实不报，绝不猜」。
 
-**测试锚点（R2b）.** `runtime/node/backend/tests/scripts/archDebtScan.test.js:244-301`：
+**测试锚点（R2b）.** `core/runtime/node/backend/tests/scripts/archDebtScan.test.js:244-301`：
 「基线巨石变长 → 违规并给出 delta」断言 `delta===79` / `baselineLoc===13421` /
 `rule==='R2b-god-growth'`；「缩短或持平 → 不违规」；「按超出量降序」断言
 `v[0].delta >= v[1].delta`；「真实代码库」断言每项 `delta>0` 且字段完整。
@@ -232,11 +232,11 @@ $\mathrm{added}=c.\mathrm{members}\setminus\bigcup_{b\in B_\text{cycles}}b.\math
 $\mathrm{containment}=2/4=0.5\ge0.5$ 判 drift，$\mathrm{added}=\{b_1,b_2\}$（或 $\{a_1,a_2\}$）
 $\ne\varnothing$ ⇒ **拦截**，尽管其成员全部来自已承认债务。差异登记见 §10 第二档 #3。
 
-**测试锚点.** `tests/scripts/archDebtScan.test.js` 的 `diffNew` / `computeNew` /
+**测试锚点.** `tests/core/scripts/archDebtScan.test.js` 的 `diffNew` / `computeNew` /
 R1 / R2 / R3 / R4 describe；`tests/services/archDebtScan.cycleDrift.test.js`（环漂移分类）；
-`tests/scripts/archDebtScan.baselineStale.test.js`（基线过期）；`tests/scripts/archDebtScan.godReport.test.js`。
+`tests/core/scripts/archDebtScan.baselineStale.test.js`（基线过期）；`tests/core/scripts/archDebtScan.godReport.test.js`。
 
-**接入点.** `runtime/node/backend/scripts/archDebtScan.js`（`fingerprint` / `diffNew` /
+**接入点.** `core/scripts/archDebtScan.js`（`fingerprint` / `diffNew` /
 `computeNew` / `diffNewCycles` / `analyzeCycleDrift` / `scanGodGrowth` /
 `classifyChangedLoc` / `scanGodFiles` / `scanGodReport`）。
 
@@ -351,7 +351,7 @@ $$
 对 ①②③ 成立；但 ④ 说明**残留个数线本来就没有棘轮可缴**——它的安全性不来自不变式，
 而来自 `lineModes: hard` + 人审 `--update` 的 stdout。差异登记见 §10 第二档 #4。
 
-**测试锚点.** `scripts/tests/check-repo-size.test.js`（7 条，逐条读过的断言）：
+**测试锚点.** `core/scripts/tests/check-repo-size.test.js`（7 条，逐条读过的断言）：
 ① 「总量按已登记副本求和：4 份都算，不只 canonical 一份」断言 `bundleBytes===40*MB` 尺度、
 `bundleCopies===4`、`unregistered===0`；② 「未登记副本：记一笔且 `--strict` 阻断」
 退码 1 并点名 `size-bundle-copies` 与 `stray-copy/bundle.mjs`；③ 「bundle 走硬天花板：
@@ -366,13 +366,13 @@ $$
 **exit 2 属于「内容损坏」用例，不属于 BOM 用例**；⑦ 「report 档只打表不进 findings；
 旧基线缺键不误报」。
 
-**接入点.** `scripts/ci/check-repo-size.js`（`check` / `productPathRatchet` /
+**接入点.** `core/scripts/ci/check-repo-size.js`（`check` / `productPathRatchet` /
 `productPathMode` / `productFootprint` / `classifyBundles` / `realSize` / `entrySize` /
 `scanResidue` / `isPackageDir` / `npmResidue` / `npmIslandResidue` / `dependencyBytes` /
 `dataHomeBytes` / `gitBytes` / `loadBaseline` / `writeBaseline`）；
-基线 `scripts/ci/repo-size-baseline.json`；
-依赖侧 `scripts/ci/check-dependency-size.js`（`line` / `diffDirectDeps` /
-`measureTree` / `detectLayout`）+ `scripts/ci/dependency-size-baseline.json`。
+基线 `core/scripts/ci/repo-size-baseline.json`；
+依赖侧 `core/scripts/ci/check-dependency-size.js`（`line` / `diffDirectDeps` /
+`measureTree` / `detectLayout`）+ `core/scripts/ci/dependency-size-baseline.json`。
 
 **依赖侧的双轨（确定性 vs 随机度量）.** 包数是**确定性**度量（同一份锁文件在任何机器上
 算出同一个数），走硬预算：`devPackages=2227`、`prodPackages=794`、`directTotal=140`。
@@ -439,12 +439,12 @@ $$
 而零增长才是真事故。给②类走 10% 容差、①类保持零容差，真事故仍由 `size-project`
 （1 GiB）与 `size-bundle`（120 MiB）两条硬顶兜住。
 
-**测试锚点.** `scripts/tests/check-repo-size.test.js` 第 ①⑦ 条覆盖本节的集合运算与
+**测试锚点.** `core/scripts/tests/check-repo-size.test.js` 第 ①⑦ 条覆盖本节的集合运算与
 BOM/坏 JSON 契约（BOM → 正常工作，坏内容 → exit 2）；
-`scripts/tests/storageBaseline.test.js`、`scripts/tests/runtimeFootprint.test.js`
+`core/scripts/tests/storageBaseline.test.js`、`core/scripts/tests/runtimeFootprint.test.js`
 在磁盘上（本轮未逐条读断言）。
 
-**接入点.** `scripts/ci/check-repo-size.js::productFootprint / productPathRatchet /
+**接入点.** `core/scripts/ci/check-repo-size.js::productFootprint / productPathRatchet /
 productPathMode`；`registryArtifactPaths()` 读 `docs/10_规范/registry/BUILD-OUTPUTS.json`
 并 `.replace(/^﻿/, '')` 剥 BOM（`:402`）。
 
@@ -582,7 +582,7 @@ $\{$`ask_user`, `askuserquestion`, `abort`$\}$（env `KHY_LIVENESS_FALLBACK` 可
 *证明要点*：`ensureLiveness:303-309`；`feasibleUnderPolicy:320-325` 对地板动作压制
 一切 block reason。$\blacksquare$
 
-**测试锚点.** `runtime/node/backend/tests/services/constraintLattice.test.js`（**已核实存在**，
+**测试锚点.** `core/runtime/node/backend/tests/services/constraintLattice.test.js`（**已核实存在**，
 `describe('partial order ⊥ ⊏ SOFT ⊏ ⊤')` 下逐条断言反身/反对称/传递/链形/join-meet；
 `red-line irreducibility` 下断言 `relax(⊥,true)=⊥`、`canRelax` 仅 SOFT 为真、
 误设 approvable 仍分类 $\bot$；`soft relaxation` 下断言 `relax(SOFT,true)=⊤`、
@@ -787,10 +787,10 @@ Windows junction 被当普通目录（`isSymbolicLink` 为假），靠 Dirent �
 与其加一层既冗余（POSIX）又无效（Windows junction）的判定，不如用墙钟统一兜住
 「因树大/环深而无限迭代」这一条路径——注意这只是三条失效路径中的一条。
 
-**测试锚点.** `runtime/node/backend/tests/tools/_walkBudget.test.js`（在磁盘上，
+**测试锚点.** `core/runtime/node/backend/tests/tools/_walkBudget.test.js`（在磁盘上，
 本轮未逐条读断言）；`domain/backup/diskAnalyze/walker.test.js`、`index.test.js`（同上）。
 
-**接入点.** `runtime/node/backend/src/tools/_walkBudget.js`（`createWalkDeadline` /
+**接入点.** `core/runtime/node/backend/src/tools/_walkBudget.js`（`createWalkDeadline` /
 `resolveWalkBudgetMs` / `isWalkBudgetEnabled` / `isWalkAsyncEnabled`）；
 `domain/backup/diskAnalyze/walker.js`（`walk` / `hashDuplicates` / `_resolveMaxEntries`）。
 
@@ -878,7 +878,7 @@ $\Phi$ 第三项的**下降方向提示**：按 `overBy` 降序（`:410`）给�
 
 | # | 性质 | 证明 | 测试 |
 |---|---|---|---|
-| 1 | $\Delta>0$ 即违规、按 $\Delta$ 降序；持平放行；缺 `loc` 诚实跳过 | §2 命题 012.4 | `tests/scripts/archDebtScan.test.js:244-301` |
+| 1 | $\Delta>0$ 即违规、按 $\Delta$ 降序；持平放行；缺 `loc` 诚实跳过 | §2 命题 012.4 | `tests/core/scripts/archDebtScan.test.js:244-301` |
 | 2 | 逐文件 HARD 指标单侧差分 | §2 命题 012.1–012.3 | **无测试**（见第二档 #1） |
 | 3 | $\mathcal N$ 对 $B$ 反变；降债不被惩罚（对单一最优匹配） | §3 命题 012.5–012.6 | `archDebtScan.test.js` + `cycleDrift.test.js` |
 | 4 | 三态盒与 report 退化 | §4 命题 012.7 | `check-repo-size.test.js` #⑦ |
@@ -895,7 +895,7 @@ $\Phi$ 第三项的**下降方向提示**：按 `overBy` 降序（`:410`）给�
 
 ### 第二档：已实现但性质未证明（或判据有缺陷）
 
-1. **`scripts/ci/check-file-ratchet.js` 全仓无测试文件。** 全量 Glob `scripts/tests/`（110 个
+1. **`core/scripts/ci/check-file-ratchet.js` 全仓无测试文件。** 全量 Glob `core/scripts/tests/`（110 个
    `*.test.js`）无 `check-file-ratchet.test.js`。本域数学含量最高的单侧差分算子零兜底，
    `evaluateFile` / `computeMetrics` / `analyzeStructure` / `computeDup` / `isExcepted`
    虽已导出备测，无人调用。
@@ -972,7 +972,7 @@ $\Phi$ 第三项的**下降方向提示**：按 `overBy` 降序（`:410`）给�
    不是衰变动力学。
 2. **`[DESIGN-LAY-005]` 的「`check-repo-layout.js --promote / --update-baseline` 的八条
    warning 规则超基线自动升 error」** 本轮未在代码里亲自确认（未读
-   `scripts/ci/check-repo-layout.js`），故不进入本文任何命题。
+   `core/scripts/ci/check-repo-layout.js`），故不进入本文任何命题。
 3. **`executor.js` 拿 `selected` 执行且执行前每项再过一次否决** 这条只从 `planner.js` /
    `scanner.js` 的注释与 `assertSafeToDelete` 的签名**推断**，未确认 `executor` 真的
    每次都调 `assertSafeToDelete`（该文件 **192 行**本轮未读）。命题 012.22 因此只覆盖

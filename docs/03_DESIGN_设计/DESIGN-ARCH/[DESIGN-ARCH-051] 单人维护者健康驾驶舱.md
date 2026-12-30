@@ -422,7 +422,7 @@ agentFsService 侧 `require('../receiptService')` 字面**彻底消失**，2 节
 - `services/backend/src/constants/commandSchema.js` — maintain 子命令 + `/maintain` slash
 - `services/backend/src/cli/aliases.js` — 移除 maintain 别名（解除劫持）
 - `services/backend/tests/services/maintainerCockpit.test.js` — 32 例（裁决/优先级/fail-soft/接线不变量/自愈感知/巨石点名·归因/巨石预警预防面/环漂移分类 drift→yellow·new→red·失控→red·容差env·back-compat·**方向感知净降债叙述 §6.5**·**拆分归并诚实叙述不双重计数 §6.7**）
-- `services/backend/scripts/archDebtScan.js` — `analyzeCycleDrift`（纯函数：既存 SCC 漂移 vs 真正新独立环还原，重叠率阈值 + **containment 度量判据 §6.8**，`ratioEnv` 浮点阈值助手）
+- `services/backend/core/scripts/archDebtScan.js` — `analyzeCycleDrift`（纯函数：既存 SCC 漂移 vs 真正新独立环还原，重叠率阈值 + **containment 度量判据 §6.8**，`ratioEnv` 浮点阈值助手）
 - `services/backend/tests/services/archDebtScan.cycleDrift.test.js` — 11 例 node:test（子集→超集 drift·零重叠 new·指纹未变排除·低重叠判 new·识别移除成员·空基线不抛·完全包含片段→drift·巨环拆两片段皆 drift·含基线外成员仍判 new·**收缩片段多数来自基线含个别 accretion→drift·containment 阈值 env 收紧改边界 §6.8**）
 - `services/backend/src/services/localBrainCalc.js` — 抽出的计算子能力（降巨石，纯离线确定性）
 - `services/backend/tests/services/localBrainCalc.test.js` — 7 例 node:test（安全求值/注入拒绝/端到端 calc 路径）

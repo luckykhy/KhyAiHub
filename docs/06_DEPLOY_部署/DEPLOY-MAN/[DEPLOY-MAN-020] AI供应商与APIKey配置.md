@@ -13,11 +13,11 @@
 > `GATEWAY_DEEPSEEK_ENABLED`）在代码中**不存在**。本文按代码实测重写，示例一律用占位符。
 >
 > 实现依据（核实来源）：
-> - 供应商 key 清单：`services/backend/src/services/multiFreeService.js`、`src/services/apiKeyPool.js`
-> - `api` 适配器探测：`services/backend/src/services/gateway/adapters/apiAdapter.js`
-> - Ollama 适配器：`services/backend/src/services/gateway/adapters/ollamaAdapter.js`、`src/constants/serviceDefaults.js`
-> - JWT 密钥自供给：`services/backend/src/bootstrap/ensureAuthSecret.js`
-> - 网关配置写入：`services/backend/src/cli/handlers/gatewayConfigEditor.js`
+> - 供应商 key 清单：`core/runtime/node/backend/src/services/multiFreeService.js`、`src/services/apiKeyPool.js`
+> - `api` 适配器探测：`core/runtime/node/backend/src/services/gateway/adapters/apiAdapter.js`
+> - Ollama 适配器：`core/runtime/node/backend/src/services/gateway/adapters/ollamaAdapter.js`、`src/constants/serviceDefaults.js`
+> - JWT 密钥自供给：`core/runtime/node/backend/src/bootstrap/ensureAuthSecret.js`
+> - 网关配置写入：`core/runtime/node/backend/src/cli/handlers/gatewayConfigEditor.js`
 
 ---
 

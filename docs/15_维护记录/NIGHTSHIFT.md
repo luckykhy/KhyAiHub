@@ -109,7 +109,7 @@ copyLanUrl 剪贴板成功/降级 `document.execCommand`。
 |------|------|------|
 | 新增 5 文件单测 | `npx vitest run src/__tests__/{requestInterceptor,sandboxExecute,userStore,useDashboardHandover,useDashboardLanAccess}.test.js` | **57/57 通过** |
 | eslint（改动文件） | `npx eslint src/__tests__/*.test.js --max-warnings 0`（khyquant，5 新文件） | **0 警告** |
-| agent-rules（改动文件） | `node scripts/ci/check-agent-rules.js <5 个新文件>` | **无违规（5 文件）** |
+| agent-rules（改动文件） | `node core/scripts/ci/check-agent-rules.js <5 个新文件>` | **无违规（5 文件）** |
 | khyquant 全量测试 | `cd software/khyquant/frontend && npm test` | **37 文件 / 438 测试全绿** |
 | khyquant 覆盖率 | `npm run test:coverage` | **语句 18.52% / 分支 81.64% / 函数 63.88% / 行 18.52%** |
 | ai-frontend 全量 | `cd apps/ai-frontend && npx vitest run` | **43 文件 / 544 测试全绿** |
@@ -121,7 +121,7 @@ copyLanUrl 剪贴板成功/降级 `document.execCommand`。
 #### test:scripts 3 个失败（均为预存 fixture 漂移债务，非本次引入）
 
 本轮 5 个新增文件全部在 `software/khyquant/frontend/src/__tests__/`，
-不在 test:scripts（`scripts/tests/**`）覆盖范围内，未修改 `scripts/tests/` 任何文件：
+不在 test:scripts（`core/scripts/tests/**`）覆盖范围内，未修改 `core/scripts/tests/` 任何文件：
 
 1. `coverage-gate.test.js:15` — 期望 threshold=60，实际 `undefined`（配置 fixture 漂移，09-16 已登记）
 2. `provider-contract.test.js:14` — 期望 18 个 exporter，实际 19（fixture 漂移，09-16 已登记）

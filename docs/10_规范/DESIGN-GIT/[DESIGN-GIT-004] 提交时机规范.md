@@ -7,7 +7,7 @@
 > 关联: [DESIGN-GIT-001] Git 工作流规范 · [DESIGN-GIT-002] Commit Message 规范 ·
 > [DESIGN-GIT-003] Git 自动化治理规范 · [DESIGN-PROCESS-002] 新机制落地四阶段流程 ·
 > [DESIGN-ARCH-111] 规则遵守保障机制 · [DESIGN-ARCH-113] AI 修改三模态反馈契约
-> 守卫: `scripts/ci/check-commit-timing.js`（别名 `check:commit-timing`）
+> 守卫: `core/scripts/ci/check-commit-timing.js`（别名 `check:commit-timing`）
 > 落地阶段: **S1 观察者**（`FEATURE-OWNERSHIP.json` → `commit-timing-contract`）
 
 ---
@@ -29,12 +29,12 @@
 
 | 维度 | 真源 | 守卫 | 状态 |
 |---|---|---|---|
-| 提交**格式** | `[DESIGN-GIT-001]` §2 / `[DESIGN-GIT-002]` | `scripts/ci/check-commit-message.js`（pre-commit 第 5 项） | ✓ 已接线 |
+| 提交**格式** | `[DESIGN-GIT-001]` §2 / `[DESIGN-GIT-002]` | `core/scripts/ci/check-commit-message.js`（pre-commit 第 5 项） | ✓ 已接线 |
 | 提交**内容** | `[DESIGN-GIT-003]` §4 | pre-commit 第 1–3 项（tmp / 大文件 / 密钥） | ✓ 已接线 |
 | 提交**时机** | —— **无** —— | —— **无** —— | ✗ **空白** |
 
 实测（2026-09-19）：全仓检索「什么时候该提交 / 提交时机 / commit timing / 何时提交」，
-在 `docs/` 与 `scripts/` 下**只命中 3 处**，且全部是无关的巧合
+在 `docs/` 与 `core/scripts/` 下**只命中 3 处**，且全部是无关的巧合
 （`RULES-REGISTRY.json:2744` 是 `PROCESS-006` 的 `grants` 里「何时提交升阶评审」；
 两张 `PROCESS-006` 规则卡是同一句的镜像）。**没有任何一份文档回答「什么时候该提交」。**
 
@@ -66,8 +66,8 @@ AI 改完代码
 
 | 既有件 | 它管什么 | 为什么不管时机 |
 |---|---|---|
-| `scripts/ci/check-change-safety.js` | 爆炸半径、删除/新增/敏感路径 | 它**度量**改动，但只在改完之后说；不判「能不能提交」 |
-| `scripts/ci/check-agent-feedback.js` | 三模态存证（复现 / 五问 / 回滚） | 它管**改动过程中**的资格，不判「这个单元做完了没有」 |
+| `core/scripts/ci/check-change-safety.js` | 爆炸半径、删除/新增/敏感路径 | 它**度量**改动，但只在改完之后说；不判「能不能提交」 |
+| `core/scripts/ci/check-agent-feedback.js` | 三模态存证（复现 / 五问 / 回滚） | 它管**改动过程中**的资格，不判「这个单元做完了没有」 |
 | `.githooks/pre-commit` | tmp / 大文件 / 密钥 / ruleguard / 格式 | 全是**否决型**检查：只拦坏的，不确认好的 |
 | `.githooks/post-commit` | 推镜像 | 提交**之后**的动作 |
 | `[DESIGN-GIT-001]` §5.2 | 发布流程的「7 步」 | 管**发版**节奏，粒度是 release 不是 commit |
@@ -200,7 +200,7 @@ S1/S2 阶段 R 判据为 warning，S3 起升 error；T5（S 判据）永远只�
 > **校验方式**（写进 §8 验证表）：对**同一改动集**分别用 S1 与 S3 常量跑，
 > `Summary` 的 error 数与退出码**必须不同**；相同即为此 bug。
 
-**阶段权威在执行器源码**（`scripts/ci/check-commit-timing.js` 的 `STAGE` 常量），
+**阶段权威在执行器源码**（`core/scripts/ci/check-commit-timing.js` 的 `STAGE` 常量），
 登记表只是镜像；`check-rollout-stage.js` 会比对此二者，**漂移即报错**。
 
 **门档表达**（避开 `gate='advisory'` 死规则陷阱）：
@@ -226,7 +226,7 @@ S1/S2 阶段 R 判据为 warning，S3 起升 error；T5（S 判据）永远只�
 
 | 步 | 内容 | 状态 |
 |---|---|---|
-| **1 标记** | 本规范文档 + `scripts/ci/check-commit-timing.js`（恒 exit 0）+ `package.json` 别名 + `RULES-REGISTRY.json` 补 `PROCESS-009` + `FEATURE-OWNERSHIP.json` 登记 S1 + 规则卡 | **已完成** |
+| **1 标记** | 本规范文档 + `core/scripts/ci/check-commit-timing.js`（恒 exit 0）+ `package.json` 别名 + `RULES-REGISTRY.json` 补 `PROCESS-009` + `FEATURE-OWNERSHIP.json` 登记 S1 + 规则卡 | **已完成** |
 | **2 迁移** | 升 S2：接提示通道（照 `[DESIGN-ARCH-113]` 的 `PrePrompt` 注入器同构），仍不拦截 | 待样本 |
 | **3 收口** | 升 S3：`STAGE='S3'`，T1–T4 真拦截 | 待毕业 |
 
@@ -319,22 +319,22 @@ NODE="D:/WorkBuddyData-Intl/.workbuddy-ai/binaries/node/versions/22.22.2-2/node.
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：12 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # 语法自检
-$NODE --check scripts/ci/check-commit-timing.js
+$NODE --check core/scripts/ci/check-commit-timing.js
 
 # 单场景
-$NODE scripts/ci/check-commit-timing.js --scenario=unit-multi-intent
+$NODE core/scripts/ci/check-commit-timing.js --scenario=unit-multi-intent
 
 # 自定义改动集
-$NODE scripts/ci/check-commit-timing.js --files="M:services/backend/src/a.js,M:apps/ai-frontend/src/b.js"
+$NODE core/scripts/ci/check-commit-timing.js --files="M:services/backend/src/a.js,M:apps/ai-frontend/src/b.js"
 
 # 真实待提交集（= 暂存区；未 add 任何东西时为 0 项）
-$NODE scripts/ci/check-commit-timing.js --changed
+$NODE core/scripts/ci/check-commit-timing.js --changed
 
 # ⚠ 工作区全量视角（本仓常有数千项，读数会偏大）—— 仅供体检，不是判据口径
-$NODE scripts/ci/check-commit-timing.js --worktree
+$NODE core/scripts/ci/check-commit-timing.js --worktree
 
 # 自动化测试（23 用例，含「阶段真生效」与「不误伤」对照）
-$NODE --test scripts/tests/check-commit-timing.test.js
+$NODE --test core/scripts/tests/check-commit-timing.test.js
 
 # 接线实证（必须看到 action=start）
 npm run rules:gate:commit 2>&1 | grep commit-timing
@@ -343,8 +343,8 @@ npm run rules:gate:commit 2>&1 | grep commit-timing
 可用场景：`clean-unit` `unit-multi-intent` `unit-unverified` `unit-stray-artifacts`
 `sweeps-foreign` `docs-only`
 
-> ⚠ **测试的临时副本落 `scripts/.ct-timing-tmp/`，不是 `scripts/ci/`**。
-> `scripts/ci/*.js` 是 `check-wiring.js` 的扫描范围 —— 副本放那里会让并发运行的守卫
+> ⚠ **测试的临时副本落 `core/scripts/.ct-timing-tmp/`，不是 `core/scripts/ci/`**。
+> `core/scripts/ci/*.js` 是 `check-wiring.js` 的扫描范围 —— 副本放那里会让并发运行的守卫
 > 看到「零接线检查器」而报 error（间歇性、极难归因）。
 > **写任何守卫测试时先问：这个临时文件会不会被别的守卫扫到？**
 

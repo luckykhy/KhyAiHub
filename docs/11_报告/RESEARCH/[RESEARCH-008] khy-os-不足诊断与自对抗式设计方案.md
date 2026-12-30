@@ -307,7 +307,7 @@ ACP — 已有校验方式: ACP transport 测试、JSON schema 检查
 
 ### SC-2：check-agent-rules.js 豁免过宽（Medium）
 
-**症状**：`scripts/ci/check-agent-rules.js` 第 413–433 行的硬编码端点检查豁免规则过于宽松：
+**症状**：`core/scripts/ci/check-agent-rules.js` 第 413–433 行的硬编码端点检查豁免规则过于宽松：
 - 含 `${}` 插值的模板字符串被豁免
 - 含"例如/e.g./示例"的行被豁免
 - `console.log` 中的 URL 被豁免

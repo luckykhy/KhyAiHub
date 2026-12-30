@@ -432,7 +432,7 @@ public-hoist-pattern=[]   # 不公开提升
 
 ## 八、预算线（CI 门禁）
 
-在 `scripts/ci/check-dependency-size.js` 基础上新增 bundle 预算：
+在 `core/scripts/ci/check-dependency-size.js` 基础上新增 bundle 预算：
 
 | 档位 | 预算 | 阻断条件 |
 |------|------|----------|
@@ -461,8 +461,8 @@ public-hoist-pattern=[]   # 不公开提升
 
 ## 十、参考
 
-- `scripts/ci/check-dependency-size.js` — 依赖体积预算 CI
-- `scripts/ci/check-frontend-size.js` — 前端体积检查
+- `core/scripts/ci/check-dependency-size.js` — 依赖体积预算 CI
+- `core/scripts/ci/check-frontend-size.js` — 前端体积检查
 - `packaging/npm/build/` — esbuild 打包脚本
 - `services/backend/esbuild.config.js` — 后端 bundle 配置
 - `.gitignore` — 已排除的构建产物和运行时数据

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DR-001] 灾备规范.md -->
 <title>[DR-001] 灾备规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -32,7 +33,7 @@
 <h1 id="dr-001-灾备规范">[DR-001] 灾备规范<a class="anchor" href="#dr-001-灾备规范" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: DR-001 -->
 <blockquote><p><strong>规则卡</strong> · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。</p>
-<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-DR-001] 灾备规范.md。</p></blockquote>
+<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node core/scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-DR-001] 灾备规范.md。</p></blockquote>
 <h2 id="约束">约束<a class="anchor" href="#约束" aria-label="锚点">#</a></h2>
 <p>五原则：RTO/RPO 可量化（每服务有明确目标）、备份即代码（脚本版本化可重复执行）、定期演练（至少每季度一次）、数据主权（用户数据可导出可迁移不锁定）、渐进式恢复（核心优先）。RPO：AI 网关 5 分钟、后端 API 15 分钟、数据库主库 15 分钟（基于 WAL 归档）、数据库从库实时（流复制）、对象存储 1 小时。备份验证：创建后 24 小时内必须验证可恢复性、每月至少一次完整恢复演练、备份脚本必须幂等。数据库故障转移：主库心跳不可用 &gt;30s 检测 → 预计恢复 &lt;5min 则等待，&gt;5min 则停止写入主库、提升从库、更新连接字符串、通知服务重连、旧主库恢复后作为从库接入。演练类型：桌面推演每月、部分演练每季度（单服务实际切换限流）、全量演练每半年。</p>
 <h2 id="授予权力">授予权力<a class="anchor" href="#授予权力" aria-label="锚点">#</a></h2>
@@ -49,7 +50,7 @@
 <ul><li>1.0.0 (2026-09-16) 初版 / 迁移自 无</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/规则卡/[DOCS-007] 文档数值主张与代码一致.html"><div class="dir">← 上一篇</div><div class="ttl">[DOCS-007] 文档数值主张与代码一致</div></a><a class="next" href="../../../../docs/html/10_规范/规则卡/[FE-004] 前端 CSS 与样式架构规范.html"><div class="dir">下一篇 →</div><div class="ttl">[FE-004] 前端 CSS 与样式架构规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

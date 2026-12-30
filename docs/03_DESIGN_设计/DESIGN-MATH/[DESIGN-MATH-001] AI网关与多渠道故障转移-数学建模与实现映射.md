@@ -5,7 +5,7 @@
 > 本文档是**落地后的形式化规格**："系统现在是什么数学对象、每个构件满足什么性质、哪条测试
 > 证明了哪条性质、性质对应哪段代码"。不讲动机，不复述背景。
 >
-> 代码锚点以 `runtime/node/backend/` 为根（源码 `src/`，测试 `tests/`；少量 node:test 套件与源码
+> 代码锚点以 `core/runtime/node/backend/` 为根（源码 `src/`，测试 `tests/`；少量 node:test 套件与源码
 > 共置在 `src/` 下，本文按真实路径书写）。
 > 统一目标 $J$ 沿用 [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1 的定义。
 >
@@ -679,7 +679,7 @@ clamp $[1,10]$）才完全清账；未达标期间保持 `halfOpen` 并把 strea
 >    **给不出线性一致性**。两次并发失败可交错为：A、B 都读到同一个 `consecutiveFailures`（:322），
 >    都写同一个 `failureCountAfterRecord`（:452），最终本地计数低于 store 的 INCR 值——
 >    **镜像与权威状态发散**。单线程 JS + await 点不构成线性一致化。
-> 2. `_recordAdapterSuccess` **这个符号不存在**（对 `runtime/node` 全树 Grep `_recordAdapterSuccess`
+> 2. `_recordAdapterSuccess` **这个符号不存在**（对 `core/runtime/node` 全树 Grep `_recordAdapterSuccess`
 >    → 0 命中）。文档描述的 `:529-535` 早退块和 `:540 await recordWindowOutcome()` 实际都在
 >    `_clearAdapterFailure`（:481-621）函数体内。原稿把一个真实函数误名成一个不存在的函数。
 
@@ -1112,7 +1112,7 @@ key 策略 `GATEWAY_KEY_SELECTION_STRATEGY` / `_MAP`、退避三参数、轮次�
 
 ## 附：测试即证明索引
 
-| 命题 | 测试文件（`runtime/node/backend/` 相对） | 关键断言 |
+| 命题 | 测试文件（`core/runtime/node/backend/` 相对） | 关键断言 |
 |---|---|---|
 | 001.1 规范化幂等保序 | `tests/gateway/failoverOrderStore.test.js` | `_normalizeList([' A ','b','A','',null,'B'])==['a','b']`、非数组 `[]`、坏 JSON 回落 |
 | 001.2 未拉臂首试（无先验） | `tests/services/ucbRouter.test.js` | `ranked[0].value === +Infinity`（传 `priorOrder:null`） |

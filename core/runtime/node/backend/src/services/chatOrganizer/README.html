@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>chatOrganizer — 本地智能整理规则单元 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../../../docs/index.html"><img class="brand-mark" src="../../../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>runtime<span class="sep">›</span>node<span class="sep">›</span>backend<span class="sep">›</span>src<span class="sep">›</span>services<span class="sep">›</span>chatOrganizer<span class="sep">›</span>chatOrganizer — 本地智能整理规则单元</div>
+      <header class="hero reveal"><h1>chatOrganizer — 本地智能整理规则单元</h1></header>
+      
+      <article class="doc-body">
+<h1 id="chatorganizer-本地智能整理规则单元">chatOrganizer — 本地智能整理规则单元<a class="anchor" href="#chatorganizer-本地智能整理规则单元" aria-label="锚点">#</a></h1>
+<p>历史会话的<strong>零 AI</strong>整理规则。全部纯本地计算：不调用模型、不发送聊天内容、不消耗 Token。</p>
+<table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>testPhrases.js</code></td><td>测试用语词典与归一化匹配（整句强命中 / 短句弱命中）</td></tr><tr><td><code>contentFingerprint.js</code></td><td>文本标准化、SHA-256 指纹、SimHash、Jaccard</td></tr><tr><td><code>classifySession.js</code></td><td>特征提取、加权评分、六类分类与推荐动作</td></tr><tr><td><code>scanSessions.js</code></td><td>分页扫描编排、重复分组、连续创建检测、可取消</td></tr><tr><td><code>organizerPolicy.js</code></td><td>服务端保护策略（收藏/置顶/重要/删除闸门）</td></tr><tr><td><code>organizerStore.js</code></td><td>撤销日志、指纹缓存、上次扫描（项目数据家 <code>organizer/</code>）</td></tr></tbody></table>
+<p>调用方：<code>desktop/src/main/chatOrganizer.ts</code>（IPC 与后台扫描作业）。<br>跨栈测试：<code>desktop/tests/chatOrganizer.test.cjs</code>。</p>
+<p>边界：本单元只产出<strong>建议</strong>；归档 / 标记 / 删除由调用方在用户确认后执行，且永久删除仅允许已归档或已标记 API 测试的会话。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../../../core/runtime/node/backend/src/services/apiTest/README.html"><div class="dir">← 上一篇</div><div class="ttl">apiTest — 一键 API 连通性测试单元</div></a><a class="next" href="../../../../../../../core/runtime/node/backend/src/services/crossPlatform/relay/README.html"><div class="dir">下一篇 →</div><div class="ttl">F-09 跨网中转房间 Relay</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../../../";window.__KHY_CUR__="core/runtime/node/backend/src/services/chatOrganizer/README.html";</script>
+<script src="../../../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

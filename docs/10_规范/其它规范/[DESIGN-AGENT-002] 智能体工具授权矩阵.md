@@ -136,7 +136,7 @@
 
 | 步骤 | 动作 | 验收 |
 | --- | --- | --- |
-| S1 | 新增守卫 `scripts/ci/check-agent-authz.js`，**只记录不阻断** | 门档 `commit` + `severity: advisory`（⚠ `gate='advisory'` 永不执行） |
+| S1 | 新增守卫 `core/scripts/ci/check-agent-authz.js`，**只记录不阻断** | 门档 `commit` + `severity: advisory`（⚠ `gate='advisory'` 永不执行） |
 | S1 | 修正三处 fail-open：未知 profile 收敛、`formatAgentLine` 输出警告 | 单元测试断言"未知 profile ≠ 全放行" |
 | S2 | 从 `explore` profile 移除 shell 家族；`Bash` 改为只读子命令白名单 | 误报率 < 10% |
 | S2 | `executeTool` 补读 `agentContext.disallowedTools` | 端到端测试：子代理 deny 的工具**执行面拒绝** |

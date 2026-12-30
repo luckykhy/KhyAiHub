@@ -123,7 +123,7 @@ You MUST still provide a detailed, self-contained prompt with all necessary cont
 
 | 红线 | 守卫 | 状态 |
 | --- | --- | --- |
-| AG-1 / AG-2 / AG-3 / AG-4 | `scripts/ci/check-agent-handoff.js` | **待建** |
+| AG-1 / AG-2 / AG-3 / AG-4 | `core/scripts/ci/check-agent-handoff.js` | **待建** |
 | AG-5 | 依赖产出 schema 化 | 待工具化 |
 | AG-6 | **已有硬闸**：`exploreAgent.js` 的 `disallowedTools` | ✓ 已经具备 |
 | AG-7 / AG-8 / AG-9 | 无自动守卫，评审 checklist | 待工具化 |

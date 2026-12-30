@@ -25,13 +25,13 @@ Khy 侧三个规模读数（2026-11-26 实测，用于后文红线判断）：
 
 | 文件 | 行数 | 字节 | R4 红线（2500 行） |
 |---|---|---|---|
-| `runtime/node/backend/src/services/tool/toolUseLoopCore.js` | 10,799 | 534,635（≈522 KiB） | **超 4.3 倍** |
-| `runtime/node/backend/src/constants/prompts.js` | 3,354 | 172,272（≈168 KiB） | **超 0.34 倍** |
-| `runtime/node/backend/src/services/contextCompressor.js` | 2,178 | 未逐字节测 | 未超 |
+| `core/runtime/node/backend/src/services/tool/toolUseLoopCore.js` | 10,799 | 534,635（≈522 KiB） | **超 4.3 倍** |
+| `core/runtime/node/backend/src/constants/prompts.js` | 3,354 | 172,272（≈168 KiB） | **超 0.34 倍** |
+| `core/runtime/node/backend/src/services/contextCompressor.js` | 2,178 | 未逐字节测 | 未超 |
 
-R4 阈值真源：`runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js` 的
+R4 阈值真源：`core/runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js` 的
 `godFileLoc()`（回退 env `KHY_ARCH_GOD_FILE_LOC`，默认 2500）。**注意**：`npm run arch:god`
-是只读清单，不因超限而变红；真门是 `runtime/node/backend/scripts/archDebtScan.js` 的默认模式扫描。
+是只读清单，不因超限而变红；真门是 `core/scripts/archDebtScan.js` 的默认模式扫描。
 
 ---
 
@@ -95,15 +95,15 @@ Runtime 拥有：状态库（单 SQLite）、租约、交接目录、提示词�
 
 | # | 能力 | Khy 落点（2026-11-26 实测） | 为什么比 mcode 强 |
 |---|---|---|---|
-| 1 | **有效工具面单一真源** | `runtime/node/backend/src/services/tool/effectiveToolSurface.js:3-21` | wire 侧（`aiMessageBuilder` 调 `computeEffectiveToolDefs`）与**提示词侧**（`cli/aiChatCore` 在构建系统提示词前调同一个函数取 `effectiveToolNames`）共用同一入口、同一份 opts ⇒ 结构上不存在「提示词按全注册表下指令、wire 只发一小把」的漂移空间。mcode 的模板化提示词配的是**静态 features 开关**（见 §六），表达不了「本轮实际上线哪些工具」 |
-| 2 | **26 个内置 agent + 三类角色边界** | `runtime/node/backend/src/agents/builtInAgents.js:11-36`（26 个 require）；`runtime/node/backend/src/agents/constraints.js:29`（`EXECUTION_DISCIPLINE`）、`:44`（`HARD_PROHIBITIONS`）、`:72-84`（`readOnlyProhibitions`）、`:104-109`（`SUBAGENT_EXECUTION_SCOPE`）、`:134-138`（`SUBAGENT_COMMON_FLOOR`） | 三类边界各有独立常量且**只注入不复制**：①只读禁写（连重定向 / heredoc / 临时文件都禁）②执行者不重做战略（子代理只见自己那段，不二次分解总目标）③报告纪律地板（只报验过的、失败不说成修好、不假装调用过工具）。`runtime/node/backend/src/agents/built-in/exploreAgent.js:16-21` 把 **Bash 也算写通道**（重定向 / `sed -i` / `tee` / `git add` / `npm install`），并以大小写两种拼写命名——mcode 的 7 个 agent 无此颗粒度 |
-| 3 | **成本归因带 provenance** | `runtime/node/backend/src/services/tokenUsageService.js:249-287`（`recordUsage(..., meta)`）、`:283-286` | `costState`（priced/free/flat/assumed/unknown）与 `estimated`（来自 `estimateTokens()` 而非上游）**只在有意义时才落字段** ⇒ 台账里缺字段的含义恒为「该行早于 provenance」，不会退化成「已定价」。mcode 的 `token_usage` 表无此区分 |
-| 4 | **多协议 canonical 中间层** | `runtime/node/backend/src/services/gateway/adapters/_protocolRegistry.js:19-29`（9 个协议 id：openai / anthropic / codewhisperer / codex / responses / cli-stream-json / trae-native / direct / manual）；`_protocolPipeline.js:9-13`（统一 `buildRequestBody` / `parseJsonResponse` / `parseStreamResponse` 三签名） | 每个 adapter 只写协议差异，请求构造与响应解析的样板被工厂收掉。实测 `services/gateway/adapters/` 目录 70 个 `.js`，其中真名 `*Adapter.js` 的 **19 个**（与 `[DESIGN-ARCH-227]` 的订正一致）。**注**：任务书写的「16 adapter」无法用本仓文件名计数复现，本文采用实测 19 |
-| 5 | **provider 硬死线 + 级联封顶 + 熔断 + 退役重映射** | `runtime/node/backend/src/services/gateway/_gatewayHardDeadline.js:29`（`KHY_GATEWAY_MAX_TOTAL_ATTEMPTS` 默认 48，clamp[4, 500]）、`:36`（`HARD_TIMEOUT_DEFAULTS`：large 600000 / normal 300000 / small 180000）、`:37-38`（clamp[5000, 1800000]） | 三层独立可关（`KHY_GATEWAY_HARD_TIMEOUT` / `..._MS` / `..._MAX_TOTAL_ATTEMPTS`；显式 0/off/false/no → Infinity = 回到今日行为）。mcode 只有「首响应 300s / 流空闲 60min」两个时限，无按任务规模的差异化死线 |
-| 6 | **分层声明式真源 + CI 漂移守卫** | `runtime/node/backend/src/constants/promptSectionTaxonomy.js:16-18`（本文件 = 规范 normative，`prompts.js` = 实现 runtime）、`:34-39`（`TIERS`：static rank0 / dynamic_stable rank1 / dynamic_volatile rank2 / on_demand rank3）；守卫 `scripts/ci/check-prompt-taxonomy.js`（`npm run check:prompt-taxonomy`） | 分层从「散落的隐式约定」变成「一处声明 + 守卫静态与运行时交叉核验，漂移即 CI 变红并点名 section」。契约是零 I/O、零 require、冻结常量、**不参与运行时装配** ⇒ 引入本文件对 prompt 产物零字节影响 |
-| 7 | **按需胶囊判据 = 意图 + 任务规模** | `runtime/node/backend/src/constants/prompts.js:182-245`（`PROMPT_INTENT_SECTION_RULES`，每条带 `gates`：`MEDIUM_TASK_GATE` / `LARGE_TASK_GATE` / `_makePromptIntentGate('medium', MULTI_AGENT_TOOL_NAMES)`） | 同一段落可同时被「任务规模」与「本轮意图是否触达某工具族」两个正交闸门控制。mcode 的 features 开关是**静态布尔**，无法表达「这轮意图没碰多智能体，就不注入 delegation 段」 |
-| 8 | **提示词缓存新鲜度戳** | `runtime/node/backend/src/constants/promptFreshness.js:4-25`（三个被冻结的段：`git_status` / `project_instructions` / `skill_catalog`） | 把「该折入什么进 cacheKey」变成可单测纯函数；真正的 IO 由 `prompts.js` 在调用侧完成并作参数传入 ⇒ 模块自身零 IO、可确定性重放。门控 `KHY_PROMPT_FRESH_KEYS` 默认**开**，理由是这三处冻结本身是缺陷，关掉即逐字节回退到修复前的坏行为 |
-| 9 | **turn 级原子回滚 + 两阶段校验** | `runtime/node/backend/src/services/turnCheckpointService.js:14-21` | `rollbackTurn` 是**先全量校验再全量应用**的两阶段事务：任一个文件的当前内容不再匹配该 turn 假定的状态 ⇒ 整个 turn 被拒、**一个字节都不写**，半回滚状态在结构上不可达。另有 `validateRecorderCoverage` 把「声明了 `mutates_files` 却没接进 recorder」定为**启动错误**而非静默缺口 |
+| 1 | **有效工具面单一真源** | `core/runtime/node/backend/src/services/tool/effectiveToolSurface.js:3-21` | wire 侧（`aiMessageBuilder` 调 `computeEffectiveToolDefs`）与**提示词侧**（`cli/aiChatCore` 在构建系统提示词前调同一个函数取 `effectiveToolNames`）共用同一入口、同一份 opts ⇒ 结构上不存在「提示词按全注册表下指令、wire 只发一小把」的漂移空间。mcode 的模板化提示词配的是**静态 features 开关**（见 §六），表达不了「本轮实际上线哪些工具」 |
+| 2 | **26 个内置 agent + 三类角色边界** | `core/runtime/node/backend/src/agents/builtInAgents.js:11-36`（26 个 require）；`core/runtime/node/backend/src/agents/constraints.js:29`（`EXECUTION_DISCIPLINE`）、`:44`（`HARD_PROHIBITIONS`）、`:72-84`（`readOnlyProhibitions`）、`:104-109`（`SUBAGENT_EXECUTION_SCOPE`）、`:134-138`（`SUBAGENT_COMMON_FLOOR`） | 三类边界各有独立常量且**只注入不复制**：①只读禁写（连重定向 / heredoc / 临时文件都禁）②执行者不重做战略（子代理只见自己那段，不二次分解总目标）③报告纪律地板（只报验过的、失败不说成修好、不假装调用过工具）。`core/runtime/node/backend/src/agents/built-in/exploreAgent.js:16-21` 把 **Bash 也算写通道**（重定向 / `sed -i` / `tee` / `git add` / `npm install`），并以大小写两种拼写命名——mcode 的 7 个 agent 无此颗粒度 |
+| 3 | **成本归因带 provenance** | `core/runtime/node/backend/src/services/tokenUsageService.js:249-287`（`recordUsage(..., meta)`）、`:283-286` | `costState`（priced/free/flat/assumed/unknown）与 `estimated`（来自 `estimateTokens()` 而非上游）**只在有意义时才落字段** ⇒ 台账里缺字段的含义恒为「该行早于 provenance」，不会退化成「已定价」。mcode 的 `token_usage` 表无此区分 |
+| 4 | **多协议 canonical 中间层** | `core/runtime/node/backend/src/services/gateway/adapters/_protocolRegistry.js:19-29`（9 个协议 id：openai / anthropic / codewhisperer / codex / responses / cli-stream-json / trae-native / direct / manual）；`_protocolPipeline.js:9-13`（统一 `buildRequestBody` / `parseJsonResponse` / `parseStreamResponse` 三签名） | 每个 adapter 只写协议差异，请求构造与响应解析的样板被工厂收掉。实测 `services/gateway/adapters/` 目录 70 个 `.js`，其中真名 `*Adapter.js` 的 **19 个**（与 `[DESIGN-ARCH-227]` 的订正一致）。**注**：任务书写的「16 adapter」无法用本仓文件名计数复现，本文采用实测 19 |
+| 5 | **provider 硬死线 + 级联封顶 + 熔断 + 退役重映射** | `core/runtime/node/backend/src/services/gateway/_gatewayHardDeadline.js:29`（`KHY_GATEWAY_MAX_TOTAL_ATTEMPTS` 默认 48，clamp[4, 500]）、`:36`（`HARD_TIMEOUT_DEFAULTS`：large 600000 / normal 300000 / small 180000）、`:37-38`（clamp[5000, 1800000]） | 三层独立可关（`KHY_GATEWAY_HARD_TIMEOUT` / `..._MS` / `..._MAX_TOTAL_ATTEMPTS`；显式 0/off/false/no → Infinity = 回到今日行为）。mcode 只有「首响应 300s / 流空闲 60min」两个时限，无按任务规模的差异化死线 |
+| 6 | **分层声明式真源 + CI 漂移守卫** | `core/runtime/node/backend/src/constants/promptSectionTaxonomy.js:16-18`（本文件 = 规范 normative，`prompts.js` = 实现 runtime）、`:34-39`（`TIERS`：static rank0 / dynamic_stable rank1 / dynamic_volatile rank2 / on_demand rank3）；守卫 `core/scripts/ci/check-prompt-taxonomy.js`（`npm run check:prompt-taxonomy`） | 分层从「散落的隐式约定」变成「一处声明 + 守卫静态与运行时交叉核验，漂移即 CI 变红并点名 section」。契约是零 I/O、零 require、冻结常量、**不参与运行时装配** ⇒ 引入本文件对 prompt 产物零字节影响 |
+| 7 | **按需胶囊判据 = 意图 + 任务规模** | `core/runtime/node/backend/src/constants/prompts.js:182-245`（`PROMPT_INTENT_SECTION_RULES`，每条带 `gates`：`MEDIUM_TASK_GATE` / `LARGE_TASK_GATE` / `_makePromptIntentGate('medium', MULTI_AGENT_TOOL_NAMES)`） | 同一段落可同时被「任务规模」与「本轮意图是否触达某工具族」两个正交闸门控制。mcode 的 features 开关是**静态布尔**，无法表达「这轮意图没碰多智能体，就不注入 delegation 段」 |
+| 8 | **提示词缓存新鲜度戳** | `core/runtime/node/backend/src/constants/promptFreshness.js:4-25`（三个被冻结的段：`git_status` / `project_instructions` / `skill_catalog`） | 把「该折入什么进 cacheKey」变成可单测纯函数；真正的 IO 由 `prompts.js` 在调用侧完成并作参数传入 ⇒ 模块自身零 IO、可确定性重放。门控 `KHY_PROMPT_FRESH_KEYS` 默认**开**，理由是这三处冻结本身是缺陷，关掉即逐字节回退到修复前的坏行为 |
+| 9 | **turn 级原子回滚 + 两阶段校验** | `core/runtime/node/backend/src/services/turnCheckpointService.js:14-21` | `rollbackTurn` 是**先全量校验再全量应用**的两阶段事务：任一个文件的当前内容不再匹配该 turn 假定的状态 ⇒ 整个 turn 被拒、**一个字节都不写**，半回滚状态在结构上不可达。另有 `validateRecorderCoverage` 把「声明了 `mutates_files` 却没接进 recorder」定为**启动错误**而非静默缺口 |
 
 ---
 
@@ -112,7 +112,7 @@ Runtime 拥有：状态库（单 SQLite）、租约、交接目录、提示词�
 > 每条给出：现状实测落点、后果、对应阶段（§五）。
 
 ### G-1 压缩丢资产：图片降级为占位符，不可回读
-`runtime/node/backend/src/services/contextCompressor.js:858-862` 把 base64 data URL
+`core/runtime/node/backend/src/services/contextCompressor.js:858-862` 把 base64 data URL
 替换成 `` `[image: ${mime}]` ``（`:652` 的 `BASE64_DATA_RE` 匹配 ≥100 base64 字符），
 **不落盘、不留路径** ⇒ 压缩后模型再也看不到那张图，也无法 `read` 回来看。
 对照 mcode：早期工具图片替换为「**含路径的一行说明**」并落盘到会话的
@@ -125,7 +125,7 @@ Runtime 拥有：状态库（单 SQLite）、租约、交接目录、提示词�
 **阶段：P1。**
 
 ### G-3 工具输出落 tmpdir，会话结束即失
-`runtime/node/backend/src/tools/_toolResultNormalizer.js:273-308`（`maybePersistLargeResult`）：
+`core/runtime/node/backend/src/tools/_toolResultNormalizer.js:273-308`（`maybePersistLargeResult`）：
 超过 `DEFAULT_PERSIST_THRESHOLD`（50000 字符，`:260`）时写到
 `os.tmpdir()/khy-tool-results/<toolName>-<Date.now()>.txt`（`:287`、`:291`），
 提示语是「Use Read tool with offset/limit to process this file」（`:302`）。
@@ -133,7 +133,7 @@ Runtime 拥有：状态库（单 SQLite）、租约、交接目录、提示词�
 **阶段：P1。**
 
 ### G-4 能力兜底靠模型名启发式
-`runtime/node/backend/src/services/gateway/visionCapability.js:104-192`（`isVisionCapableModel`）
+`core/runtime/node/backend/src/services/gateway/visionCapability.js:104-192`（`isVisionCapableModel`）
 末段 `:191` 回退到 `_matchesNameHint(modelLower)`，词表在 `:25-53`（`VISION_NAME_HINTS`：
 vision / multimodal / omni / -vl / vl- / qwen-vl / internvl / cogvlm / glm-4v / minicpm-v /
 llava / pixtral / step-1v / step-3. / yi-vision / gpt-4o / gemini / claude-3 / claude-opus /
@@ -147,19 +147,19 @@ claude-sonnet / claude-haiku / image）。
 **阶段：P2。**
 
 ### G-5 媒体预算散落 + 单请求图片数量上限缺位
-`runtime/node/backend/src/services/gateway/adapters/_imageTranscode.js:44-45`
+`core/runtime/node/backend/src/services/gateway/adapters/_imageTranscode.js:44-45`
 （`_MAX_BYTES = 5 * 1024 * 1024`、`_MAX_DIM = 2048`）、`:108-110`（只缩不放的 scale 表达式）。
 这两个常量是**单个 adapter 内的私有字面量**，没有跨 adapter 的单一真源，也没有
 per-provider 的请求体字节上限。
-单请求图片数量上限：`runtime/node/backend/src/services/gateway/aiGateway.js:1834`
+单请求图片数量上限：`core/runtime/node/backend/src/services/gateway/aiGateway.js:1834`
 的 `extractImageOcrDetails(images, { maxImages = 3, maxChars = 1200 })` 是 **OCR 兜底路径**
 的默认值，**主通路的单请求图片数量上限未核实存在对应声明**。
 **阶段：P2。**
 
 ### G-6 权限两套裁决 + pattern 分支默认关
-- `runtime/node/backend/src/services/domain/security/permissionPolicy/index.js:68-169`
+- `core/runtime/node/backend/src/services/domain/security/permissionPolicy/index.js:68-169`
   （`evaluate(toolName, params, ctx)`，按 category 走白名单/策略）
-- `runtime/node/backend/src/services/permissionStore.js:320-341`（pattern 分支，deny 优先于 allow）
+- `core/runtime/node/backend/src/services/permissionStore.js:320-341`（pattern 分支，deny 优先于 allow）
 - 门控 `permissionStore.js:71-74`（`_patternRulesEnabled()` → `KHY_PERMISSION_PATTERN_RULES`，
   默认**关**，registry 不可用 → fail-closed）
 
@@ -170,7 +170,7 @@ per-provider 的请求体字节上限。
 **阶段：P3。**
 
 ### G-7 缺 owner 租约：两进程同开即 SQLITE_BUSY
-`runtime/node/backend/src/coordinator/taskBoard.js:116-126`（注释自述「two processes opening
+`core/runtime/node/backend/src/coordinator/taskBoard.js:116-126`（注释自述「two processes opening
 the shared taskboard.db at the same time can hit SQLITE_BUSY on open/DDL」，
 `MAX_OPEN_ATTEMPTS = 3` 有界重试）、`:129-158`（DDL）、`:210`（CAS 认领）。
 ⇒ 现状是「撞了再重试三次」，不是「先拿租约再开库」。
@@ -178,18 +178,18 @@ the shared taskboard.db at the same time can hit SQLITE_BUSY on open/DDL」，
 **阶段：P4a。**
 
 ### G-8 会话双轨 + 行级迁移缺失
-- **双轨**：`runtime/node/backend/src/services/sessionSearchIndex.js:5-6` 自述
+- **双轨**：`core/runtime/node/backend/src/services/sessionSearchIndex.js:5-6` 自述
   「Write-through companion to sessionPersistence.js（JSON files remain primary）」⇒
   JSONL 是主真源、SQLite FTS5 只是索引（`:9` 库在 `~/.khyquant/sessions.db`，WAL 模式）。
-  `runtime/node/backend/src/services/sessionPersistence.js:289-307` 的 `_appendDurable`
+  `core/runtime/node/backend/src/services/sessionPersistence.js:289-307` 的 `_appendDurable`
   是逐行 append（`:296` 门控关时逐字节等价 `fs.appendFileSync`；开时 `:299-308`
   openSync('a') + writeSync + **fsync 失败降级不抛**）——**它有耐久性，没有跨进程互斥**：
   没有任何 owner 租约或文件锁保护并发 append。
-- **行级迁移缺失**：`runtime/node/backend/src/bootstrap/migrations.js:41-53` 起的 `MIGRATIONS`
+- **行级迁移缺失**：`core/runtime/node/backend/src/bootstrap/migrations.js:41-53` 起的 `MIGRATIONS`
   只有 4 个版本条目（1.0.0 建数据目录 / 1.0.1 清陈旧缓存 / 1.1.0 / 1.2.0），全是**目录级/表级**动作；
-  `runtime/node/backend/src/services/modelRegistry/migrate.js:13` 自述「本仓没有 migration 框架」，
+  `core/runtime/node/backend/src/services/modelRegistry/migrate.js:13` 自述「本仓没有 migration 框架」，
   用「`PRAGMA table_info` 守卫的 `ensureColumn`」这个最小可审形态；
-  `runtime/node/backend/src/services/modelRegistry/schema.js:36` `SCHEMA_VERSION = 1`，
+  `core/runtime/node/backend/src/services/modelRegistry/schema.js:36` `SCHEMA_VERSION = 1`，
   `migrate.js:69` 只回 `{ ok, created, version }`。
   对照 mcode：5 套行级迁移链（35 + 50 + 50 + 51 + 58）。
 **阶段：P4b（需人裁决）。**
@@ -208,9 +208,9 @@ the shared taskboard.db at the same time can hit SQLITE_BUSY on open/DDL」，
 ③落盘位置在**会话目录**而非系统 tmpdir；④压缩摘要附带资产目录清单。
 
 **Khy 落点**
-- `runtime/node/backend/src/services/contextCompressor.js:858-862`（图片占位符）
-- `runtime/node/backend/src/services/contextCompressor.js:864-876`（工具输出截断）
-- `runtime/node/backend/src/tools/_toolResultNormalizer.js:273-308`（tmpdir 落盘）
+- `core/runtime/node/backend/src/services/contextCompressor.js:858-862`（图片占位符）
+- `core/runtime/node/backend/src/services/contextCompressor.js:864-876`（工具输出截断）
+- `core/runtime/node/backend/src/tools/_toolResultNormalizer.js:273-308`（tmpdir 落盘）
 
 **客观判据**
 1. 一条含 ≥1 张 base64 图（`BASE64_DATA_RE` 命中）的会话，走完压缩后：占位文案里
@@ -242,11 +242,11 @@ the shared taskboard.db at the same time can hit SQLITE_BUSY on open/DDL」，
 ③**连接测试成功才落盘，失败不保存**。
 
 **Khy 落点**
-- `runtime/node/backend/src/services/gateway/visionCapability.js:25-53`（`VISION_NAME_HINTS`）、
+- `core/runtime/node/backend/src/services/gateway/visionCapability.js:25-53`（`VISION_NAME_HINTS`）、
   `:104-192`（`isVisionCapableModel`，末段 `:191` 回退名字匹配）
-- `runtime/node/backend/src/services/gateway/adapters/_imageTranscode.js:44-45`、
+- `core/runtime/node/backend/src/services/gateway/adapters/_imageTranscode.js:44-45`、
   `:108-110`（`_MAX_BYTES` / `_MAX_DIM` / scale 表达式）
-- `runtime/node/backend/src/services/gateway/aiGateway.js:1834`（OCR 兜底 `maxImages = 3`，
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js:1834`（OCR 兜底 `maxImages = 3`，
   **主通路单请求图片数量上限未核实**）
 
 **客观判据**
@@ -266,7 +266,7 @@ the shared taskboard.db at the same time can hit SQLITE_BUSY on open/DDL」，
 - **绝不**因为「猜错能力」而悄悄丢弃用户图片——降级必须留下可观测痕迹
   （`[DESIGN-ARCH-031]` 网关日志租界隔离的可见性判据适用）。
 - 能力声明是**新真源**，与 `modelRegistry` 的 `SCHEMA_VERSION = 1`
-  （`runtime/node/backend/src/services/modelRegistry/schema.js:36`）的关系要先裁定：
+  （`core/runtime/node/backend/src/services/modelRegistry/schema.js:36`）的关系要先裁定：
   加列走「只加不改」（`modelRegistry/migrate.js:12-15` 已声明此策略），
   **不得**在同一批里改列语义。
 - `visionCapability.js` 是**纯叶子**（`:20` 自述零外部依赖、无副作用、env 可注入可测）——
@@ -281,9 +281,9 @@ the shared taskboard.db at the same time can hit SQLITE_BUSY on open/DDL」，
 path matcher 可用 `actions:["write"]` 区分读写），配合 Ask / Auto / Full access 三档 + Plan Mode。
 
 **Khy 落点**
-- `runtime/node/backend/src/services/domain/security/permissionPolicy/index.js:68-169`（`evaluate`）
-- `runtime/node/backend/src/services/permissionStore.js:320-341`（pattern 分支）
-- `runtime/node/backend/src/services/permissionStore.js:71-74`（`_patternRulesEnabled`，默认关）
+- `core/runtime/node/backend/src/services/domain/security/permissionPolicy/index.js:68-169`（`evaluate`）
+- `core/runtime/node/backend/src/services/permissionStore.js:320-341`（pattern 分支）
+- `core/runtime/node/backend/src/services/permissionStore.js:71-74`（`_patternRulesEnabled`，默认关）
 
 **客观判据**
 1. 同一组 `(toolName, params, ctx)` 输入，两个现有裁决入口给出**相同结论**；
@@ -311,7 +311,7 @@ path matcher 可用 `actions:["write"]` 区分读写），配合 Ask / Auto / Fu
 **学什么**：开库**之前**先拿租约（`runtime-owner-leases/*.owner`），
 把「撞了重试三次」换成「只有一个 owner」。
 
-**Khy 落点**：`runtime/node/backend/src/coordinator/taskBoard.js:116-126`
+**Khy 落点**：`core/runtime/node/backend/src/coordinator/taskBoard.js:116-126`
 （`MAX_OPEN_ATTEMPTS = 3` 有界重试）、`:129-158`（DDL）、`:210`（CAS 认领）。
 
 **客观判据**
@@ -339,13 +339,13 @@ path matcher 可用 `actions:["write"]` 区分读写），配合 Ask / Auto / Fu
 不是「没用 mcode 那个库」。
 
 **Khy 落点**
-- `runtime/node/backend/src/bootstrap/migrations.js:41-53` 起的 `MIGRATIONS`（4 个版本条目，
+- `core/runtime/node/backend/src/bootstrap/migrations.js:41-53` 起的 `MIGRATIONS`（4 个版本条目，
   目录级/表级）
-- `runtime/node/backend/src/services/modelRegistry/migrate.js:13`（自述无 migration 框架）、
+- `core/runtime/node/backend/src/services/modelRegistry/migrate.js:13`（自述无 migration 框架）、
   `:69`（只回 `{ ok, created, version }`）
-- `runtime/node/backend/src/services/modelRegistry/schema.js:36`（`SCHEMA_VERSION = 1`）
-- `runtime/node/backend/src/services/sessionSearchIndex.js:5-6`（JSONL 主、SQLite 索引）
-- `runtime/node/backend/src/services/sessionPersistence.js:289-307`（`_appendDurable`：
+- `core/runtime/node/backend/src/services/modelRegistry/schema.js:36`（`SCHEMA_VERSION = 1`）
+- `core/runtime/node/backend/src/services/sessionSearchIndex.js:5-6`（JSONL 主、SQLite 索引）
+- `core/runtime/node/backend/src/services/sessionPersistence.js:289-307`（`_appendDurable`：
   有 fsync、**无跨进程互斥**）
 
 **客观判据（必须先有的地基，再谈单轨）**
@@ -372,7 +372,7 @@ path matcher 可用 `actions:["write"]` 区分读写），配合 Ask / Auto / Fu
 
 ### 6.1 mcode 的 chunk 打包形态 —— 不是架构
 mcode 产物里的 chunk 分包是 **rolldown 打包产物**，不是分层设计。Khy 对应的真病是
-`runtime/node/backend/src/services/tool/toolUseLoopCore.js` **10,799 行 / 534,635 字节
+`core/runtime/node/backend/src/services/tool/toolUseLoopCore.js` **10,799 行 / 534,635 字节
 （≈522 KiB，2026-11-26 实测）**，破 R4 的 2500 行红线 4.3 倍。
 **解法是拆文件**（同名 re-export + DI 保字节等价，CLAUDE.md §二 B3「god-file 抽取保函数体
 字节不变」），不是学它的分包目录形状。

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>F-09 跨网中转房间 Relay · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../../../../docs/index.html"><img class="brand-mark" src="../../../../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>runtime<span class="sep">›</span>node<span class="sep">›</span>backend<span class="sep">›</span>src<span class="sep">›</span>services<span class="sep">›</span>crossPlatform<span class="sep">›</span>relay<span class="sep">›</span>F-09 跨网中转房间 Relay</div>
+      <header class="hero reveal"><h1>F-09 跨网中转房间 Relay</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#f-09-跨网中转房间-relay">F-09 跨网中转房间 Relay</a></li><li class="lvl-2"><a href="#鉴权模型-红线">鉴权模型（红线）</a></li><li class="lvl-2"><a href="#房间与队列语义">房间与队列语义</a></li><li class="lvl-2"><a href="#pc-主机与手机自动回退集成-f-09">PC 主机与手机自动回退集成（F-09）</a></li><li class="lvl-2"><a href="#环境变量">环境变量</a></li><li class="lvl-2"><a href="#登记设备">登记设备</a></li><li class="lvl-2"><a href="#tls-与反向代理">TLS 与反向代理</a></li><li class="lvl-3"><a href="#内置-tls">内置 TLS</a></li><li class="lvl-3"><a href="#反代终止-tls-推荐对外部署形态">反代终止 TLS（推荐对外部署形态）</a></li><li class="lvl-2"><a href="#接入顺序-客户端">接入顺序（客户端）</a></li><li class="lvl-2"><a href="#测试">测试</a></li><li class="lvl-2"><a href="#已知限制">已知限制</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="f-09-跨网中转房间-relay">F-09 跨网中转房间 Relay<a class="anchor" href="#f-09-跨网中转房间-relay" aria-label="锚点">#</a></h1>
+<p>手机与 PC 不在同一网络时，两端都主动出向连接本服务；中转按已登记的房间转发<br><code>send → deliver → ack</code>，目标离线时按设备入队并在重连后按 <code>seq</code> 补发。</p>
+<ul><li>协议模块：<code>relayProtocol.js</code>（帧类型、校验、签名、限制与错误码）</li><li>服务端：<code>relayServer.js</code>（WebSocket + 管理 HTTP 面 + CLI 入口）</li><li>Node 客户端：<code>relayClient.js</code>（出向连接、签名、重连退避、ack、入站回调）</li><li>手机客户端：<code>apk/khy-os-client-app/lib/core/services/relay_client.dart</code></li></ul>
+<h2 id="鉴权模型-红线">鉴权模型（红线）<a class="anchor" href="#鉴权模型-红线" aria-label="锚点">#</a></h2>
+<ul><li><strong>身份单轨</strong>：只认设备自己的签名。<code>auth</code> 帧签 <code>deviceId|ts</code>（与 device-link 同形），</li></ul>
+<p>服务端用已登记公钥验签；<code>deviceId</code> 必须等于 <code>sha256(spkiDer)</code> 前 8 字节的 16 位 hex<br>  （与 <code>deviceSignatureAuth.deriveDeviceId</code> / Android <code>DeviceIdentity</code> 一致）。</p>
+<ul><li><strong>没有房间 + 共享 token 鉴权</strong>：<code>auth</code> 帧带 <code>token</code> / <code>sharedToken</code> 直接回</li></ul>
+<p><code>auth:error</code>（<code>token_auth_disabled</code>）。</p>
+<ul><li><strong>不在 URL 里放 token</strong>：登记接口拒绝 <code>?token=</code> 查询参数（<code>token_in_url_forbidden</code>），</li></ul>
+<p>管理员令牌只走 <code>x-khy-admin-token</code> 请求头。</p>
+<ul><li><strong>登记只能经管理员令牌或配置</strong>：<code>POST /relay/register</code>（<code>x-khy-admin-token</code>）或启动时</li></ul>
+<p>传入 <code>devices</code> / <code>KHY_RELAY_DEVICES_FILE</code>。同一把公钥的房间登记后锁定，不能迁移到别的房间。</p>
+<ul><li><strong>不默认明文公网 ws</strong>：给了 TLS 材料默认绑 <code>0.0.0.0</code>（<code>wss</code>）；没给 TLS 材料默认只绑</li></ul>
+<p><code>127.0.0.1</code>（反代/本地测试形态），要公开明文监听必须显式改 <code>KHY_RELAY_HOST</code>（不建议）。<br>  Node 客户端默认拒绝 <code>ws://</code>，只有显式 <code>allowInsecure: true</code> 才放行。</p>
+<p>密钥类型：Ed25519 为主；同时兼容既有 Android 的 EC P-256（同一 <code>deviceId|ts</code> 负载）。</p>
+<h2 id="房间与队列语义">房间与队列语义<a class="anchor" href="#房间与队列语义" aria-label="锚点">#</a></h2>
+<ul><li>每台设备登记时绑定一个房间；<code>auth</code>/<code>register</code>/<code>send</code> 里的 <code>room</code> 必须与登记一致。</li><li><code>send</code> 的 <code>toDeviceId</code> 必须已登记且与发送方同房间；不存在或跨房间统一返回</li></ul>
+<p><code>TARGET_NOT_FOUND</code>，不泄露其它房间设备是否存在。</p>
+<ul><li>每个目标设备一条入队序号 <code>seq</code>（从 1 单调递增，拒绝的 <code>send</code> 不消耗序号）。</li><li>目标在线时转发 <code>deliver</code>，同时保留在队列里直到目标回 <code>ack</code>；连接断了未 ack 的条目</li></ul>
+<p>在下次 <code>register</code> 后按 <code>seq</code> 升序重放。</p>
+<ul><li><code>msg_id</code> 幂等：发送方用同一 <code>msg_id</code> 重试不会产生新 <code>seq</code>，服务端回带 <code>deduped:true</code></li></ul>
+<p>的 <code>ack</code>；目标客户端按 <code>msg_id</code> 去重（重复投递只回 <code>ack</code>，不再次回调 <code>onDeliver</code>）。</p>
+<ul><li>队列有界：默认 200 条 / 2 MiB / 1 小时 TTL；满时明确回 <code>QUEUE_FULL</code>，不静默丢消息。</li><li>默认上限：单条 payload 1 MiB、连接总数 256、单 IP 32、每连接 100 帧/秒（突发 200）。</li></ul>
+<p>超限回 <code>RATE_LIMITED</code>；握手 10s 内未 <code>auth</code> 自动断开。</p>
+<ul><li>全部队列在内存中：<code>ack</code> 后立即删除，TTL 到期清掉，<strong>不落盘、不写日志正文</strong>。</li></ul>
+<p>中转进程重启会丢失未送达队列（当前已知限制）。</p>
+<h2 id="pc-主机与手机自动回退集成-f-09">PC 主机与手机自动回退集成（F-09）<a class="anchor" href="#pc-主机与手机自动回退集成-f-09" aria-label="锚点">#</a></h2>
+<p>PC 端设置 <code>KHY_RELAY_URL</code> + <code>KHY_RELAY_ROOM</code> 后，<code>deviceLinkHost</code> 会自动拉起<br><code>relayHost.js</code>：生成并持久化 PC 主机 Ed25519 身份，若配置了<br><code>KHY_RELAY_ADMIN_TOKEN</code>，把主机与本地 <code>DeviceKeyRegistry</code> 中已配对的手机登记到<br>中转（<code>POST /relay/register</code>），再把 Relay 客户端挂到 <code>deviceLinkWss</code> 的帧处理<br>路径上。手机侧 <code>BridgeLink</code> 先尝试直连 WSS；直连握手/鉴权失败且配对信息带<br>Relay 字段时，改用 <code>RelayLinkTransport</code>（<code>bridge_link_transport.dart</code>）经中转<br>通信。Relay 鉴权签名由手机原生 <code>bridgeLinkSignRelay</code> 生成（仅签<br><code>deviceId|ts</code>，±5 分钟窗口）。</p>
+<p>配对二维码新增可选字段（仅当 PC 端配置了 Relay）：<code>relayUrl</code>、<code>relayRoom</code>、<br><code>relayPeerDeviceId</code>（PC 主机登记后的 deviceId）；可选<br><code>relayCertFingerprint</code>（须与手机内置 pin 一致，否则拒绝配对）。</p>
+<p>补充环境变量：</p>
+<table><thead><tr><th>变量</th><th>默认</th><th>说明</th></tr></thead><tbody><tr><td><code>KHY_RELAY_URL</code> + <code>KHY_RELAY_ROOM</code></td><td>未设</td><td>两者同时设置才启用 PC 主机自动 Relay 桥接</td></tr><tr><td><code>KHY_RELAY_ADMIN_TOKEN</code></td><td>未设</td><td>自动登记主机/手机所需；未设则跳过自动登记（需预先手工登记）</td></tr><tr><td><code>KHY_RELAY_ALLOW_INSECURE</code></td><td><code>0</code></td><td>仅本地测试/同机反代：允许明文 <code>ws://</code> 与自签 <code>wss</code>；生产必须保持关闭</td></tr><tr><td><code>KHY_RELAY_HOST_IDENTITY_FILE</code></td><td>数据家 <code>bridge/relay-host/identity.json</code></td><td>PC 主机身份文件路径</td></tr><tr><td><code>KHY_RELAY_DEVICE_NAME</code></td><td><code>khy-pc-host</code></td><td>主机登记设备名</td></tr><tr><td><code>KHY_RELAY_CERT_FINGERPRINT</code></td><td>未设</td><td>中转证书指纹；设置后写入二维码，并由手机与内置 pin 比对</td></tr></tbody></table>
+<h2 id="环境变量">环境变量<a class="anchor" href="#环境变量" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>变量</th><th>默认</th><th>说明</th></tr></thead><tbody><tr><td><code>KHY_RELAY_PORT</code></td><td><code>8795</code></td><td>监听端口；真源常量 <code>RELAY_PORT</code> 在 <code>serviceDefaults.js</code></td></tr><tr><td><code>KHY_RELAY_HOST</code></td><td>TLS 时 <code>0.0.0.0</code>，否则 <code>127.0.0.1</code></td><td>绑定地址；反代部署请保持回环</td></tr><tr><td><code>KHY_RELAY_ADMIN_TOKEN</code></td><td>未设时启动生成随机值</td><td>登记接口令牌；设了才可固定；不设时可用 <code>KHY_RELAY_PRINT_ADMIN_TOKEN=1</code> 打印一次</td></tr><tr><td><code>KHY_RELAY_REGISTRY_FILE</code></td><td>未设 = 仅进程内</td><td>设备公钥/房间登记持久化文件（原子写）</td></tr><tr><td><code>KHY_RELAY_DEVICES_FILE</code></td><td>未设</td><td>预登记 JSON：数组或 <code>{ &quot;devices&quot;: [...] }</code></td></tr><tr><td><code>KHY_RELAY_TLS_PFX</code></td><td>未设</td><td>PKCS#12 路径；配 <code>KHY_RELAY_TLS_PFX_PASSPHRASE</code></td></tr><tr><td><code>KHY_RELAY_TLS_CERT</code> / <code>KHY_RELAY_TLS_KEY</code></td><td>未设</td><td>PEM 证书/私钥路径（与 pfx 二选一）</td></tr><tr><td><code>KHY_RELAY_URL</code></td><td>未设</td><td>Node 客户端默认 endpoint（<code>wss://...</code>）</td></tr></tbody></table>
+<p>直接启动：</p>
+<pre><code class="language-bash">KHY_RELAY_PORT=8795 KHY_RELAY_ADMIN_TOKEN=&lt;高熵随机串&gt; \
+  node core/runtime/node/backend/src/services/crossPlatform/relay/relayServer.js</code></pre>
+<p>启动后只在 stderr 打结构化 JSON 元数据日志（事件、deviceId、room、msg_id、seq、字节数、<br>状态码）；<code>payload</code>、消息正文、管理员令牌与公钥一律不进入日志。</p>
+<h2 id="登记设备">登记设备<a class="anchor" href="#登记设备" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash">curl -X POST https://relay.example/relay/register \
+  -H <span class="hljs-string">&#x27;content-type: application/json&#x27;</span> \
+  -H <span class="hljs-string">&#x27;x-khy-admin-token: &lt;KHY_RELAY_ADMIN_TOKEN&gt;&#x27;</span> \
+  -d <span class="hljs-string">&#x27;{&quot;deviceId&quot;:&quot;&lt;16hex&gt;&quot;,&quot;publicKey&quot;:&quot;&lt;SPKI base64&gt;&quot;,&quot;room&quot;:&quot;room-home&quot;,&quot;platform&quot;:&quot;android&quot;}&#x27;</span></code></pre>
+<p>返回 <code>{ &quot;ok&quot;: true, &quot;deviceId&quot;: &quot;...&quot;, &quot;room&quot;: &quot;room-home&quot;, &quot;alreadyEnrolled&quot;: false, &quot;enrolledAt&quot;: ... }</code>。<br><code>GET /healthz</code> 无需鉴权，仅返回 <code>{ok, service, protocol, tls}</code>；<code>GET /relay/summary</code> 需管理员令牌，<br>只含连接数、队列深度与设备元数据，不含 payload/公钥/令牌。</p>
+<h2 id="tls-与反向代理">TLS 与反向代理<a class="anchor" href="#tls-与反向代理" aria-label="锚点">#</a></h2>
+<h3 id="内置-tls">内置 TLS<a class="anchor" href="#内置-tls" aria-label="锚点">#</a></h3>
+<p>二选一传入 pfx 或 PEM：</p>
+<pre><code class="language-js"><span class="hljs-title function_">createRelayServer</span>({ <span class="hljs-attr">port</span>: <span class="hljs-number">8795</span>, <span class="hljs-attr">tls</span>: { <span class="hljs-attr">pfx</span>: <span class="hljs-string">&#x27;/path/relay.p12&#x27;</span>, <span class="hljs-attr">passphrase</span>: <span class="hljs-string">&#x27;...&#x27;</span> } });
+<span class="hljs-comment">// 或</span>
+<span class="hljs-title function_">createRelayServer</span>({ <span class="hljs-attr">port</span>: <span class="hljs-number">8795</span>, <span class="hljs-attr">tls</span>: { <span class="hljs-attr">cert</span>: <span class="hljs-string">&#x27;/path/fullchain.pem&#x27;</span>, <span class="hljs-attr">key</span>: <span class="hljs-string">&#x27;/path/privkey.pem&#x27;</span> } });</code></pre>
+<h3 id="反代终止-tls-推荐对外部署形态">反代终止 TLS（推荐对外部署形态）<a class="anchor" href="#反代终止-tls-推荐对外部署形态" aria-label="锚点">#</a></h3>
+<p>中转只跑回环明文，由 nginx / Caddy / 网关终止 TLS 并升级 WebSocket：</p>
+<pre><code class="language-nginx"><span class="hljs-section">server</span> {
+  <span class="hljs-attribute">listen</span> <span class="hljs-number">443</span> ssl;
+  <span class="hljs-attribute">server_name</span> relay.example;
+  <span class="hljs-attribute">ssl_certificate</span>     /etc/ssl/relay.crt;
+  <span class="hljs-attribute">ssl_certificate_key</span> /etc/ssl/relay.key;
+
+  <span class="hljs-section">location</span> / {
+    <span class="hljs-attribute">proxy_pass</span> http://127.0.0.1:8795;
+    <span class="hljs-attribute">proxy_http_version</span> <span class="hljs-number">1</span>.<span class="hljs-number">1</span>;
+    <span class="hljs-attribute">proxy_set_header</span> Upgrade <span class="hljs-variable">$http_upgrade</span>;
+    <span class="hljs-attribute">proxy_set_header</span> Connection <span class="hljs-string">&quot;upgrade&quot;</span>;
+    <span class="hljs-attribute">proxy_set_header</span> Host <span class="hljs-variable">$host</span>;
+    <span class="hljs-attribute">proxy_set_header</span> X-Forwarded-For <span class="hljs-variable">$proxy_add_x_forwarded_for</span>;
+    <span class="hljs-attribute">proxy_read_timeout</span> <span class="hljs-number">3600s</span>;
+  }
+}</code></pre>
+<p>反代部署时设 <code>KHY_RELAY_HOST=127.0.0.1</code>，并把 <code>wss://relay.example</code> 交给两端。<br>手机端 <code>RelayClient</code> 用 <code>pinnedFingerprint</code>（默认 <code>kPcLinkCertSha256</code>）按<br><code>bridge_link_tls.dart</code> 现有的 <code>pinMatchesFingerprint</code> 做证书指纹 pin；换证书必须两端同步改值，<br>指纹不符直接拒绝握手（fail-closed）。</p>
+<h2 id="接入顺序-客户端">接入顺序（客户端）<a class="anchor" href="#接入顺序-客户端" aria-label="锚点">#</a></h2>
+<ol><li>连接中转（<code>wss://</code>，或测试/反代显式允许的 <code>ws://</code>）。</li><li>发 <code>auth</code>：<code>{type, protocol:1, deviceId, publicKey, room, ts, sig, platform, deviceName}</code>，</li></ol>
+<p><code>sig</code> 签 <code>deviceId|ts</code>；等 <code>auth:ok</code>（被拒是 <code>auth:error</code>，客户端停止重连而不是热循环）。</p>
+<ol><li>发 <code>register</code>：<code>{type, protocol:1, room, deviceId}</code>；收 <code>register:ok</code></li></ol>
+<p>（含 <code>pending</code> 与当前最大 <code>seq</code>），随后中转按 <code>seq</code> 重放离线队列。</p>
+<ol><li>发 <code>send</code>：<code>{type, room, toDeviceId, payload, msg_id}</code>；发送方收 <code>ack</code></li></ol>
+<p>（含 <code>seq</code>、<code>status: delivered|queued|acked|expired</code>）。</p>
+<ol><li>收 <code>deliver</code>：<code>{type, seq, room, deviceId, fromDeviceId, toDeviceId, payload, msg_id}</code>；</li></ol>
+<p>处理成功后回 <code>ack</code>：<code>{type, ack, msg_id, seq, room, deviceId}</code>。</p>
+<h2 id="测试">测试<a class="anchor" href="#测试" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash"><span class="hljs-comment"># 在 core/runtime/node/backend 下</span>
+node --<span class="hljs-built_in">test</span> src/services/crossPlatform/relay/relayProtocol.test.js \
+  src/services/crossPlatform/relay/relayServer.test.js \
+  src/services/crossPlatform/relay/relayClient.test.js
+node --<span class="hljs-built_in">test</span> tests/deviceLink/relayHostBridge.test.js
+
+<span class="hljs-comment"># 在 apk/khy-os-client-app 下</span>
+D:\Portable\2-tools\android-toolchain\flutter\flutter\bin\flutter.bat <span class="hljs-built_in">test</span> --no-pub \
+  <span class="hljs-built_in">test</span>/relay_client_test.dart <span class="hljs-built_in">test</span>/bridge_link_transport_test.dart <span class="hljs-built_in">test</span>/pairing_relay_test.dart</code></pre>
+<h2 id="已知限制">已知限制<a class="anchor" href="#已知限制" aria-label="锚点">#</a></h2>
+<ul><li>单进程内存队列：没有多副本/共享状态；重启丢未送达消息。若要多副本或跨重启补发，</li></ul>
+<p>应把队列/登记表外置（当前仅公钥登记可经 <code>KHY_RELAY_REGISTRY_FILE</code> 落盘）。</p>
+<ul><li>中转按设计能看到明文 payload 才能路由与补发；传输层靠 TLS 保护，端到端加密需在</li></ul>
+<p><code>payload</code> 内部由两端自行处理（中转不解析 payload 内容，也不记录它）。</p>
+<ul><li>未提供房间管理 UI / 自助登记；管理员登记走令牌头或启动配置。</li><li>客户端 <code>allowInsecure</code> / 反代明文仅用于本地测试或同机反代；公网直连必须 <code>wss</code>。</li><li>当前 Relay 回退传输承载 JSON 设备链路帧；手机屏幕/桌面投屏使用的二进制</li></ul>
+<p><code>KHYB</code> 帧（<code>sendBinaryFrame</code>）仅在直连 WSS 上传输，Relay 回退时 <code>supportsBinary=false</code><br>  会显式返回失败（不会静默丢帧）。若要通过中转传输画面，需要后续在 payload 内实现<br>  分片/编码与流量预算。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../../../../core/runtime/node/backend/src/services/chatOrganizer/README.html"><div class="dir">← 上一篇</div><div class="ttl">chatOrganizer — 本地智能整理规则单元</div></a><a class="next" href="../../../../../../../../core/runtime/node/backend/src/services/domain/account/accountPool/README.html"><div class="dir">下一篇 →</div><div class="ttl">accountPool — 凭据池：探测、导入、调度与回写</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../../../../";window.__KHY_CUR__="core/runtime/node/backend/src/services/crossPlatform/relay/README.html";</script>
+<script src="../../../../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

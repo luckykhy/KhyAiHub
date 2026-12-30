@@ -837,7 +837,7 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
 
 ### 6.3 离线重放（唯一的验收工具，且必须被门引用）
 
-新增 `scripts/ci/route-replay.js`（入口 `npm run check:route-replay`）：读 jsonl，输出
+新增 `core/scripts/ci/route-replay.js`（入口 `npm run check:route-replay`）：读 jsonl，输出
 档位分布直方图、每档实测成本、**「若当时用另一档会怎样」的反事实差**、
 软失败次数、升档命中率、margin 分布（用于 §5.4 的 λ 标定）。
 纯只读，绝不重跑任何模型调用（论文的 read-only replay 同义）。
@@ -869,7 +869,7 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
 | ⑪ | `cli/handlers/gateway.js` `persistGatewayPreference` | 写 `GATEWAY_PREFERRED_ADAPTER=auto` + `GATEWAY_ROUTING_MODE=<档>` + 清 `GATEWAY_PREFERRED_MODEL`；沿用既有 auto 分支的 STRICT 语义（钉 auto 不触发解钉） |
 | ⑫ | `services/tokenPricing.js` + `config/models/features.json` | **P0**：per-model 价 + `priceState` 三态；修 `estimateCost` 的「模型名当 provider 名做子串匹配」根因（§3.4） |
 | ⑬ | `utils/flagRegistry/index.js` | 登记 `KHY_ROUTING_MODES`（总闸）、`KHY_ROUTE_DEMAND`、`KHY_ROUTE_STICKY`（**默认关**，§5.4）等，off 一律走 CANON，与 162 同族 |
-| ⑭ | `scripts/ci/route-replay.js` | 新增（§6.3），**且必须被某个门引用**（`check:wiring` 兜，见 §6.3） |
+| ⑭ | `core/scripts/ci/route-replay.js` | 新增（§6.3），**且必须被某个门引用**（`check:wiring` 兜，见 §6.3） |
 
 > **本表的落地对照见 §16.4q**（2026-10-08 逐条 grep 过代码）：
 > ③ 的 `switchPenalty` **从未实现**（§14-D5 裁决它现在不该存在）、
@@ -932,7 +932,7 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
   任务面读数 `routerCommands=246/245 · aliasEntries=591/591 · handlerFiles=158/155 · ruleCount=96/94`
   —— 三处超基线**都不属本方案**，逐条对过：新增的 handler 是别线的 `cli/handlers/acp.js`；
   `RULES-REGISTRY.json` 虽为 ` M`，但其 diff 里**没有任何新增 id、`185`/`routing` 关键字 0 命中**；
-  本方案新建的 14 个文件全在 `services/**` 与 `scripts/ci/**`，一个 handler、一个命令、一条规则都没加
+  本方案新建的 14 个文件全在 `services/**` 与 `core/scripts/ci/**`，一个 handler、一个命令、一条规则都没加
   （只加了 `npm run` 脚本，那不计入任务面棘轮）。见 §16.4t。
 - **PROCESS-013 依赖来源**：**已复跑** `check-native-registry` → 0 error / 2 warning，rc=0（本方案零新依赖）。
 - **PROCESS-010 软著**：**已复跑** `check-copyright-readiness` → 0 error / 6 warning，rc=0。
@@ -965,7 +965,7 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
 | A4 | 人为让 `routeDemand` 抛（测试注入） | 落 `perf` 档 + 点名原因；**断言不落 T3**（§5.6） |
 | A5 | 同一任务连打 6 轮 | 跨档切换次数如实上报；**`stickyTier.enabled=false` 时不得断言 ≤1 次**（§5.4 的 E1 教训：粘滞默认关）。**§16.4ae 补**：此前这条**没有任何读数**，只活在文档里；现在 replay 有「跨档切换」栏（会话数 / 轮次 / 切换次数 / 单会话最多 / 每轮切换率），M34b（不数切换）与 M36（会话退化成进程分组）两次变异各打死一次；读数**只报数不判定**——切换多是事实，粘滞本来就不做 |
 | A6 | 池内全 `assumed` 价 | λ 退出；成本位显示 `?`；状态行含「成本项未参与」 |
-| A7 | `node scripts/ci/check-agent-rules.js --changed` + `npm run check:delivery` | 0 error；棘轮计数不变 |
+| A7 | `node core/scripts/ci/check-agent-rules.js --changed` + `npm run check:delivery` | 0 error；棘轮计数不变 |
 | A8 | `estimateCost(20000,2000,'claude-opus-4-7')` vs `'gpt-4o-mini'` | **两者不再相等**（P0 的独立验收，先于一切路由改动）。2026-10-08 §19 订正：本行的函数名全仓**不存在**，真 API 是 `modelPricing.estimateCostDetailed()`；且实测 `claude-opus-4-7` 至今 `state:unknown / costUSD:null`——所以「两值不等」只能拿两个**已定价**模型比（现场：gpt-4o-mini 0.0042 vs deepseek-chat 0.0076），而「不可知者不得编数」才是本行今天真正成立的半边 |
 | **A9** | `check:route-replay -- --baselines` | 报出**两条退化基线**的对照：`rank0`（恒 T0）与 `rank-last`（恒 T3）。**任一档若打不赢「同成本的固定策略」，该档不得上线**。理由见 §2.5 LLM-Blender（其 rank0 融合常是最强基线） |
 | **A10** | `check:route-replay -- --vs-pinned-mid` | auto 档必须**同时打赢**「钉死单一中档模型」与「恒 T0」。理由：论文自己的 Table 7 里 query 级 auto 88.10 **输给**钉死中档 88.33（§2.0）。**这条是 auto 的存在性证明，不是加分项** |
@@ -993,9 +993,9 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
 **新增（源码/配置 9 个 + 测试与探针若干）**
 `config/models/routing-modes.json`、`config/models/pricing.json`、`services/modelPricing.js`、
 `services/gateway/routingMode.js`、`services/gateway/routeDemand.js`、
-`services/gateway/routeContextSignals.js`、`scripts/ci/route-replay.js`、
-`scripts/ci/route-cache-observability.js`、`scripts/ci/route-overhead-probe.js`；
-测试：`scripts/ci/route-*.test.js` ×3、
+`services/gateway/routeContextSignals.js`、`core/scripts/ci/route-replay.js`、
+`core/scripts/ci/route-cache-observability.js`、`core/scripts/ci/route-overhead-probe.js`；
+测试：`core/scripts/ci/route-*.test.js` ×3、
 `tests/gateway/{routeSoftFailE2E,routeJoinE2E,routeRollbackMatrix}.test.js`、
 同目录 `modelPricing / routingMode / routeDemand / routeContextSignals / autoModelRouting /
 autoModelSelect / protocolContext` 各 `.test.js`。
@@ -1006,7 +1006,7 @@ autoModelSelect / protocolContext` 各 `.test.js`。
 `services/gateway/{autoModelSelect,autoModelRouting,aiGatewayGenerateMethod,aiGatewayCooldownMethods}.js`、
 `services/domain/catalog/toolUseLoop/protocolContext.js`（+其测试）、
 `cli/handlers/{gateway.js,gatewayModelChoices.js}`、`utils/flagRegistry/index.js`、
-`docs/10_规范/registry/FEATURE-OWNERSHIP.json`、`runtime/node/backend/package.json`（`test:routing-185` 入口）。
+`docs/10_规范/registry/FEATURE-OWNERSHIP.json`、`core/runtime/node/backend/package.json`（`test:routing-185` 入口）。
 
 **不改**
 `modelRouter.js`（钉选语义，实测 clean）、`aliases.js` / `commandRegistry.js`（棘轮，实测 clean）、
@@ -1082,7 +1082,7 @@ autoModelSelect / protocolContext` 各 `.test.js`。
 | **P0** | `config/models/pricing.json`、`services/modelPricing.js`、`tokenPricing.estimateCost` 改为委托 | `modelPricing.test.js` 14 条；`tests/services/tokenPricing.test.js` 重写后 51 条全过；A8 达成 |
 | **P1（核心）** | `config/models/routing-modes.json`、`services/gateway/routingMode.js`、两把闸 + 阶段常量、`FEATURE-OWNERSHIP.json` 登记 | `routingMode.test.js` 14 条 |
 | **P2（判定内核）** | `services/gateway/routeDemand.js`：admission / flag 命中（带 hits）/ demand / band 收束 | `routeDemand.test.js` 11 条 |
-| **P3（记录与复盘）** | `autoModelRouting` 的 `beginTurn`/`observeOutcome`、三处生成路径接线、`scripts/ci/route-replay.js` | `autoModelRouting.test.js` 5 条（含跨进程 join）+ `route-replay.test.js` 6 条 |
+| **P3（记录与复盘）** | `autoModelRouting` 的 `beginTurn`/`observeOutcome`、三处生成路径接线、`core/scripts/ci/route-replay.js` | `autoModelRouting.test.js` 5 条（含跨进程 join）+ `route-replay.test.js` 6 条 |
 
 合计 **55 条**新断言全绿（`npm run test:routing-185` + `npm run test:route-replay`）；
 `check:agent-rules` / `check:layout` / `check:rollout-stage` / `check:flag-registry` /
@@ -1208,7 +1208,7 @@ autoModelSelect / protocolContext` 各 `.test.js`。
 | 交付物 | 证据 |
 |---|---|
 | `autoModelRouting.beginTurn / observeOutcome`；`select / failure / outcome` 三类事件统一带 `turnId + pid` | `autoModelRouting.test.js` 5 条，其中一条**跨进程**：记账壳写出的字节，由独立的 route-replay 进程 join 回一轮 |
-| `scripts/ci/route-replay.js` + `check:route-replay` 入口 | `route-replay.test.js` 6 条；`check:wiring` 从「101 个检查器全绿」变「102 个全绿」—— 即新检查器确实被看见，而不是被漏看后「通过」 |
+| `core/scripts/ci/route-replay.js` + `check:route-replay` 入口 | `route-replay.test.js` 6 条；`check:wiring` 从「101 个检查器全绿」变「102 个全绿」—— 即新检查器确实被看见，而不是被漏看后「通过」 |
 | 生成路径三处接线（开轮 / 失败透传 / 成功收尾） | `aiGatewayGenerateMethod.js` 的 auto 分支与 `usageTracker.record` 之后；`aiGatewayCooldownMethods.js` 的 `observeFailure` |
 
 真实账本读数（**工具自己报的**，不是人算的）：
@@ -1276,7 +1276,7 @@ S3 的毕业判据「≥20 次真实升档且豁免率 <20%」需要它才可判
 而 `modelTier` 是零 IO 叶子。
 （此处原先写的理由是「后者会经 `flagRegistry`/`modelPricing` 绕回 `modelTier`，形成 require 环」
 —— **这条约束是我编的，实测不成立**：`routingMode` 的相对 require 闭包共 8 个文件，
-不含 `modelTier`，反向也不含。探针见 `scripts/maintenance/route185-cycle-probe.js`，缘由见 §16.4i。）
+不含 `modelTier`，反向也不含。探针见 `core/scripts/maintenance/route185-cycle-probe.js`，缘由见 §16.4i。）
 
 消费点：`khyUpgradeRuntime.js` 的 prompt 组装处调 `routingMode.staticIntentForTier(tier)`。
 
@@ -1376,7 +1376,7 @@ S3 的毕业判据「≥20 次真实升档且豁免率 <20%」需要它才可判
 
 ### 16.4h 判据 A3 已测：并因此抓到一个 O(n²)
 
-`npm run check:route-overhead`（`scripts/ci/route-overhead-probe.js`）。
+`npm run check:route-overhead`（`core/scripts/ci/route-overhead-probe.js`）。
 「零外呼」不是读代码声称的，是**在 require 被测模块之前**包装
 `http/https/net` 的 `request`/`get` 与 `dns.lookup/resolve*` 与 `globalThis.fetch` 计出来的。
 
@@ -1425,11 +1425,11 @@ S3 的毕业判据「≥20 次真实升档且豁免率 <20%」需要它才可判
 | `autoModelSelect.test.js` | 14 | band/λ 退出 + `inert` 置灰与对照(§16.4o) + **自查钉选的防漏行**(§16.4o ②，M13 打死) |
 | `protocolContext.test.js` | 15 | +1 β 在循环侧的落点锁(§16.4i) +1 钉选旁路打在消费者上(§16.4n)；另 13 条为该文件既有 |
 | `routeSoftFailE2E.test.js` | 8 | A4 三行(§16.4j) + 档名两行(§16.4k) + A1 观测/改道两行(§16.4m) + **§15-2 接缝行**(§16.4p)，全部驱动真实 `generate()` |
-| 三个探针 `scripts/ci/route-*.test.js` | 17 | A3 开销、cache 可观测性、replay 自证 |
+| 三个探针 `core/scripts/ci/route-*.test.js` | 17 | A3 开销、cache 可观测性、replay 自证 |
 
 `test:routing-185` 入口合并跑 **106/106**（13+28+14+4+10+14+15+8 = 106，与逐文件之和一致）、
 三个探针 **17/17**、`toolUseLoop/` 目录 **162/162**（161 → 162，多的正是 §16.4n 那条消费者旁路锁）、
-choices 契约套件（jest，从仓根 `--rootDir runtime/node/backend` 调起）**9/9**，fail 0。
+choices 契约套件（jest，从仓根 `--rootDir core/runtime/node/backend` 调起）**9/9**，fail 0。
 七项守卫 rc=0（`check-debt-ledger` 亦纳入本轮）。新增边 `autoModelSelect → routingMode`
 未抬升禁止边数（`跨域禁止边` 本轮内始终 193）。
 
@@ -1482,7 +1482,7 @@ choices 契约套件（jest，从仓根 `--rootDir runtime/node/backend` 调起�
 routingMode —— 后者会经 flagRegistry/modelPricing 绕回来，形成 require 环」是**假的**。
 把 `routingMode` 的相对 require 闭包用 BFS 走了一遍：8 个文件，不含 `modelTier`，
 反向也不含 —— 没有环。真实理由是「`routingMode` 要读档位卡（fs），而 `modelTier` 是零 IO 叶子」，
-注释已改成真实理由，探针留在 `scripts/maintenance/route185-cycle-probe.js`。
+注释已改成真实理由，探针留在 `core/scripts/maintenance/route185-cycle-probe.js`。
 这条之所以值得写下来：**编造的架构约束会挡住后来人一次正确的接线，而且看起来比真实理由更硬。**
 
 非空测验证（不是「跑过了」就算数）：临时删掉 `protocolContext.js` 的第二参数重跑，
@@ -1573,7 +1573,7 @@ protocolContext` 六份 **84/84 通过**；`toolUseLoop/` 目录全部 13 份 **
 **任何用这套 harness 的测试都在写会话审计**，判样本卫生的人需要知道这一点。
 本方案真正依赖的 join 账本（auto-route.jsonl）已经用「截住写手」的招法保住了。
 
-顺带把这条也补进特性入口：`runtime/node/backend/package.json` 的 `test:routing-185`
+顺带把这条也补进特性入口：`core/runtime/node/backend/package.json` 的 `test:routing-185`
 现在含 `protocolContext.test.js`（β 在循环侧的落点锁）与 `routeSoftFailE2E.test.js`（A4）。
 该入口当前一次跑：**87/87 全绿**（原 84 + A4 的 3）。
 
@@ -1589,8 +1589,8 @@ protocolContext` 六份 **84/84 通过**；`toolUseLoop/` 目录全部 13 份 **
 
 | | 解析结果 |
 |---|---|
-| writer canonical | `runtime/node/backend/.env` |
-| loader (init.js) | `runtime/node/backend/.env` |
+| writer canonical | `core/runtime/node/backend/.env` |
+| loader (init.js) | `core/runtime/node/backend/.env` |
 | MATCH | **true** |
 
 dotenv 加载整文件、无 key 白名单，且写手自己还会同步改 `process.env`
@@ -1778,14 +1778,14 @@ A1 写的命令是 `khy gateway mode economy`，而 §14-D1 的推荐恰恰是
 | R4 | 不在首版做集成路由 (K>1) | ✅ | `k` 无任何 >1 值；无 ensemble/aggregator 字样（0 命中） |
 | R5 | 不写死任何成本倍率字面量 | ✅ | 倍率形态字面量 `[0-9](\.[0-9]+)?\s*[×xX]` 在 9 个文件里 **0 命中**；选择器倍率由 `costHintOf` 从价表算，且 A6/§16.4c 有「换等价表标签必须变 `≈1×`」的机器锁 |
 | R6 | 不为 schema 整洁改写或丢弃 162 已攒的样本 | ✅（对 162 那批仍成立）但**对本方案自己的账本曾不成立** → 已修，见 §16.4aq | 那条人肉 grep 只查了「有没有 writeFileSync 指向样本文件」，漏了 `_appendObservation` 里 `keep.slice(...)` 这种**先读后重写**的裁剪形态：越 2MB 就丢掉最早那半段，正是 §10 毕业判据的存量。现机判项扫「裁剪分支是否先归档」，23:02 实测 `Present=true｜裸裁剪 Present=false` ⇒ PASS |
-| R7 | 不把论文的 99.96% / 88.9% 写进 khy 的任何对外表述 | ✅ | 全仓 grep：一方源码与 `scripts/ci` **0 命中**；14 处命中全在 `delivery/**/dist`、`node_modules/.vite` 的 Element Plus 图标 **SVG path 坐标**里（数字子串，不是本方案的表述） |
+| R7 | 不把论文的 99.96% / 88.9% 写进 khy 的任何对外表述 | ✅ | 全仓 grep：一方源码与 `core/scripts/ci` **0 命中**；14 处命中全在 `core/delivery/**/dist`、`node_modules/.vite` 的 Element Plus 图标 **SVG path 坐标**里（数字子串，不是本方案的表述） |
 | R8 | 不把「按各家花了多少钱」(OpenRouter share-of-spend) 当路由判据 | ✅ | 相关文件里 `spend` / `share-of-spend` / `市场信号` **0 命中**；排序判据只有 贴合度(dist/capMiss/src) + 可选成本项(且当前恒退出) |
 | R9 | 不承诺在线学习 / 反馈训练路由器（唯一在跑的学习是既有 `ucbRouter`） | ✅（附一条需说清的边界） | 无 `successRate`/`winRate` 消费方；`observeOutcome` 只写样本，**没有任何东西把结果喂回打分**。要说清的是：`modelHealthLedger` 会把连续失败的渠道**后置**（`broken`/`cooldown`/`rate_flapped`）—— 那是**可用性**事实（162 既有行为），不是「模型答得好不好」的学习，二者不许混谈 |
 | R10 | 不引用 NotDiamond / Martian / AutoMix / llama-router 的机制 | ✅（1 处命中是注释） | `grep` 全 gateway 目录仅 1 命中：`routingMode.js` 一条注释引 AutoMix 的「答错 −1 / 弃权 0」不对称奖励，作为 §5.6「省需要证据、花不需要」方向的**旁证(E2)**；未实现任何其机制，代码里没有它们的路由/训练路径 |
 
 **R8/R9/R10 里顺手抓到的一条（不在红线清单上，但属同族）**：
 `strongShare`（auto=null、extreme=1、perf=0.5、economy=0.1）**被解析进 mode 对象，但全仓零消费方**
-——`grep -rn strongShare src/ scripts/` 只有 `routingMode.js:173` 那一处赋值。
+——`grep -rn strongShare src/ core/scripts/` 只有 `routingMode.js:173` 那一处赋值。
 它是 §5.4 标定程序**要反解的目标**，不是现在生效的开关；可卡里那三个数字读起来就像
 「流量已按比例分流」，而实际什么都没发生。这是本会话第三次撞同一形态
 （β 没接到消费者、`unrecognized` 没人读、这次是 `strongShare` 没人用），
@@ -1841,11 +1841,11 @@ R1 修完（§16.4n）留下一个更难看的后果：**档位还在选择器�
 | ① 判钉选 | `routingMode.pinnedBypass(env)` | 单元测（§16.4n），M10 打死过 |
 | ② 供数点 / **已被消解** | ~~`gatewayModelChoices.js:865` 把 `inert` 传给 `buildModeChoices`~~ | 原计划是「给这一环补测试」，实际做的是**让这一环不存在**：`buildModeChoices` 现在自己查钉选（`_pinnedNow` → `routingMode.pinnedBypass`），调用方只在需要覆盖时传布尔。理由：这条缝的危险形态是「有人删掉一个实参」，而删实参**不会让任何测试变红**、四行却立刻重新开始说谎 —— 给一个可以静默消失的接缝写测试，不如把接缝改成不可能静默消失。新边先做了环检查（实测 `routingMode` 的 require 闭包 13 个文件不含 `autoModelSelect`），不凭印象判断（§16.4i 那次错就是这么来的）。判据取不到时按**未钉选**处理：宁可多画一行可选档，也不要把整组功能对正常安装置灰 |
 | ③ 行本身置灰 | `autoModelSelect.buildModeChoices({inert, inertNote})` | 新增单元测：`disabled===true`、次信息含「档位不生效」、**value 仍是 auto 哨兵对**（置灰只改可选性，不改语义，否则会被当成钉选真实渠道）、自定义文案生效；对照行断言未钉选时**不得**置灰（否则功能对正常安装消失） |
-| ④ 画面真的拒绝 | `ModelPicker` 四处处理 `disabled`：首项定位跳过、↓↑ 跳过、Enter 拒、数字直选拒、渲染 `(不可选)` | 读源码行号已核（`modelChoiceGrouping`/`ModelPicker.js:155/215/225/261/345`）；另有既有的 jest 契约套件里「取消 / 越界 / **不可选** 三条边界各自可辨」一条覆盖到分组层。**本轮把该套件跑通了**：`node node_modules/jest/bin/jest.js --rootDir runtime/node/backend …` → 9/9，我改 `gatewayModelChoices.js` 没有弄断既有契约 |
+| ④ 画面真的拒绝 | `ModelPicker` 四处处理 `disabled`：首项定位跳过、↓↑ 跳过、Enter 拒、数字直选拒、渲染 `(不可选)` | 读源码行号已核（`modelChoiceGrouping`/`ModelPicker.js:155/215/225/261/345`）；另有既有的 jest 契约套件里「取消 / 越界 / **不可选** 三条边界各自可辨」一条覆盖到分组层。**本轮把该套件跑通了**：`node node_modules/jest/bin/jest.js --rootDir core/runtime/node/backend …` → 9/9，我改 `gatewayModelChoices.js` 没有弄断既有契约 |
 
 > ⚠ 一条工具链事实（值得单独记，因为它决定了「谁能为这次改动兜底」）：
 > **backend 的 `node_modules` 里没有 jest**，`npm test`/`test:one` 在这台机器上直接不可用；
-> jest 装在**仓根** `node_modules`，必须从仓根用 `--rootDir runtime/node/backend` 调起来跑。
+> jest 装在**仓根** `node_modules`，必须从仓根用 `--rootDir core/runtime/node/backend` 调起来跑。
 > 也就是说 `tests/cli/handlers/gatewayModelChoicesLeaf.test.js` 这类 jest 套件
 > 在 backend 目录里跑会 MODULE_NOT_FOUND —— 这不是测试红，是跑法错（同 §16.4c 的教训）。
 
@@ -2025,7 +2025,7 @@ sha256 `restored-ok`。这条测存在的理由是本会话已经错过两次同
 
 | 守卫 | 结果 | 本方案的义务 |
 |---|---|---|
-| `check-delivery-baseline`（PROCESS-014）| 0 error / 3 warning，rc=0 | 任务面读数 `routerCommands=246/245 · aliasEntries=591/591 · handlerFiles=158/155 · ruleCount=96/94`。**三处超基线都不属本方案**，逐条对过：新增 handler 是别线 `cli/handlers/acp.js`；`RULES-REGISTRY.json` 虽 ` M`，其 diff **无新增 id、`185`/`routing` 关键字 0 命中**；本方案 14 个新文件全在 `services/**`+`scripts/ci/**`，零命令、零 handler、零规则 |
+| `check-delivery-baseline`（PROCESS-014）| 0 error / 3 warning，rc=0 | 任务面读数 `routerCommands=246/245 · aliasEntries=591/591 · handlerFiles=158/155 · ruleCount=96/94`。**三处超基线都不属本方案**，逐条对过：新增 handler 是别线 `cli/handlers/acp.js`；`RULES-REGISTRY.json` 虽 ` M`，其 diff **无新增 id、`185`/`routing` 关键字 0 命中**；本方案 14 个新文件全在 `services/**`+`core/scripts/ci/**`，零命令、零 handler、零规则 |
 | `check-native-registry`（PROCESS-013）| 0 error / 2 warning，rc=0 | 零新依赖，无镜像源注入 |
 | `check-copyright-readiness`（PROCESS-010）| 0 error / 6 warning，rc=0；`check-version-sync` rc=0 | 档名未进 `khy about`，不触发截图重拍 |
 
@@ -2045,7 +2045,7 @@ sha256 `restored-ok`。这条测存在的理由是本会话已经错过两次同
 > 而**共享工作树里 617 个脏件**被判成 FIX 处方，BUILD 那条 `requirement-5q.md` 检查根本没触发。
 > 也就是说：文件在规范位置、人能复核，**但「守卫读到了」这句话我现在没有证据**。
 > 人工复核命令（在只含本改动集的干净树上跑）：
-> `node scripts/ci/check-agent-feedback.js --changed --evidence=works/data/khy/feedback/185-routing-modes`
+> `node core/scripts/ci/check-agent-feedback.js --changed --evidence=works/data/khy/feedback/185-routing-modes`
 > —— 期望它报出若干条 `未填假设`，那才是这条规则真正的通过形态（答不上不扣分，装懂才扣分）。
 >
 > **（2026-10-08 §16.4x 追记）** 这段留下的问题比它说的是更大的：不必等干净树，
@@ -2149,7 +2149,7 @@ M17-i 把 apply 判据改成恒 `false`，正对照变红、⑦ 那行仍绿 —
 
 **读数侧还差一半，而且缺的那半正好是升档要用的那半。** 写手落了 `capability` 之后我差点收工——
 但 §8-⑦ 的样本量（S1→S2 靠它）只能从 `route-replay` 的报表里取，而它根本不读这个字段
-（`grep -n capability scripts/ci/route-replay.js` 零命中）。补上六格读数
+（`grep -n capability core/scripts/ci/route-replay.js` 零命中）。补上六格读数
 （要求／报挡／淘汰／未知／无要求／**字段缺席**），缺席与「本轮无要求」必须分家——
 同一个道理在 §15-2 那格已经讲过一遍：**「没测」不能被读成「没触发」**。
 变异 **M18-a**（把统计循环停摆）与 **M18-b**（让 GAP 条件永不成立）各打死一条断言。
@@ -2191,7 +2191,7 @@ warning 全是他人 in-flight 的 `.html` 与下载脚本）；layout / rollout
 第一步照 §16.4t 的缺口做合成改动集（绕开共享工作树的 617 个脏件，也不写任何真实状态）：
 
 ```
-node scripts/ci/check-agent-feedback.js --files="A:…/routeDemand.js" --say="帮我加一个四档模式的路由方案" \
+node core/scripts/ci/check-agent-feedback.js --files="A:…/routeDemand.js" --say="帮我加一个四档模式的路由方案" \
   --evidence=works/data/khy/feedback/185-routing-modes
 → ✓ 客户满意：存证齐全，可以动手。   ← 守卫确实读到了，且读到 source 字段才没报 self-answered
 ```
@@ -2210,7 +2210,7 @@ node scripts/ci/check-agent-feedback.js --files="A:…/routeDemand.js" --say="�
 | 同级 `feedback/` 下的 task-id 目录 | **346 个** |
 | 其中带 `repro-before.txt`（规则 7 里唯一 error 级的那件） | **231 个** |
 | 其中带 `requirement-5q.md` | 31 个 |
-| 全仓有多少调用方传 `--evidence` | **0**（只有 `scripts/tests/check-agent-feedback-ambiguity.test.js` 一处测试内部用） |
+| 全仓有多少调用方传 `--evidence` | **0**（只有 `core/scripts/tests/check-agent-feedback-ambiguity.test.js` 一处测试内部用） |
 
 也就是说：AGENTS.md 规则 5/6/7 把存证落在 `<task-id>/`，而门按文档的调用方式（`--changed`）
 永远落在 `adhoc` —— **它报的每一次「缺存证 / fix-without-repro」都不能说明存证不存在**，
@@ -2229,7 +2229,7 @@ node scripts/ci/check-agent-feedback.js --files="A:…/routeDemand.js" --say="�
 ```
 
 判据本身一字未改（仍 warning/error 同档、仍 S1 不阻断），改的只是**finding 的文案里带上否定自己结论所需的信息**。
-新增 `scripts/tests/check-agent-feedback-evidence-storage.test.js`（`test:scripts` glob 覆盖）钉两件事：
+新增 `core/scripts/tests/check-agent-feedback-evidence-storage.test.js`（`test:scripts` glob 覆盖）钉两件事：
 点名必须出现，且**同级存在绝不改判为齐全**。变异 **M21**（摘掉点名）与 **M22**（让门越权认领同级）
 各打死第一条用例、第二条用例两次都绿 —— 说明两条判据取向相反且都有效；两文件 `cmp` 回到改前字节一致。
 回归：三个 feedback 套件 **17/17**。
@@ -2319,7 +2319,7 @@ M23、M25 两次变异后 `cmp` 均回到改前字节一致，`MUTANT` 标记全
 | 动作 | 落点 | 证据强度 |
 |---|---|---|
 | 样本新增 `beta:{declared,carried}` | `aiGatewayGenerateMethod.js` 的观测块 + `autoModelRouting` 的白名单 | 生成侧两行正反对照（K：extreme 无 effort ⇒ `carried=false`；K2：带 `reasoning_effort=auto` ⇒ `true`）；M27 把判据写死成永不匹配 ⇒ 只 K2 红 |
-| `route-replay` 新增「β 载体」四格 + 自报警 | `scripts/ci/route-replay.js` | 四行 fixture（declared/carried/notCarried/absentField 各占一格）；M28 让结论行永不发 ⇒ 该用例红 |
+| `route-replay` 新增「β 载体」四格 + 自报警 | `core/scripts/ci/route-replay.js` | 四行 fixture（declared/carried/notCarried/absentField 各占一格）；M28 让结论行永不发 ⇒ 该用例红 |
 | **白名单落盘锁** | `autoModelRouting.test.js` 新增 `capability 与 beta 必须真的进样本行` | **M26 是本轮最值钱的仪器错**：第一次跑 M26（把 `beta` 从白名单摘掉）**10/10 全绿** —— 因为生成侧那两行读的是内存里的 ctx，根本不经过写手的投影。补了这条从账本那侧锁之后，M26 复跑恰好打死新用例 |
 
 > 这条又印证了 §16.4w 的同一句：**「测到了值」不等于「落到了账」**。
@@ -2327,7 +2327,7 @@ M23、M25 两次变异后 `cmp` 均回到改前字节一致，`MUTANT` 标记全
 > 前两次的教训我只写进了注释，没写进**测试形状**——所以第三次还是靠变异才抓到。
 > 从此以后：给样本加字段必须同批加一条「读 JSONL 第 0 行断言该键」的用例，不靠记忆。
 
-坦白记一条过程错：本轮我在 `scripts/ci/route-replay.test.js` 和 §14 的更正记录上**各删掉过一行锚点**
+坦白记一条过程错：本轮我在 `core/scripts/ci/route-replay.test.js` 和 §14 的更正记录上**各删掉过一行锚点**
 （Edit 的 old_string 命中了就返回成功，删的却是不该删的行），两次都靠「改后重读邻域」发现并复位。
 这正是 §16.4v 那条「把未执行的编辑当成已完成」的反向形态：**已执行但删错的编辑**——
 交付前不仅要确认改动落下了，还要确认**邻居没被吃掉**。
@@ -2451,7 +2451,7 @@ A5 写的是「同一任务连打 6 轮 ⇒ 跨档切换次数**如实上报**�
 `route-replay.js` 里**没有任何切换计数** —— 这条判据从落地第一天起就只在文档里，
 而 §19 的审计表当时也没抓到它，因为我按文档字符串去找「A5」，没有找到「谁该报这个数」。
 
-补上读数（`scripts/ci/route-replay.js`）：按 `(pid, sessionId)` 分组、按 `turnId` 尾号排序，
+补上读数（`core/scripts/ci/route-replay.js`）：按 `(pid, sessionId)` 分组、按 `turnId` 尾号排序，
 数相邻轮次的 `tier` 变化，印 `跨档切换: 会话 N｜轮次 M｜切换 K｜单会话最多 X｜每轮切换率`。
 两个取向相反的变异各打死一次：**M34b**（不数切换）与 **M36**（分组从「会话」退化成「进程」——
 这会把我测试里的两个会话并成一个，读数照样非零但含义全错）。**只报数不判定**：
@@ -2478,7 +2478,7 @@ M34b/M36 变异后 `cmp` 回到改前字节一致，`MUTANT` 标记全树 0 命�
 ### 16.4af 把「文档里的代码引用」变成机械检查：结论是没有新的幽灵，但仪器自己错了六次
 
 A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**通读时偶然撞上**的。
-这类错不该靠运气，所以本轮把它变成可复跑的检查：`scripts/maintenance/route185-citation-audit.js`
+这类错不该靠运气，所以本轮把它变成可复跑的检查：`core/scripts/maintenance/route185-citation-audit.js`
 （① 路径能否解析；② `file.js:NNN` 的行号是否越界；③ 反引号里的符号名在所指文件里是否存在）。
 
 现场结论（现跑现印；`npm run audit:route185-citations`）：
@@ -2492,7 +2492,7 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 
 **仪器自己错了六次**，全部当场抓到并记下来，因为这类错比产品 bug 更贵（它会生成假红/假绿的「证据」）：
 
-1. 根路径少一条 `runtime/node/backend/src/` ⇒ `services/modelTier.js` 这类「从 src 起算」的写法全判未解析（271 条噪声）；
+1. 根路径少一条 `core/runtime/node/backend/src/` ⇒ `services/modelTier.js` 这类「从 src 起算」的写法全判未解析（271 条噪声）；
 2. 论文/上游文件（`routellm/routers.py`、`router.runtime.yaml`…）被当成本仓引用 ⇒ 需要「外部引用」单独归类（19 条）；
 3. `const RE = /a/ | /b/` —— 我以为是正则并集，实际是对象做位或 ⇒ `EXTERNAL_RE.test is not a function`；
 4. 把 `dump()` 的调用写在它的 `const` 定义之前 ⇒ TDZ 抛错；
@@ -2525,10 +2525,10 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 
 | 现在的位置 | 复跑命令 | 现场输出 |
 |---|---|---|
-| `scripts/maintenance/route185-completion-audit.js` | `npm run audit:route185-completion` | `合计 27 项：{PASS 22, NEEDS-TRAFFIC 1, OWNED-BY-HUMAN 1, BLOCKED-BY-OTHER-LANE 1, CLOSED-AS-PROBE-ARTIFACT 1, PARTIAL-OWNED-BY-HUMAN 1}`（2026-10-08 21:17 实测；上一版写作 26 项，第 27 项是 #22 从 BLOCKED 改判为探针假象后单独成行）|
-| `scripts/maintenance/route185-citation-audit.js` | `npm run audit:route185-citations` | 2026-10-08 21:48 重跑：**rc=1**｜`文档行 2923｜可解析路径 154｜未解析 34｜外部(论文/上游)引用 21｜行号越界 0｜查无符号 42`。rc=1 不是新增的红：42 条符号命中里，抽查的两条（`resolveHarnessProfile`、`KHY_ROUTE_STICKY`）文档**已在 §16.4q 偏差表里逐条写明**「真名是 `harnessProfile(tier,opts.modeIntent)`」「故意不登记，`grep -c`=0」⇒ 仪器看不见偏差表，把计划行名字算成幻影引用；符号栏仍标不可信（§16.4af），路径栏的 34 条未解析同样含论文/上游与 `docs/html/` 镜像形态 |
-| `scripts/maintenance/route185-cycle-probe.js` | `npm run audit:route185-cycles` | `routingMode closure 13 → 含 modelTier? NO`（21:49 重跑 rc=0；`modelTier closure size: 2` 且反向也不含 routingMode ⇒ §16.2 / §16.4i / §16.4y 那句「不会成环」现在谁都能重跑） |
-| `scripts/maintenance/route185-mutation-controls.js` | `npm run audit:route185-mutations` | §16.4ai 的复跑证据（本轮新增）：把源码 `=` 分支删掉做成临时变异件（写 `os.tmpdir()`，不落仓），21:47 实测 `变异件｜= 形态 ⇒ 阈值被静默忽略｜空格形态 ⇒ 阈值生效` 与 `真件｜两种拼写都生效`，rc=0。**夹具阈值取 2 而样本只有 1**——取 1 会达标 ⇒ 那行本就不出现 ⇒ 两臂同报「静默忽略」，就是本仓抓过多次的空对照 |
+| `core/scripts/maintenance/route185-completion-audit.js` | `npm run audit:route185-completion` | `合计 27 项：{PASS 22, NEEDS-TRAFFIC 1, OWNED-BY-HUMAN 1, BLOCKED-BY-OTHER-LANE 1, CLOSED-AS-PROBE-ARTIFACT 1, PARTIAL-OWNED-BY-HUMAN 1}`（2026-10-08 21:17 实测；上一版写作 26 项，第 27 项是 #22 从 BLOCKED 改判为探针假象后单独成行）|
+| `core/scripts/maintenance/route185-citation-audit.js` | `npm run audit:route185-citations` | 2026-10-08 21:48 重跑：**rc=1**｜`文档行 2923｜可解析路径 154｜未解析 34｜外部(论文/上游)引用 21｜行号越界 0｜查无符号 42`。rc=1 不是新增的红：42 条符号命中里，抽查的两条（`resolveHarnessProfile`、`KHY_ROUTE_STICKY`）文档**已在 §16.4q 偏差表里逐条写明**「真名是 `harnessProfile(tier,opts.modeIntent)`」「故意不登记，`grep -c`=0」⇒ 仪器看不见偏差表，把计划行名字算成幻影引用；符号栏仍标不可信（§16.4af），路径栏的 34 条未解析同样含论文/上游与 `docs/html/` 镜像形态 |
+| `core/scripts/maintenance/route185-cycle-probe.js` | `npm run audit:route185-cycles` | `routingMode closure 13 → 含 modelTier? NO`（21:49 重跑 rc=0；`modelTier closure size: 2` 且反向也不含 routingMode ⇒ §16.2 / §16.4i / §16.4y 那句「不会成环」现在谁都能重跑） |
+| `core/scripts/maintenance/route185-mutation-controls.js` | `npm run audit:route185-mutations` | §16.4ai 的复跑证据（本轮新增）：把源码 `=` 分支删掉做成临时变异件（写 `os.tmpdir()`，不落仓），21:47 实测 `变异件｜= 形态 ⇒ 阈值被静默忽略｜空格形态 ⇒ 阈值生效` 与 `真件｜两种拼写都生效`，rc=0。**夹具阈值取 2 而样本只有 1**——取 1 会达标 ⇒ 那行本就不出现 ⇒ 两臂同报「静默忽略」，就是本仓抓过多次的空对照 |
 
 原文的 `.khyos/diag/routing-185/*.js` 引用已全部改指新路径（4 处，残留 0）；
 一次性工作区副本删掉，避免两份真源。审计输出本身仍不落仓（它们是可再生的读数，
@@ -2548,7 +2548,7 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 | 臂 | 唯一差别 | 三次 `makeSystemPrompt` 的长度 |
 |---|---|---|
 | 无钉选 | 进程启动前显式 `GATEWAY_PREFERRED_MODEL=auto`（dotenv **不覆盖**已存在的键） | 35655 / 35655 / 35655 ⇒ **economy 一直生效**，warm 不失效 |
-| 有钉选 | 什么都不设，让 dotenv 去读 `runtime/node/backend/.env:72`（真写着 `api:opencode-zen:fledge-alpha-free`） | 35655 / 43451 / 43451，且此后 `requestModeIntent` 返回 `null`（`pinnedBypass` 生效） |
+| 有钉选 | 什么都不设，让 dotenv 去读 `core/runtime/node/backend/.env:72`（真写着 `api:opencode-zen:fledge-alpha-free`） | 35655 / 43451 / 43451，且此后 `requestModeIntent` 返回 `null`（`pinnedBypass` 生效） |
 
 所以 warm 之后 `eco == off` **是 R1 要求的正确行为**（钉选了就该整体旁路），
 我的「模式轴失效」诊断把一件对的事读成了错。真正的缺陷只剩一条、而且方向相反：
@@ -2623,11 +2623,11 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 |---|---|---|
 | 入口 14 份文件 | `# tests 134 / # pass 134 / # fail 0`，rc=0 | `node --test …`（`test:routing-185` 那一串） |
 | π 生产入口 5 行 | 5/5，连跑两次皆然 | `.khyos` 前台跑 `routeVerbosityLive.test.js` |
-| 三个探针 | **31/31**（本会话内 18 → 25 → 31，每一次都是重跑得到的，不是给上一次加几条推出来的） | `node --test scripts/ci/route-*.test.js`（glob 形态实测可用，展开 3 份文件） |
-| `--require-samples` 两种拼写 | 修复前：`=` 形态静默忽略 / 空格形态生效；修复后：两种都生效 | `npm run audit:route185-mutations`（`scripts/maintenance/route185-mutation-controls.js`，变异件写 `os.tmpdir()` 后即删，可原样重跑） |
+| 三个探针 | **31/31**（本会话内 18 → 25 → 31，每一次都是重跑得到的，不是给上一次加几条推出来的） | `node --test core/scripts/ci/route-*.test.js`（glob 形态实测可用，展开 3 份文件） |
+| `--require-samples` 两种拼写 | 修复前：`=` 形态静默忽略 / 空格形态生效；修复后：两种都生效 | `npm run audit:route185-mutations`（`core/scripts/maintenance/route185-mutation-controls.js`，变异件写 `os.tmpdir()` 后即删，可原样重跑） |
 | `--file=<路径>` | 也被 `_arg` 认了：打印「实际 1」（读的是 1 行夹具；默认账本是 24 行 ⇒ 若 `=` 形态没生效会印 0） | 同一命令 |
 | 完成度审计器 | **合计 27 项：PASS 22、NEEDS-TRAFFIC 1、OWNED-BY-HUMAN 1、BLOCKED-BY-OTHER-LANE 1、CLOSED-AS-PROBE-ARTIFACT 1、PARTIAL-OWNED-BY-HUMAN 1；FAIL 0** | `npm run audit:route185-completion`（26→27 是因为 #22 从 BLOCKED 拆出单独成行；输出为一次性运行日志，重跑即得） |
-| 审计器之外的 5 项守卫 | 全 rc=0：`check-wiring`（106 检查器全接线、豁免 11）、`check-debt-ledger`（0 error）、`check-delivery-baseline`、`check-native-registry`（0 error / 2 warning）、`check-copyright-readiness`（C-X3 26/26 上游文件逐字节一致） | 逐条 `node scripts/ci/<g>.js`；与审计器内 7 项合计 **12 项 rc=0** |
+| 审计器之外的 5 项守卫 | 全 rc=0：`check-wiring`（106 检查器全接线、豁免 11）、`check-debt-ledger`（0 error）、`check-delivery-baseline`、`check-native-registry`（0 error / 2 warning）、`check-copyright-readiness`（C-X3 26/26 上游文件逐字节一致） | 逐条 `node core/scripts/ci/<g>.js`；与审计器内 7 项合计 **12 项 rc=0** |
 | 任务面棘轮 | 突破 **不是本线造成的**：`routerCommands=246/245 · handlerFiles=158/155 · ruleCount=96/94`，而 `git status` 显示增量来自他线在途件（`?? handlers/acp.js`、9 个 ` M` handler、` M RULES-REGISTRY.json`）；本会话命令/别名/handler/规则**增量为 0** | 棘轮只降不升 ⇒ 这条 warning 归那条线收口时处理，不去「凑数降级」基线 |
 
 > 这张表本身也是一次自我对抗：它替代的是我本轮早先口述的一批读数
@@ -2654,7 +2654,7 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 修法：`ORDER` 改为 `routingMode.listModes({ card })`（§7-① 的卡就是列表真源，`listModes` 早就导出了，
 只是没人用它取列表）。
 
-新锁：`runtime/node/backend/tests/gateway/routeModeListTruthSource.test.js` 4 行（已进 `test:routing-185` 入口，
+新锁：`core/runtime/node/backend/tests/gateway/routeModeListTruthSource.test.js` 4 行（已进 `test:routing-185` 入口，
 现 **15 份文件 / 138 例全绿**）——
 ① 用「深拷贝真卡 + 把 perf 改名 + 复制出第五档」喂 `listModes`，断言列表逐字跟随卡；
 ② 正对照：真卡 4 档且每档都 `resolveMode` 得出（否则①的对照无意义）；
@@ -2686,7 +2686,7 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 
 顺着 §16.4aj 的同一条纪律（「生产者有 ≠ 消费者有」）去查 §5.5 的 `lowMargin` 触发器，
 读数是：`autoModelRouting.js` 的样本投影**一直**在写 `margin: Number.isFinite(ctx.margin) ? ctx.margin : null`，
-而 `scripts/ci/route-replay.js` 里 `grep -n margin` **命中 0** —— 值落了盘，从来没人读。
+而 `core/scripts/ci/route-replay.js` 里 `grep -n margin` **命中 0** —— 值落了盘，从来没人读。
 这不是小事：§14-D3（`marginUpgrade` 阈值该是多少，卡里现值 0.1 且标着 `uncalibrated-borrowed`）
 唯一缺的就是这些差值的分布；没有读数，D3 只能凭借来的数字拍。
 
@@ -2699,13 +2699,13 @@ A2 的 `--batch`、A8 的 `estimateCost()`、§13 清单的 3 处，全是我**�
 | 三格分开 | 与 `stateCoverage`/`capabilityCoverage` 同一套纪律：字段**缺席**（老样本）≠ 值为 **null**（算过但走离散排序没有差值），混计会把「没测」读成「测过且都不低」 |
 | 累加位置 | 挂在 β 那趟「全部 select 行」的循环里，**不**挂在 joinable 子集上（capability 那趟已经教过：挂错循环会系统性漏计） |
 
-锁：`scripts/ci/route-replay.test.js` 新增 2 行测（**17/17**）——
+锁：`core/scripts/ci/route-replay.test.js` 新增 2 行测（**17/17**）——
 一行喂 4 条 select（`margin` 分别 0.03 / 0.5 / null / 键缺席），断言三格各 2·1·1、
 `低于卡内 marginUpgrade=0.1 的 1 轮`（即数字确实来自卡）且 `⚠` 不出现；
 另一行喂「全不可用」，断言 `有差值 0` **且** `⚠` 出现 —— 两向对照，缺一条就是恒绿空话。
 写手侧一并补锁：`autoModelRouting.test.js` 的白名单行加了 `margin: 0.07 → row.margin === 0.07`（**12/12**），
 这是本方案第 **5** 次为「新字段不落白名单/不落盘」补口（前四次：M11 `stateInputs`、M15 `independent`、M26 `capability`/`beta`、M31 `strongTarget`——都栽在写手白名单上）。
-复跑控制：`npm run audit:route185-mutations`（`scripts/maintenance/route185-mutation-controls.js`，22:09 实测 rc=0；§16.4al 之后是三把，22:28 四把全跑仍 rc=0）
+复跑控制：`npm run audit:route185-mutations`（`core/scripts/maintenance/route185-mutation-controls.js`，22:09 实测 rc=0；§16.4al 之后是三把，22:28 四把全跑仍 rc=0）
 margin 那把摘掉累加块后恰有 2 条 margin 测变红（当时 `# tests 17 # pass 15 # fail 2`）⇒ 这两行是真锁。
 
 **当前真实读数（不是功能结论）**：真账本 24 行全是接线前的 `ev:"failure"`，select 0 行 ⇒
@@ -2774,7 +2774,7 @@ D3 仍然等 ≥20 条真实流量——但现在「等」的对象是数据，�
 `config/models/routing-modes.json` 的 `flag_rules._note` 写着：
 `calibration=uncalibrated：误报率未量，route-replay 上线后第一件事就是量这个`。
 实测：样本侧一直有 `demand.flags`（`autoModelRouting.js:675` 写进每一轮 select 行），
-而 `grep -n flags scripts/ci/route-replay.js` **命中 0** —— 承诺写在卡里，消费方不存在。
+而 `grep -n flags core/scripts/ci/route-replay.js` **命中 0** —— 承诺写在卡里，消费方不存在。
 这是本方案第 6 次「生产者有 / 消费者无」。按**补口事件**数（与 §16.4ak 同一口径，别混单位）：
 M11 `stateInputs`（首补的是 `queryOnly`）(1) → M15 `independent`(2) → M26 `capability`+`beta`(3) → M31 `strongTarget`(4) →
 `margin`(5) → `flags`(6)。前四次都栽在**写手白名单**上（字段算出来了但没落盘），
@@ -2826,8 +2826,8 @@ M11 `stateInputs`（首补的是 `queryOnly`）(1) → M15 `independent`(2) → 
 
 > **2026-10-09 两处订正与一处新增变量（见 §16.4at，均当场量得，不改上面这段原文以便追责）**：
 > ① 上面表里的 15/7/8 是 22:34 的读数，现随入口长到 **18 份 / `tests/` 下 8 份 / `src/` 旁 10 份**（21:27 审计实读）；
-> ② 选项 ① 里那条命令**只在 `runtime/node/backend/package.json` 存在**，抄的时候必须带邻步的
-> `working-directory: runtime/node/backend`（`pr-gate.yml:473`），否则那一步在根上找不到脚本；
+> ② 选项 ① 里那条命令**只在 `core/runtime/node/backend/package.json` 存在**，抄的时候必须带邻步的
+> `working-directory: core/runtime/node/backend`（`pr-gate.yml:473`），否则那一步在根上找不到脚本；
 > ③ **进门 ≠ 拦合并**：CI 的 `npm run test:node` 那一步本身带着 `continue-on-error: true`
 > （`pr-gate.yml:472`），`:516` 写明「测试基线为非阻断状态…清零后请删除本 job 的 continue-on-error 以启用阻断」。
 > 所以选项 ② 买到的是日志可见性；若人的目标是「改红能拦下一次合并」，前置是那条基线清零，
@@ -3016,7 +3016,7 @@ M11 `stateInputs`（首补的是 `queryOnly`）(1) → M15 `independent`(2) → 
 真实跑过、有产物可查的只有：`routeVerbosityLive` 5/5（本会话连跑两次）、`test:routing-185` 134/134、
 `route-replay.test.js` 15/15（含新加的反对照）、`_arg()` 的 `=` 形态变异对照
 （初版探针写在 gitignored 的 `.khyos/diag/` 里——那正是 §16.4ag 抓过的错，本轮已把它搬成
-`scripts/maintenance/route185-mutation-controls.js` + `npm run audit:route185-mutations`，
+`core/scripts/maintenance/route185-mutation-controls.js` + `npm run audit:route185-mutations`，
 实测「修复前 = 形态静默忽略 / 修复后两种都生效」，rc=0）。
 
 **第 5 个变体（2026-10-09，§16.4at）——伪装成「测过了」的**不是我说谎，而是**仪器不会哭**。
@@ -3053,7 +3053,7 @@ grep 用法错、缓冲溢出(`ENOBUFS`，`stdout===null`) 这四种死法全塌
 规则再收紧一格，只有一条判据：**任何数字必须能引用到一个真实工具结果的原文行；
 工具结果为空时，唯一合法的说法是「返回为空」，绝不允许用上文补齐。**
 
-随后我用一次干净的复跑（`node scripts/maintenance/route185-completion-audit.js > .khyos/diag/routing-185/audit-final.txt`）
+随后我用一次干净的复跑（`node core/scripts/maintenance/route185-completion-audit.js > .khyos/diag/routing-185/audit-final.txt`）
 把该读数取成了真值，文件里确实有那几行——这时才可以说它存在：
 `§11 特性入口 PASS 文件 15 份｜rc=0｜# tests 138 # pass 138 # fail 0`、
 `§6.3 route-replay 自测 PASS # tests 21 # pass 21 # fail 0`、
@@ -3074,7 +3074,7 @@ grep 用法错、缓冲溢出(`ENOBUFS`，`stdout===null`) 这四种死法全塌
 
 | 步 | 命令 | 读数 |
 |---|---|---|
-| ① 定位来源 | `grep -n execSync scripts/maintenance/route185-*.js` | 只有两处：`:251` 的 workflow 引用探测、`:295` 的 `git status`（后者输出正常，见审计里那句 `"M …toolUseLoopCore.js"`）|
+| ① 定位来源 | `grep -n execSync core/scripts/maintenance/route185-*.js` | 只有两处：`:251` 的 workflow 引用探测、`:295` 的 `git status`（后者输出正常，见审计里那句 `"M …toolUseLoopCore.js"`）|
 | ② 原样重跑那一行 | `cp.execSync('grep -rl "test:routing-185" .github/workflows 2>/dev/null \|\| true')` | **stdout 0 字节**，并打出那行乱码 —— `execSync` 在 Windows 上走 cmd，`2>/dev/null` 被当成一个不存在的路径，**cmd 报错后 grep 一次都没执行** |
 | ③ 换 spawnSync | `cp.spawnSync('grep',['-rl','test:routing-185','.github/workflows'])` | `status=1`、stdout 真空、无 ENOENT ⇒ grep **确实跑了**且确实没找到 |
 | ④ 正对照（这台仪器能不能说出别的话） | 同一形态换 pattern=`test:node` | `status=0`、返回 4 份文件（deploy-staging / dual-channel-release / frontend-ci / pr-gate）|
@@ -3130,7 +3130,7 @@ grep 用法错、缓冲溢出(`ENOBUFS`，`stdout===null`) 这四种死法全塌
   **不是产品回归**，与修法无关；② `#12` 的 `GIT-PROBE-FAILED` 两遍都出现，因为 git 的 try/catch 不经过被摘掉的
   `probeFault` ⇒ 那一格只有**单向证据**（新代码会如实标）；旧代码在同一位置的实测行为是「整台审计带栈崩掉」，
   崩了就没有第二张表可对，所以那条不写成 A/B。
-- 变异件必须放在 `scripts/maintenance/` 同深度（`ROOT` 由 `__dirname` 往上两级推，放别处会指错仓库根，
+- 变异件必须放在 `core/scripts/maintenance/` 同深度（`ROOT` 由 `__dirname` 往上两级推，放别处会指错仓库根，
   整张表都会变成「找不到文件」的假象），跑完**在同一条命令里 `rm -f`** 并用 `ls` 复核「No such file」——
   仓库里不留副本，也不给 `check:build-root` / 残骸扫描留东西。
 - **同一把尺扫过其余三件仪器，病是局部的**（21:58 `grep -n "spawnSync\|execSync\|=== 0 ?\|? 'PASS'"`）：
@@ -3162,8 +3162,8 @@ CI 里那一步 `npm run test:node`（`:470-478`）带着 **`continue-on-error: 
 清零后请删除本 job 的 continue-on-error 以启用阻断」。⇒ 交给人拍的选项 ②（把 src 侧测试挪进 `tests/`）
 **只买到日志可见性，买不到阻断**；真要「改红能拦下一次合并」，前置是那条基线清零。
 选项 ①（pr-gate 加一步 `npm run test:routing-185`）另有一个当场发现的坑：
-该脚本**只存在于 `runtime/node/backend/package.json`**（21:30 用 `node -e` 解析两份文件：根 `false` /
-backend `true`），照抄邻步的 `working-directory: runtime/node/backend`（`:473`）才找得到它。
+该脚本**只存在于 `core/runtime/node/backend/package.json`**（21:30 用 `node -e` 解析两份文件：根 `false` /
+backend `true`），照抄邻步的 `working-directory: core/runtime/node/backend`（`:473`）才找得到它。
 这两点已写回 §16.4ao 的处置与 §21.3，**决策面不变，仍是人的**。
 
 ### 16.4au 「这台锁到底能不能红」也机判化了：第 6 把控制，以及它第一次如实报「变异未适用」
@@ -3381,7 +3381,7 @@ routeRollbackMatrix.test.js, autoModelRouting.c…`。
 原因是这个模块用相对 require 取 `../../../gateway/routingMode` 与 `modelTier`，
 把变异件放进 `os.tmpdir()` 会让 require 断链，而测件也依赖 `__dirname` 推出的路径——
 第 7 把与第 13 把各栽过一次，这次的规则已经明确：**变异件所在的目录必须让原样的 require 继续成立**。
-跑完在同一工具函数里删两件，`find runtime/node/backend -name "tmpPC*"` 复核 0，真实文件仍是原来的 ` M` 状态。
+跑完在同一工具函数里删两件，`find core/runtime/node/backend -name "tmpPC*"` 复核 0，真实文件仍是原来的 ` M` 状态。
 
 22:16 实测：`基线红 0 条（预期 0，# tests 15）→ 把循环侧 β 接缝改成常量 null 后 目标两条红 2 条（预期 2），总红 2、# tests 仍 15`，
 末行「合计：14 把控制，全部成立」rc=0。这里要求「总红恰好 2」：目标就是这两条，多一条说明别的测也依赖这条接缝（那要另开靶子），
@@ -3421,19 +3421,19 @@ routeRollbackMatrix.test.js, autoModelRouting.c…`。
 | β 的载体 | **khy 原生路径上不存在**：`thinkingFloor` 唯一读者要求 `reasoning_effort==='auto'`，全仓零生产方 | `grep -rn "reasoning_effort: *'auto'"` = 0 命中；`EFFORT_PRESETS` 只有 max/high/medium/low。读数已落样本 + `route-replay`「β 载体」四格（真账本当前全 0，原因见 §16.4w）。M26 第一次跑全绿 ⇒ 补了从 JSONL 那侧锁白名单的用例；M27/M28 各打死一条。见 §16.4z 与 **§14-D12** |
 | π 的落点 | 装配侧 `calibrateScaffolding` 的 `promptVerbosity:lean ⇒ −3` **本轮才第一次真的接到模式轴** | `tests/gateway/routeVerbositySeam.test.js` 4 行（前置条件 + auto 不带 + economy 带且等级下降 + 中文档名同效）；M23 只打死第 3 行、暴露第 4 行是单向对照，补强后 M25 同杀 3、4。jest 邻居 33/33 + 14/14 无回归。见 §16.4y |
 | §8 回退矩阵 | 6 行成立 / 1 行承诺过头已订正（②）/ ⑦ 由「未做」转「已接＋正对照」 | `tests/gateway/routeRollbackMatrix.test.js` 驱动真 `generate()`，见 §16.4s；⑦ 见 §16.4w |
-| 三个探针 | **31/31**（21:17 那次数到 25，22:36 重跑数到 31：+2 margin、+2 触发器、+2 flag_rules，都是实跑而非由上一次推算。`# tests 31 / # pass 31 / # fail 0`，rc=0） | `node --test scripts/ci/route-replay.test.js scripts/ci/route-cache-observability.test.js scripts/ci/route-overhead-probe.test.js`（**必须从仓根跑**；在 backend 里跑路径不存在，别把 MODULE_NOT_FOUND 的红读成守卫的红）|
+| 三个探针 | **31/31**（21:17 那次数到 25，22:36 重跑数到 31：+2 margin、+2 触发器、+2 flag_rules，都是实跑而非由上一次推算。`# tests 31 / # pass 31 / # fail 0`，rc=0） | `node --test core/scripts/ci/route-replay.test.js core/scripts/ci/route-cache-observability.test.js core/scripts/ci/route-overhead-probe.test.js`（**必须从仓根跑**；在 backend 里跑路径不存在，别把 MODULE_NOT_FOUND 的红读成守卫的红）|
 | 生产侧 join | `可 join 2`，真账本 24→24 未被动过 | `tests/gateway/routeJoinE2E.test.js`（写手不截、落盘重定向临时文件、真 replay 读回）|
 | 循环回归 | 162/162 | `node --test src/services/domain/catalog/toolUseLoop/*.test.js` |
-| choices 契约 | 9/9 | 仓根 `node node_modules/jest/bin/jest.js --rootDir runtime/node/backend …`（**backend 里没有 jest**）|
+| choices 契约 | 9/9 | 仓根 `node node_modules/jest/bin/jest.js --rootDir core/runtime/node/backend …`（**backend 里没有 jest**）|
 | 守卫 | **12 项全 rc=0（产品修复后重跑：审计器内 7 项 @23:02 + 手工补跑 5 项 @23:10，逐条读 rc，不靠退出码链） | 审计器内：`check-agent-rules`（0 error / 7 warning，243 文件）、`check-agent-feedback`（0/5）、`check-repo-layout`、`check-rollout-stage`（0/3）、`check-flag-registry`、`check-version-sync`、A11（route-replay 有门引用）。手工补跑：`check-wiring`（106 检查器全接线，豁免 11）、`check-debt-ledger`（0 error）、`check-delivery-baseline`、`check-native-registry`（0/2）、`check-copyright-readiness`（C-X3 上游 26/26 逐字节一致）。**唯一值得记的 warning**：任务面棘轮 `routerCommands=246/245 · handlerFiles=158/155 · ruleCount=96/94` —— 增量全在他线在途件（`?? handlers/acp.js`、9 个 ` M` handler、` M RULES-REGISTRY.json`），本方案会话的命令/别名/handler/规则增量均为 0，故不动基线、不「凑数降级」（§16.4ai 重测表）|
 | 任务面棘轮 | `246/245 · 591/591 · 158/155 · 96/94` **三处超基线，均已逐条归属为别线** | 见 §16.4t 的归属表：本方案零新命令、零新 handler、零新规则 |
 | 五问存证 | **守卫确实读得到**；但按文档方式调用时它读的是不存在的目录 | `--files/--say` 造合成改动集 + `--evidence=works/data/khy/feedback/185-routing-modes` ⇒ 「存证齐全」；三条对照（空目录 / 抹掉 `source:` / 回答缩成一行）各自报红。同一命令去掉 `--evidence` ⇒ 门读 `.../feedback/adhoc`（**本仓不存在**），同级 346 个 task-id 目录、231 个带 `repro-before.txt`、31 个带 `requirement-5q.md`，而全仓零个调用方传该 flag —— 见 §16.4x |
-| `route-replay` 本身 | **rc=0**，`test:route-replay` **21/21**（22:27 实测；11/11 是 §16.4ai 之前的读数，此后 += `=` 形态反对照、margin 2、触发器 2、flag_rules 2），报表带着 `可 join 0` 的 GAP | 直接 `node scripts/ci/route-replay.js`。本轮起报表多了三行读数：`ev 构成 {"failure":24}`、能力门槛六格（真账本分母 0）、失败观测两格 `24 行（可归属 0｜无 turnId 24）｜归因 {"auth":6,…}`。⚠ 别把它跑成 `check-route-replay.js` —— 那个文件不存在，MODULE_NOT_FOUND 的 rc=1 是仪器错，不是红（本会话第八次同类错）|
+| `route-replay` 本身 | **rc=0**，`test:route-replay` **21/21**（22:27 实测；11/11 是 §16.4ai 之前的读数，此后 += `=` 形态反对照、margin 2、触发器 2、flag_rules 2），报表带着 `可 join 0` 的 GAP | 直接 `node core/scripts/ci/route-replay.js`。本轮起报表多了三行读数：`ev 构成 {"failure":24}`、能力门槛六格（真账本分母 0）、失败观测两格 `24 行（可归属 0｜无 turnId 24）｜归因 {"auth":6,…}`。⚠ 别把它跑成 `check-route-replay.js` —— 那个文件不存在，MODULE_NOT_FOUND 的 rc=1 是仪器错，不是红（本会话第八次同类错）|
 | S1 账本 | `auto-route.jsonl` 24 行，本轮跑前后不变 | 写手已被测试截住，见 §16.4j 的污染事故 |
 | 提交状态 | **一个文件都没提交** | 红线 R1/`PROCESS-001`：AI 不得自动 commit/push |
-| 变异残骸 | 本方案改动的 **51 个 `.js` 全部 `node --check` 通过**（51 是那次普查的件数；此后新增的 5 份测试/审计文件不必重数——它们各自被 `node --test` 真跑过，跑起来就等于语法通过）；`grep -rlE '/\* M[0-9]|MUTANT'` 在 `runtime/node/backend/{src,tests}`、`scripts/ci`、`scripts/tests` **0 命中**（21:53 复扫仍 0）。⚠ 扫描范围要写死：`scripts/maintenance/route185-mutation-controls.js` 里有 **3 处 `MUTANT` 字面量**，那是它生成变异件的模板，不是残骸——把它算进扫描面就会多出 1 件——今天我把 `scripts/maintenance` 一并扫进去时实测就是这样，多出来的正是这个模板文件，不是残骸。
+| 变异残骸 | 本方案改动的 **51 个 `.js` 全部 `node --check` 通过**（51 是那次普查的件数；此后新增的 5 份测试/审计文件不必重数——它们各自被 `node --test` 真跑过，跑起来就等于语法通过）；`grep -rlE '/\* M[0-9]|MUTANT'` 在 `core/runtime/node/backend/{src,tests}`、`core/scripts/ci`、`core/scripts/tests` **0 命中**（21:53 复扫仍 0）。⚠ 扫描范围要写死：`core/scripts/maintenance/route185-mutation-controls.js` 里有 **3 处 `MUTANT` 字面量**，那是它生成变异件的模板，不是残骸——把它算进扫描面就会多出 1 件——今天我把 `core/scripts/maintenance` 一并扫进去时实测就是这样，多出来的正是这个模板文件，不是残骸。
   ⚠ 同一天第二个同类坑：给扫描加 tmpModel／tmpAuto 这类**前缀式**残骸模式，命中了别线文件 ollamaModelManager.js:487 的既有变量 tmpModelfile，
-  于是报出 1 件**假残骸**。判据换成完整临时件名（tmpModelPricingAllowNegative 等四个）或 find 的 tmp*.test.js 形状，两种尺同测：**均 0 命中**。）。§16.4at 那次坏环境对照用的临时变异件写在 `scripts/maintenance/` 同深度、**同一条命令里 `rm -f` 并 `ls` 复核**，现已不存在（`git status --porcelain -- scripts/maintenance` 只剩四件在册审计脚本） | 本节共跑过 M1–M22（约 31 次临时变异运行；本轮 M17 系列 9 次、M18/M19/M20 各 1–2 次、M21/M22 各 1 次），每次改前 `cp` 备份、跑后 `cmp` 字节一致。⚠ 记录一次仪器错：marker 计数第一次用 `spawnSync('grep',[…])` 把 `-n` 当成第二个 pattern，报出 36 命中——直接 `grep -rlE` 复核为 **0**，别把仪器噪声当残骸（同一类错见 §16.4w 的恒真断言）|
+  于是报出 1 件**假残骸**。判据换成完整临时件名（tmpModelPricingAllowNegative 等四个）或 find 的 tmp*.test.js 形状，两种尺同测：**均 0 命中**。）。§16.4at 那次坏环境对照用的临时变异件写在 `core/scripts/maintenance/` 同深度、**同一条命令里 `rm -f` 并 `ls` 复核**，现已不存在（`git status --porcelain -- core/scripts/maintenance` 只剩四件在册审计脚本） | 本节共跑过 M1–M22（约 31 次临时变异运行；本轮 M17 系列 9 次、M18/M19/M20 各 1–2 次、M21/M22 各 1 次），每次改前 `cp` 备份、跑后 `cmp` 字节一致。⚠ 记录一次仪器错：marker 计数第一次用 `spawnSync('grep',[…])` 把 `-n` 当成第二个 pattern，报出 36 命中——直接 `grep -rlE` 复核为 **0**，别把仪器噪声当残骸（同一类错见 §16.4w 的恒真断言）|
 
 ### 17.2 本方案的改动集（与同仓他线文件必须分开提交）
 
@@ -3441,24 +3441,24 @@ routeRollbackMatrix.test.js, autoModelRouting.c…`。
 
 - 新建：`config/models/pricing.json`、`config/models/routing-modes.json`、
   `services/modelPricing.js`、`services/gateway/{routingMode,routeDemand,routeContextSignals}.js`
-  及各自同目录 `.test.js`、`scripts/ci/route-{replay,cache-observability,overhead-probe}.js` + 三个 `.test.js`、
+  及各自同目录 `.test.js`、`core/scripts/ci/route-{replay,cache-observability,overhead-probe}.js` + 三个 `.test.js`、
   `tests/gateway/routeSoftFailE2E.test.js`、
   **本轮新增** `services/gateway/autoModelRouting.capability.test.js`、
   `tests/gateway/{routeJoinE2E,routeRollbackMatrix,routeCapabilityGate,routeVerbositySeam,routeVerbosityLive}.test.js`、
-  `scripts/tests/check-agent-feedback-evidence-storage.test.js`（§16.4x）、
+  `core/scripts/tests/check-agent-feedback-evidence-storage.test.js`（§16.4x）、
   **审计面四件**（§19、§20.3、§16.4ai–at 的机判载体，全部为仓内可复跑脚本，`.khyos/` 是 gitignore 的，
-  存证只能活在跟踪面里）：`scripts/maintenance/route185-{completion-audit,citation-audit,cycle-probe,mutation-controls}.js`、
+  存证只能活在跟踪面里）：`core/scripts/maintenance/route185-{completion-audit,citation-audit,cycle-probe,mutation-controls}.js`、
   **§16.4aj–as 期间新增的锁**：`tests/gateway/{routeModeListTruthSource,routePersistRoundTrip}.test.js`、
   `src/services/gateway/autoModelRouting.rotation.test.js`、`src/services/gateway/autoModelSelect.headRevert.test.js`
 - 改动：`services/tokenPricing.js`、`services/modelTier.js`、
   `services/gateway/{autoModelSelect,autoModelRouting,aiGatewayGenerateMethod,aiGatewayCooldownMethods}.js`、
   `services/domain/catalog/toolUseLoop/{protocolContext.js,protocolContext.test.js}`、
   `cli/handlers/{gateway.js,gatewayModelChoices.js}`、`utils/flagRegistry/index.js`、
-  `runtime/node/backend/package.json`（`test:routing-185` 入口）、本文档；
-  **本轮新增改动** `scripts/ci/route-replay.js`（读数侧六格 + `ev 构成` + 失败观测两格）、
+  `core/runtime/node/backend/package.json`（`test:routing-185` 入口）、本文档；
+  **本轮新增改动** `core/scripts/ci/route-replay.js`（读数侧六格 + `ev 构成` + 失败观测两格）、
   `services/dynamicPromptAssembler.js`（π 的第三处 profile 接上模式轴，§16.4y；改前该文件是 clean 的）
-- ⚠ **`scripts/ci/check-agent-feedback.js` 是混源文件**：它进入本仓时已带别线未提交的
-  4 行路径迁移（`services/backend/…` → `runtime/node/backend/…`，`extensions/` → `delivery/extension/`），
+- ⚠ **`core/scripts/ci/check-agent-feedback.js` 是混源文件**：它进入本仓时已带别线未提交的
+  4 行路径迁移（`services/backend/…` → `core/runtime/node/backend/…`，`extensions/` → `core/delivery/extension/`），
   本轮在其上加了 `evidenceElsewhere()` 与四条 finding 文案。提交它等于替那 4 行签字——
   要么先让迁移线落地，要么逐行 `git add -p` 分离，**不要整文件 add**。
 - 存证：`works/data/khy/feedback/185-p0-price-truth/`（Rule 5 的复现/复诊/回滚记录）、
@@ -3514,7 +3514,7 @@ routeRollbackMatrix.test.js, autoModelRouting.c…`。
 
 ## 19. 完成度审计（2026-10-08，现场重跑，不引用上面任何一节的 ✅）
 
-仪器：`scripts/maintenance/route185-completion-audit.js`（`node` 直跑，退出码恒 0 —— 它是审计器不是门）。
+仪器：`core/scripts/maintenance/route185-completion-audit.js`（`node` 直跑，退出码恒 0 —— 它是审计器不是门）。
 原始输出未入仓（`.khyos/` 被 gitignore），复现只需 `npm run audit:route185-completion`；下面表里的每个数都是它当场印的。
 它只做一件事：把每条**可机判**判据的现场命令跑一遍并印出实测，不接受「§16 某节说过 ✅」。
 
@@ -3585,7 +3585,7 @@ routeRollbackMatrix.test.js, autoModelRouting.c…`。
 | 尝试证明它「其实有人用」的路径 | 实测 |
 |---|---|
 | 静态 `require('...enhancedModelSelector')` | 只有它自己、两条注释（`autoModelSelect.js:216`、`autoModelSelect.test.js:7`）、门注册表一条说明（`flagRegistry/index.js:3694`） |
-| 符号级引用 `rankEnhancedModels` / `pickEnhancedModel`（含 `apps/`、`delivery/`、前端、`scripts/`） | 只出现在它**自己的 jest 测试**里（9 处） |
+| 符号级引用 `rankEnhancedModels` / `pickEnhancedModel`（含 `apps/`、`core/delivery/`、前端、`core/scripts/`） | 只出现在它**自己的 jest 测试**里（9 处） |
 | 桶形导出（`services/index.js` 再导出全部服务） | 该文件不存在 |
 | 计算式 require（`require(\`../x/${name}\`)` / `require(path.join(...))`）扫 model/selector 相关 | 仅命中 `agentModelProjection.js`（externalApps 目录）与 `selfEditAdvisoryService.js`（见 §20.2），都与本模块无关 |
 | 按目录扫描自动加载服务的加载器 | `readdirSync` 命中的都是数据目录（quarantine / apps/*.json / arena 结果），无服务自动加载 |
@@ -3603,7 +3603,7 @@ routeRollbackMatrix.test.js, autoModelRouting.c…`。
 
 ### 20.2 附带发现（**不属于本方案**，别混进 185 的改动集）
 
-`runtime/node/backend/src/services/selfEditAdvisoryService.js:235`：
+`core/runtime/node/backend/src/services/selfEditAdvisoryService.js:235`：
 
 ```js
 const models = require(path.join(root, 'services/backend/src/constants/models.js'));
@@ -3611,7 +3611,7 @@ const models = require(path.join(root, 'services/backend/src/constants/models.js
 
 | 复现 | 实测 |
 |---|---|
-| 该路径是否存在 | **不存在**（W 迁移后真身是 `runtime/node/backend/src/constants/models.js`，已确认在位） |
+| 该路径是否存在 | **不存在**（W 迁移后真身是 `core/runtime/node/backend/src/constants/models.js`，已确认在位） |
 | require 行为 | `MODULE_NOT_FOUND` |
 | 后果 | 外层 `catch { /* 无 models → 空名单,守卫自身 fail-soft */ }` 吞掉 ⇒ `deriveWatchedNames()` 拿到空对象 ⇒ **model-hardcoding 守卫带着空监视名单运行**，且没有任何一行输出说明这件事 |
 
@@ -3632,18 +3632,18 @@ const models = require(path.join(root, 'services/backend/src/constants/models.js
 | `test:routing-185` | **18 份文件 / 153 例全绿**，rc=0（22:29 实测；本机 21:27 由审计器实跑复读；本会话内 14 份/134 → 15/138 → 16/141 → 17/142 → 17/143 → 18/152，每次都是重跑不是推算）|
 | `npm run audit:route185-completion` | **36 项 / PASS 27 / FAIL 0**，rc=0（22:29 与 22:25 两遍同数；此前 21:27 那遍 35 项、23:02 那遍 34 项，差的就是 §16.4at / §16.4au 新增的两格）|
 | `npm run audit:route185-mutations` | **15 把控制全部成立**，rc=0（22:27 实测；末行计数由 `lines.length` 打印，不手写。覆盖普查读数：**10/18 份锁有可复跑靶子**）|
-| 停机时的暂存区 | `git diff --cached --name-only` = **0 个文件**（我没替你预置任何 staged 内容）；`find runtime/node/backend scripts -name "tmp*.js"` = **0**（变异件无残留）|
+| 停机时的暂存区 | `git diff --cached --name-only` = **0 个文件**（我没替你预置任何 staged 内容）；`find core/runtime/node/backend scripts -name "tmp*.js"` = **0**（变异件无残留）|
 | `test:route-replay` | **21/21**，rc=0（22:27 实测；14/14 是本会话中途的读数）|
 | 三个 `check-agent-feedback*` 套件 | **17/17**，rc=0 |
 | 守卫十一项 | agent-rules / agent-feedback / repo-layout / rollout-stage / flag-registry / wiring / version-sync / debt-ledger / delivery-baseline / native-registry / copyright-readiness —— **全部 rc=0** |
-| 变异残骸 | `grep -rl MUTANT`（src、tests、scripts/ci、scripts/maintenance）**0 命中** |
+| 变异残骸 | `grep -rl MUTANT`（src、tests、core/scripts/ci、core/scripts/maintenance）**0 命中** |
 | 提交状态 | **一个文件都没提交**（R1/`PROCESS-001`）；工作区有大量他线在途脏件，勿 `git add -A` |
 
 ### 21.2 本轮新落入跟踪面的东西（stage 时按名字加）
 
-- 改：`runtime/node/backend/{package.json,src/services/gateway/{autoModelRouting,aiGatewayGenerateMethod,dynamicPromptAssembler}.js,src/services/gateway/autoModelRouting.test.js,src/services/domain/catalog/toolUseLoop/protocolContext.js(+.test.js),tests/gateway/routeSoftFailE2E.test.js,config/models/routing-modes.json}`、根 `package.json`、`scripts/ci/{route-replay.js,route-replay.test.js,check-agent-feedback.js}`、本文档
-- 新建（未跟踪）：`scripts/maintenance/route185-{completion-audit,citation-audit,cycle-probe,mutation-controls}.js`、`scripts/tests/check-agent-feedback-evidence-storage.test.js`、`runtime/node/backend/tests/gateway/{routeJoinE2E,routeRollbackMatrix,routeCapabilityGate,routeVerbositySeam,routeVerbosityLive,routeModeListTruthSource}.test.js`、`runtime/node/backend/src/services/gateway/autoModelRouting.capability.test.js`、`scripts/ci/route-{replay,cache-observability,overhead-probe}.js` 及其测试、`config/models/{pricing,routing-modes}.json`、`src/services/modelPricing.js`
-- ⚠ 混源文件：`scripts/ci/check-agent-feedback.js` 里另有别线 4 行路径迁移；`aiGatewayGenerateMethod.js` 同在他线高频改动列表内。逐行分离，别整文件 add。
+- 改：`core/runtime/node/backend/{package.json,src/services/gateway/{autoModelRouting,aiGatewayGenerateMethod,dynamicPromptAssembler}.js,src/services/gateway/autoModelRouting.test.js,src/services/domain/catalog/toolUseLoop/protocolContext.js(+.test.js),tests/gateway/routeSoftFailE2E.test.js,config/models/routing-modes.json}`、根 `package.json`、`core/scripts/ci/{route-replay.js,route-replay.test.js,check-agent-feedback.js}`、本文档
+- 新建（未跟踪）：`core/scripts/maintenance/route185-{completion-audit,citation-audit,cycle-probe,mutation-controls}.js`、`core/scripts/tests/check-agent-feedback-evidence-storage.test.js`、`core/runtime/node/backend/tests/gateway/{routeJoinE2E,routeRollbackMatrix,routeCapabilityGate,routeVerbositySeam,routeVerbosityLive,routeModeListTruthSource}.test.js`、`core/runtime/node/backend/src/services/gateway/autoModelRouting.capability.test.js`、`core/scripts/ci/route-{replay,cache-observability,overhead-probe}.js` 及其测试、`config/models/{pricing,routing-modes}.json`、`src/services/modelPricing.js`
+- ⚠ 混源文件：`core/scripts/ci/check-agent-feedback.js` 里另有别线 4 行路径迁移；`aiGatewayGenerateMethod.js` 同在他线高频改动列表内。逐行分离，别整文件 add。
 
 ### 21.3 桌上还剩什么（每条都写了谁能推动）
 
@@ -3669,16 +3669,16 @@ const models = require(path.join(root, 'services/backend/src/constants/models.js
 
 红线 R1：AI 不 commit / 不 push。以下是给你逐件 `git add` 的核对表（禁 `git add -A`）。
 
-**A. 未跟踪新文件**（2026-10-09 21:26 由 `git status --porcelain` 现算，逐项点名；此前本列漏登的 5 份 src 侧旁置测试已补齐）：设计文档 md；`config/models/{routing-modes,pricing}.json`；`src/services/modelPricing.js` 与 `src/services/gateway/{routingMode,routeDemand,routeContextSignals}.js`；**这三门各自的同目录测试** `routingMode.test.js`、`routeDemand.test.js`、`routeContextSignals.test.js`；`src/services/gateway/autoModelSelect.test.js` 与 `autoModelSelect.headRevert.test.js`（§7-⑥ 活锁）；`src/services/gateway/autoModelRouting.{test,capability.test,rotation.test}.js`；`scripts/ci/route-{replay,cache-observability,overhead-probe}.{js,test.js}`；`scripts/maintenance/route185-{completion-audit,citation-audit,cycle-probe,mutation-controls}.js`；`scripts/tests/check-agent-feedback-evidence-storage.test.js`；测试面 `tests/gateway/route{CapabilityGate,JoinE2E,ModeListTruthSource,PersistRoundTrip,RollbackMatrix,SoftFailE2E,VerbosityLive,VerbositySeam}.test.js`。
+**A. 未跟踪新文件**（2026-10-09 21:26 由 `git status --porcelain` 现算，逐项点名；此前本列漏登的 5 份 src 侧旁置测试已补齐）：设计文档 md；`config/models/{routing-modes,pricing}.json`；`src/services/modelPricing.js` 与 `src/services/gateway/{routingMode,routeDemand,routeContextSignals}.js`；**这三门各自的同目录测试** `routingMode.test.js`、`routeDemand.test.js`、`routeContextSignals.test.js`；`src/services/gateway/autoModelSelect.test.js` 与 `autoModelSelect.headRevert.test.js`（§7-⑥ 活锁）；`src/services/gateway/autoModelRouting.{test,capability.test,rotation.test}.js`；`core/scripts/ci/route-{replay,cache-observability,overhead-probe}.{js,test.js}`；`core/scripts/maintenance/route185-{completion-audit,citation-audit,cycle-probe,mutation-controls}.js`；`core/scripts/tests/check-agent-feedback-evidence-storage.test.js`；测试面 `tests/gateway/route{CapabilityGate,JoinE2E,ModeListTruthSource,PersistRoundTrip,RollbackMatrix,SoftFailE2E,VerbosityLive,VerbositySeam}.test.js`。
 
 **B. 已跟踪改动（体量由 2026-10-09 21:28 `git diff --numstat` 现算，覆盖并订正 23:15 那次的三处旧数）**：`autoModelRouting.js` +325/−2、`aiGatewayGenerateMethod.js` +290/−1（原记 275，§16.4ar 的钉选解释行在里面）、`autoModelSelect.js` +178/−1、`gatewayModelChoices.js` +79/−8（原记 76）、`dynamicPromptAssembler.js` +21/−1、`gateway.js` +10/−1、`tokenPricing.js` +22/−4、`modelTier.js` +27/−0、`protocolContext.js` +18/−5 与其测试 +108/−0、根 `package.json` **+14/−3**（原记 10，后续三次 audit 入口注册都加在此）、`backend/package.json` +4/−0 ⇒ 均本方案。此外 §16.4ar 这一轮又动了三件：`aiGatewayGenerateMethod.js`（钉选时的解释状态行）、
 `tests/gateway/routeRollbackMatrix.test.js`（场景⑤ 的代理条件收紧 + 要求解释行存在）、
 `tests/gateway/routeVerbosityLive.test.js`（两处 spawn 超时 120s→240s，因并发跑两次入口会 ETIMEDOUT）—— 也均属本方案。
-**唯一明确混合**的是 `utils/flagRegistry/index.js` +34/−0：本方案只加 `KHY_ROUTING_MODES / KHY_ROUTE_DEMAND / KHY_ROUTE_APPLY` 三项，diff 里另有 9 个 `KHY_CONTEXT_WINDOW_*`、`KHY_MODEL_*_MAP` 属他线 ⇒ 必须逐 hunk 拆。第二处混合是 `scripts/ci/check-agent-feedback.js` **+54/−8**（本方案的 `evidenceElsewhere()` 与四条 finding 文案 + 别线 4 行路径迁移，见 §17.2 与 §21.2 的同一告警）。`tests/gateway/contextWindowCatalogFeed.test.js` +52/−0 **不是本方案的**（上下文窗口线），勿混入。`gatewayModelChoices.js` 本轮 3 行 ORDER 修复与 §16.4o/D11 同区，拆时按 hunk。
+**唯一明确混合**的是 `utils/flagRegistry/index.js` +34/−0：本方案只加 `KHY_ROUTING_MODES / KHY_ROUTE_DEMAND / KHY_ROUTE_APPLY` 三项，diff 里另有 9 个 `KHY_CONTEXT_WINDOW_*`、`KHY_MODEL_*_MAP` 属他线 ⇒ 必须逐 hunk 拆。第二处混合是 `core/scripts/ci/check-agent-feedback.js` **+54/−8**（本方案的 `evidenceElsewhere()` 与四条 finding 文案 + 别线 4 行路径迁移，见 §17.2 与 §21.2 的同一告警）。`tests/gateway/contextWindowCatalogFeed.test.js` +52/−0 **不是本方案的**（上下文窗口线），勿混入。`gatewayModelChoices.js` 本轮 3 行 ORDER 修复与 §16.4o/D11 同区，拆时按 hunk。
 §16.4as 再加两件：新文件 `src/services/gateway/autoModelSelect.headRevert.test.js`（归 A 组）
 与 `autoModelSelect.test.js` 里把「探针已删」注释改指这台活锁的一行。
 
-**C. 别顺手加的两样**：① `docs/html/.../[DESIGN-ARCH-185]….html` 是 LAY-5 孪生**生成物**，mtime 停在 14:12 而 md 改到 23:12 ⇒ 现在提交它等于提交一份过期九小时的副本；要它请在干净状态跑 `npm run docs:build` 后一起提，别手加。② `runtime/node/backend/.env` 的钉选属本机态，不入库。
+**C. 别顺手加的两样**：① `docs/html/.../[DESIGN-ARCH-185]….html` 是 LAY-5 孪生**生成物**，mtime 停在 14:12 而 md 改到 23:12 ⇒ 现在提交它等于提交一份过期九小时的副本；要它请在干净状态跑 `npm run docs:build` 后一起提，别手加。② `core/runtime/node/backend/.env` 的钉选属本机态，不入库。
 
-**D. 提交前自检（2026-10-09 21:29 四条命令原样复跑，退出码逐条读，不用 `&&` 串）**：`npm run audit:route185-completion` → **36 项 / PASS 27 / FAIL 0**，rc=0（22:19；第 35 项 = §16.4at 的探测存活自检，第 36 项 = §16.4au 的可复跑控制覆盖）；`npm run test:routing-185`（**只在 `runtime/node/backend/package.json` 里有这个键**——21:30 用 `node -e` 解析两份 package.json 实测：根 `false` / backend `true`，本机 shell 无 npm，故未实跑根命令、但根里没有该脚本这一点是文件事实。入口 18 份）→ **# tests 153 / pass 153 / fail 0**，rc=0（22:29 实测，含 §16.4aw 新测）；`npm run audit:route185-mutations` → **6 把控制全部成立**，rc=0（22:12 实测；末行计数由 `lines.length` 打印，不再手写「几把」。第 5 把测审计器自身的探测故障〔§16.4at〕，第 6 把测 §7-⑥ 逐字节锁能不能红〔§16.4au〕）；`npm run check:route-replay -- --require-samples=20 --strict` → **rc=1**（`S1 毕业 0/200`、`可 join 0`、`--require-samples=20 未达标（实际 0）`），这是**如实**不是红失败。
+**D. 提交前自检（2026-10-09 21:29 四条命令原样复跑，退出码逐条读，不用 `&&` 串）**：`npm run audit:route185-completion` → **36 项 / PASS 27 / FAIL 0**，rc=0（22:19；第 35 项 = §16.4at 的探测存活自检，第 36 项 = §16.4au 的可复跑控制覆盖）；`npm run test:routing-185`（**只在 `core/runtime/node/backend/package.json` 里有这个键**——21:30 用 `node -e` 解析两份 package.json 实测：根 `false` / backend `true`，本机 shell 无 npm，故未实跑根命令、但根里没有该脚本这一点是文件事实。入口 18 份）→ **# tests 153 / pass 153 / fail 0**，rc=0（22:29 实测，含 §16.4aw 新测）；`npm run audit:route185-mutations` → **6 把控制全部成立**，rc=0（22:12 实测；末行计数由 `lines.length` 打印，不再手写「几把」。第 5 把测审计器自身的探测故障〔§16.4at〕，第 6 把测 §7-⑥ 逐字节锁能不能红〔§16.4au〕）；`npm run check:route-replay -- --require-samples=20 --strict` → **rc=1**（`S1 毕业 0/200`、`可 join 0`、`--require-samples=20 未达标（实际 0）`），这是**如实**不是红失败。
 

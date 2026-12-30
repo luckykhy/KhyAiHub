@@ -1,6 +1,6 @@
 <!-- 文档分类: DESIGN-ARCH-212 | 阶段: 设计 / 提案（期 1、期 2 已落地） -->
 <!-- IMPL-STATUS: partial -->
-<!-- 证据时效: 2026-11-17（配对协议 AOSP 权威源 + 真机配对端点实测通过；App UI 触发链未测） -->
+<!-- 证据时效: 2026-12-29（授权丢失后的 Khyaihub 重新发起契约；配对协议与真机端点证据见 §0.1） -->
 
 # [DESIGN-ARCH-212] khyos 自举提权代理 —— 完全脱离 Shizuku
 
@@ -32,7 +32,7 @@ jsdelivr / codeload 全被挡），期 2 因此停摆。2026-11-17 实测 GitHub
 | SPAKE2 算术（Ed25519 群 + M/N 固定点 + 口令标量 hack） | BoringSSL `crypto/curve25519/spake25519.c` | `shell/Spake2.kt` + `shell/Ed25519.kt` |
 | 配对传输（TLS1.3 → 导出 64 字节 keying material → SPAKE2 → AES-128-GCM → 8192 字节 PeerInfo） | AOSP `packages/modules/adb`（`pairing_auth/`、`pairing_connection/`） | `shell/AdbPairingClient.kt` |
 | Android mincrypt 公钥编码 | AOSP `crypto_utils/android_pubkey.c` | `AdbAuthKey.mincryptPublicKeyBase64()` |
-| 帧格式与黄金向量 | AOSP `adb/proto/pairing.proto` | `scripts/adb-pairing-common.js`（Node 参考实现，被平台真 `adb pair` 验收） |
+| 帧格式与黄金向量 | AOSP `adb/proto/pairing.proto` | `core/scripts/adb-pairing-common.js`（Node 参考实现，被平台真 `adb pair` 验收） |
 
 **真机验收**（`works/data/khy/feedback/2026-11-16-selfconnect-adbd/acceptance-t1-t12.md`）：
 - T2：Node 客户端（与 App 同协议）连**真机配对端点**，SPAKE2 交换 + PeerInfo 解密成功，
@@ -51,6 +51,49 @@ Flutter 引导 sheet 的输入框/按钮在 uiautomator 下不稳定（焦点、
 **平台事实（新增，不粉饰）**：Android 16 重启后**无线调试默认关闭**，adbd 不监听——
 「重启后自动重连」在系统层面无对象可连。`ElevationState.deviceAuth` 在设备撤销授权时
 报 `unpaired`；自动重连的前提是用户保持无线调试开启（或走电脑兜底脚本）。
+
+## 0.2 授权丢失后的重新发起契约（2026-12-29）
+
+App 更新、重装或系统撤销授权都可能让 `khy_elevation` 的配对记录消失；此时 PC adb
+仍然是在线的，但 App 侧 `device_auth=unpaired`，Amoo 会明确收到 `adb_not_paired`。
+这条状态不能靠改 PC adb 解决，必须由 App 重新走一次配对。
+
+- **Khyaihub 主动入口**：`elevate op=prompt`。手机桥 `Tools.java` 与 Flutter 内置
+  `elevate` 工具同时暴露该 op；PC 侧 `phoneBridgeCatalog` 收录 `phone_elevate`，
+  因此 `khy phone call elevate '{"op":"prompt"}' --confirm` 不会在本地工具校验阶段
+  被 `unknown_tool` 拒绝。调用方不需要 UI 自动化，也不需要知道配对端口。
+- **回执**：成功返回 `ok=true, notification_posted=true, device_auth=<当前态>`；
+  通知被系统拒绝或权限不足时返回 `ok=false, notification_posted=false`，不得把
+  「调用了通知 API」写成「用户已看到」。
+- **通知形态**：配对通知必须是普通 `CATEGORY_STATUS`、非 ongoing、`AUTO_CANCEL`。
+  旧实现的 ongoing/non-clearable 标志会被 StepOS 升级成 `flag98` 并过滤。
+- **自动引导**：新装机未配对且本装机未展示过引导时自动弹出；已展示但用户暂未配对，
+  后续 `resumed` 不重复打扰。只有进程内观察到「已配对 → 未配对」才清除展示标记并
+  再次提示。授权丢失后 Khyaihub 始终可显式调用 `op=prompt`，不依赖该自动提示。
+- **一键自动配对（2026-12-30）**：用户主动点击后，App 打开系统无线调试页并点击
+  「使用配对码配对设备」，由已授权的 khy-os 无障碍服务读取当前 `com.android.settings`
+  弹窗里的 6 位码，直接调用 `ElevationBootstrap.pairWithCode`。配对码不落盘、不回传、
+  不打日志；仅在系统配对弹窗前台读取，不做后台持续监听。无障碍未开启时明确返回
+  `needs_accessibility`，不静默降级为手输。
+- **StepOS 导航契约（2026-12-30 实测修正）**：直接 fragment 路由在 StepOS 会被
+  `SEARCH_SETTINGS` 权限拒绝，回退页的「无线调试」可能不在首屏。自动配对必须先等到
+  `com.android.settings` 前台，再用 `ACTION_SCROLL_FORWARD` 滚动查找；系统设置会拒绝
+  合成触摸，因此点击优先走 `AccessibilityNodeInfo.ACTION_CLICK`，仅在动作未执行时
+  回退坐标点按。配对码解析同时接受单节点、`123 456`、`654 321` 与六个单数字节点。
+  阶段日志只记 `open_settings / scroll / wireless_entry / find_pairing_dialog /
+  read_pairing_code / pair / bootstrap`，不记配对码。若用户已打开「启用提权」，
+  配对成功直接调用 `ElevationBootstrap.bootstrap()` 拉起 sidecar；开关关闭时只配对，
+  不静默提权。
+- **无障碍开关契约（2026-12-30 实测修正）**：系统启用列表、主开关、live binding
+  三者均健康时，`enable()` 直接返回 `already=true`，不再为了「确认」强写
+  `accessibility_enabled`。确实写不动时，用户已确认开启后 App 直开系统设置，避免把
+  「App uid 无权限」显示成死路；不得静默提权或绕过系统授权。
+- **验证**：`ElevationPromptResultTest`、`ElevationAdviceTest`、Flutter
+  `elevation_test.dart` 与 `vfs_elevation_guide_test.dart` 覆盖成功/失败回执、两条入口、
+  首次展示、撤销转换和「不重复弹」三态。PC 目录与 Amoo 契约对账覆盖 `phone_elevate`；
+  手机 `Tools.NAMES` 与 `LoopModes.KNOWN_TOOLS` 均为 70 项且集合相等。2026-12-30 真机
+  自动配对返回 `device_auth=paired`，拉起 sidecar 后 Amoo `state=HEALTHY`、
+  `backend_healthy=true`、`agentbus_probe_ok=true`；JVM 34/34、Flutter 23/23。
 
 ## 1. 目标形态（用户视角）
 
@@ -85,7 +128,7 @@ Flutter 引导 sheet 的输入框/按钮在 uiautomator 下不稳定（焦点、
 ### 2.2 adb 协议的三条实测事实（**不要凭记忆写**）
 
 用本机真实 `platform-tools/adb.exe` 连一个本地假 adbd，把客户端真正发出的字节抓下来
-（`delivery/mobile/khy-os-client-app/scripts/capture-adb-wire-format.js`），
+（`core/delivery/mobile/khy-os-client-app/scripts/capture-adb-wire-format.js`），
 三条事实与「常识」相左，全部钉成黄金向量：
 
 | # | 字段 | 常识说法 | **实测** |
@@ -129,7 +172,7 @@ khyos: 通过该通道把自身 classes.dex 写入 /data/local/tmp/khyos.dex（s
 
 ### 2.5 配对这条线探到了哪（2026-11-12 第二轮，黑盒极限）
 
-用**真实 `adb pair` 客户端**配一台**自签 TLS 中间人**，把真实对话抓了出来（`scripts/capture-adb-pairing-mitm.js`）：
+用**真实 `adb pair` 客户端**配一台**自签 TLS 中间人**，把真实对话抓了出来（`core/scripts/capture-adb-pairing-mitm.js`）：
 
 | 观测 | 事实 |
 |---|---|
@@ -153,7 +196,7 @@ khyos: 通过该通道把自身 classes.dex 写入 /data/local/tmp/khyos.dex（s
 | 既有件 | 处置 |
 |---|---|
 | `shell/ShellSidecar.java`（uid 2000 代理本体） | **复用**，不重写。它已是「不依赖 Shizuku 的提权通道」 |
-| `scripts/provision-shell-sidecar.ps1`（PC 侧武装） | **保留**：人工兜底与排障通道；自举成功后它不再是必经之路 |
+| `core/scripts/provision-shell-sidecar.ps1`（PC 侧武装） | **保留**：人工兜底与排障通道；自举成功后它不再是必经之路 |
 | `Tools.java` 三级提权链 | **已降为两级**（sidecar → App uid）：官方通道在 §11 被移除 |
 | 官方 Shizuku 通道（`ShizukuServiceManager.kt`） | **已移除**（§11）：提权改由 `ElevationManager.kt` 提供 |
 
@@ -165,22 +208,22 @@ khyos: 通过该通道把自身 classes.dex 写入 /data/local/tmp/khyos.dex（s
 |---|---|---|---|
 | `android/.../shell/AdbProtocol.kt` | 1 | adb 帧格式：magic/checksum/服务串编解码 | **✅ 已落地** |
 | `android/app/src/test/.../shell/AdbProtocolTest.kt` | 1 | 黄金向量回归（真实 adb.exe 抓包钉版） | **✅ 已落地** |
-| `scripts/capture-adb-wire-format.js` | 1 | 重新抓黄金向量（adb 升级后刷新测试用） | **✅ 已落地** |
+| `core/scripts/capture-adb-wire-format.js` | 1 | 重新抓黄金向量（adb 升级后刷新测试用） | **✅ 已落地** |
 | `android/.../shell/AdbAuthKey.kt` | 2 | RSA 密钥对持久化 + 对 challenge 签名 + mincrypt 公钥编码 | **✅ 已落地** |
 | `android/.../shell/Spake2.kt` + `shell/Ed25519.kt` | 2 | SPAKE2 over Ed25519（AOSP/BoringSSL 权威源） | **✅ 已落地（Spake2Test 8/8）** |
 | `android/.../shell/AdbPairingClient.kt` | 2 | 配对端点握手（TLS1.3 → 导出密钥 → SPAKE2 → PeerInfo） | **✅ 已落地** |
-| `scripts/adb-pairing-common.js` + `adb-pairing-server.js` | 2 | Node 参考实现 + 配对服务端（被平台真 `adb pair` 验收） | **✅ 已落地** |
+| `core/scripts/adb-pairing-common.js` + `adb-pairing-server.js` | 2 | Node 参考实现 + 配对服务端（被平台真 `adb pair` 验收） | **✅ 已落地** |
 | `android/.../shell/ElevationBootstrap.kt` | 2 | 自举编排：发现端点 → 配对/重连 → 起 sidecar | **✅ 已落地** |
 | `android/.../shell/ElevationState.kt` | 2 | 提权态真源（enabled/elevated/device_auth/last_pair_ms） | **✅ 已落地** |
 | `android/.../shell/AdbTlsCertificate.kt` | 2 | 客户端证书（CN=指纹, O=AdbKey-0，实测设备接受） | **✅ 已落地** |
 | `android/.../shell/AdbPairingProtocol.kt` | 2 | **配对传输的已知部分**（首包形状 + 连接级材料），未知的**不写** | **✅ 已落地（4 断言）** |
-| `scripts/capture-adb-pairing.js` | 2 | 录真实 `adb pair` 的字节 | **✅ 已落地** |
+| `core/scripts/capture-adb-pairing.js` | 2 | 录真实 `adb pair` 的字节 | **✅ 已落地** |
 | `bridge/ShellLevelPolicy.java` | 2 | required_level 分级（app|shell）+ needs_shell 错误码 | **✅ 已落地** |
 | `bridge/ToolSchema.java` | 2 | 63 工具逐工具 required_level 真源 | **✅ 已落地** |
 | `MainActivity.kt`（elevationPair/elevationSetEnabled/openDeveloperSettings） | 2 | App 内配对 + 开关 + 开发者选项跳转 | **✅ 已落地** |
 | `lib/ui/widgets/vfs/vfs_elevation_guide.dart` | 3 | 配对码输入 + 开关 + 状态呈现（App 内配对） | **✅ 已落地** |
 | `lib/core/services/device_control.dart`（pairElevation/setElevationEnabled） | 3 | Dart 侧配对/开关 + 四类审计 | **✅ 已落地** |
-| `scripts/pair-khyos-key.ps1` | 2 | ~~PC 侧一次性配对~~ | **❌ 已删**（T6：私钥不得落 /sdcard；App 内配对取代） |
+| `core/scripts/pair-khyos-key.ps1` | 2 | ~~PC 侧一次性配对~~ | **❌ 已删**（T6：私钥不得落 /sdcard；App 内配对取代） |
 | `ElevationBootstrap.exportKeyForHost()` | 2 | ~~把私钥导出到外部存储供 PC 拉取~~ | **❌ 已删**（T6；存证 scrub-plan.md） |
 
 ## 5. 分期与验收
@@ -326,7 +369,7 @@ server 的代码在 APK 的 `assets/rish_shizuku.dex` 里（59 KB，R8 混淆）
       `adb forward tcp:5559 tcp:<配对端口>`，再用 `capture-adb-pairing.js` 的客户端
       **重放已抓到的首包**，就能读到 adbd 的回包；再让假服务端按回包格式应答，
       即可抓到客户端第三包（带码的那一包）。
-   **工具已备好**：`scripts/capture-adb-pairing-reply.js` 会自动轮询设备、一旦配对端口
+   **工具已备好**：`core/scripts/capture-adb-pairing-reply.js` 会自动轮询设备、一旦配对端口
    出现就转发+重放+收包（无需掐时间）。干跑已验证：它只认 **127.0.0.1 上 adbd 的端口**
    （connect 端点绑在 `::`、sidecar 绑 8897，都会被排除——第一版正是栽在这里）。
    **2026-11-12 人裁决：先不取这一段**（配对握手暂缓），已抓到的首包成果与工具全部保留；
@@ -373,7 +416,7 @@ Shizuku 的 server 与 khyos 的 sidecar **同为 uid 2000 shell**——权限�
 
 ### 11.3 防回流守卫
 
-`scripts/ci/check-no-shizuku-dependency.js`：扫依赖坐标、包引用、清单 provider、
+`core/scripts/ci/check-no-shizuku-dependency.js`：扫依赖坐标、包引用、清单 provider、
 已删通道名、硬编码包名、assets 里的安装包——**任一回流即 exit 1**。
 2026-11-12 实测：移除前 **42 处** → 移除后 **0 处**；并在假树上验证过它确实会红。
 
@@ -398,8 +441,8 @@ Shizuku 的 server 与 khyos 的 sidecar **同为 uid 2000 shell**——权限�
 | khyos 自己的通道 | **照常可用**：sidecar → `elevated=true`（与 Shizuku 同级） |
 
 ⇒ 两条通道并存，但**互不依赖**：khyos 不碰官方 Shizuku；官方 Shizuku 在设备上随时可被别的 App 使用，
-也随时可以由人用 `scripts/start-shizuku-service.ps1` 拉起来。**这不是把依赖偷偷放回来**——
-`scripts/ci/check-no-shizuku-dependency.js` 守的是「仓内/编译期/运行时不得依赖」，设备上的安装不在其列。
+也随时可以由人用 `core/scripts/start-shizuku-service.ps1` 拉起来。**这不是把依赖偷偷放回来**——
+`core/scripts/ci/check-no-shizuku-dependency.js` 守的是「仓内/编译期/运行时不得依赖」，设备上的安装不在其列。
 ### 2.6 配对协议：从上游实现里解出来了（2026-11-12，jadx 反编译官方 APK）
 
 **上一节的「拿不到规范」已经绕过去了**：不必依赖 AOSP 源码——直接反编译官方 Shizuku APK
@@ -435,7 +478,7 @@ Shizuku 的 server 与 khyos 的 sidecar **同为 uid 2000 shell**——权限�
 路线 B 只差「App 怎么向 adbd 证明自己是谁」这一块。这一轮把它测出来了，**并且实现了**。
 
 **抓包方法**：把本机真实 `platform-tools/adb.exe` 指向一个本地假 adbd
-（`scripts/capture-adb-wire-format.js`），同时开 `ADB_TRACE=all` 看 adb server 自己的
+（`core/scripts/capture-adb-wire-format.js`），同时开 `ADB_TRACE=all` 看 adb server 自己的
 状态机。两边对上之后，协议事实如下（**与「常识」相左的地方已标出**）：
 
 | # | 事实 | 证据 |
@@ -462,7 +505,7 @@ Shizuku 的 server 与 khyos 的 sidecar **同为 uid 2000 shell**——权限�
 | `shell/AdbClient.kt` | 纯 JVM 的 adb 客户端：TLS → CNXN → 答挑战 → OPEN `shell:` → 读 WRTE 流 |
 | `shell/ElevationBootstrap.kt` | 自举编排：连本机 adbd → 用**自身 APK** 起 sidecar → 等 sidecar 报 listening → 探活 |
 | `shell/AdbProtocol.kt` | 帧格式（已按本轮实测更新 AUTH 常量与 `encodeAuthSignature`） |
-| `scripts/pair-khyos-key.ps1` | **一次性**配对：从手机拉下 App 的身份 → `ADB_VENDOR_KEYS=该文件 adb pair` → 删掉 PC 上的临时副本 |
+| `core/scripts/pair-khyos-key.ps1` | **一次性**配对：从手机拉下 App 的身份 → `ADB_VENDOR_KEYS=该文件 adb pair` → 删掉 PC 上的临时副本 |
 
 **为什么 sidecar 不用上传 dex**：`CLASSPATH=<自己的 APK> app_process /system/bin <sidecar 类>`
 直接跑**装在手机上的这份代码**。这样「只留一个 APK」的性质在自举之后依然成立，
@@ -484,7 +527,7 @@ Shizuku 的 server 与 khyos 的 sidecar **同为 uid 2000 shell**——权限�
 其中一件直接改变了实现，一件仍是未解的坑。
 
 **① 传输是「先明文、后升级」，不是一开始就 TLS。**
-MITM 夹在 PC 的 adb server 与真机 adbd 中间（`scripts/` 下的 `adb-plain-mitm.js` 用的就是它），
+MITM 夹在 PC 的 adb server 与真机 adbd 中间（`core/scripts/` 下的 `adb-plain-mitm.js` 用的就是它），
 逐字节看到真实顺序：
 
 ```
@@ -568,7 +611,7 @@ CNXN 即视为上线并返回（明文路由仍然等 AUTH 挑战再签名——
 
 ```
 [App] 生成/持有自己的 RSA-2048 身份（AdbAuthKey），持久化在私有目录
-   ↓  （一次性，由电脑侧执行，见 scripts/pair-khyos-key.ps1）
+   ↓  （一次性，由电脑侧执行，见 core/scripts/pair-khyos-key.ps1）
 [电脑] adb pair <配对地址> <6位码>  —— 用 ADB_VENDOR_KEYS 带上 App 的身份
        ⇒ 设备记住了「这把钥匙是 khyos 的」
    ↓

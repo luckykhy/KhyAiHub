@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-071] 通道选择决策矩阵.md -->
 <title>[DESIGN-ARCH-071] 通道选择决策矩阵 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -64,15 +65,15 @@ Q4 调用方是谁 / 在哪？
 <hr>
 <h2 id="5-维护与验证">5. 维护与验证<a class="anchor" href="#5-维护与验证" aria-label="锚点">#</a></h2>
 <ul><li>修改本文后运行：</li></ul>
-<pre><code class="language-powershell">node scripts/ci/check<span class="hljs-literal">-gov-rules</span>.js
+<pre><code class="language-powershell">node core/scripts/ci/check<span class="hljs-literal">-gov-rules</span>.js
 npm run check:layout
-node scripts/ci/check<span class="hljs-literal">-agent-rules</span>.js <span class="hljs-literal">--changed</span></code></pre>
+node core/scripts/ci/check<span class="hljs-literal">-agent-rules</span>.js <span class="hljs-literal">--changed</span></code></pre>
 <ul><li>新增第六条通道（如新的 IPC 通道）时：先在 §0 表加行，再过一遍 §1 五问确认不打乱判定顺序，最后同步 <code>AGENTS.md</code> 首屏速查与本目录 <code>00_INDEX</code>。</li></ul>
 <hr>
 <p><em>创建：2026-08-28 · 指挥部任务 T-010 · 隶属 [DESIGN-GOV-001] 治理体系的通道裁决层</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-070] 治理总纲与可执行规则.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-070] 治理总纲与可执行规则</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-072] 模型上下文窗口探测规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-072] 模型上下文窗口探测规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

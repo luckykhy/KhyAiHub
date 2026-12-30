@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-DELIV-002] 产品任务面与交付律.md -->
 <title>[DESIGN-DELIV-002] 产品任务面与交付律 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -30,7 +31,7 @@
 <p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
 <blockquote><p><strong>标记依据</strong>：6 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。</p></blockquote>
 <h1 id="design-deliv-002-产品任务面与交付律">[DESIGN-DELIV-002] 产品任务面与交付律<a class="anchor" href="#design-deliv-002-产品任务面与交付律" aria-label="锚点">#</a></h1>
-<blockquote><p>文档编号（非规则 ID）：<code>[DESIGN-DELIV-002]</code><br>落点：<code>docs/10_规范/其它规范/</code><br>孪生件：<code>[DESIGN-DELIV-002] 产品任务面与交付律.html</code>（由 <code>scripts/docs/build_docs_site.js</code> 生成）<br>制定日期：2026-09-24<br>规则：<code>PROCESS-014 可交付性基线</code>（执行器 <code>scripts/ci/check-delivery-baseline.js</code>）<br>上游：<a href="[DESIGN-DELIV-001]%20%E5%8F%AF%E4%BA%A4%E4%BB%98%E6%80%A7%E5%88%A4%E6%96%AD%E6%A0%87%E5%87%86.html"><code>[DESIGN-DELIV-001] 可交付性判断标准</code></a>（定义&quot;能不能交出去&quot;，D1–D10）<br>互补：<code>[DESIGN-ARCH-073]</code>（任务怎么跑）、<code>[DESIGN-PROCESS-002]</code>（新机制怎么升阶）</p></blockquote>
+<blockquote><p>文档编号（非规则 ID）：<code>[DESIGN-DELIV-002]</code><br>落点：<code>docs/10_规范/其它规范/</code><br>孪生件：<code>[DESIGN-DELIV-002] 产品任务面与交付律.html</code>（由 <code>core/scripts/docs/build_docs_site.js</code> 生成）<br>制定日期：2026-09-24<br>规则：<code>PROCESS-014 可交付性基线</code>（执行器 <code>core/scripts/ci/check-delivery-baseline.js</code>）<br>上游：<a href="[DESIGN-DELIV-001]%20%E5%8F%AF%E4%BA%A4%E4%BB%98%E6%80%A7%E5%88%A4%E6%96%AD%E6%A0%87%E5%87%86.html"><code>[DESIGN-DELIV-001] 可交付性判断标准</code></a>（定义&quot;能不能交出去&quot;，D1–D10）<br>互补：<code>[DESIGN-ARCH-073]</code>（任务怎么跑）、<code>[DESIGN-PROCESS-002]</code>（新机制怎么升阶）</p></blockquote>
 <hr>
 <h2 id="0-本文补的是哪一半">§0 本文补的是哪一半<a class="anchor" href="#0-本文补的是哪一半" aria-label="锚点">#</a></h2>
 <p>交付这件事有两个问题，本仓此前只答了一半：</p>
@@ -77,7 +78,7 @@
 <p>D1–D10 记分板、任务面棘轮、交付台账三处至少动一处。</p>
 <h3 id="2-3-三只棘轮-把-堆砌-变成单调递减">2.3 三只棘轮（把&quot;堆砌&quot;变成单调递减）<a class="anchor" href="#2-3-三只棘轮-把-堆砌-变成单调递减" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>#</th><th>棘轮</th><th>基线（2026-09-24 实测）</th><th>规则</th></tr></thead><tbody><tr><td>1</td><td>CLI 命令 / 别名 / handler</td><td>245 命令 / 591 别名 / 155 handler</td><td><strong>只降不升</strong></td></tr><tr><td>2</td><td>规则条目</td><td>94 条（含本条）</td><td><strong>不许净增</strong>：新增一条先退役一条</td></tr><tr><td>3</td><td>逐命令手册</td><td><code>OPS-MAN</code> 209 篇</td><td>不再手写；不在 T0–T3 内的命令不配手册</td></tr></tbody></table>
-<p><strong>复用既有机制，不新建</strong>：<code>scripts/ci/ruleguard-baseline.json</code> + <code>check:debt-ledger</code><br>已有&quot;measured → target 单调改善、逾期留 <code>slipped</code> 痕迹&quot;的语义。<br>本律的棘轮 1 由 <code>scripts/ci/check-delivery-baseline.js</code> 承担（§4 的 JSON 块是基线真源）。</p>
+<p><strong>复用既有机制，不新建</strong>：<code>core/scripts/ci/ruleguard-baseline.json</code> + <code>check:debt-ledger</code><br>已有&quot;measured → target 单调改善、逾期留 <code>slipped</code> 痕迹&quot;的语义。<br>本律的棘轮 1 由 <code>core/scripts/ci/check-delivery-baseline.js</code> 承担（§4 的 JSON 块是基线真源）。</p>
 <blockquote><p>⚠ <strong>本文自身的张力必须写明</strong>：<code>PROCESS-014</code> 本身就是&quot;净增的第 94 条规则&quot;。<br>它被判为可接受，理由是它是<strong>第一条指向外部的规则</strong>——<br>93 条守&quot;仓库内部自洽&quot;，它是第 1 条守&quot;陌生人能不能用上&quot;。<br>棘轮 2 从本条之后开始生效：下一条新规则必须伴随一条退役。</p></blockquote>
 <h3 id="2-4-阈值外部化-防空转断言">2.4 阈值外部化（防空转断言）<a class="anchor" href="#2-4-阈值外部化-防空转断言" aria-label="锚点">#</a></h3>
 <p><code>[DESIGN-DELIV-001]</code> §4.2 的三条硬要求，本文全部继承：</p>
@@ -101,7 +102,7 @@
 <pre><code class="language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;$schema&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;khy-delivery-surface/1&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;updated&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-09-24&quot;</span><span class="hljs-punctuation">,</span>
-  <span class="hljs-attr">&quot;note&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PROCESS-014 阈值与任务面单一真源。执行器 scripts/ci/check-delivery-baseline.js 只读、只记为 基线；任何数字的变更都在本块进行。&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;note&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PROCESS-014 阈值与任务面单一真源。执行器 core/scripts/ci/check-delivery-baseline.js 只读、只记为 基线；任何数字的变更都在本块进行。&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;taskFacing&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
     <span class="hljs-attr">&quot;T0&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;khy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;resume&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;deliveries&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;receipts&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
     <span class="hljs-attr">&quot;T1&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;gateway&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;model&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;proxy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;pool&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;channels&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;session&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;history&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;memory&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;compact&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
@@ -135,9 +136,9 @@
     <span class="hljs-attr">&quot;requiresUnsupportedList&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
   <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;artifactRoot&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-    <span class="hljs-attr">&quot;path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;entries/pip&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;core/entries/pip&quot;</span><span class="hljs-punctuation">,</span>
     <span class="hljs-attr">&quot;requiredFiles&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;wheel&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sdist&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
-    <span class="hljs-attr">&quot;note&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-11-22 对齐：原值 dist 是 2026-09-29 迁移（[DESIGN-LAY-008] §12.55，方案 R-R2）前的旧口径——pip 产物的登记落点早在 BUILD-OUTPUTS.json（pip-dist / pip-build / pip-egg-info 三条）、构建脚本 scripts/release/build-pip-dist.js 与 CI（.github/workflows/dual-channel-release.yml 读 entries/pip/*.whl 与 *.tar.gz）三处就已改为 entries/pip，唯独本阈值没跟着改，导致 D2 长期对着一个空目录报 GAP（『红着的门等于没有门』）。判据本身不变：仍是『该目录下 wheel + sdist 均存在且非零字节』。&quot;</span>
+    <span class="hljs-attr">&quot;note&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-11-22 对齐：原值 dist 是 2026-09-29 迁移（[DESIGN-LAY-008] §12.55，方案 R-R2）前的旧口径——pip 产物的登记落点早在 BUILD-OUTPUTS.json（pip-dist / pip-build / pip-egg-info 三条）、构建脚本 core/scripts/release/build-pip-dist.js 与 CI（.github/workflows/dual-channel-release.yml 读 core/entries/pip/*.whl 与 *.tar.gz）三处就已改为 core/entries/pip，唯独本阈值没跟着改，导致 D2 长期对着一个空目录报 GAP（『红着的门等于没有门』）。判据本身不变：仍是『该目录下 wheel + sdist 均存在且非零字节』。&quot;</span>
   <span class="hljs-punctuation">}</span>
 <span class="hljs-punctuation">}</span></code></pre>
 <hr>
@@ -175,10 +176,10 @@ Summary: PASS n · PARTIAL n · GAP n · 阶段 S1 只记录不阻断</code></pr
 <hr>
 <h2 id="8-版本记录">§8 版本记录<a class="anchor" href="#8-版本记录" aria-label="锚点">#</a></h2>
 <ul><li>1.0.0 (2026-09-24) 初版。回应&quot;仓库功能堆砌、交付才是最重要的&quot;：</li></ul>
-<p>补上从未有人回答的&quot;需要支持哪些任务&quot;（§1），并给出可持续交付律（§2–§3）。<br>  规则 <code>PROCESS-014</code> 执行器 <code>scripts/ci/check-delivery-baseline.js</code>，按 <code>PROCESS-008</code> 定 S1。<br>  编号说明：主 PROCESS 序列为 001–011 / 013，本条顺延为 <strong>014</strong>；<br>  101/102 是另一支「决策 / 提案权」系列，未并入。</p>
+<p>补上从未有人回答的&quot;需要支持哪些任务&quot;（§1），并给出可持续交付律（§2–§3）。<br>  规则 <code>PROCESS-014</code> 执行器 <code>core/scripts/ci/check-delivery-baseline.js</code>，按 <code>PROCESS-008</code> 定 S1。<br>  编号说明：主 PROCESS 序列为 001–011 / 013，本条顺延为 <strong>014</strong>；<br>  101/102 是另一支「决策 / 提案权」系列，未并入。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-DELIV-001] 可交付性判断标准.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-DELIV-001] 可交付性判断标准</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-DEP-001] 依赖管理规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-DEP-001] 依赖管理规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

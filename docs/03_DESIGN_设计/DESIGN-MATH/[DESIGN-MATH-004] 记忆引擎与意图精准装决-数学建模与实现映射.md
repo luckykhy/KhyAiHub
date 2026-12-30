@@ -4,8 +4,8 @@
 
 > 本文档是**落地后的形式化规格**：「系统现在是什么数学对象、每个构件满足什么性质、
 > 哪条测试证明了哪条性质、性质对应哪段代码」。不讲动机，不复述背景。
-> 所有命题编号为 `004.x`；代码锚点以 `runtime/node/backend/src/services/` 为根，
-> 测试锚点以 `runtime/node/backend/` 为根。统一目标 $J$ 沿用
+> 所有命题编号为 `004.x`；代码锚点以 `core/runtime/node/backend/src/services/` 为根，
+> 测试锚点以 `core/runtime/node/backend/` 为根。统一目标 $J$ 沿用
 > [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
 
 本域在数学上是**三件东西的复合**，且三件都已部分成形：
@@ -184,7 +184,7 @@ $(\text{query},\ \text{entries},\ \text{nowMs})$ 的纯函数；$\succ$ 的第�
 - 统计隔离不变量：`vectorRecall.noteHits` 全路径 `try/catch` 包裹，且默认关
   （`KHY_MEMORY_VECTOR_HITS`）⇒ 统计字段**结构上不可能**影响检索结果。
 
-**测试锚点**（`runtime/node/backend/tests/services/memoryEngine/`）：
+**测试锚点**（`core/runtime/node/backend/tests/services/memoryEngine/`）：
 
 | 性质 | 测试文件 | 具体断言 |
 |---|---|---|
@@ -256,7 +256,7 @@ forget $\equiv$ 归档（移入 `<memoryDir>/.archive/` 并写 `manifest.json`�
 `restore` 可整体或按文件名恢复，且恢复时不覆盖同名活文件
 ⇒ 自动遗忘的不可逆分量 $\mathrm{Irrev}\equiv0$。
 
-**测试锚点**（`runtime/node/backend/tests/services/memoryEngine/distiller.test.js`，共 23 个 `test(`、跨 7 个 `describe`）：
+**测试锚点**（`core/runtime/node/backend/tests/services/memoryEngine/distiller.test.js`，共 23 个 `test(`、跨 7 个 `describe`）：
 
 | 性质 | 具体断言 |
 |---|---|
@@ -338,7 +338,7 @@ Jaccard 被并集规模稀释而 overlap 不会 —— 这正是刻意不用 Jac
 - `isTopicSwitch` 全路径 `try/catch`，异常返 `false`（fail-soft：检测坏不得破坏提示装配）。
 - 停用词表是**最小**高频功能词集合（结构助词/代词/连词/介词），刻意不覆盖内容词。
 
-**测试锚点**（`runtime/node/backend/tests/services/memoryEngine/topicSwitch.test.js`，共 7 个 `test(`）：
+**测试锚点**（`core/runtime/node/backend/tests/services/memoryEngine/topicSwitch.test.js`，共 7 个 `test(`）：
 「jaccard: 同集=1, 不相交=0, 双空=1」「同话题(高重叠)→ 不换」「不相交 token → 换话题」
 「单 token(< MIN_TOKENS)被抑制 → 不换」「空基线 → 不换(首 prime 由会话边界负责)」
 「阈值可调:JACCARD=0.9 使中等重叠也算换话题」「坏输入 → false(fail-soft)」。
@@ -525,7 +525,7 @@ $\mathrm{out}\subseteq\mathrm{universe}\ \wedge\ |\mathrm{out}|\le N_\max$，
   它**不是校准过的概率**（无 Platt / isotonic），且 $\sum\mathrm{sc}$ 的量纲随候选集规模漂移
   ⇒ $0.85$ 在不同任务上不是同一个概率（缺口，见 §8 B 档）。
 
-**测试锚点**（`runtime/node/backend/tests/contextScopePlanner.test.js`，共 22 个 `test(`）：
+**测试锚点**（`core/runtime/node/backend/tests/contextScopePlanner.test.js`，共 22 个 `test(`）：
 
 | 性质 | 具体断言 |
 |---|---|
@@ -797,7 +797,7 @@ $$
 
 ## 附：命题 → 测试 索引
 
-| 命题 | 测试文件（`runtime/node/backend/tests/`） | 关键断言 |
+| 命题 | 测试文件（`core/runtime/node/backend/tests/`） | 关键断言 |
 |---|---|---|
 | 004.1 | `services/memoryEngine/vectorRecallQuality.test.js` + `recallUnified.test.js` + `embeddingDegrade.test.js` | 零重叠 ∧ 零语义 ⇒ 空；降级不放宽门槛 |
 | 004.2 | `services/memoryEngine/vectorRecallQuality.test.js` | 并集非后置重排、地板丢弃、开向量不倒退 |

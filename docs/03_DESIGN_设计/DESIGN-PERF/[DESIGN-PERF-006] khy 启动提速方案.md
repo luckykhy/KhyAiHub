@@ -2,7 +2,7 @@
 # [DESIGN-PERF-006] khy 启动提速方案
 
 > **状态**：已接线（W2/W3 全量，W1 部分更正） · **日期**：2026-10-04 · **编号**：[DESIGN-PERF-006] · **落点目录**：`docs/03_DESIGN_设计/DESIGN-PERF/`
-> **适用层**：`runtime/node/backend`（`khy` CLI / TUI 入口链）
+> **适用层**：`core/runtime/node/backend`（`khy` CLI / TUI 入口链）
 > **需求来源**（`RUNTIME-008` source）：用户原话「khyos的启动太慢了，怎么快速启动需要设计个方案」（2026-10-04）
 > **关联**：[DESIGN-PERF-002]（KHY_FAST_STARTUP / compile cache，已落地） · [DESIGN-PERF-003]（TUI 挂载期阻塞诊断 + 探针，提案未接线） · [DESIGN-ARCH-115]（启动板块节拍表） · [DESIGN-PROCESS-002]（`PROCESS-008` 落地阶段）
 > **证据基线**：本文全部数字为 **2026-10-04 本机实测**（仓库 `D:\Portable\khy-os`，Windows 10.0.26200，Node v22.18.0）。启动耗时 run 间方差大（OS 文件缓存状态不同），故关键数字给区间或注明冷/热；**推测项显式标注〔推测〕**。
@@ -21,7 +21,7 @@
 |---|------|------|
 | 1 | 谁用？ | 每天开终端敲 `khy` 的维护者与最终用户（source：「khyos的启动太慢了」——主语是日常使用者） |
 | 2 | 什么时候用？ | 每次敲 `khy`（TUI）、`khy status`、`khy ai -p` 等单命令时（source：「启动」） |
-| 3 | 现在的替代做法？ | 等待；或绕过 bat 直接 `node runtime/node/backend/bin/khy.js`（省 ~100ms bat 解析，但不解决大头） |
+| 3 | 现在的替代做法？ | 等待；或绕过 bat 直接 `node terminal/bin/khy.js`（省 ~100ms bat 解析，但不解决大头） |
 | 4 | 成功长什么样？ | 命令：`node perf-probe 探针` + `Measure-Command { khy status }`。期望：TUI BootScreen 首帧 p50 < 2s；`khy status` 热启动 p50 < 300ms；冷启动首跑 < 3s（W3） |
 | 5 | 不做会怎样？ | 每次交互白等 6 秒起步；用户绕开 TUI 与 CLI 包装层，平台入口被架空 |
 
@@ -131,7 +131,7 @@ PERF-003 最重要的教训直接约束本文：**同步工作要被消化，不
 :: P1 端到端（真实 ConPTY；探针原件在 works/data/khyos/housekeeping/2026-09-27/_产物/，
 :: 其 ROOT 取 __dirname/..，须放到「仓根的直接子目录」运行才能解析 node_modules。
 :: 注意：原件 spawn 路径仍是迁移前的 services/backend/bin/khy.cmd，须改为
-:: runtime/node/backend/bin/khy.cmd；已改好的副本在 .khy/tmp/perf-probe/（本机态，gitignore））
+:: terminal/bin/khy.cmd；已改好的副本在 .khy/tmp/perf-probe/（本机态，gitignore））
 node <仓根子目录>\tui-startup-probe-e2e.js 20000
 
 :: 启动检查点
@@ -152,7 +152,7 @@ Measure-Command { D:\Portable\Tools\khy.bat status }
 ## 七、现状备注（非本文范围，但影响「启动」体验）
 
 - **仓库根 `khy.bat` 已损坏**（批处理解析报错、exit 255，错误行含被截断的中文字符串，疑似编码/换行损伤）。用户实际生效的入口是 `D:\Portable\Tools\khy.bat`（直接 node，不经过 Python 链）。修复它须先按 `RUNTIME-007` 复现存证，另开任务。
-- **文档路径漂移**：PERF-002/003 等旧文写的 `services/backend/bin/khy.cmd`，在 R2-R4 迁移后真身已移至 `runtime/node/backend/bin/`。本文按新路径书写；旧文的路径以迁移基线（commit `559a7a8d`）为准订正。
+- **文档路径漂移**：PERF-002/003 等旧文写的 `services/backend/bin/khy.cmd`，在 R2-R4 迁移后真身已移至 `terminal/bin/`。本文按新路径书写；旧文的路径以迁移基线（commit `559a7a8d`）为准订正。
 
 ---
 
@@ -165,7 +165,7 @@ Measure-Command { D:\Portable\Tools\khy.bat status }
 | W2-1 | `hudRenderer.js` 新增 `refreshGitAsync()`（三条 git 探针 `execFile` 并行、事件循环非阻塞），`routerDispatchSlash.js` status 分支 `await` 之；同步 `refreshGit()` 原样保留给无法 await 的调用方 | 冷跑：git 探针从「432→796ms 串行、合计 ~320–535ms」变为「~448ms 起三路并行、各 ~10ms」；`chcp` spawn 消失（见 W2-3） |
 | W2-2 | `hudRenderer.js` 跨进程磁盘缓存：`<dataHome>/cache/git-hud-<cwd-base64>.json`，TTL 30s（与进程内一致），读路径 fail-soft；dataHome 解析沿用 `KHY_DATA_HOME → .khy/.location.json 指针 → ~/.khy` 链 | 命中后 spawn 数 4 → **0**；`khy status` 热启动 5 连跑 **521/528/537/548ms**（改前 5 连跑 833/904/912/833/1023ms，中位 ~870 → ~530，**约 -35%**） |
 | W2-3 | `bin/khy.js` chcp 块加条件：仅「legacy conhost TTY」才 spawn（管道/重定向字节本就是 UTF-8；Windows Terminal / VS Code 终端原生渲染 UTF-8）；`KHY_FORCE_CHCP=1` 恢复无条件 spawn | 管道调用下 chcp spawn 消失（改前 56–106ms） |
-| W3 | `delivery/extension/scripts/khy-portable/repair-portable.js` 新增 `warmupAndHint()`：打印 Defender 排除提示（**只提示不代改**，含可直接粘贴的 `Add-MpPreference` 命令）+ 修复后自动预热一遍完整加载链（`spawnSync khy status`，60s 上限，失败不影响修复结果） | 修复 dry-run 验证：提示与预热均正常；预热即把「首次 ~13.8s」摊到装机时刻 |
+| W3 | `core/delivery/extension/scripts/khy-portable/repair-portable.js` 新增 `warmupAndHint()`：打印 Defender 排除提示（**只提示不代改**，含可直接粘贴的 `Add-MpPreference` 命令）+ 修复后自动预热一遍完整加载链（`spawnSync khy status`，60s 上限，失败不影响修复结果） | 修复 dry-run 验证：提示与预热均正常；预热即把「首次 ~13.8s」摊到装机时刻 |
 
 A/B 方式说明：机器状态漂移显著（同日不同时刻 entry→main 从 189ms 漂到 367–627ms），故机制层证据（spawn 数与耗时并行化）以同刻 stash A/B 交叉验证；墙钟取同批 5 连跑对照。guard：`check-agent-rules.js --changed` 通过；`routerDispatchSlashLeaf` 测试通过。
 
@@ -182,6 +182,6 @@ A/B 方式说明：机器状态漂移显著（同日不同时刻 entry→main �
 
 本机同日不同时刻 entry→main 可从 189ms 漂到 627ms（Defender 突发 / 文件缓存状态），**分组采样与单点值都不可信**。纪律与工具：
 
-1. **墙钟数字必须「同刻交错对照」**：改前/改后逐对交替采样、每对轮换起始侧，取中位数。现成工具：`npm run bench:startup`（`delivery/extension/scripts/khy-diagnostics/bench/startup_ab_bench.js`，本次已修复三处：入口路径跟随 R2-R4 迁移 → `runtime/node/backend/bin/khy.js`；采样从分组改为**逐对交错**；负载从 `khy ai` 换成 `khy status`——实测 `ai` REPL 在 Windows 上 stdin EOF 不退出（挂死验证过），`status` 走同一启动链且干净退出）。实测一次：6 对交错，BEFORE 中位 956.8ms vs AFTER 476.8ms，0 超时。
+1. **墙钟数字必须「同刻交错对照」**：改前/改后逐对交替采样、每对轮换起始侧，取中位数。现成工具：`npm run bench:startup`（`core/delivery/extension/scripts/khy-diagnostics/bench/startup_ab_bench.js`，本次已修复三处：入口路径跟随 R2-R4 迁移 → `terminal/bin/khy.js`；采样从分组改为**逐对交错**；负载从 `khy ai` 换成 `khy status`——实测 `ai` REPL 在 Windows 上 stdin EOF 不退出（挂死验证过），`status` 走同一启动链且干净退出）。实测一次：6 对交错，BEFORE 中位 956.8ms vs AFTER 476.8ms，0 超时。
 2. **机制层证据优先于墙钟**：spawn 数量/并行度/缓存命中（spawn 钩子、`STARTUP_PROFILE=1` checkpoint）不受漂移影响，作为第一判据；墙钟对照作为第二判据。
 3. **`.bat` 文件防复发**：`.gitattributes` 的 `*.bat text eol=crlf` 只在 checkout 时生效——工具直接写 LF 的 `.bat` 在 `git status` 里照样「干净」（本次 khy.bat 坏因）。任何脚本/AI 写 `.bat` 后必须确认 CRLF。

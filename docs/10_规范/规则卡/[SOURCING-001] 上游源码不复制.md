@@ -3,7 +3,7 @@ name: 上游源码不复制
 id: SOURCING-001
 domain: SOURCING
 nature: 约束为主
-scope: "runtime/node/**, apps/**, delivery/channel/web/**, runtime/substrate/platform/**, delivery/channel/**, runtime/boot/kernel/**, tools/**, scripts/**"
+scope: "core/runtime/node/**, apps/**, web/**, core/runtime/substrate/platform/**, core/delivery/channel/**, core/runtime/boot/kernel/**, tools/**, core/scripts/**"
 priority: P0
 trigger: 从外部项目引入任一源码文件时
 constraint: "上游源码文件不得复制进 khyos 源码目录；唯一例外是 vendored 档且六条件全过。"
@@ -24,7 +24,7 @@ owner: architecture-team
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §1 B-S3。
 
 ## 约束

@@ -1,11 +1,11 @@
 {
   "$artifact": "运行态记录契约（RECORD-CONTRACTS）",
   "$schemaVersion": "1.0.0",
-  "$generatedBy": "scripts/ci/gen-record-contracts.js",
-  "$source": "scripts/lib/recordContractRegistry.js",
+  "$generatedBy": "core/scripts/ci/gen-record-contracts.js",
+  "$source": "core/scripts/lib/recordContractRegistry.js",
   "$design": "[DESIGN-ARCH-247]",
   "$updated": "2026-12-05",
-  "$note": "生成物，勿手改。改实体请改 scripts/lib/recordContractRegistry.js 后重跑生成器。status=active 表示新记录层 writer 已落地；legacy 表示既有 writer 尚未迁移；planned 表示目标形态已定、writer 未落地。",
+  "$note": "生成物，勿手改。改实体请改 core/scripts/lib/recordContractRegistry.js 后重跑生成器。status=active 表示新记录层 writer 已落地；legacy 表示既有 writer 尚未迁移；planned 表示目标形态已定、writer 未落地。",
   "entities": [
     {
       "id": "memory_fact",
@@ -13,7 +13,7 @@
       "tier": "T1",
       "storage": "T1-domains/memory/memory/facts/<type>.jsonl；md 只做导出",
       "status": "active",
-      "writer": "runtime/node/backend/src/records/memoryFact.js",
+      "writer": "core/runtime/node/backend/src/records/memoryFact.js",
       "fields": [
         "id",
         "op",
@@ -39,7 +39,7 @@
       "tier": "T1",
       "storage": "T1-domains/memory/memory/logs/YYYY/MM/YYYY-MM-DD.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/memoryKairos.js",
+      "writer": "core/runtime/node/backend/src/services/memoryKairos.js",
       "fields": [
         "id",
         "ts",
@@ -59,7 +59,7 @@
       "tier": "T1",
       "storage": "T1-domains/_unsorted/growth/knowledge.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/knowledgeTeachingService.js",
+      "writer": "core/runtime/node/backend/src/services/knowledgeTeachingService.js",
       "fields": [
         "id",
         "fact",
@@ -80,7 +80,7 @@
       "tier": "T1",
       "storage": "T1-domains/ai/instruction-review/instructions.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/instructionReviewStore.js",
+      "writer": "core/runtime/node/backend/src/services/instructionReviewStore.js",
       "fields": [
         "id",
         "note",
@@ -101,7 +101,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/projects/<hash>/project.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/projectMemoryService.js",
+      "writer": "core/runtime/node/backend/src/services/projectMemoryService.js",
       "fields": [
         "id",
         "cwd",
@@ -121,7 +121,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/projects/<hash>/progress.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/memdir/memdir.js",
+      "writer": "core/runtime/node/backend/src/memdir/memdir.js",
       "fields": [
         "id",
         "ts",
@@ -142,7 +142,7 @@
       "tier": "T1",
       "storage": "T1-domains/sessions/sessions/<bucket>/<sessionId>.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/sessionPersistence.js",
+      "writer": "core/runtime/node/backend/src/services/sessionPersistence.js",
       "fields": [
         "uuid",
         "parent_uuid",
@@ -163,7 +163,7 @@
       "tier": "T1",
       "storage": "T1-domains/sessions/sessions/<bucket>/<sessionId>.trace-chain.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/trajectory/trajectoryProvenance/traceChain.js",
+      "writer": "core/runtime/node/backend/src/services/domain/trajectory/trajectoryProvenance/traceChain.js",
       "fields": [
         "version",
         "seq",
@@ -186,7 +186,7 @@
       "tier": "T1",
       "storage": "T1-domains/sessions/turns/<sessionId>/<turnId>.json",
       "status": "active",
-      "writer": "runtime/node/backend/src/records/sessionTurn.js",
+      "writer": "core/runtime/node/backend/src/records/sessionTurn.js",
       "fields": [
         "id",
         "session_id",
@@ -212,7 +212,7 @@
       "tier": "T1",
       "storage": "T1-domains/telemetry/audit/trace-events.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/traceAuditService.js",
+      "writer": "core/runtime/node/backend/src/services/traceAuditService.js",
       "fields": [
         "id",
         "turn_id",
@@ -238,7 +238,7 @@
       "tier": "T1",
       "storage": "T1-domains/sessions/turn_checkpoints/<turnId>/manifest.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/turnCheckpointService.js",
+      "writer": "core/runtime/node/backend/src/services/turnCheckpointService.js",
       "fields": [
         "turn_id",
         "session_id",
@@ -256,7 +256,7 @@
       "tier": "T1",
       "storage": "T1-domains/sessions/checkpoints/<project>/<id>/",
       "status": "active",
-      "writer": "runtime/node/backend/src/services/domain/workspace/workspace/checkpointService.js",
+      "writer": "core/runtime/node/backend/src/services/domain/workspace/workspace/checkpointService.js",
       "fields": [
         "id",
         "project_cwd",
@@ -278,7 +278,7 @@
       "tier": "T0",
       "storage": "T0-authoritative/state/taskboard.db",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/tasks/taskStore.js",
+      "writer": "core/runtime/node/backend/src/tasks/taskStore.js",
       "fields": [
         "id",
         "title",
@@ -301,7 +301,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/tasks/events/YYYY-MM-DD.jsonl",
       "status": "active",
-      "writer": "runtime/node/backend/src/records/taskEvents.js",
+      "writer": "core/runtime/node/backend/src/records/taskEvents.js",
       "fields": [
         "id",
         "task_id",
@@ -320,7 +320,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/tasks/checkpoints.jsonl",
       "status": "active",
-      "writer": "runtime/node/backend/src/records/taskEvents.js",
+      "writer": "core/runtime/node/backend/src/records/taskEvents.js",
       "fields": [
         "checkpoint_id",
         "task_id",
@@ -340,7 +340,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/plans/<id>/plan.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/planModeService.js",
+      "writer": "core/runtime/node/backend/src/services/planModeService.js",
       "fields": [
         "id",
         "slug",
@@ -362,7 +362,7 @@
       "tier": "T1",
       "storage": "plans/<id>/steps.jsonl（当前 appHome 计划旁）；目标 T1-domains/agents/plans/<id>/steps.jsonl",
       "status": "active",
-      "writer": "runtime/node/backend/src/records/planStep.js",
+      "writer": "core/runtime/node/backend/src/records/planStep.js",
       "fields": [
         "plan_id",
         "step_id",
@@ -400,7 +400,7 @@
       "tier": "T1",
       "storage": "T1-domains/_unsorted/khyquant/runs/<id>/events.jsonl",
       "status": "active",
-      "writer": "runtime/node/backend/src/records/workflowRun.js",
+      "writer": "core/runtime/node/backend/src/records/workflowRun.js",
       "fields": [
         "id",
         "run_id",
@@ -423,7 +423,7 @@
       "tier": "T1",
       "storage": "T1-domains/tools/skills/learned/<id>.md；packaged/<name>/",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/skillLearningService.js",
+      "writer": "core/runtime/node/backend/src/services/skillLearningService.js",
       "fields": [
         "id",
         "name",
@@ -444,7 +444,7 @@
       "tier": "T1",
       "storage": "T1-domains/_unsorted/growth/skill_usage.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/skillCuratorService.js",
+      "writer": "core/runtime/node/backend/src/services/skillCuratorService.js",
       "fields": [
         "id",
         "skill_id",
@@ -464,7 +464,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/approvals/decisions.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/approvalLedger.js",
+      "writer": "core/runtime/node/backend/src/services/approvalLedger.js",
       "fields": [
         "id",
         "ts",
@@ -486,7 +486,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/tasks/delivery_ledger.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/deliveryLedger.js",
+      "writer": "core/runtime/node/backend/src/services/deliveryLedger.js",
       "fields": [
         "event_id",
         "ts",
@@ -509,7 +509,7 @@
       "tier": "T1",
       "storage": "works/data/khy/.install-ledger.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/maintenance/uninstall/installLedger.js",
+      "writer": "core/runtime/node/backend/src/services/domain/maintenance/uninstall/installLedger.js",
       "fields": [
         "event_id",
         "ts",
@@ -530,7 +530,7 @@
       "tier": "T1",
       "storage": "T1-domains/agents/agents/<agentId>/...",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js",
+      "writer": "core/runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js",
       "fields": [
         "id",
         "agent_id",
@@ -548,7 +548,7 @@
       "tier": "T1",
       "storage": "T1-domains/mcp/oauth/<server_id>.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/messaging/mcp/oauthTokenStore.js",
+      "writer": "core/runtime/node/backend/src/services/domain/messaging/mcp/oauthTokenStore.js",
       "fields": [
         "id",
         "server_id",
@@ -567,7 +567,7 @@
       "tier": "T1",
       "storage": "T1-domains/providers/credentials.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/apiKeyPool.js",
+      "writer": "core/runtime/node/backend/src/services/apiKeyPool.js",
       "fields": [
         "id",
         "provider",
@@ -589,7 +589,7 @@
       "tier": "T1",
       "storage": "T1-domains/providers/health.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/apiKeyPool.js",
+      "writer": "core/runtime/node/backend/src/services/apiKeyPool.js",
       "fields": [
         "id",
         "key_id",
@@ -612,7 +612,7 @@
       "tier": "T1",
       "storage": "T1-domains/providers/cards.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/config/ccSwitch/store.js",
+      "writer": "core/runtime/node/backend/src/services/domain/config/ccSwitch/store.js",
       "fields": [
         "id",
         "name",
@@ -633,7 +633,7 @@
       "tier": "T1",
       "storage": "T1-domains/providers/custom.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/customProviderRegistry.js",
+      "writer": "core/runtime/node/backend/src/services/customProviderRegistry.js",
       "fields": [
         "id",
         "name",
@@ -651,7 +651,7 @@
       "tier": "T0",
       "storage": "T0-authoritative/state/accounts.db",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/cliAuthService.js",
+      "writer": "core/runtime/node/backend/src/services/cliAuthService.js",
       "fields": [
         "id",
         "username",
@@ -674,7 +674,7 @@
       "tier": "T0",
       "storage": "T0-authoritative/state/accounts.db",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/cliAuthService.js",
+      "writer": "core/runtime/node/backend/src/services/cliAuthService.js",
       "fields": [
         "id",
         "account_id",
@@ -696,7 +696,7 @@
       "tier": "T1",
       "storage": "T1-domains/secrets/browser_auth.jsonl",
       "status": "legacy",
-      "writer": "delivery/channel/web/ai-frontend/src/stores/user.js",
+      "writer": "web/ai-frontend/src/stores/user.js",
       "fields": [
         "id",
         "user_id",
@@ -715,7 +715,7 @@
       "tier": "T1",
       "storage": "T1-domains/desktop/settings.jsonl",
       "status": "legacy",
-      "writer": "apps/khyos-desktop/src/main/settingsStore.ts",
+      "writer": "desktop/src/main/settingsStore.ts",
       "fields": [
         "id",
         "key",
@@ -730,7 +730,7 @@
       "tier": "T1",
       "storage": "T1-domains/desktop/ui_preferences.jsonl",
       "status": "legacy",
-      "writer": "apps/khyos-desktop/src/renderer/components/layout/WorkspaceSidebar.tsx",
+      "writer": "desktop/src/renderer/components/layout/WorkspaceSidebar.tsx",
       "fields": [
         "id",
         "key",
@@ -746,7 +746,7 @@
       "tier": "T1",
       "storage": "T1-domains/telemetry/audit/agent_config_writes.jsonl",
       "status": "legacy",
-      "writer": "apps/khyos-desktop/src/main/keyManager/agentWriters.ts",
+      "writer": "desktop/src/main/keyManager/agentWriters.ts",
       "fields": [
         "id",
         "app",
@@ -769,7 +769,7 @@
       "tier": "T1",
       "storage": "T1-domains/vectors/embeddings.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/vectorStore/index.js",
+      "writer": "core/runtime/node/backend/src/services/vectorStore/index.js",
       "fields": [
         "id",
         "namespace",
@@ -787,7 +787,7 @@
       "tier": "T1",
       "storage": "T1-domains/sessions/canonical_state/<session_id>/<rev>.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/canonicalState.js",
+      "writer": "core/runtime/node/backend/src/services/canonicalState.js",
       "fields": [
         "id",
         "session_id",
@@ -811,7 +811,7 @@
       "tier": "T1",
       "storage": "T1-domains/ai/prompts/<id>.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/promptLibraryService.js",
+      "writer": "core/runtime/node/backend/src/services/promptLibraryService.js",
       "fields": [
         "id",
         "slug",
@@ -830,7 +830,7 @@
       "tier": "T3",
       "storage": "T3-archives/backups/<id>/manifest.json",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/backup/backup/backupService.js",
+      "writer": "core/runtime/node/backend/src/services/domain/backup/backup/backupService.js",
       "fields": [
         "id",
         "created_at",
@@ -848,7 +848,7 @@
       "tier": "T1",
       "storage": "T1-domains/tools/market-installs.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/marketInstallService.js",
+      "writer": "core/runtime/node/backend/src/services/marketInstallService.js",
       "fields": [
         "id",
         "item_key",
@@ -868,7 +868,7 @@
       "tier": "T1",
       "storage": "T1-domains/extensions/state.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/domain/extensions/extensions/extensionManager.js",
+      "writer": "core/runtime/node/backend/src/services/domain/extensions/extensions/extensionManager.js",
       "fields": [
         "id",
         "extension_id",
@@ -940,7 +940,7 @@
       "tier": "T1",
       "storage": "T1-domains/_unsorted/network/mirror_debits.jsonl",
       "status": "legacy",
-      "writer": "scripts/sync/mirror-sync.js",
+      "writer": "core/scripts/sync/mirror-sync.js",
       "fields": [
         "id",
         "path",
@@ -958,7 +958,7 @@
       "tier": "T1",
       "storage": "T1-domains/_unsorted/training/datasets.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/modelTrainingService.js",
+      "writer": "core/runtime/node/backend/src/services/modelTrainingService.js",
       "fields": [
         "id",
         "format",
@@ -976,7 +976,7 @@
       "tier": "T1",
       "storage": "T1-domains/_unsorted/training/models.jsonl",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/services/modelTrainingService.js",
+      "writer": "core/runtime/node/backend/src/services/modelTrainingService.js",
       "fields": [
         "id",
         "name",
@@ -997,7 +997,7 @@
       "tier": "T0",
       "storage": "T0-authoritative/state/bridge-users.db",
       "status": "legacy",
-      "writer": "runtime/node/backend/src/bridge/bridgeAuth.js",
+      "writer": "core/runtime/node/backend/src/bridge/bridgeAuth.js",
       "fields": [
         "id",
         "username",

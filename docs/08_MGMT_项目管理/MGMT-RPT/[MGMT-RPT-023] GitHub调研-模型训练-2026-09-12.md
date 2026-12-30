@@ -1,6 +1,6 @@
 # GitHub 调研 — 模型训练板块（LoRA/蒸馏/导出）— 2026-09-12
 
-> 每日板块轮转调研（索引 3/12）：khy-os 模型训练板块（`services/backend/src/services/modelTrainingService.js`、`trainingDataService.js`、`services/backend/scripts/uncensor_model.py`）对标 GitHub 开源 LLM 微调/蒸馏工具链，寻找可借鉴点。
+> 每日板块轮转调研（索引 3/12）：khy-os 模型训练板块（`services/backend/src/services/modelTrainingService.js`、`trainingDataService.js`、`services/backend/core/scripts/uncensor_model.py`）对标 GitHub 开源 LLM 微调/蒸馏工具链，寻找可借鉴点。
 
 ## 调研对象
 
@@ -143,7 +143,7 @@ khy-os 模型训练板块现状：
 ### 检查结果
 
 - `node -e "require('./services/backend/src/services/modelTrainingService.js')"`：✓ 加载成功，38 个导出
-- `node scripts/ci/check-agent-rules.js services/backend/src/services/modelTrainingService.js services/backend/src/cli/routerDispatchOps.js`：✓ 通过，无违规
+- `node core/scripts/ci/check-agent-rules.js services/backend/src/services/modelTrainingService.js services/backend/src/cli/routerDispatchOps.js`：✓ 通过，无违规
 - `npx jest src/services/__tests__/modelTrainingService.trainLog.test.js`：✓ 10/10 通过
 - 生成的 LoRA / full 微调 Python 脚本各用 `python -c "import ast; ast.parse(...)"` 校验语法：✓ 均通过
 

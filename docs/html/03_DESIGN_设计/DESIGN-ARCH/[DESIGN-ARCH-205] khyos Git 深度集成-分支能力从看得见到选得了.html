@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-205] khyos Git 深度集成-分支能力从看得见到选得了.md -->
 <title>[DESIGN-ARCH-205] khyos Git 深度集成 — 分支能力从「看得见」到「选得了」 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -75,7 +76,7 @@
 <p>后端 <code>_MESSAGE</code> 表提供中文兜底，供无 i18n 的调用方（工具层 / CLI）使用。</p>
 <h2 id="4-已实现内容">4. 已实现内容<a class="anchor" href="#4-已实现内容" aria-label="锚点">#</a></h2>
 <h3 id="4-1-后端分支领域单元">4.1 后端分支领域单元<a class="anchor" href="#4-1-后端分支领域单元" aria-label="锚点">#</a></h3>
-<p><code>runtime/node/backend/src/services/domain/git/</code></p>
+<p><code>core/runtime/node/backend/src/services/domain/git/</code></p>
 <table><thead><tr><th>文件</th><th>角色</th><th>IO</th></tr></thead><tbody><tr><td><code>branchGuard.js</code></td><td>前置判据纯叶子</td><td>零 IO · 确定性 · 绝不抛</td></tr><tr><td><code>gitBranchService.js</code></td><td>执行层（list / switch / create）</td><td>独占 IO</td></tr><tr><td><code>branchGuard.test.js</code></td><td>判据测试（34 例）</td><td>node:test</td></tr><tr><td><code>gitBranchService.test.js</code></td><td>执行层测试（18 例，<strong>真建临时 git 仓库</strong>）</td><td>node:test</td></tr><tr><td><code>khy.module.json</code></td><td>单元清单（domain D2 / fanIn / lifecycle / contract）</td><td>—</td></tr><tr><td><code>README.md</code></td><td>单元说明</td><td>—</td></tr></tbody></table>
 <p>执行层测试刻意<strong>不 mock 掉 exec</strong>——执行层的价值恰恰在于「真仓库上真切换」，故每次测试<br>自建自销临时 git 仓库，绝不碰仓库自身的 <code>.git</code>。</p>
 <h3 id="4-2-工具层">4.2 工具层<a class="anchor" href="#4-2-工具层" aria-label="锚点">#</a></h3>
@@ -114,7 +115,7 @@
 <h2 id="7-后续-未实现-明确排除">7. 后续（未实现，明确排除）<a class="anchor" href="#7-后续-未实现-明确排除" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>项</th><th>状态</th><th>说明</th></tr></thead><tbody><tr><td>TUI 侧 Git 面板</td><td>未实现</td><td>本轮范围按桌面端 + 工具层；TUI 可复用同一后端服务</td></tr><tr><td>远端分支 / PR 视图</td><td>未实现</td><td>需 GitHub/GitLab 接入，超出「选分支」诉求</td></tr><tr><td>合并 / 变基 / 冲突解决 UI</td><td>未实现</td><td>属于 Git 高级工作流，非本轮</td></tr><tr><td><code>khy repo branch</code> 收口到本服务</td><td>未实现</td><td>见 §4.4：范围边界 + 守卫硬阈；要点已登记</td></tr><tr><td>分支保护规则</td><td>未实现</td><td>需远端协同</td></tr></tbody></table>
 <h2 id="8-验收">8. 验收<a class="anchor" href="#8-验收" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>门禁</th><th>命令</th><th>结论</th></tr></thead><tbody><tr><td>判据测试</td><td><code>node --test runtime/node/backend/src/services/domain/git/branchGuard.test.js</code></td><td>34/34</td></tr><tr><td>执行层测试</td><td><code>node --test runtime/node/backend/src/services/domain/git/gitBranchService.test.js</code></td><td>18/18</td></tr><tr><td>detector 回归</td><td><code>jest tests/gitExecutableDetector.test.js</code></td><td>12/12</td></tr><tr><td>detector 旁证</td><td><code>node --test</code>（resolver / softExec / spawnHelper）</td><td>全绿</td></tr><tr><td>桌面端分支契约</td><td><code>node --test tests/gitBranchUiContract.test.cjs</code></td><td>13/13</td></tr><tr><td>桌面端 UI 契约</td><td><code>node --test tests/desktopUiContract.test.cjs</code></td><td>26/26</td></tr><tr><td>桌面端全量</td><td><code>node --test tests/*.test.cjs</code>（24 个文件）</td><td><strong>335/335</strong></td></tr><tr><td>类型检查</td><td><code>npm run typecheck</code></td><td>无新增错误（既有 4 条基线不变）</td></tr><tr><td>构建</td><td><code>electron-vite build</code></td><td>成功</td></tr><tr><td>守卫·变更安全</td><td><code>check-change-safety.js &lt;本轮 20 个文件&gt;</code></td><td><strong>0 error</strong>（2 warning：本机无 Python、改动面提示级）</td></tr><tr><td>守卫·Agent 规则</td><td><code>check-agent-rules.js &lt;本轮文件&gt;</code></td><td>全绿</td></tr><tr><td>守卫·仓库布局</td><td><code>check-repo-layout.js</code></td><td><code>functional-unit</code> 290→272（净降 18）、<code>entry-buffer</code> 2470→2406；三个 error 均为工作树既有根目录残留（11/5–11/7 创建，早于本轮）</td></tr></tbody></table>
+<table><thead><tr><th>门禁</th><th>命令</th><th>结论</th></tr></thead><tbody><tr><td>判据测试</td><td><code>node --test core/runtime/node/backend/src/services/domain/git/branchGuard.test.js</code></td><td>34/34</td></tr><tr><td>执行层测试</td><td><code>node --test core/runtime/node/backend/src/services/domain/git/gitBranchService.test.js</code></td><td>18/18</td></tr><tr><td>detector 回归</td><td><code>jest tests/gitExecutableDetector.test.js</code></td><td>12/12</td></tr><tr><td>detector 旁证</td><td><code>node --test</code>（resolver / softExec / spawnHelper）</td><td>全绿</td></tr><tr><td>桌面端分支契约</td><td><code>node --test tests/gitBranchUiContract.test.cjs</code></td><td>13/13</td></tr><tr><td>桌面端 UI 契约</td><td><code>node --test tests/desktopUiContract.test.cjs</code></td><td>26/26</td></tr><tr><td>桌面端全量</td><td><code>node --test tests/*.test.cjs</code>（24 个文件）</td><td><strong>335/335</strong></td></tr><tr><td>类型检查</td><td><code>npm run typecheck</code></td><td>无新增错误（既有 4 条基线不变）</td></tr><tr><td>构建</td><td><code>electron-vite build</code></td><td>成功</td></tr><tr><td>守卫·变更安全</td><td><code>check-change-safety.js &lt;本轮 20 个文件&gt;</code></td><td><strong>0 error</strong>（2 warning：本机无 Python、改动面提示级）</td></tr><tr><td>守卫·Agent 规则</td><td><code>check-agent-rules.js &lt;本轮文件&gt;</code></td><td>全绿</td></tr><tr><td>守卫·仓库布局</td><td><code>check-repo-layout.js</code></td><td><code>functional-unit</code> 290→272（净降 18）、<code>entry-buffer</code> 2470→2406；三个 error 均为工作树既有根目录残留（11/5–11/7 创建，早于本轮）</td></tr></tbody></table>
 <h3 id="8-1-一个既有的-与本轮无关的测试失败">8.1 一个既有的、与本轮无关的测试失败<a class="anchor" href="#8-1-一个既有的-与本轮无关的测试失败" aria-label="锚点">#</a></h3>
 <p><code>tests/gitCommitTiming.test.js</code> 的「enforce：判据全绿 → 真的提交」用例失败，报<br><code>提交时机判据未通过(do-not-commit): 未满足 1 条判据：T2</code>。</p>
 <p><strong>已用 stash 对照实验证明与本轮无关</strong>：把 <code>gitExecutableDetector.js</code> 单独 stash 回退到<br>修复前状态后重跑，该用例<strong>同样失败</strong>（8 例中仍为 7 通过 1 失败）。故属工作树既有<br>问题（提交时机判据 T2 与测试夹具的 task-id 解析），不在本轮范围。</p>
@@ -124,7 +125,7 @@
 <blockquote><p>顺带记录：分类索引工作树里已有他人未提交的 48 行改动（补登 165–191 等）。本轮<br>曾加过 205 一行，发现越阈后已移除，<strong>未触碰那 48 行</strong>——<code>git diff</code> 显示的仍是<br>他人那部分。</p></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-204] 统一开发环境管理器-盘点清单与一键恢复.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-204] 统一开发环境管理器 — 盘点、清单与一键恢复</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-206] Khyos 文件管理器基座重构方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-206] Khyos 文件管理器基座重构 — 「AI + 人工双模」综合型系统工具</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

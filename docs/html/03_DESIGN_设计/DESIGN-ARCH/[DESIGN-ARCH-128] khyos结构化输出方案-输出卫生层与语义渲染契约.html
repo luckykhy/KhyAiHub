@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-128] khyos结构化输出方案-输出卫生层与语义渲染契约.md -->
 <title>《khyos 结构化输出方案 — 输出卫生层与语义渲染契约》 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -152,7 +153,7 @@ node .khy/feedback/structured-output-20260922/probe3.js
 <ul><li><strong>不与 <code>underscoreEmphasis</code> 的对抗式自愈冲突</strong>：该机制处理「下划线<strong>滥用</strong>」（snake_case 密集时自动关渲染）；本方案处理「<strong>残留参数导致合法强调无法成立</strong>」。两者正交：前者是策略选择，后者是输入卫生。</li><li><strong>复用既有分层</strong>：<code>domain/structured/typeset/*</code> 已是「内容与样式分离」真源（见 <code>[DESIGN-ARCH-023]</code>），本方案把自己的第 0 层挂在它上游，不重复实现样式决策。</li><li><strong><code>outputIntegrityMonitor</code> 已有 <code>underscore-abuse</code> 信号</strong>，此前注释称「渲染层已通过 adaptiveUnderscorePolicy 自动修复，此处仅记录」。本方案补上它未覆盖的那一类：<strong>上游污染型</strong>下划线裸露（非滥用，而是配对被破坏）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-127] khyos 可维护性诊断与减负方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-127] khyos 可维护性诊断与减负方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-129] TUI 滚动-选择-历史-固定底部共存设计.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-129] TUI 滚动 / 文本选择 / 输入历史 / 固定底部 —— 共存机制设计</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

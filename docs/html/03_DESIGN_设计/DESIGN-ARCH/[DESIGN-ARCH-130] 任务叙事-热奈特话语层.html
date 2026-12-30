@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-130] 任务叙事-热奈特话语层.md -->
 <title>[DESIGN-ARCH-130] 任务叙事-热奈特话语层 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,7 +30,7 @@
 <p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
 <blockquote><p><strong>标记依据</strong>：文中无根锚定路径主张，无从判定是否落码；保守标 todo 待人工复核。</p></blockquote>
 <h1 id="design-arch-130-任务叙事-热奈特话语层">[DESIGN-ARCH-130] 任务叙事-热奈特话语层<a class="anchor" href="#design-arch-130-任务叙事-热奈特话语层" aria-label="锚点">#</a></h1>
-<blockquote><p>状态：已实现（2026-10-15）<br>实现：<code>runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/</code><br>入口：<code>khy recap narrative [sessionId] [--mode process|result|both] [--focus task|reasoning] [--polish] [--out file]</code><br>测试：<code>node --test runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/trajectoryNarrative.test.js</code>（12 例）</p></blockquote>
+<blockquote><p>状态：已实现（2026-10-15）<br>实现：<code>core/runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/</code><br>入口：<code>khy recap narrative [sessionId] [--mode process|result|both] [--focus task|reasoning] [--polish] [--out file]</code><br>测试：<code>node --test core/runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/trajectoryNarrative.test.js</code>（12 例）</p></blockquote>
 <h2 id="1-需求五问-runtime-008">1. 需求五问（RUNTIME-008）<a class="anchor" href="#1-需求五问-runtime-008" aria-label="锚点">#</a></h2>
 <ol><li><strong>谁用？</strong> 复盘一次任务执行的人——维护者看 AI 干活的过程，或用户想知道</li></ol>
 <p>「这几分钟里它到底做了什么」。（source: 用户 2026-10-15 原话「实现 khyos 任务叙事过程描述」）</p>
@@ -82,7 +83,7 @@
 <ul><li>不做跨会话叙事（一次一篇，sessionId 为界）；</li><li>不接入 replay-ledger 的内容寻址字节（那是验证通道，叙事只要语义层）；</li><li>润色不做多轮迭代、不做风格选项（一轮、单 prompt、失守即回退）；</li><li>不生成英文叙事（面向用户的字符串一律中文，仓规）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-130] 前台与后台任务编排方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-130] 前台与后台任务编排方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-131] 报错一键交修闭环方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-131] 报错一键交修闭环方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-147] 次级读取工具统一读前防卡死前检.md -->
 <title>[OPS-MAN-147] 次级读取工具统一读前防卡死前检 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -34,7 +35,7 @@
 <ul><li><code>inspectDocument.js</code>(别名 <code>read_format</code> / <code>inspect_format</code> / <code>doc_format</code>):<code>execute()</code> 在 <code>existsSync</code> 后立刻 <code>detectFile(absPath)</code>(读 magic bytes → 对 FIFO / 阻塞伪文件<strong>永久卡死</strong>),随后 <code>fs.readFileSync(absPath,'utf-8')</code> 也会阻塞。</li><li><code>replaceAtLocation.js</code>(别名 <code>replace_at</code>):同样 <code>detectFile(absPath)</code> 后 <code>fs.readFileSync(absPath,'utf-8')</code>,同一卡死暴露。</li></ul>
 <p>即:把 khy 指向含 FIFO / 设备节点 / <code>/proc·/sys</code> 阻塞项的目录,再用这两个工具就会永久卡死——正是 /goal「不要再次因为阅读工具不对不支持，长时间卡死」诉求的残余缺口。</p>
 <h2 id="修复-全-additive">修复(全 additive)<a class="anchor" href="#修复-全-additive" aria-label="锚点">#</a></h2>
-<p>新增<strong>合成纯叶</strong> <code>runtime/node/backend/src/tools/filePreReadHangGuard.js</code>,导出 <code>classifyPreReadHang({absPath, stat, env})</code>,把三条会<strong>永久卡死</strong>的读前向量合成单一调用:</p>
+<p>新增<strong>合成纯叶</strong> <code>core/runtime/node/backend/src/tools/filePreReadHangGuard.js</code>,导出 <code>classifyPreReadHang({absPath, stat, env})</code>,把三条会<strong>永久卡死</strong>的读前向量合成单一调用:</p>
 <ol><li><strong>Windows 保留设备名</strong>(CON/PRN/AUX/NUL/COM1-9/LPT1-9、<code>\\.\…</code>)—— 纯路径判定,无需 stat。委派 <code>winDeviceReadGuard</code>。</li><li><strong>特殊文件</strong>(FIFO / 套接字 / 字符或块设备)—— 用已算好的 <code>stat</code> 类型谓词(<code>statSync</code> 对设备只读元数据,不阻塞)。委派 <code>specialFileReadGuard</code>。</li><li><strong>阻塞伪文件</strong>(Linux <code>/proc·/sys</code>)—— 路径 + stat 谓词检测。委派 <code>pseudoFileReadGuard.shouldBoundedRead</code>;本合成器面向「只需拒绝」的工具,故<strong>检测即拒绝</strong>(不做有界读回内容,与 <code>readFile.js</code> 的有界读路径分工)。</li></ol>
 <p>每条向量各自沿用其族门(default-on):门关 → 该向量返 <code>null</code>(逐字节回退历史行为)。纯判定、零副作用、<strong>绝不抛</strong>。返回 <code>null</code>(安全)或 <code>{ blocked:true, kind, error }</code>。</p>
 <p><strong>接线</strong>(两处对称,均在 <code>detectFile</code> / <code>readFileSync</code> 触碰字节之前):</p>
@@ -61,7 +62,7 @@ check:maintainer:safety                       # exit0(已登记 file-preread-han
 <ol><li>防卡死向量要按「<strong>哪些工具触碰字节</strong>」全量盘点——主读路径(readFile / FileReadTool)修好后,次级读工具(inspectDocument / replaceAtLocation)是同一缺口的残余面。</li><li><code>detectFile</code> 读 magic bytes,本身就会对 FIFO / 阻塞伪文件卡死——守卫<strong>必须</strong>在 <code>detectFile</code> 之前。</li><li>多个「只需拒绝」的读工具应共用一个<strong>合成前检叶</strong>,而非各自复制三段守卫:新增向量时只改叶,调用方零改动。</li><li><code>replaceAtLocation</code> 的写路径限定在 cwd 内(traversal 检查先于本守卫),故其 FIFO 行为测的临时管道须落 cwd 内。</li><li>不 commit(feat/0.1.104);1.0.0 发布与真机手动门由用户执行。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-146] 主读工具FileReadTool防卡死守卫族parity接线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-146] 主读工具 FileReadTool 防卡死守卫族 parity 接线</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-148] Site1-prep状态与OCR成功闭合跨层去重减少心灵噪音.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-148] Site1 prep 状态与 OCR 成功闭合的跨层去重(减少心灵噪音)</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

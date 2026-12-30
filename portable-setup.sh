@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
-INSTALLER="$PROJECT_ROOT/delivery/extension/scripts/khy-portable/install-path-wrappers.sh"
+INSTALLER="$PROJECT_ROOT/core/delivery/extension/scripts/khy-portable/install-path-wrappers.sh"
 
 printf 'Khy-OS portable command setup\n\n'
 bash "$INSTALLER" --force --add-to-path "$@"
@@ -23,7 +23,7 @@ done
 
 # Transparent filesystem compression (Linux btrfs/zfs, best-effort, background;
 # honest no-op elsewhere). Must never fail the installer.
-COMPRESSOR="$PROJECT_ROOT/scripts/install/enable-fs-compression.sh"
+COMPRESSOR="$PROJECT_ROOT/core/scripts/install/enable-fs-compression.sh"
 if [ -f "$COMPRESSOR" ]; then
   printf '\n[3/3] Enabling transparent filesystem compression (best-effort, background)...\n'
   bash "$COMPRESSOR" --project-root "$PROJECT_ROOT" || true

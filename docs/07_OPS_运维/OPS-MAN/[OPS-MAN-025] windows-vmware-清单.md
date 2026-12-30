@@ -150,13 +150,13 @@ khy ai status
 快速环境参考：
 
 ```bash
-bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan
+bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan
 ```
 
 ### 3.2 查看镜像方案
 
 ```bash
-bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh \
+bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh \
   --mode vmware-plan \
   --image-path dist/khy-os-vmware.raw \
   --image-size-gib 32 \
@@ -169,7 +169,7 @@ bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh \
 ### 3.3 构建 raw 镜像及可选的 VMDK
 
 ```bash
-sudo bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh \
+sudo bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh \
   --mode vmware-create \
   --image-path dist/khy-os-vmware.raw \
   --image-size-gib 32 \
@@ -182,7 +182,7 @@ sudo bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh \
 替代封装脚本：
 
 ```bash
-sudo bash extensions/scripts/khy-installer/install-khy.sh \
+sudo bash extensions/core/scripts/khy-installer/install-khy.sh \
   --as system \
   --system-mode vmware-create \
   --image-path dist/khy-os-vmware.raw \
@@ -214,7 +214,7 @@ sudo bash extensions/scripts/khy-installer/install-khy.sh \
 1. `Docker daemon is not running`
    启动 Docker Desktop 后重试
 2. `ISO build script not found in this installation`
-   重新安装 `khy-os`，以确保捆绑的 `scripts/alpine` 载荷存在
+   重新安装 `khy-os`，以确保捆绑的 `core/scripts/alpine` 载荷存在
 3. VMware 启动后黑屏
    改用 `KHY OS (safe graphics)` 重试，或切换虚拟机固件模式
 

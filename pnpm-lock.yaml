@@ -6,7 +6,7 @@ settings:
 
 overrides:
   khy-ai-backend>@khy/shared: workspace:*
-  khy-os-backend>@khy/shared: link:runtime/node/backend/vendor/shared
+  khy-os-backend>@khy/shared: link:core/runtime/node/backend/vendor/shared
   khy-os-backend>khy-ai-backend: workspace:*
   khy-os-backend>@khy/plugin-sdk: workspace:*
   khy-os-backend>@khy/core: workspace:*
@@ -14,7 +14,7 @@ overrides:
 patchedDependencies:
   node-pty@1.0.0:
     hash: ece2e2b330432079a89f92221bf932ffcc7c245de4c7235efbaac94c3905cfd5
-    path: works/patches/node-pty@1.0.0.patch
+    path: core/works/patches/node-pty@1.0.0.patch
 
 importers:
 
@@ -45,7 +45,7 @@ importers:
         specifier: ^8.18.0
         version: 8.18.0
 
-  delivery/channel/khyquant/frontend:
+  core/delivery/channel/khyquant/frontend:
     dependencies:
       '@capacitor/android':
         specifier: ^8.3.0
@@ -139,14 +139,14 @@ importers:
         specifier: ^7.4.1
         version: 7.4.1
 
-  delivery/channel/web/ai-frontend:
+  web/ai-frontend:
     dependencies:
       '@element-plus/icons-vue':
         specifier: ^2.3.2
         version: 2.3.2(vue@3.5.41(typescript@6.0.3))
       '@khy/ui-shared':
         specifier: 0.1.0
-        version: link:../../../../runtime/substrate/platform/packages/ui-shared
+        version: link:../../core/runtime/substrate/platform/packages/ui-shared
       '@vue-flow/background':
         specifier: ^1.3.0
         version: 1.3.2(@vue-flow/core@1.48.2(vue@3.5.41(typescript@6.0.3)))(vue@3.5.41(typescript@6.0.3))
@@ -206,7 +206,7 @@ importers:
         specifier: ^2.0.0
         version: 2.1.9(@types/node@24.13.4)(jsdom@23.2.0)(sass@1.105.1)(terser@5.51.2)
 
-  delivery/channel/web/provider-hub:
+  web/provider-hub:
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -221,9 +221,9 @@ importers:
         specifier: ^5.5.0
         version: 5.9.3
 
-  delivery/extension/tools/khy-markdown: {}
+  core/delivery/extension/tools/khy-markdown: {}
 
-  runtime/node/ai-backend:
+  core/runtime/node/ai-backend:
     dependencies:
       '@khy/shared':
         specifier: workspace:*
@@ -260,7 +260,7 @@ importers:
         specifier: ^1.0.39
         version: 1.0.45
 
-  runtime/node/backend:
+  core/runtime/node/backend:
     dependencies:
       '@aws/codewhisperer-streaming-client':
         specifier: ^1.0.45
@@ -454,15 +454,15 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2
 
-  runtime/substrate/platform/packages/core:
+  core/runtime/substrate/platform/packages/core:
     dependencies:
       zod:
         specifier: 3.24.1
         version: 3.24.1
 
-  runtime/substrate/platform/packages/plugin-sdk: {}
+  core/runtime/substrate/platform/packages/plugin-sdk: {}
 
-  runtime/substrate/platform/packages/shared:
+  core/runtime/substrate/platform/packages/shared:
     dependencies:
       bcryptjs:
         specifier: ^2.4.3
@@ -496,7 +496,7 @@ importers:
         specifier: ^12.8.0
         version: 12.11.1
 
-  runtime/substrate/platform/packages/ui-shared: {}
+  core/runtime/substrate/platform/packages/ui-shared: {}
 
 packages:
 

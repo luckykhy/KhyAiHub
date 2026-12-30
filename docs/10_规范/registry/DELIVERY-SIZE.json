@@ -20,10 +20,10 @@
       "label": "pip wheel",
       "artifact": "khy_os-<版本>-py3-none-any.whl（pip install khy-os 装到的那个包）",
       "measurePaths": [
-        "entries/pip/*.whl"
+        "core/entries/pip/*.whl"
       ],
       "measureCommand": "npm run build:pip",
-      "measuredWhen": "pip 打包之后（entries/pip/ 就绪）",
+      "measuredWhen": "pip 打包之后（core/entries/pip/ 就绪）",
       "ratchetBytes": 6375697,
       "ceilingBytes": null,
       "ceilingSource": null,
@@ -35,14 +35,14 @@
       "label": "pip sdist",
       "artifact": "khy_os-<版本>.tar.gz（源码发行包）",
       "measurePaths": [
-        "entries/pip/*.tar.gz"
+        "core/entries/pip/*.tar.gz"
       ],
       "measureCommand": "npm run build:pip",
       "measuredWhen": "pip 打包之后",
       "ratchetBytes": 44506483,
       "ceilingBytes": null,
       "ceilingSource": null,
-      "note": "sdist 收源码树（含 docs/），体积远大于 wheel。2026-11-28 实测：打包纯净度审计因 runtime/node/backend/null 这个 PowerShell 重定向事故文件而红，清理后已通过。",
+      "note": "sdist 收源码树（含 docs/），体积远大于 wheel。2026-11-28 实测：打包纯净度审计因 core/runtime/node/backend/null 这个 PowerShell 重定向事故文件而红，清理后已通过。",
       "ratchetMode": "tolerance"
     },
     {
@@ -50,10 +50,10 @@
       "label": "npm 包",
       "artifact": "@khy-os/khy-os 包的 bin/ + bundled/（package.json files 白名单内的全部内容）",
       "measurePaths": [
-        "works/ship/npm/bin",
-        "works/ship/npm/bundled"
+        "core/works/ship/npm/bin",
+        "core/works/ship/npm/bundled"
       ],
-      "measureCommand": "npm pack --prefix works/ship/npm --dry-run --json",
+      "measureCommand": "npm pack --prefix core/works/ship/npm --dry-run --json",
       "measuredWhen": "npm prepack（assemble 重建 bundled/）之后",
       "ratchetBytes": 19805778,
       "ceilingBytes": null,
@@ -66,13 +66,13 @@
       "label": "桌面端 asar",
       "artifact": "app.asar（桌面端安装包内的应用归档：out/ + resources/ + electron-builder 收集的 production 依赖）",
       "measurePaths": [
-        "entries/electron/dist-electron/win-unpacked/resources/app.asar"
+        "core/entries/electron/dist-electron/win-unpacked/resources/app.asar"
       ],
-      "measureCommand": "npm run electron:build --prefix apps/khyos-desktop",
+      "measureCommand": "npm run electron:build --prefix desktop",
       "measuredWhen": "桌面端打包之后（electron-builder --dir 或 electron:build）",
       "ratchetBytes": 51038274,
       "ceilingBytes": 125829120,
-      "ceilingSource": "apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档 §3.11「目标：主 asar ≤ 120 MB（不含 playwright 与图表引擎）」—— 本仓自己定的数。2026-11-28 实测 94.93 MB，已达标。",
+      "ceilingSource": "desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档 §3.11「目标：主 asar ≤ 120 MB（不含 playwright 与图表引擎）」—— 本仓自己定的数。2026-11-28 实测 94.93 MB，已达标。",
       "note": "2026-11-28 实测两刀：asar 129.95 → 94.93 → 48.67 MB（合计 -81.3 MB / -62.5%），已远低于 ≤120 MB 目标。第一刀：build.files 里那批排除（!node_modules/**/*.map 等）因 electron-builder 的 node_modules 匹配器按「每个包自己的目录」相对匹配而从未生效（app-builder-lib/out/fileMatcher.js 的 getNodeModuleFileMatcher：模式被拼成 path.join(relativeFrom=node_modules/<pkg>, pattern)，`!node_modules/**/*.map` 实际变成`node_modules/lucide-react/node_modules/**/*.map`）—— 改成按包相对写法后，28.16 MB 的 .map 与 5.68 MB 的.d.mts 才真正排除。第二刀：26 个渲染进程专用/构建期依赖（monaco-editor、react-dom、lucide-react、@xterm/*、@radix-ui/*、@reduxjs/toolkit、tailwindcss 等）从 dependencies 移进 devDependencies —— 依据是 require 图而非包名直觉：electron.vite.config.ts 的 renderer 段没有 externalizeDepsPlugin（渲染层依赖全被 vite 打进 out/renderer，asar 里那份副本是纯冗余），而 externalizeDepsPlugin 只 externalize `dependencies`；实测 src/main|preload|host|scheduler 对这些包零引用。必须留在 dependencies 的四个：@khy/core（host 运行时 nodeRequire）、@lydell/node-pty（原生模块）、electron-updater（自动更新）、zod（@khy/core 自己的依赖）。验证：asar 内依赖闭包完整（每个包的依赖都在包内）+ 用打包后的 Electron 二进制从 asar 内实际 require electron-updater / zod / @lydell/node-pty / @khy/core 四者全部成功。",
       "ratchetMode": "tolerance"
     },
@@ -81,10 +81,10 @@
       "label": "桌面端构建产物",
       "artifact": "out/ + resources/（electron-vite 五段构建产物，是 asar 的应用侧主体，不含依赖与基座）",
       "measurePaths": [
-        "apps/khyos-desktop/out",
-        "apps/khyos-desktop/resources"
+        "desktop/out",
+        "desktop/resources"
       ],
-      "measureCommand": "npm run build --prefix apps/khyos-desktop",
+      "measureCommand": "npm run build --prefix desktop",
       "measuredWhen": "桌面端构建之后",
       "ratchetBytes": 46053054,
       "ceilingBytes": null,
@@ -97,9 +97,9 @@
       "label": "Electron 基座",
       "artifact": "electron/dist（基座二进制：electron.exe + dxcompiler.dll + resources.pak + icudtl.dat + locales/）",
       "measurePaths": [
-        "apps/khyos-desktop/node_modules/electron/dist"
+        "desktop/node_modules/electron/dist"
       ],
-      "measureCommand": "npm install --prefix apps/khyos-desktop",
+      "measureCommand": "npm install --prefix desktop",
       "measuredWhen": "桌面端依赖安装之后",
       "ratchetBytes": null,
       "ceilingBytes": null,
@@ -118,21 +118,21 @@
       "ratchetBytes": null,
       "ceilingBytes": null,
       "ceilingSource": null,
-      "note": "本机未构建（flutter/gradle 不在 PATH，且签名密钥仅存一份），故为无量。2026-11-20 实测该路径曾被 clean.js --apply 永久毁掉过一次（171 MB）—— 重建需要 flutter + gradle + 签名密钥，本机不可达，故耐久性只能靠仓外归档（works/backup Tier 2）。"
+      "note": "本机未构建（flutter/gradle 不在 PATH，且签名密钥仅存一份），故为无量。2026-11-20 实测该路径曾被 clean.js --apply 永久毁掉过一次（171 MB）—— 重建需要 flutter + gradle + 签名密钥，本机不可达，故耐久性只能靠仓外归档（core/works/backup Tier 2）。"
     },
     {
       "id": "web",
       "label": "Web 端",
       "artifact": "ai-frontend 构建产物 dist/（静态站点）",
       "measurePaths": [
-        "delivery/channel/web/ai-frontend/dist"
+        "web/ai-frontend/dist"
       ],
-      "measureCommand": "npm run build --prefix delivery/channel/web/ai-frontend",
+      "measureCommand": "npm run build --prefix web/ai-frontend",
       "measuredWhen": "web 构建之后",
       "ratchetBytes": 17476287,
       "ceilingBytes": null,
       "ceilingSource": null,
-      "note": "dist 里含 public/brand/pet 的品牌资产副本（约 6.6 MB），与 works/brand/pet、apps/、移动端三处字节级重复 —— 是 pet 资产去重（构建期同步取代仓内副本）的受益方。",
+      "note": "dist 里含 public/brand/pet 的品牌资产副本（约 6.6 MB），与 core/works/brand/pet、apps/、移动端三处字节级重复 —— 是 pet 资产去重（构建期同步取代仓内副本）的受益方。",
       "ratchetMode": "tolerance"
     }
   ]

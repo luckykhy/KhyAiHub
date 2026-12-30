@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-118] 视觉描述级联全失败 OCR 兜底底线解耦.md -->
 <title>[OPS-MAN-118] 视觉描述级联全失败 → OCR 兜底底线与「失败说明门」解耦 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -54,7 +55,7 @@
 <ul><li><strong>门关即回退</strong>：<code>KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR=off</code> → 逐字节还原历史行为（把断桥交回，</li></ul>
 <p>证明本轮改动是纯 additive 的解耦）。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶：<code>node --test runtime/node/backend/tests/visionOcrFallback.test.js</code>（25/25，含新门默认开 /</li></ul>
+<ul><li>纯叶：<code>node --test core/runtime/node/backend/tests/visionOcrFallback.test.js</code>（25/25，含新门默认开 /</li></ul>
 <p>仅显式关闭 / 畸形不抛 3 例）。</p>
 <ul><li>接线（断桥闭合）：<code>visionDescribeFailFloorWiring.test.js</code>（4/4，自带录制 adapter + DI，</li></ul>
 <p><code>KHY_VISION_FALLBACK_MODEL</code> 钉视觉模型逼出 switch-model、describe-pass 恒返 404）：</p>
@@ -67,7 +68,7 @@
 <p>安全不变量绝不该由<strong>装饰门</strong>决定去留。前六条诚实轴都在「已经落到 OCR 路径」的前提下加固，<br>本轮的断桥在<strong>更上游</strong>：一段「剥图 + OCR + 底线」的安全代码被历史地藏进一个纯装饰的失败说明门<br>（<code>_summaryOn</code>），用户一关说明门，安全底线随之蒸发，控制流落到把读不出的图甩给刚 404 的视觉模型，<br>文本模型于是如实却荒谬地否认收到过图片。判据 = 找到「保证正确性的安全代码」与「纯展示的装饰开关」<br>被错误地耦合在同一个 <code>if</code> 里；修法 = 用独立 default-on 门把安全底线<strong>解耦</strong>出来，让它在描述级联<br>全失败时<strong>无条件</strong>执行，同时保留装饰门的独立开关与逐字节回退。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-117] 还原完整性对账·运行时接线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-117] 还原完整性对账 · 运行时接线（让 khy restore 横幅诚实）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-119] 还原解密前兼容性预检·运行时接线.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-119] 还原「解密前」兼容性预检 · 运行时接线（让套件不兼容不再谎报口令错）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

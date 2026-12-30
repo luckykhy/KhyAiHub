@@ -1,6 +1,6 @@
 # GitHub 调研 — 版本同步与治理检查板块 — 2026-09-15
 
-> 每日板块轮转调研（索引 6/12）：khy-os 版本同步与治理检查板块（`scripts/ci/check-version-sync.js`、`check-gov-rules.js`、`check-agent-rules.js`、`scripts/ruleguard/`）对标 GitHub 开源 monorepo 版本治理 / 合规工具链，寻找可借鉴点。
+> 每日板块轮转调研（索引 6/12）：khy-os 版本同步与治理检查板块（`core/scripts/ci/check-version-sync.js`、`check-gov-rules.js`、`check-agent-rules.js`、`core/scripts/ruleguard/`）对标 GitHub 开源 monorepo 版本治理 / 合规工具链，寻找可借鉴点。
 
 ## 调研对象
 
@@ -8,10 +8,10 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 | 组件 | 位置 | 机制 |
 |---|---|---|
-| 版本同步 | `scripts/ci/check-version-sync.js` | 三条轨道九真源组内字符串一致性校验（主包 4 源 / ai-backend 2 源 / 浏览器 UI 3 源） |
-| 治理总纲入口 | `scripts/ci/check-gov-rules.js` | 十大板块入口连通性 + `check:*` 脚本指向 + PR gate 接线 + 规则登记表 schema 校验（13 字段、ID 唯一、三元性质、权力-约束配对） |
-| 智能体规则 | `scripts/ci/check-agent-rules.js` | 静态扫描硬编码端点 / 含糊状态 / 硬超时 / ANSI 滚动区 / 无界死循环 |
-| 规则绑定层 | `scripts/ruleguard/`（`registry`/`wiring`/`coverage`/`baseline`/`ledger`/`manifest`） | 门成员资格从 `RULES-REGISTRY.json` 派生；覆盖率报告 + 棘轮基线 + 违规台账 + 抑制 |
+| 版本同步 | `core/scripts/ci/check-version-sync.js` | 三条轨道九真源组内字符串一致性校验（主包 4 源 / ai-backend 2 源 / 浏览器 UI 3 源） |
+| 治理总纲入口 | `core/scripts/ci/check-gov-rules.js` | 十大板块入口连通性 + `check:*` 脚本指向 + PR gate 接线 + 规则登记表 schema 校验（13 字段、ID 唯一、三元性质、权力-约束配对） |
+| 智能体规则 | `core/scripts/ci/check-agent-rules.js` | 静态扫描硬编码端点 / 含糊状态 / 硬超时 / ANSI 滚动区 / 无界死循环 |
+| 规则绑定层 | `core/scripts/ruleguard/`（`registry`/`wiring`/`coverage`/`baseline`/`ledger`/`manifest`） | 门成员资格从 `RULES-REGISTRY.json` 派生；覆盖率报告 + 棘轮基线 + 违规台账 + 抑制 |
 
 **短板（4 条）**：
 
@@ -42,7 +42,7 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 **khy-os 现状差在哪**：`check-version-sync.js` 对九真源只 `text.match(regex)` 取字符串再比相等，从不校验取到的值是否合法 semver。
 
-**改哪些文件**：`scripts/ci/check-version-sync.js`（加 `isSemver` 校验，非合法 semver 直接失败并点名文件）。
+**改哪些文件**：`core/scripts/ci/check-version-sync.js`（加 `isSemver` 校验，非合法 semver 直接失败并点名文件）。
 
 ### 2. 统一治理状态视图：单命令聚合（Changesets `status` / Renovate 记分卡）— P0
 
@@ -50,7 +50,7 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 **khy-os 现状差在哪**：`check-version-sync` / `rules:coverage` / `check-gov-rules` / `check-wiring` 各跑各的，无人值守任务（10 分钟 autopull）需要逐条手动拼。
 
-**改哪些文件**：新增 `scripts/ci/check-gov-status.js`（纯读，零写）：聚合版本三轨道 + 规则覆盖率 + 台账抑制 + 治理接线，输出人类表格 + `--json`。
+**改哪些文件**：新增 `core/scripts/ci/check-gov-status.js`（纯读，零写）：聚合版本三轨道 + 规则覆盖率 + 台账抑制 + 治理接线，输出人类表格 + `--json`。
 
 ### 3. 纯函数检查器 + fixture 根回归（OPA `opa test`）— P0
 
@@ -58,7 +58,7 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 **khy-os 现状差在哪**：`check-version-sync.js` 只认 `process.cwd()`，无 fixture 根、无「喂合成语料 + 断言结果」约定，改守卫逻辑时无法离线验证不误伤。
 
-**改哪些文件**：`scripts/ci/check-version-sync.js`（加 `KHY_VERSION_SYNC_ROOT` fixture 根，纯函数化可测）。
+**改哪些文件**：`core/scripts/ci/check-version-sync.js`（加 `KHY_VERSION_SYNC_ROOT` fixture 根，纯函数化可测）。
 
 ### 4. 台账聚合 + SARIF 导出（Checkov）— P1
 
@@ -66,7 +66,7 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 **khy-os 现状差在哪**：`ruleguard` 台账有 jsonl + 抑制，但无按规则/文件聚合的机器可读报告，也无 SARIF 方言。
 
-**改哪些文件**：`scripts/ruleguard/lib/ledger.js` + `index.js`（加聚合 + SARIF 导出，P1 留后续）。
+**改哪些文件**：`core/scripts/ruleguard/lib/ledger.js` + `index.js`（加聚合 + SARIF 导出，P1 留后续）。
 
 ### 5. 记分卡趋势字段（Renovate/Backstage）— P1
 
@@ -74,7 +74,7 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 **khy-os 现状差在哪**：`rules:coverage` 只报点值，无「上期对比 + 升降箭头」。
 
-**改哪些文件**：`scripts/ruleguard/lib/coverage.js`（加趋势字段，P1 留后续）。
+**改哪些文件**：`core/scripts/ruleguard/lib/coverage.js`（加趋势字段，P1 留后续）。
 
 ## 落地建议（排序）
 
@@ -101,11 +101,11 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 ### 已实现条目（3 条 P0）
 
 **P0-1 版本 semver 合法性校验（semantic-release 模式）** — ✓ 已实现
-- `scripts/ci/check-version-sync.js`：新增 `isSemver(v)`（严格 `X.Y[.Z]`，零运行时依赖）；组内字符串相等检查**之前**先校验九真源取到的值是否合法 semver，非合法值（`abc`/`v1.0`/`1.0..`/`bad-x.y`）直接失败并**逐文件点名** offending 值。
+- `core/scripts/ci/check-version-sync.js`：新增 `isSemver(v)`（严格 `X.Y[.Z]`，零运行时依赖）；组内字符串相等检查**之前**先校验九真源取到的值是否合法 semver，非合法值（`abc`/`v1.0`/`1.0..`/`bad-x.y`）直接失败并**逐文件点名** offending 值。
 - 实测：`1.2.0`=合法、`v1.2`/`abc`/`1.2..`=拒绝；合成 fixture 把 `pyproject.toml` 改成 `bad-x.y` 后 `exit 1` 并打印 `pyproject.toml: "bad-x.y"`。
 
 **P0-2 统一治理状态视图 `check-gov-status.js`（Changesets `status` / Renovate 记分卡）** — ✓ 已实现
-- 新增 `scripts/ci/check-gov-status.js`（纯读、零写、零子进程 fan-out）：一次性聚合
+- 新增 `core/scripts/ci/check-gov-status.js`（纯读、零写、零子进程 fan-out）：一次性聚合
   1. **版本三轨道**（复用 `check-version-sync` 的 `runMain`/`isSemver`，quiet 模式不重复印刷）
   2. **规则覆盖率**（`ruleguard/lib/coverage.buildCoverage`：total/enforced 比率、byPriority、阻断红线、死指针、未挂载执行器）
   3. **抑制台账**（`ruleguard/lib/ledger.activeSuppressions`）
@@ -122,16 +122,16 @@ khy-os 版本治理板块现状（三脚本 + 一套绑定层）：
 
 | 文件 | 类型 | 说明 |
 |---|---|---|
-| `scripts/ci/check-version-sync.js` | 改 | 加 `isSemver` 校验（九源逐一验证）；纯函数化 `runMain(repoRoot, {quiet})`；`makeReaders` 相对 root + quiet 选项；`KHY_VERSION_SYNC_ROOT` fixture 根；导出 `{ runMain, isSemver, makeReaders }` |
-| `scripts/ci/check-gov-status.js` | 新增 | 统一只读治理状态视图：版本三轨道 + 规则覆盖率 + 抑制台账 + 治理接线，表格 / `--json`，复用 ruleguard 与 version-sync 既有纯函数 |
+| `core/scripts/ci/check-version-sync.js` | 改 | 加 `isSemver` 校验（九源逐一验证）；纯函数化 `runMain(repoRoot, {quiet})`；`makeReaders` 相对 root + quiet 选项；`KHY_VERSION_SYNC_ROOT` fixture 根；导出 `{ runMain, isSemver, makeReaders }` |
+| `core/scripts/ci/check-gov-status.js` | 新增 | 统一只读治理状态视图：版本三轨道 + 规则覆盖率 + 抑制台账 + 治理接线，表格 / `--json`，复用 ruleguard 与 version-sync 既有纯函数 |
 
 ### 检查结果
 
-- `node -e "require('./scripts/ci/check-version-sync.js')"` + `require('./scripts/ci/check-gov-status.js')`：✓ 均加载成功
-- `node scripts/ci/check-version-sync.js`（活仓库）：✓ 三轨道 1.1.15 / 1.6.5 / 0.1.0，全绿
-- `node scripts/ci/check-gov-status.js`（活仓库）：✓ 绿灯，覆盖率 34/44（77.3%），红线全过，接线齐全，无活跃抑制
+- `node -e "require('./core/scripts/ci/check-version-sync.js')"` + `require('./core/scripts/ci/check-gov-status.js')`：✓ 均加载成功
+- `node core/scripts/ci/check-version-sync.js`（活仓库）：✓ 三轨道 1.1.15 / 1.6.5 / 0.1.0，全绿
+- `node core/scripts/ci/check-gov-status.js`（活仓库）：✓ 绿灯，覆盖率 34/44（77.3%），红线全过，接线齐全，无活跃抑制
 - 合成 fixture 回归：一致树 `exit 0`、非 semver 值 `exit 1` 并点名 ✓
-- `node scripts/ci/check-agent-rules.js`（两文件）：✓ 零违规
+- `node core/scripts/ci/check-agent-rules.js`（两文件）：✓ 零违规
 
 ### 未实现项（标「待人工决策」，P1）
 

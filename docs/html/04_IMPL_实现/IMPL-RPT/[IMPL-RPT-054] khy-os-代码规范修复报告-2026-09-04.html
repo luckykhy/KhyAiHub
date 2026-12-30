@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-054] khy-os-代码规范修复报告-2026-09-04.md -->
 <title>khy-os 代码规范修复报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -45,13 +46,13 @@
 <p><strong>修复方式</strong>：手动修复，添加 <code>rel=&quot;noopener noreferrer&quot;</code> 属性</p>
 <h3 id="3-console-语句未保护">3. console 语句未保护<a class="anchor" href="#3-console-语句未保护" aria-label="锚点">#</a></h3>
 <p><strong>问题</strong>：739 个 console.log/warn/error 语句未包装在 DEV 检查中</p>
-<p><strong>修复工具</strong>：<code>scripts/frontend/cleanup-console.js</code></p>
+<p><strong>修复工具</strong>：<code>core/scripts/frontend/cleanup-console.js</code></p>
 <p><strong>修复结果</strong>：</p>
 <ul><li>处理文件：322 个</li><li>修改文件：46 个</li><li>总变更数：739 个</li></ul>
 <p><strong>修复方式</strong>：自动将 console 语句包装在 <code>import.meta.env.DEV</code> 检查中</p>
 <h3 id="4-硬编码颜色">4. 硬编码颜色<a class="anchor" href="#4-硬编码颜色" aria-label="锚点">#</a></h3>
 <p><strong>问题</strong>：864 个硬编码颜色值未使用 CSS 变量</p>
-<p><strong>修复工具</strong>：<code>scripts/frontend/fix-hardcoded-colors.js</code></p>
+<p><strong>修复工具</strong>：<code>core/scripts/frontend/fix-hardcoded-colors.js</code></p>
 <p><strong>修复结果</strong>：</p>
 <ul><li>处理文件：331 个</li><li>修改文件：88 个</li><li>总变更数：864 个</li><li>颜色映射：93 个</li></ul>
 <p><strong>修复方式</strong>：自动将硬编码颜色替换为 CSS 变量</p>
@@ -62,7 +63,7 @@
 <p><strong>修复方式</strong>：手动添加注释说明为什么 catch 块为空</p>
 <h3 id="6-编码问题废弃注释">6. 编码问题废弃注释<a class="anchor" href="#6-编码问题废弃注释" aria-label="锚点">#</a></h3>
 <p><strong>问题</strong>：22 个废弃服务文件的注释包含乱码</p>
-<p><strong>修复工具</strong>：<code>scripts/backend/fix-deprecated-encoding.js</code></p>
+<p><strong>修复工具</strong>：<code>core/scripts/backend/fix-deprecated-encoding.js</code></p>
 <p><strong>修复结果</strong>：</p>
 <ul><li>总文件数：24 个</li><li>需要修复：22 个</li><li>无需修复：2 个</li></ul>
 <p><strong>修复方式</strong>：自动将乱码注释替换为正确的中文注释</p>
@@ -143,7 +144,7 @@ npm run backend:fix-deprecated
 <p><em>本报告由 khy-os 规范修复工具自动生成</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-053] TUI-输出回显与滚轮修复-验收报告-2026-09-16.html"><div class="dir">← 上一篇</div><div class="ttl">TUI「输出回显不可见」+「滚轮回溯历史」修复 · 验收报告</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-055] khy-os-规范修复最终验证报告-2026-09-04.html"><div class="dir">下一篇 →</div><div class="ttl">khy-os 规范修复最终验证报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

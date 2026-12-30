@@ -13,11 +13,11 @@
 
 | 子系统 | 参考（现有真源） |
 |---|---|
-| AI 网关 | `docs/03_DESIGN_设计/` 中网关相关设计；源码 `runtime/node/backend/src/services/gateway/aiGateway.js` |
-| CLI 路由/别名 | `runtime/node/backend/src/cli/router.js`、`aliases.js` |
-| 桌面端 | `apps/khyos-desktop/`；`delivery/channel/web/ai-frontend/` |
+| AI 网关 | `docs/03_DESIGN_设计/` 中网关相关设计；源码 `core/runtime/node/backend/src/services/gateway/aiGateway.js` |
+| CLI 路由/别名 | `terminal/src/cli/router.js`、`aliases.js` |
+| 桌面端 | `desktop/`；`web/ai-frontend/` |
 | 数据落点 | `docs/10_规范/registry/DATA-LOCATIONS.json`（`LAYOUT-007`） |
-| 版本同步 | `AGENTS.md` §版本同步；`scripts/ci/check-version-sync.js` |
+| 版本同步 | `AGENTS.md` §版本同步；`core/scripts/ci/check-version-sync.js` |
 | 规则遵守保障 | `docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-111] 规则遵守保障机制.md` |
 | 软著就绪 | `docs/10_规范/registry/COPYRIGHT.json`；`[DESIGN-IP-001]` |
 | 可交付性基线 | `docs/10_规范/registry/`；`[DESIGN-DELIV-001/002]` |

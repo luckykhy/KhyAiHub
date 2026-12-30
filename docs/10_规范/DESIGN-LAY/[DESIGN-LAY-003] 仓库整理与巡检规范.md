@@ -39,7 +39,7 @@
 | `_产物/`（已废止 2026-09-27，落点见 [DESIGN-LAY-011] §二） | 人工成果堆放区（语义：产出即冻结、不再维护，见 LAY-002 §3） | 未跟踪 | 只报告，去向由人决定 |
 | 根目录 `.html` 镜像 | `docs:build` 生成物 | 未跟踪、有同名 `.md` | 只报告；若生成器可配置输出路径，统一收 `docs/_generated/` |
 
-**明确排除**：`docs/`、`kernel/`、`scripts/`、`tests/`、`.ai/` 下的 `.html` —— 它们是 LAY-5 孪生或 Vite/Electron 入口（如 `apps/*/index.html`），**不是垃圾**。
+**明确排除**：`docs/`、`kernel/`、`core/scripts/`、`tests/`、`.ai/` 下的 `.html` —— 它们是 LAY-5 孪生或 Vite/Electron 入口（如 `apps/*/index.html`），**不是垃圾**。
 
 ---
 
@@ -65,7 +65,7 @@
        └─ 人工确认后 → --apply  隔离白名单内超期临时文件
 ```
 
-- 脚本：`scripts/maintenance/organize.py`（仅标准库，无第三方依赖）
+- 脚本：`core/scripts/maintenance/organize.py`（仅标准库，无第三方依赖）
 - 报告：`90-System/reports/khy-os-<日期>.md`（在 agent 工作区，不污染本仓库）
 - 清单：`90-System/manifests/khy-os-<日期>-manifest.json`
 
@@ -77,7 +77,7 @@
 
 | **做法** | **为什么错** |
 |---|---|
-| 用 `scripts/docs/cleanup-orphan-html.js` 全仓删孤儿 `.html` | 该脚本只应作用于 `docs/`；全仓跑会误删 `apps/*/index.html` 等入口文件，且直接删除违反 HK-3 |
+| 用 `core/scripts/docs/cleanup-orphan-html.js` 全仓删孤儿 `.html` | 该脚本只应作用于 `docs/`；全仓跑会误删 `apps/*/index.html` 等入口文件，且直接删除违反 HK-3 |
 | 用 `os.walk` 直接遍历仓库 | 会穿透 junction，误入 `.khy/` 运行时目录（HK-5） |
 | 把 687 个 `.html` 孪生当冗余清理 | 它们是 LAY-5 强制的 md/html 孪生对（HK-4） |
 | 在仓库脏（大量未提交变更）时搬源码文件 | 移动会产生删除+新增噪音，污染在途重构 |

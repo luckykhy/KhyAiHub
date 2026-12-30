@@ -16,7 +16,7 @@
 | 资产 | 规模 | 价值 |
 |------|------|------|
 | 仓库分层架构 | L0 `kernel/` → L6 `tools/`，7 层 | 有 `[DESIGN-LAY-005]` 单一真源，`check:layout` 强制 |
-| CI 守卫 | **55 个**脚本（`scripts/ci/`） | 治理密度远超同体量项目 |
+| CI 守卫 | **55 个**脚本（`core/scripts/ci/`） | 治理密度远超同体量项目 |
 | 规范文档 | **70 份**（`docs/_规范/`） | 覆盖 40+ 主题 |
 | 治理总纲 | `[DESIGN-GOV-001]` MOD/MEM/TOOL/ACP/API 五板块 | 规则可检索、可定位 |
 | 文档站 | `docs:build` / `docs:verify` / `docs:lint` | 每个 `.md` 强制有同名 `.html`，构建期死链降级 |
@@ -99,7 +99,7 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 `extension-id-hardcode 1`、`docs-index-complete 2`，baseline 全 `0`。
 
 步骤：
-1. `node scripts/ci/check-repo-layout.js --list=unresolved-require` —— **先修这 22 处**
+1. `node core/scripts/ci/check-repo-layout.js --list=unresolved-require` —— **先修这 22 处**
    （它们指向磁盘上不存在的路径，是**潜在崩溃**，收益最高）。
 2. `--list=cross-layer-require` —— 37 处跨 workspace 深相对 require，改为 workspace
    包名（如 `@khy/shared`）。
@@ -120,14 +120,14 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
    `services/backend/src/services/a2a*`（本次改动区）作为示范。
 3. 把基线按季度下调（如每次 -10%），并把 `max` 与 `current` 的差距写进
    `[DESIGN-COMP-001]` 的分期目标。
-4. `consoleLog` 单独处理：用既有 `scripts/frontend/cleanup-console.js` 的模式，
+4. `consoleLog` 单独处理：用既有 `core/scripts/frontend/cleanup-console.js` 的模式，
    把非测试文件的 `console.*` 改为统一 logger。
 
 **验收**：基线 `max` 逐季单调下降；`check:code-standards` 保持 exit 0。
 
 **S2.3 新增「静默降级」扫描器（P2）**
 
-新增 `scripts/ci/check-silent-degradation.js`，静态检测：
+新增 `core/scripts/ci/check-silent-degradation.js`，静态检测：
 - 未挂鉴权中间件的路由（对照路由注册表与 auth 表）
 - `execSync` / `exec` 中出现模板字符串拼接
 - `catch` 块里 `resolve({ status: 0 })` / `return null` 式静默降级
@@ -238,7 +238,7 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 | 12 | `services/backend/src/services/a2a/index.js` | 改 | `Part` 补 `kind`；`createTask` 委托 `sendMessage`；新增 `cancelTask`；`getTask` URL 编码；`createLocalAgentCard` 改为规范卡片 |
 | 13 | `services/backend/src/services/a2aFacade.js` | 改 | 内置 agent 清单改为 require 单一真源 |
 | 14 | `services/backend/src/tools/A2ATool/index.js` | 改 | 新增 `cancel_task` 操作；更新操作描述 |
-| 15 | `scripts/ci/check-protocol-conformance.js` | **新** | 协议一致性守卫：**75 项**断言（MCP 27 + A2A 48），三类探针（behavior / source / file） |
+| 15 | `core/scripts/ci/check-protocol-conformance.js` | **新** | 协议一致性守卫：**75 项**断言（MCP 27 + A2A 48），三类探针（behavior / source / file） |
 | 16 | `package.json` | 改 | 新增 `check:protocol-conformance`；接入 `check:structure` 与 `check:all-standards` |
 | 17 | `services/backend/tests/services/a2a/agentCardSpec.test.js` | **新** | 33 项单测 |
 | 18 | `services/backend/tests/services/a2a/taskStateSpec.test.js` | **新** | 14 项单测 |
@@ -247,14 +247,14 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 | 21 | `docs/_规范/[DESIGN-A2A-002] A2A 标准协议适配规范.md` | **新** | A2A 标准适配规范（首份） |
 | 22 | `docs/_规范/[DESIGN-A2A-001] A2A 协议规范.md` | 改 | 加定位更正横幅（私有方言 vs 标准协议对照表 + 命名纪律） |
 | 23 | `docs/_规范/[DESIGN-NAM-002] A2A 与 ACP 命名及术语规范.md` | **新** | A2A（标准协议）vs ACP（私有方言）的命名与术语单一真源；方法集对照、env 前缀纪律、改名决策 |
-| 24 | `scripts/ci/protocol-naming.json` | **新** | 命名守卫配置：私有 ACP 方法名禁用清单、`KHY_A2A_*` env 白名单（13 个 legacy-env） |
-| 25 | `scripts/ci/check-protocol-naming.js` | **新** | 协议命名守卫（A2A vs ACP）：扫描 7876 文件，R1 禁止私有方法名、R2 env 前缀纪律、豁免需写理由；实测 0 违规 |
+| 24 | `core/scripts/ci/protocol-naming.json` | **新** | 命名守卫配置：私有 ACP 方法名禁用清单、`KHY_A2A_*` env 白名单（13 个 legacy-env） |
+| 25 | `core/scripts/ci/check-protocol-naming.js` | **新** | 协议命名守卫（A2A vs ACP）：扫描 7876 文件，R1 禁止私有方法名、R2 env 前缀纪律、豁免需写理由；实测 0 违规 |
 | 26 | `docs/_规范/[DESIGN-QUAL-001] 门禁基线与债务台账规范.md` | **新** | 基线必须是实测值（QUAL-1）、基线只降不升（QUAL-2）、每类指标必有台账条目（QUAL-3） |
-| 27 | `scripts/ci/debt-ledger.json` | **新** | 门禁债务台账（12 条）：layout 4 类 + standards 5 类 + 已归零 3 类；每条带 owner/dueBy/target/plan |
-| 28 | `scripts/ci/check-debt-ledger.js` | **新** | 债务台账守卫：覆盖完整性（从守卫源码解析）、只降不升棘轮、逾期留痕、台账化石检测；实测 0 error |
-| 29 | `scripts/ci/code-standards.baseline.json` | 改 | 基线重置为实测值（functionLines 10800→2144、nestingDepth 10800→8703、fileLines 512→352、consoleLog 4592→4584），冻结存量 |
+| 27 | `core/scripts/ci/debt-ledger.json` | **新** | 门禁债务台账（12 条）：layout 4 类 + standards 5 类 + 已归零 3 类；每条带 owner/dueBy/target/plan |
+| 28 | `core/scripts/ci/check-debt-ledger.js` | **新** | 债务台账守卫：覆盖完整性（从守卫源码解析）、只降不升棘轮、逾期留痕、台账化石检测；实测 0 error |
+| 29 | `core/scripts/ci/code-standards.baseline.json` | 改 | 基线重置为实测值（functionLines 10800→2144、nestingDepth 10800→8703、fileLines 512→352、consoleLog 4592→4584），冻结存量 |
 | 30 | `docs/_规范/[DESIGN-QUAL-002] 官方一致性套件接入规范.md` | **新** | 官方套件（MCP conformance / inspector、A2A a2a-tck / a2a-inspector）的接入方式、所需产出物、版本钉扎与 CI 接线 |
-| 31 | `scripts/ci/conformance-runner.mjs` | **新** | 官方套件编排器：仅工具已安装时执行（不触发下载），缺失降级 SKIPPED，`--required` 在 CI 强制；产出 `conformance-report.json` |
+| 31 | `core/scripts/ci/conformance-runner.mjs` | **新** | 官方套件编排器：仅工具已安装时执行（不触发下载），缺失降级 SKIPPED，`--required` 在 CI 强制；产出 `conformance-report.json` |
 | 32 | `package.json` | 改 | 新增 `check:protocol-naming` / `check:debt-ledger`（接入 `check:structure` 与 `check:all-standards`）、`conform:mcp` / `conform:a2a` / `conform:all` |
 | 33 | `docs/03_DESIGN_设计/[DESIGN-ARCH-073] 规范快速参考卡.md` | 改 | 删除被当成真 API 的「A2A 速查」（私有方法名 + WebSocket 传输），改为指向 [DESIGN-A2A-002] / [DESIGN-NAM-002] |
 | 34 | `docs/00_INDEX_文档索引.md` | 改 | 补登记 [DESIGN-ARCH-098/099/100/101]（消除 `docs-index-complete` 存量 2） |
@@ -267,7 +267,7 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 | **`required` 语义 = 「声明该修订则必须实现」** | 让「不声明 `2025-03-26`」成为**合法且有理由**的结果，而不是含糊的 TODO。守卫输出会写明「未实现 → 该修订因此不被声明（诚实降级）」 |
 | **保留 `SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05']`** | 规范要求客户端拿到不认识的版本后自行断开。khy 没有 SSE 流式实现，声明 `2025-03-26` 就是「假兼容」 |
 | **A2A `capabilities` 三项全 `false`** | `streaming` / `pushNotifications` / `stateTransitionHistory` 确实零实现。守卫 `capability-honesty:*` 会实测，防止有人先改卡片 |
-| **A2A 契约放在 `src/contracts/a2a/`** | 与既有 `contracts/acp/`、`contracts/mobile/` 同约定，避免污染 `scripts/ci/json-schemas/`（那是给 `.khy/` 数据文件用的） |
+| **A2A 契约放在 `src/contracts/a2a/`** | 与既有 `contracts/acp/`、`contracts/mobile/` 同约定，避免污染 `core/scripts/ci/json-schemas/`（那是给 `.khy/` 数据文件用的） |
 | **私有 ACP 方言保留原名、暂缓改名** | 改名牵动 14 处内置 agent 注册、router、facade、测试，属独立破坏性批次。先用文档 + 规范条款划清边界（S1 目标），改名列入 S2 决策项 |
 | **守卫探针分三类（behavior / source / file）** | 纯函数可驱动的用 `behavior`（最强）；传输层这类无法纯函数化的用 `source`；存在性用 `file`。**没有探针的 `implemented: true` 直接判红灯** —— 不可验证的声明等于空声明 |
 | **反面断言** | `agent-card-schema-rejects-missing-protocolVersion`、`message-schema:rejects-part-without-kind`、`task-schema:rejects-private-state:spawning` —— 不只验证「对的能过」，还验证「错的会被拒」，防止 schema 被逐步放宽成空壳 |
@@ -277,21 +277,21 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 
 | 验证项 | 命令 | 结果 |
 |--------|------|------|
-| **协议一致性守卫** | `node scripts/ci/check-protocol-conformance.js --json` | **75 / 75 pass，exit 0** |
+| **协议一致性守卫** | `node core/scripts/ci/check-protocol-conformance.js --json` | **75 / 75 pass，exit 0** |
 | **合并回归（最终一次）** | `jest tests/services/a2a tests/services/mcp tests/mcp --runInBand` | **11 suites / 115 tests 全绿，exit 0** |
 | 新增 A2A 单测 | `jest tests/services/a2a --runInBand` | **2 suites / 47 tests 全绿** |
 | MCP 既有 jest 套件 | `jest tests/services/mcp tests/mcp` | **9 suites / 68 tests 全绿** |
 | 其它相关 jest 套件 | `jest tests/a2a.test.js tests/mcp*.test.js tests/toolCalling.mcpResultShape.test.js` | **8 suites / 80 tests 全绿** |
 | A2A header 行为测试 | `node --test tests/services/a2aSendHeaders.test.js` | **8 / 8 pass** |
-| 文档站校验 | `node scripts/docs/verify_docs_site.js` | **exit 0**（881 md → 882 html，10563 本地链接全可达） |
+| 文档站校验 | `node core/scripts/docs/verify_docs_site.js` | **exit 0**（881 md → 882 html，10563 本地链接全可达） |
 | 纯叶子契约 | `check-leaf-contract.js <5 个新文件>` | **通过，0 违规** |
 | 节点语法 | `check-node-syntax.js <11 个改动文件>` | **11 文件通过** |
 | 治理规则 | `check-gov-rules.js` | 新文件未引入新违规 |
 | 仓库层级 | `check-repo-layout.js` | **未引入新违规**；存量 `dangling-task 88 / cross-layer-require 37 / unresolved-require 22 / extension-id-hardcode 1 / docs-index-complete 2` 均为既有欠债（见 S2.1） |
-| **协议命名守卫** | `node scripts/ci/check-protocol-naming.js` | **0 违规，exit 0**（扫描 7876 文件；5 豁免 + 13 legacy-env 已登记） |
-| **债务台账守卫** | `node scripts/ci/check-debt-ledger.js` | **12 条全覆盖、0 error、0 warning，exit 0**；`nestingDepth` 因计量口径问题声明 `targetPending` |
-| **代码标准门禁（基线重置后）** | `node scripts/ci/check-code-standards.js` | **exit 0**；基线已对齐实测（functionLines 2144 / nestingDepth 8703 / fileLines 352 / consoleLog 4584 / namingViolations 4） |
-| **官方套件编排器（降级）** | `node scripts/ci/conformance-runner.mjs` | **exit 0**；MCP/A2A 工具未安装 → 均 `available:false`，门禁 `pass:true`，产出 `conformance-report.json` |
+| **协议命名守卫** | `node core/scripts/ci/check-protocol-naming.js` | **0 违规，exit 0**（扫描 7876 文件；5 豁免 + 13 legacy-env 已登记） |
+| **债务台账守卫** | `node core/scripts/ci/check-debt-ledger.js` | **12 条全覆盖、0 error、0 warning，exit 0**；`nestingDepth` 因计量口径问题声明 `targetPending` |
+| **代码标准门禁（基线重置后）** | `node core/scripts/ci/check-code-standards.js` | **exit 0**；基线已对齐实测（functionLines 2144 / nestingDepth 8703 / fileLines 352 / consoleLog 4584 / namingViolations 4） |
+| **官方套件编排器（降级）** | `node core/scripts/ci/conformance-runner.mjs` | **exit 0**；MCP/A2A 工具未安装 → 均 `available:false`，门禁 `pass:true`，产出 `conformance-report.json` |
 | **结构总门禁（含新守卫）** | `npm run check:structure` | 已接入 `check:protocol-naming` 与 `check:debt-ledger`（与既有 `check:protocol-conformance` 并列） |
 
 > **关于 `check-repo-layout` 恒红**：这些计数在本轮改动**之前**就已存在（baseline 全 0，
@@ -327,9 +327,9 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 
 | # | 问题 | 规范（真源） | 守卫 / 脚本 | 实测结果 |
 |---|------|--------------|-------------|----------|
-| **P1** | 两个「A2A」混淆、文档把私有方言写成 A2A 规范、传输层错写成 WebSocket | `[DESIGN-NAM-002] A2A 与 ACP 命名及术语规范`、[DESIGN-A2A-001] 定位更正横幅、[DESIGN-A2A-002] | `scripts/ci/check-protocol-naming.js` + `scripts/ci/protocol-naming.json` | **0 违规，exit 0** |
-| **P2** | 基线失效（允许 12000 超长函数 / 5000 console）、守卫整片红 | `[DESIGN-QUAL-001] 门禁基线与债务台账规范` | `scripts/ci/debt-ledger.json` + `scripts/ci/check-debt-ledger.js`；`code-standards.baseline.json` 重置为实测值 | 台账 12 条全覆盖、门禁 `0 error`；基线已与实测对齐 |
-| **P3** | 未接入任何官方一致性套件，合规结论均为自审 | `[DESIGN-QUAL-002] 官方一致性套件接入规范` | `scripts/ci/conformance-runner.mjs`（`conform:mcp` / `conform:a2a` / `conform:all`） | 编排器就位；套件未安装时降级 SKIPPED，门禁判 pass |
+| **P1** | 两个「A2A」混淆、文档把私有方言写成 A2A 规范、传输层错写成 WebSocket | `[DESIGN-NAM-002] A2A 与 ACP 命名及术语规范`、[DESIGN-A2A-001] 定位更正横幅、[DESIGN-A2A-002] | `core/scripts/ci/check-protocol-naming.js` + `core/scripts/ci/protocol-naming.json` | **0 违规，exit 0** |
+| **P2** | 基线失效（允许 12000 超长函数 / 5000 console）、守卫整片红 | `[DESIGN-QUAL-001] 门禁基线与债务台账规范` | `core/scripts/ci/debt-ledger.json` + `core/scripts/ci/check-debt-ledger.js`；`code-standards.baseline.json` 重置为实测值 | 台账 12 条全覆盖、门禁 `0 error`；基线已与实测对齐 |
+| **P3** | 未接入任何官方一致性套件，合规结论均为自审 | `[DESIGN-QUAL-002] 官方一致性套件接入规范` | `core/scripts/ci/conformance-runner.mjs`（`conform:mcp` / `conform:a2a` / `conform:all`） | 编排器就位；套件未安装时降级 SKIPPED，门禁判 pass |
 
 **P1 关键动作**：
 - 确认仓库内「标准 A2A 出站客户端」（127 行）与「私有 ACP 方言」（`a2aRegistry`/`acpTransport` 等）方法集**无一重合**；
@@ -381,8 +381,8 @@ A2A 不可被调用 ───────► 服务端任务面 + TaskStore（P3
 ```bash
 # 协议一致性（MCP + A2A）
 npm run check:protocol-conformance
-node scripts/ci/check-protocol-conformance.js --mcp --json
-node scripts/ci/check-protocol-conformance.js --a2a
+node core/scripts/ci/check-protocol-conformance.js --mcp --json
+node core/scripts/ci/check-protocol-conformance.js --a2a
 
 # 新增单测
 npm test --workspace services/backend -- tests/services/a2a
@@ -394,9 +394,9 @@ npx @modelcontextprotocol/inspector node services/backend/src/services/domain/me
 # 三大核心问题整改（本次新增）
 npm run check:protocol-naming        # A2A vs ACP 命名纪律（P1）
 npm run check:debt-ledger            # 门禁债务台账（P2）
-node scripts/ci/check-debt-ledger.js --json
+node core/scripts/ci/check-debt-ledger.js --json
 npm run conform:all                 # 官方套件编排（工具未装→SKIPPED；CI 用 --required 强制）
-node scripts/ci/conformance-runner.mjs --required --spec-version 2024-11-05 --mcp-url http://127.0.0.1:3000/mcp
+node core/scripts/ci/conformance-runner.mjs --required --spec-version 2024-11-05 --mcp-url http://127.0.0.1:3000/mcp
 ```
 
 > **降级说明**：`conform:all` 在套件未安装时不会失败（写 `conformance-report.json` 标注

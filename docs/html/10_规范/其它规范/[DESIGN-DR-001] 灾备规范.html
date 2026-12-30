@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-DR-001] 灾备规范.md -->
 <title>[DESIGN-DR-001] 灾备规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -51,7 +52,7 @@ P2（最后恢复）：文档 → 分析工具 → 非核心服务</code></pre>
 &lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
 &gt; **标记依据**：2 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 <span class="hljs-comment"># 每周自动验证备份可恢复性</span>
-scripts/backup/verify-restore.sh --backup-id &lt;latest&gt; --dry-run</code></pre>
+core/scripts/backup/verify-restore.sh --backup-id &lt;latest&gt; --dry-run</code></pre>
 <p><strong>规则</strong>：</p>
 <ul><li>备份创建后 24 小时内必须验证可恢复性</li><li>每月至少一次完整恢复演练</li><li>备份脚本必须幂等（重复执行不破坏现有备份）</li></ul>
 <hr>
@@ -154,7 +155,7 @@ scripts/backup/verify-restore.sh --backup-id &lt;latest&gt; --dry-run</code></pr
 <p><em>本规范由 khy-os 平台团队维护</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-DLQ-001] Dead Letter Queue 规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-DLQ-001] Dead Letter Queue 死信队列规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-ENV-001] 环境配置规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ENV-001] 环境配置规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

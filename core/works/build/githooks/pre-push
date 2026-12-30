@@ -1,0 +1,33 @@
+#!/bin/bash
+# core/works/build/githooks/pre-push
+#
+# 推送前提示「该换版本号了」。
+#
+# 为什么放 pre-push：R-1 规定了什么时候该 bump，但没有任何东西在那个时刻提醒。
+# 人开发时没有 AI 在场提示，改完就推，版本号原地不动——只能靠 git log 数。
+# pre-push 是天然的检查点：推一次报一次，推完即忘。
+#
+# 本钩子**不阻断推送**（恒 exit 0），除非 KHY_VERSION_FRESHNESS_STRICT=1
+# 且积压超过阈值——那个模式给 CI 用，不给本地开发用。
+set -u
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT" || exit 0
+
+CHECK="$ROOT/core/scripts/ci/check-version-freshness.js"
+[ -f "$CHECK" ] || exit 0
+
+STRICT=""
+if [ "${KHY_VERSION_FRESHNESS_STRICT:-0}" = "1" ]; then
+  STRICT="--strict"
+fi
+
+echo "── 版本号新鲜度 ─────────────────────────────────────────"
+if ! node "$CHECK" $STRICT; then
+  echo ""
+  echo "⚠ 版本号积压超过阈值。要么 bump，要么显式跳过："
+  echo "    KHY_VERSION_FRESHNESS_STRICT=0 git push ..."
+fi
+echo "────────────────────────────────────────────────────────"
+
+exit 0

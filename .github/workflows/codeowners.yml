@@ -8,7 +8,7 @@ on:
       - '.github/CODEOWNERS'
       - '.github/maintainers.json'
       - 'docs/14_维护者/registry/维护映射表.json'
-      - 'scripts/maintenance/gen-codeowners.js'
+      - 'core/scripts/maintenance/gen-codeowners.js'
       - '.github/workflows/codeowners.yml'
   workflow_dispatch:
 
@@ -38,7 +38,7 @@ jobs:
       #   2) 混入 @<placeholder> 形式的无效 owner —— GitHub 对无效 owner 是
       #      静默忽略，没有这一道检查就只能靠人眼发现「文件很全但一条都不生效」
       - name: Check CODEOWNERS is in sync with its sources
-        run: node scripts/maintenance/gen-codeowners.js --check
+        run: node core/scripts/maintenance/gen-codeowners.js --check
 
       # 报告项。GitHub 的 codeowners/errors API 能查出「账号不存在」「账号对本仓库
       # 无读权限」「pattern 语法错误」这类只有服务端才知道的问题。

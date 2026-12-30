@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-OTHER-006] 视觉识图端点-只当眼睛.md -->
 <title>DESIGN-OTHER-006 · 视觉识图端点（只当眼睛）——配置入口与一个被绕过的潜在缺陷 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -94,12 +95,12 @@ khy manage vision-config get|set|clear         管理资源（CLI 与后续 Web/
 <ul><li><strong>网页和桌面的 UI</strong>（下一轮：<code>MyGateway.vue</code> 加卡片 + <code>/api/user-gateway/vision-config</code>；<code>KeyManagerPage.tsx</code> 加 tab + <code>vision:*</code> IPC）。后端打通后它们只是壳。</li><li><strong>根治 §4 的 pin 前缀缺陷</strong>。本方案用注入 <code>KHY_VISION_MODELS</code> 规避，但「provider 声明机制对跨 pool 失效」这一点必须留在文档里，否则下一个人会以为填了 <code>visionModels</code> 就有效。</li><li><code>router.js</code> 的任何改动（用自注册 manifest 绕开；它是基线钉死的上帝文件）。</li></ul>
 <hr>
 <h2 id="十-验收">十、验收<a class="anchor" href="#十-验收" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>命令</th><th>结果</th></tr></thead><tbody><tr><td><code>node --test</code>（6 个相关套件）</td><td>84 pass / 0 fail</td></tr><tr><td><code>npx jest tests/cli/config.vision.test.js config.handler.test.js gatewayConfigEditorLeaf.test.js</code></td><td>45 pass / 0 fail</td></tr><tr><td><code>node scripts/archDebtScan.js</code></td><td>✓ 无超出基线的新增架构债</td></tr><tr><td><code>node scripts/ci/check-agent-rules.js &lt;13 个改动文件&gt;</code></td><td>passed</td></tr><tr><td><code>node scripts/ci/check-change-safety.js &lt;同上&gt;</code></td><td>2 条非致命 warning（本机无 Python → 内置密钥明文检查跑不了；改动文件数 9 超过低开销扫描阈值 8）</td></tr><tr><td><code>node scripts/ci/check-gov-rules.js</code></td><td>passed</td></tr></tbody></table>
+<table><thead><tr><th>命令</th><th>结果</th></tr></thead><tbody><tr><td><code>node --test</code>（6 个相关套件）</td><td>84 pass / 0 fail</td></tr><tr><td><code>npx jest tests/cli/config.vision.test.js config.handler.test.js gatewayConfigEditorLeaf.test.js</code></td><td>45 pass / 0 fail</td></tr><tr><td><code>node core/scripts/archDebtScan.js</code></td><td>✓ 无超出基线的新增架构债</td></tr><tr><td><code>node core/scripts/ci/check-agent-rules.js &lt;13 个改动文件&gt;</code></td><td>passed</td></tr><tr><td><code>node core/scripts/ci/check-change-safety.js &lt;同上&gt;</code></td><td>2 条非致命 warning（本机无 Python → 内置密钥明文检查跑不了；改动文件数 9 超过低开销扫描阈值 8）</td></tr><tr><td><code>node core/scripts/ci/check-gov-rules.js</code></td><td>passed</td></tr></tbody></table>
 <p><strong>顺带修掉的两条存量红测</strong>：<code>tests/cli/config.handler.test.js</code> 的 <code>list prints model config table</code> / <code>show behaves as list alias</code> 自 2026-10-04（<code>bc43302f</code>）起就钉着英文 <code>Config file:</code>，而产品输出按 CLAUDE.md §五 一直是中文 <code>配置文件：</code>。改断言不改产品行为。</p>
 <p><strong>端到端手测</strong>（未做，留给人）：手写 <code>vision_endpoint.json</code> + <code>api_keys.json</code> → 用一个纯文本模型发一条带图请求 → 断言日志出现「识图方法: 视觉模型代理 — 调用 khy-vision/&lt;model&gt; 识图」。配好之后再走 <code>khy vision config</code> 四步向导、<code>khy config get model.vision.model</code>、<code>khy manage vision-config get --json</code>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-OTHER/[DESIGN-OTHER-005] desktop-rd-桌面端调研指针.html"><div class="dir">← 上一篇</div><div class="ttl">DESIGN-OTHER-005 · desktop-rd 调研指针</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-OTHER/00_INDEX_DESIGN-OTHER-总目录.html"><div class="dir">下一篇 →</div><div class="ttl">DESIGN-OTHER</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

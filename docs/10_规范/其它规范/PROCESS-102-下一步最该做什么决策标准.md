@@ -107,7 +107,7 @@ formerly: 无
 ## 校验方式
 
 - 机器侧：`services/backend/tests/cli/hqStore.test.js` 覆盖五档与平局行为；
-- 登记侧：`node scripts/ci/check-gov-rules.js`（字段齐全 + 幂律配对）、
+- 登记侧：`node core/scripts/ci/check-gov-rules.js`（字段齐全 + 幂律配对）、
   `npm run check:rules`（登记表↔本文标记行双向可达）。
 
 ## 例外

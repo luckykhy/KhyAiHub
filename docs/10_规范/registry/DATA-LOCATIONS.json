@@ -1,8 +1,8 @@
 {
-  "$comment": "数据落点的单一真源。派生对象：[DESIGN-LAY-007] §2 目录表、utils/dataHome.js 的 DATA_PATHS 查表、scripts/ci/check-data-layout.js 的预算常量、.gitignore 数据段。禁止在任何一处手写第二份。见 [DESIGN-LAY-004] 的「登记表派生」原则。 2026-11-26：新增 roots.archive / roots.transient 两个「可外迁」根——T3 归档与 T4 暂存可整体移出仓库（真源：仓内标记文件 works/data/khy/tier-roots.json，解析顺序 env → 标记 → 系统盘指针 → 仓内默认）。T0/T1 活体数据仍在仓内，不迁。迁移工具：scripts/maintenance/migrate-tier-roots.js（--rollback 可回滚）。",
+  "$comment": "数据落点的单一真源。派生对象：[DESIGN-LAY-007] §2 目录表、utils/dataHome.js 的 DATA_PATHS 查表、core/scripts/ci/check-data-layout.js 的预算常量、.gitignore 数据段。禁止在任何一处手写第二份。见 [DESIGN-LAY-004] 的「登记表派生」原则。 2026-11-26：新增 roots.archive / roots.transient 两个「可外迁」根——T3 归档与 T4 暂存可整体移出仓库（真源：仓内标记文件 works/data/khy/tier-roots.json，解析顺序 env → 标记 → 系统盘指针 → 仓内默认）。T0/T1 活体数据仍在仓内，不迁。迁移工具：core/scripts/maintenance/migrate-tier-roots.js（--rollback 可回滚）。",
   "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-007] 三态目录立体分层方案.md",
   "ruleId": "LAYOUT-007",
-  "version": "1.3.3 (2026-11-28) 新增 updates-cache-dir / updates-state 两个 seedEntry：[DESIGN-ARCH-232] 便携更新的 staging 缓存与组装树 <dataHome>/updates/cache/portable/<version>/{download,payload,members} 与进度状态文件 <dataHome>/updates/state.json 此前均未登记；两处不是同一处——cache 可整棵删（下次重下），state.json 记已暂存/已应用/待重启 swap 与 transfer 观测值，删了这些进度不可再生。1.3.2 (2026-11-01) 新增 canary-apk-ledger seedEntry：登记 [DESIGN-ARCH-199] 金丝雀 APK 层台账 works/data/khy/canary/ledger.jsonl（T3-archives，只追加永不裁剪，gitignore 区不入仓，逐接收人映射、回滚前须归档）；顶层 canary/ 目录将被 S1 观察者记 L-1/unregistered（works/data/khy 顶层预算 6 = 五档+索引，与现存 unregisteredTotal 同属观察口径债）。1.3.1 (2026-10-30) 新增 knownGaps 块：登记 user-home 段（~/.khyquant/phone/discovery.json）的能力缺口——roots 只覆盖仓内相对路径，手机发现缓存两写两读零 TTL，待独立 schema 裁决；配套 scripts/ci/check-data-layout.js 的 L-3 allowed 显式登记 phoneBridgeConfig.js:340 与 wireless.js:91 两处站点。1.3.0 (2026-10-08) 用户裁决：底座家并入项目家——roots.khyos.rel 改为 works/data/khy/T1-domains/base，works/data/khyos 降级为兼容 junction（[DESIGN-LAY-007] §5 移动即建链接），correction-phrase-samples 等 seedEntries.home 随迁；accessor getBaseHome() 便携分支同步。1.2.0 (2026-10-07) W9′ 落点对齐：roots.khy.accessor 改 getProjectDataHome()；protected/budgets 路径从 .khy/… 改 works/data/…；check-data-layout 增加空目录/杂件/原子写孤儿活体读数与 L-5 棘轮比对。1.1.0 (2026-09-26) 新增 formats 落盘格式卫生块，配套 check-data-layout L-4；初版 1.0.0 (2026-09-18)；W9′ 2026-10-02 roots 迁 works/data（[DESIGN-LAY-008]§22 R1） + 2026-11-26 登记 archive/transient 两个可外迁根（体积治理 · 杠杆 2）",
+  "version": "1.3.3 (2026-11-28) 新增 updates-cache-dir / updates-state 两个 seedEntry：[DESIGN-ARCH-232] 便携更新的 staging 缓存与组装树 <dataHome>/updates/cache/portable/<version>/{download,payload,members} 与进度状态文件 <dataHome>/updates/state.json 此前均未登记；两处不是同一处——cache 可整棵删（下次重下），state.json 记已暂存/已应用/待重启 swap 与 transfer 观测值，删了这些进度不可再生。1.3.2 (2026-11-01) 新增 canary-apk-ledger seedEntry：登记 [DESIGN-ARCH-199] 金丝雀 APK 层台账 works/data/khy/canary/ledger.jsonl（T3-archives，只追加永不裁剪，gitignore 区不入仓，逐接收人映射、回滚前须归档）；顶层 canary/ 目录将被 S1 观察者记 L-1/unregistered（works/data/khy 顶层预算 6 = 五档+索引，与现存 unregisteredTotal 同属观察口径债）。1.3.1 (2026-10-30) 新增 knownGaps 块：登记 user-home 段（~/.khyquant/phone/discovery.json）的能力缺口——roots 只覆盖仓内相对路径，手机发现缓存两写两读零 TTL，待独立 schema 裁决；配套 core/scripts/ci/check-data-layout.js 的 L-3 allowed 显式登记 phoneBridgeConfig.js:340 与 wireless.js:91 两处站点。1.3.0 (2026-10-08) 用户裁决：底座家并入项目家——roots.khyos.rel 改为 works/data/khy/T1-domains/base，works/data/khyos 降级为兼容 junction（[DESIGN-LAY-007] §5 移动即建链接），correction-phrase-samples 等 seedEntries.home 随迁；accessor getBaseHome() 便携分支同步。1.2.0 (2026-10-07) W9′ 落点对齐：roots.khy.accessor 改 getProjectDataHome()；protected/budgets 路径从 .khy/… 改 works/data/…；check-data-layout 增加空目录/杂件/原子写孤儿活体读数与 L-5 棘轮比对。1.1.0 (2026-09-26) 新增 formats 落盘格式卫生块，配套 check-data-layout L-4；初版 1.0.0 (2026-09-18)；W9′ 2026-10-02 roots 迁 works/data（[DESIGN-LAY-008]§22 R1） + 2026-11-26 登记 archive/transient 两个可外迁根（体积治理 · 杠杆 2）",
   "roots": {
     "khy": {
       "rel": "works/data/khy",
@@ -34,6 +34,13 @@
       "relocatable": true,
       "marker": "works/data/khy/tier-roots.json",
       "resolveOrder": "env KHY_TRANSIENT_HOME → 仓内标记 tier-roots.json → 系统盘指针 ~/.khy/.location.json → 仓内默认"
+    },
+    "external": {
+      "rel": null,
+      "accessor": "createDataPaths() / dataLayoutGuard.run()",
+      "role": "数据与源码分离的外置根说明块（不指向仓内任何路径）；APP_DATA_DIR / APP_CONFIG_DIR 按 <根>/<APP_ENV> 隔离，APP_LOG_DIR / APP_TMP_DIR / APP_SECRETS_DIR / APP_ARCHIVE_DIR / APP_TRANSIENT_DIR 作为完整根使用",
+      "resolveOrder": "CLI 参数 → 进程环境变量 → <APP_CONFIG_DIR>/<APP_ENV>/.env → fail-fast（APP_STRICT_DATA_HOME=0 降级告警）",
+      "note": "注入 APP_DATA_DIR 时本登记表既有 roots/tiers/seedEntries 语义不变；check-data-layout.js 跳过仓内 works/data/khy 扫描并输出「外置模式」提示。"
     }
   },
   "tiers": [
@@ -245,7 +252,7 @@
       "regenerable": false,
       "backup": "none",
       "delete": "recursive",
-      "note": "amoo 秘书问答台账（桌面 host 进程唯一持有者，环形 500 条 + 只追加 JSONL，apps/khyos-desktop/src/host/amooSecretaryLedger.ts 经后端 dataHome.js getProjectDataPath 解析落点）。本地观察记录，非 Amoo 侧真源；凡 Amoo 内容条目恒带 unverified:true，失败/预算耗尽/中止按终态逐字入账。删除=回看历史归零，不影响手机侧任何状态。"
+      "note": "amoo 秘书问答台账（桌面 host 进程唯一持有者，环形 500 条 + 只追加 JSONL，desktop/src/host/amooSecretaryLedger.ts 经后端 dataHome.js getProjectDataPath 解析落点）。本地观察记录，非 Amoo 侧真源；凡 Amoo 内容条目恒带 unverified:true，失败/预算耗尽/中止按终态逐字入账。删除=回看历史归零，不影响手机侧任何状态。"
     },
     {
       "id": "canary-apk-ledger",
@@ -293,7 +300,7 @@
       "note": "[DESIGN-ARCH-232] 更新协调器的进度真源（state / channel / target / channelResults / detail.transfer / result.stateCopy），updateCoordinator.js:48-50 用 path.join(getDataHome(),'updates','state.json') 落盘并原子写。与上面的 cache 目录不是同一处：cache 可整棵删，本文件删了会丢掉「已暂存 / 已应用 / 待重启 swap」的进度与 transfer 观测值（只能重新检查更新重走一遍），故登记为非再生、不随清理删除。"
     },
     "core-lock-and-locator seedEntry：登记 [DESIGN-ARCH-220] §4.2 的 core 单实例锁 <dataHome>/core/core.lock 与发现面 <dataHome>/core/locator.json（user-home 段，gitignore 区不入仓）；锁为独占创建 + pid/心跳/epoch，stale 接管时旧锁改名 core.lock.stale.<pid>.<ts> 隔离留档不删除（LAYOUT-004 只隔离不删除）；tokenHash 只存在于锁文件，不进 /core/health 只读探针面。",
-    "core-lock-and-locator seedEntry：locator.json 写入必须持锁且 epoch 只进不退（防后写者覆盖），由 runtime/substrate/platform/packages/core/src/locator-host.js 的 writeLocatorFile 单点执行；check-core-boundary 的 metering 子档以已知写者清单（backend/ai-backend/khyquant 三份 tokenUsageService + adminService + credentials）为基线，收敛完成前一律报 metering-dual-writer（D4）。"
+    "core-lock-and-locator seedEntry：locator.json 写入必须持锁且 epoch 只进不退（防后写者覆盖），由 core/runtime/substrate/platform/packages/core/src/locator-host.js 的 writeLocatorFile 单点执行；check-core-boundary 的 metering 子档以已知写者清单（backend/ai-backend/khyquant 三份 tokenUsageService + adminService + credentials）为基线，收敛完成前一律报 metering-dual-writer（D4）。"
   ],
   "knownGaps": [
     {
@@ -304,18 +311,18 @@
       "segment": "user-home",
       "gap": "roots 只登记仓内相对路径（khy / khyos / state 三项，均带 accessor），seedEntries.home 也只能指这三个 root；user-home 段（~/.khyquant/...）不在任何 root 之下。这是登记表的能力缺口，不是漏登记——不得为了塞进去而歪曲现有 root 语义，也不许静默跳过。user-home 段需要独立的 schema 裁决（路径形状、TTL、清理责任、备份归属）。",
       "writers": [
-        "runtime/node/backend/src/services/domain/network/phone/phoneBridgeClient.js:464-484",
-        "runtime/node/backend/src/services/domain/network/amoo/amooBridgeClient.js:465-488"
+        "core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeClient.js:464-484",
+        "core/runtime/node/backend/src/services/domain/network/amoo/amooBridgeClient.js:465-488"
       ],
       "readers": [
-        "runtime/node/backend/src/services/domain/network/amoo/amooBridgeClient.js:430-450",
-        "delivery/extension/bridges/khy-amoon-bridge/lib/wireless.js:89-100"
+        "core/runtime/node/backend/src/services/domain/network/amoo/amooBridgeClient.js:430-450",
+        "core/delivery/extension/bridges/khy-amoon-bridge/lib/wireless.js:89-100"
       ],
       "consequence": "零 TTL：detectedAt 被两个写入方落下（phoneBridgeClient.js:477、amooBridgeClient.js:481）却无任何消费方。本机实测该文件此刻存着陈旧条目（detectedAt 2023-11-14、serial 192.168.1.117:34103）；陈旧 serial 会被 amoo 车道当活设备写回并执行 connect，把「未发现手机」误报成 device_absent / connect 失败。",
-      "mitigation": "amoo 侧读取已补新鲜度校验：amooBridgeClient._readDiscoverySerial 按 detectedAt 判过期即忽略，设备判据回落「未发现手机」；行为覆盖在 amooBridgeClient.test.js（过期条目被忽略 / 新鲜条目被采用 / KHY_PHONE_DISCOVERY_FILE 覆盖生效）。桥侧读取（wireless.js readSharedDiscovery）尚未验新鲜度，留待同族处理。L-3 的两处字面量站点（phoneBridgeConfig.js:340、wireless.js:91）已在 scripts/ci/check-data-layout.js 的 allowed 里显式登记并指向本条目。写入侧 TTL 策略与 user-home 段 schema 仍待裁决。",
+      "mitigation": "amoo 侧读取已补新鲜度校验：amooBridgeClient._readDiscoverySerial 按 detectedAt 判过期即忽略，设备判据回落「未发现手机」；行为覆盖在 amooBridgeClient.test.js（过期条目被忽略 / 新鲜条目被采用 / KHY_PHONE_DISCOVERY_FILE 覆盖生效）。桥侧读取（wireless.js readSharedDiscovery）尚未验新鲜度，留待同族处理。L-3 的两处字面量站点（phoneBridgeConfig.js:340、wireless.js:91）已在 core/scripts/ci/check-data-layout.js 的 allowed 里显式登记并指向本条目。写入侧 TTL 策略与 user-home 段 schema 仍待裁决。",
       "literalSites": [
-        "runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js:340",
-        "delivery/extension/bridges/khy-amoon-bridge/lib/wireless.js:91"
+        "core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeConfig.js:340",
+        "core/delivery/extension/bridges/khy-amoon-bridge/lib/wireless.js:91"
       ]
     },
     {
@@ -326,7 +333,7 @@
         "~/.khyquant/core/locator.json"
       ],
       "status": "registered-not-enforced",
-      "note": "roots 不覆盖 user-home 段；core 锁/locator 的权威在 runtime/substrate/platform/packages/core/src/locator-host.js（单写者），登记表只作索引。check-data-layout 的 L-3 allowed 如需显式放行 locator-host.js 的写入站点，落地后按脚本实际报红再补，不预加。"
+      "note": "roots 不覆盖 user-home 段；core 锁/locator 的权威在 core/runtime/substrate/platform/packages/core/src/locator-host.js（单写者），登记表只作索引。check-data-layout 的 L-3 allowed 如需显式放行 locator-host.js 的写入站点，落地后按脚本实际报红再补，不预加。"
     }
   ],
   "budgets": [
@@ -402,7 +409,7 @@
     "note": "2026-09-18 复核：回收站根已存在且被 git 跟踪，缺口是 .khy 侧未接入"
   },
   "fanInTiers": {
-    "_source": "[RESEARCH-018] §4 C-6 的热/温/冷分档阈值。参数真源在此：测量叶子 scripts/lib/fanInTiering.js 只读不立，渲染方 scripts/ci/check-data-layout.js 同批产出分档表。",
+    "_source": "[RESEARCH-018] §4 C-6 的热/温/冷分档阈值。参数真源在此：测量叶子 core/scripts/lib/fanInTiering.js 只读不立，渲染方 core/scripts/ci/check-data-layout.js 同批产出分档表。",
     "proxy": "读数口径是静态 fan-in（多少个源文件 require 了它）。理论 §2 的分类依据本是变更频率，本仓 git 对象库损坏（C-10 FAIL：hash-path mismatch）致频率不可得，故以静态代理替代并在输出里显式标注。",
     "hot": 30,
     "warm": 10,
@@ -419,7 +426,7 @@
     },
     "rollback": "S1 停进程即回退；S2 起按 .khyos/housekeeping/<date>/manifest.jsonl 原路撤回",
     "executorStage": {
-      "file": "scripts/ci/check-data-layout.js",
+      "file": "core/scripts/ci/check-data-layout.js",
       "constant": "GUARD_STAGE"
     }
   },

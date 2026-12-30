@@ -2,8 +2,8 @@
 
 > 台账：`D:\智能体学习中\问题跟踪台账.md` T-010。止血日期：2026-11-22。
 > 真源关系见两份文件的头部「边界声明」：
-> - 主 backend：`runtime/node/backend/src/services/tool/toolCalling.js`（唯一工具执行漏斗，fail-closed 链）
-> - ai-backend：`runtime/node/ai-backend/src/services/toolCalling.js`（局部简化投影，仅 appLaunchInterceptor 消费）
+> - 主 backend：`core/runtime/node/backend/src/services/tool/toolCalling.js`（唯一工具执行漏斗，fail-closed 链）
+> - ai-backend：`core/runtime/node/ai-backend/src/services/toolCalling.js`（局部简化投影，仅 appLaunchInterceptor 消费）
 
 ## 一、结论（一句话）
 

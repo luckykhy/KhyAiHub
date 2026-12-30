@@ -14,7 +14,7 @@
 
 ## 0. 一句话结论
 
-这份规格能落地，但**落点只在手机端 APK**（`delivery/mobile/khy-os-client-app/`），并且有三处与任务书假设不符的实测事实必须先认：
+这份规格能落地，但**落点只在手机端 APK**（`core/delivery/mobile/khy-os-client-app/`），并且有三处与任务书假设不符的实测事实必须先认：
 
 | # | 任务书假设 | 实测事实 | 后果 |
 |---|---|---|---|
@@ -30,20 +30,20 @@
 
 | 事实 | 落点 | 实测方式与结果 |
 |---|---|---|
-| 手机端是完整 Android 工程，`compileSdk 36 / targetSdk 36` | `delivery/mobile/khy-os-client-app/android/app/build.gradle:35,60` | 读文件；`minSdk = flutter.minSdkVersion` |
+| 手机端是完整 Android 工程，`compileSdk 36 / targetSdk 36` | `core/delivery/mobile/khy-os-client-app/android/app/build.gradle:35,60` | 读文件；`minSdk = flutter.minSdkVersion` |
 | 无 VpnService、无网络 CA 配置 | `android/app/src/main/AndroidManifest.xml:34-38`；`res/xml/` | `BIND_VPN_SERVICE` / `networkSecurityConfig` / `usesCleartextTraffic` / `debug-overrides` 四项全 `false` |
 | 能力域全新 | `mobile/lib`(189 文件)、`mobile/test`(143 文件)、`backend/src/cli`(669 文件) | 关键词 `net_capture\|net_rule\|AmooMITM\|VpnService\|debug-overrides\|network_security_config\|self+tls\|info.capture\|rule_id\|replace_body\|override_status\|<redacted>`：手机端两处 **0 命中**；后端仅 `TTL_MS` 通用常量 17 命中，无一与抓包相关 |
 | `info` 工具真落点是桥侧三表 | `bridge/Tools.java:216`(NAMES)、`:256`(CATALOG)、`:384`(ROUTING) | 三表由 `ToolCatalogTest.java` 双向钉死（`[DESIGN-ARCH-213]` §3.1）。Flutter 侧只有 `device_info`（`builtin_tools.dart:158`），**不是** `info` |
 | Flutter 工具面 33 个 ToolDef | `lib/core/tools/builtin_tools.dart`；`tool_engine.dart:94-150` | `name: '...'` 正则计数 33；权限档 `enum PermissionLevel { auto, ask, deny }` 在 `tool_engine.dart:6` |
-| 跨面能力真源是生成物 | `docs/10_规范/registry/ATOMIC-CAPABILITIES.json`；人工维护点 `scripts/lib/atomicCapabilityRegistry.js` 的 `ATOMIC_GROUPS` | 本轮跑 `node scripts/ci/check-atomic-capabilities.js` → **exit 1**、`atomic-registry-stale`、暴露面 6 / 暴露名 358 / 原子能力 135（比 213 号记录的 132 又漂了） |
+| 跨面能力真源是生成物 | `docs/10_规范/registry/ATOMIC-CAPABILITIES.json`；人工维护点 `core/scripts/lib/atomicCapabilityRegistry.js` 的 `ATOMIC_GROUPS` | 本轮跑 `node core/scripts/ci/check-atomic-capabilities.js` → **exit 1**、`atomic-registry-stale`、暴露面 6 / 暴露名 358 / 原子能力 135（比 213 号记录的 132 又漂了） |
 | 提示词片段有既有落点且有守卫 | `lib/ui/screens/chat_screen_new.dart:3040` 的 `## 可用工具` 区块；`agent_screen_new.dart:551` 同型 | `test/system_prompt_tools_test.dart:81-117` 已断言「提示词里出现的工具名必须在注册表」 |
 | 审计有既有 canonical | `lib/core/services/audit_log.dart:28-115`（`AuditSource` 四值、`AuditEntry` 七字段）、`:119-150`（单例、`maxEntries=500`、`useDirectoryForTest`） | 落盘走 `path_provider` 应用支持目录，不写 cwd |
 | X.509 / 私钥能力已存在 | `android/app/src/main/kotlin/com/khyos/khy_os_client/shell/AdbTlsCertificate.kt`（299 行） | 手搓 DER / `RSAPrivateCrtKey` / `X509Certificate`，用途是 adb 无线调试 **mTLS 客户端证书**，不是 MITM CA |
 | 外部依赖只有一处引用 | `AmooApexLink.kt:52,64,205` | `com.khyos.amoomitm` / `content://com.khyos.amoomitm.tick`；仓内无该 App 源码 |
 | 既有凭据债（非本能力引入） | `android/key.properties:353-356`（明文 `storePassword`/`keyPassword`，gitignored）、`android/khyos-release.keystore` 2758B | 是 **APK 签名密钥**，不是 CA 私钥。T2 判据须显式排除，不能偷偷忽略 |
-| PC 侧已有一次性 MITM 脚本 | `scripts/capture-adb-pairing-mitm.js:1-36` | adb 配对协议取证用，命令行传 `cert.pem`/`key.pem`，注释明写「产物属于仓库外」。**非产品能力、非手机端** |
+| PC 侧已有一次性 MITM 脚本 | `core/scripts/capture-adb-pairing-mitm.js:1-36` | adb 配对协议取证用，命令行传 `cert.pem`/`key.pem`，注释明写「产物属于仓库外」。**非产品能力、非手机端** |
 | 桥根在 `/sdcard` | `bridge/BridgeService.java:43`（213 号实测） | 与 §4.1「CA 私钥只在 App 私有目录」相冲突的既有习惯，不得沿用 |
-| CI 选择范围 | 12 个 workflow；`runtime/node/backend/package.json` | 零 `flutter test` 命中 → 手机端 `test/` 红探针**不在 CI 内**；后端 `test:node = node --test tests/**/*.test.js`、`test:node:src`、jest；`test:scripts` 扫 `scripts/tests/**/*.test.js` |
+| CI 选择范围 | 12 个 workflow；`core/runtime/node/backend/package.json` | 零 `flutter test` 命中 → 手机端 `test/` 红探针**不在 CI 内**；后端 `test:node = node --test tests/**/*.test.js`、`test:node:src`、jest；`test:scripts` 扫 `core/scripts/tests/**/*.test.js` |
 | 本轮工具链 | 探针 | `adb.exe` 在 SDK，但**无设备**；`flutter.bat` 在 `D:/Portable/2-tools/flutter/flutter/bin/`（存在、不在 PATH）；`gradlew.bat` 存在；`JAVA_HOME` 有效 |
 
 **三层验证结论**（承提案流程 §1）：`info` 动作存在（Tools.java:216）、有调用方（CATALOG/ROUTING）、有消费方（ToolCatalogTest）；`http_request` 存在且有注册，但**实现是空壳**——A 路线的埋点必须绕开它。
@@ -58,13 +58,13 @@
 
 1. **借鉴对象**：**不适用**。本提案不引入任何上游项目。依据：任务书 §7 把「依赖外部应用才能工作」列为禁止项；`AmooMITM`（仓内包名 `com.khyos.amoomitm`）是**被替换的运行时依赖**，且仓内无其源码、其职责是 apex 视图桥而非抓包（§0 F1）。把它写成「借鉴来源」即编造借鉴关系，明禁。
 2. **借鉴内容**：**不适用（零借鉴）**。一句话：本提案依据的是 Android 平台公开行为（`targetSdk ≥ 24` 默认不信任用户 CA、`VpnService` API 语义）与本仓既有契约，不取任何项目的结论、结构、代码或测试。
-3. **解决的问题**：本仓缺一个自有的、默认关闭的请求观测与改写能力域（§1 关键词零命中）。今天的排障只能靠 PC 侧一次性脚本 `scripts/capture-adb-pairing-mitm.js`（手工传 cert/key、产物在仓库外）与外部 App `com.khyos.amoomitm`（仓内无源码、卸载即失效）。二者都不是随包可用、可审计、可回滚的能力。
+3. **解决的问题**：本仓缺一个自有的、默认关闭的请求观测与改写能力域（§1 关键词零命中）。今天的排障只能靠 PC 侧一次性脚本 `core/scripts/capture-adb-pairing-mitm.js`（手工传 cert/key、产物在仓库外）与外部 App `com.khyos.amoomitm`（仓内无源码、卸载即失效）。二者都不是随包可用、可审计、可回滚的能力。
 4. **许可证与代码性质**：**不适用**（零上游文件进入仓库）。按 `B-S4.1`（`:93`）从严：即使只参考外部 App 的行为，也只能落在 `idea` 档。本文明确声明：**不引入任何上游代码、二进制、资源或证书文件**。
 5. **借鉴方式**：`idea`（B-S4.1 从严档）。判定依据：无可核实的许可证、无上游源码入仓、无 `adapter`/`vendored`/`fork` 面；`reference` 亦不成立（无可核实的上游文件）。
 6. **落点与现有实现对比**：
    - **a. 落点**（均为本仓既有文件的扩展或同层新建，清单见 §3.1）：`bridge/Tools.java` 三表 + dispatch、新建 `bridge/NetCapture*.java` 族、`lib/core/tools/` 下新增 ToolDef、`lib/core/services/audit_log.dart` 扩展、`debug/` sourceSet 新增 `res/xml/network_security_config.xml`、`ATOMIC_GROUPS` 归组、`chat_screen_new.dart:3040` 提示词区块。
    - **b. 现有同类实现**：已搜 `net_capture|net_rule|AmooMITM|VpnService|debug-overrides|network_security_config|info.capture|capture|proxy|mitm|vpn|certificate|keystore|audit|redact|ttl_ms|rule_id` 等词，覆盖 `mobile/lib`、`mobile/android/app/src`、`mobile/scripts`、`mobile/test`、`backend/src/cli`、`docs/10_规范/registry`。结论是**扩展既有 canonical，不新建并行真源**：`info.capture` 扩展 `Tools.java:216` 的 `info`（不新建第二个 info）；审计扩展 `audit_log.dart`（不新建第二份日志）；证书生成复用 `AdbTlsCertificate.kt` 的 X.509/DER 能力（不引入新库）；工具清单走 `ATOMIC_GROUPS` 归组并重跑生成器（不手改 `ATOMIC-CAPABILITIES.json`）；提示词片段挂既有 `## 可用工具` 区块（不新建随包 md）。唯一新增的并行面是 `debug/` 的 CA 信任配置，那是 Android 平台要求的 sourceSet，不是真源重复。
-7. **验收方式**：先跑 `adb devices -l` 确认有 `state=device` 的真机（当前为 0，见 §0），再跑 `node scripts/ci/check-atomic-capabilities.js` 须 `exit 0`，最后跑 `flutter test test/net_capture/` 与 §7 的设备门控用例。**怎么算做成**：T1–T16 每条按「命令原文 / 原始输出 / 判据数值 / pass-fail-未测」四段留痕，设备门控用例的原始输出必须是 adb 完整回显，不接受转述；任一判据数值不达标即该条 fail。
+7. **验收方式**：先跑 `adb devices -l` 确认有 `state=device` 的真机（当前为 0，见 §0），再跑 `node core/scripts/ci/check-atomic-capabilities.js` 须 `exit 0`，最后跑 `flutter test test/net_capture/` 与 §7 的设备门控用例。**怎么算做成**：T1–T16 每条按「命令原文 / 原始输出 / 判据数值 / pass-fail-未测」四段留痕，设备门控用例的原始输出必须是 adb 完整回显，不接受转述；任一判据数值不达标即该条 fail。
 
 ---
 
@@ -178,7 +178,7 @@ VPN 残留另有三道：`onRevoke()` 收回、`ParcelFileDescriptor.close()`、
 | CA 私钥沿用 `/sdcard/bridge-amoobridge` 的既有习惯（`BridgeService.java:43`） | 违反 §4.1。私钥只能写 App 私有目录，导出仅公钥 |
 | 把 `<redacted>` 做成「导出时再脱敏」 | 采集与存储环节就已经不能留原文；导出前后二次扫描必须一致（T3） |
 | 用本地模型推断没抓到的内容并写成事实 | 任务书 §7 明禁，也是 §3.4 一等结果码存在的理由 |
-| 先落红探针到 `runtime/node/backend/tests/**` 或 `scripts/tests/**` | 它们被 `test:node` / `test:scripts` 全量扫，落地当天 CI 就红（见 §8 待核实项） |
+| 先落红探针到 `core/runtime/node/backend/tests/**` 或 `core/scripts/tests/**` | 它们被 `test:node` / `test:scripts` 全量扫，落地当天 CI 就红（见 §8 待核实项） |
 | 为「默认关闭」新开一个 `KHY_*` env 门 | 门预算棘轮只降不升；默认态由状态机保证，回滚能力用可选参数而非新 env |
 
 ---
@@ -219,11 +219,11 @@ List of devices attached
 ```
 
 ```
-命令："D:/.../node.exe" scripts/ci/check-atomic-capabilities.js
+命令："D:/.../node.exe" core/scripts/ci/check-atomic-capabilities.js
 原始输出：
 check-atomic-capabilities: 原子能力聚合守卫
 暴露面 6 个 · 暴露名 358 个 · 原子能力 135 个
-[ERROR] atomic-registry-stale ... 请运行：node scripts/ci/gen-atomic-capabilities.js 重新生成。
+[ERROR] atomic-registry-stale ... 请运行：node core/scripts/ci/gen-atomic-capabilities.js 重新生成。
 判据数值：exit=1；error 数 >=1；原子能力 135（随工作区漂移，不作判据）
 结论：fail（P0 施工前置基线红，非本提案引入）
 ```
@@ -233,7 +233,7 @@ check-atomic-capabilities: 原子能力聚合守卫
 ## 8. 待核实项（前两条阻断落地，优先）
 
 1. **工具面挂在哪一侧**：任务书说「进能力注册表，与既有工具同级」，但本仓有三套（`Tools.java` 三表 / Dart `ToolDef` / `ATOMIC-CAPABILITIES.json`）。本文按 213 号 §3.1 裁决为「三表登记 + Dart 同步 + ATOMIC_GROUPS 归组」。**需人确认**是否 10 个工具全部要在这三面同时出现，还是只有桥侧需要。
-2. **红探针与 CI**：实测 12 个 workflow 零 `flutter test`，故手机端 `test/net_capture/` 落地不会让 CI 变红，但也**没有 CI 覆盖**——验收只能靠本地 `flutter test` 与人工 adb 取证。若要求 CI 覆盖，须先接线 flutter job，且按提案流程 §6.3「先接线再落红探针」，顺序不能反。后端红探针不得落 `runtime/node/backend/tests/**` 或 `scripts/tests/**`（会被全量扫）。**需人确认**是否接受「CI 不覆盖手机端」这个限制。
+2. **红探针与 CI**：实测 12 个 workflow 零 `flutter test`，故手机端 `test/net_capture/` 落地不会让 CI 变红，但也**没有 CI 覆盖**——验收只能靠本地 `flutter test` 与人工 adb 取证。若要求 CI 覆盖，须先接线 flutter job，且按提案流程 §6.3「先接线再落红探针」，顺序不能反。后端红探针不得落 `core/runtime/node/backend/tests/**` 或 `core/scripts/tests/**`（会被全量扫）。**需人确认**是否接受「CI 不覆盖手机端」这个限制。
 3. **设备门控**：本轮 `adb` 无设备（首次探针曾见 `192.168.1.117:5555 offline`，复核时已完全消失）。T4/T5/T10/T11/T12 的真机部分须待设备在线后首跑。
 4. **`debug-overrides` 的作用面**：`debug/` sourceSet 目前只有 `AndroidManifest.xml` 与一个自测 Activity（实测）；新增 `res/xml/network_security_config.xml` 后需真机确认 WebView 是否同样继承该信任配置，若否，T8 的 WebView 分支要单列。
 5. **审计 `detail` 结构扩展**：`AuditEntry` 现为自由文本 `detail`；改为结构化摘要会影响既有 `fromJson`/`toJson` 与日志查看页渲染。需确认是扩字段还是塞 JSON 字符串（本文倾向扩字段，避免字符串里再解析）。
@@ -252,7 +252,7 @@ check-atomic-capabilities: 原子能力聚合守卫
 | `flutter.bat` / `dart` 在 PATH | 均 NOT FOUND；全路径 `D:/Portable/2-tools/flutter/flutter/bin/flutter.bat` 存在（213 号记录 Flutter 3.47.2 / Dart 3.13.2，本轮未复跑版本） |
 | 枚举 `DESIGN-ARCH/*.md` | count 206，max 213，next 214，`214 already taken = false`（复核两次一致） |
 | `git rev-parse --abbrev-ref HEAD` / `log -3` / `status --porcelain` | `feat/thinking-fold-20261103`；`4424c00d` 等三条；487 行未提交改动 |
-| `node scripts/ci/check-atomic-capabilities.js` | exit 1，`atomic-registry-stale`，暴露面 6 / 暴露名 358 / 原子能力 135 |
+| `node core/scripts/ci/check-atomic-capabilities.js` | exit 1，`atomic-registry-stale`，暴露面 6 / 暴露名 358 / 原子能力 135 |
 | 关键词全扫（手机端 lib 189 / android src 141 / scripts 5 / test 143 / backend cli 669 文件） | 抓包与改写能力域关键词：手机端 0 命中；后端仅通用 `TTL_MS` 常量 17 命中 |
 | `Read` `[DESIGN-ARCH-193]` / `[DESIGN-ARCH-213]` / `[DESIGN-SOURCING-001]` | 复核「同一原子能力只允许一个持有者」「能力注册表唯一真相」「B-P1 新能力域必提案」「B-P2.1 先提案后编码」「T1–T7 是设计方案而非已跑结果」 |
 

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-SKILL-001] Skill 编写规范.md -->
 <title>[DESIGN-SKILL-001] Skill 编写规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -39,7 +40,7 @@
 <p><strong>规则 ID</strong>：<code>SKILL-001</code>。登记见 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>。<br><strong>上游依据</strong>：<code>[DESIGN-ARCH-121]</code> §K-09（对黄佳《Claude Code 实战：Harness 工程之道》<br>ch03 §3.4 的借鉴与 khyos 本地化）。</p></blockquote>
 <hr>
 <h2 id="1-红线">1. 红线<a class="anchor" href="#1-红线" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>#</th><th>必须 / 禁止</th><th>判据</th></tr></thead><tbody><tr><td>SK-1</td><td><strong>description 必须四段式</strong>，且触发短语必须落在<strong>前 60 字符</strong>内</td><td>见 §2 模板；<code>scripts/ci/check-skill-triggers.js</code></td></tr><tr><td>SK-2</td><td>description <strong>不得超过 1024 字符</strong></td><td>实测本仓 43 个 manifest，最长 485（<code>interview-me</code>），平均 167</td></tr><tr><td>SK-3</td><td><strong>必须写 <code>when_to_use</code></strong>；不写即视为未完成</td><td>实测 <strong>16/43</strong> 已填，缺口 27 个</td></tr><tr><td>SK-4</td><td><code>when_to_use</code> <strong>不得超过 120 字符</strong></td><td>渲染层在此截断（<code>skills/index.js</code> 的 <code>hintLen</code>）</td></tr><tr><td>SK-5</td><td>任务型 Skill <strong>必须</strong>显式声明 <code>disableModelInvocation</code></td><td>缺省会被注入目录、挤占预算</td></tr><tr><td>SK-6</td><td>需要工具的 Skill <strong>必须</strong>写 <code>allowed-tools</code>，<strong>禁止</strong>留空表示「全部允许」</td><td>最小权限；留空 = 无限权限</td></tr><tr><td>SK-7</td><td><code>allowed-tools</code> 的 Bash 项<strong>必须</strong>用前缀形式，且用 <code>:*</code> 而非 <code> *</code></td><td>见 §3 语法差异（<strong>这是实测踩过的坑</strong>）</td></tr><tr><td>SK-8</td><td>触发短语<strong>必须</strong>是可命中的具体词，禁止 <code>help</code> / <code>assist</code> / <code>general</code> 等空泛词</td><td>评审 checklist</td></tr><tr><td>SK-9</td><td>细则<strong>必须</strong>下沉 <code>reference/</code>，禁止把全文塞进 <code>prompt.md</code></td><td>渐进式披露；见 §4</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>必须 / 禁止</th><th>判据</th></tr></thead><tbody><tr><td>SK-1</td><td><strong>description 必须四段式</strong>，且触发短语必须落在<strong>前 60 字符</strong>内</td><td>见 §2 模板；<code>core/scripts/ci/check-skill-triggers.js</code></td></tr><tr><td>SK-2</td><td>description <strong>不得超过 1024 字符</strong></td><td>实测本仓 43 个 manifest，最长 485（<code>interview-me</code>），平均 167</td></tr><tr><td>SK-3</td><td><strong>必须写 <code>when_to_use</code></strong>；不写即视为未完成</td><td>实测 <strong>16/43</strong> 已填，缺口 27 个</td></tr><tr><td>SK-4</td><td><code>when_to_use</code> <strong>不得超过 120 字符</strong></td><td>渲染层在此截断（<code>skills/index.js</code> 的 <code>hintLen</code>）</td></tr><tr><td>SK-5</td><td>任务型 Skill <strong>必须</strong>显式声明 <code>disableModelInvocation</code></td><td>缺省会被注入目录、挤占预算</td></tr><tr><td>SK-6</td><td>需要工具的 Skill <strong>必须</strong>写 <code>allowed-tools</code>，<strong>禁止</strong>留空表示「全部允许」</td><td>最小权限；留空 = 无限权限</td></tr><tr><td>SK-7</td><td><code>allowed-tools</code> 的 Bash 项<strong>必须</strong>用前缀形式，且用 <code>:*</code> 而非 <code> *</code></td><td>见 §3 语法差异（<strong>这是实测踩过的坑</strong>）</td></tr><tr><td>SK-8</td><td>触发短语<strong>必须</strong>是可命中的具体词，禁止 <code>help</code> / <code>assist</code> / <code>general</code> 等空泛词</td><td>评审 checklist</td></tr><tr><td>SK-9</td><td>细则<strong>必须</strong>下沉 <code>reference/</code>，禁止把全文塞进 <code>prompt.md</code></td><td>渐进式披露；见 §4</td></tr></tbody></table>
 <hr>
 <h2 id="2-description-四段式-khyos-本地化版">2. description 四段式（khyos 本地化版）<a class="anchor" href="#2-description-四段式-khyos-本地化版" aria-label="锚点">#</a></h2>
 <p>书侧（ch03 §3.4.2）用三段式 <code>What / When / Not For</code>。khyos <strong>多一段且提到最前</strong>，<br>原因是实测的渲染预算极紧——见 §5。</p>
@@ -75,14 +76,14 @@
 <p>→ <strong>任务型技能改 <code>disableModelInvocation: true</code> 是当前性价比最高的动作</strong>（SK-5）。</p>
 <hr>
 <h2 id="6-校验-守卫">6. 校验（守卫）<a class="anchor" href="#6-校验-守卫" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>红线</th><th>守卫</th><th>状态</th></tr></thead><tbody><tr><td>SK-1 / SK-2 / SK-3 / SK-4 / SK-8</td><td><code>scripts/ci/check-skill-triggers.js</code></td><td><strong>待建</strong>（<code>[DESIGN-ARCH-121]</code> §K-08）</td></tr><tr><td>SK-5 / SK-6 / SK-7</td><td>无自动守卫，评审 checklist</td><td>待工具化</td></tr><tr><td>SK-9</td><td>无自动守卫</td><td>待工具化</td></tr></tbody></table>
+<table><thead><tr><th>红线</th><th>守卫</th><th>状态</th></tr></thead><tbody><tr><td>SK-1 / SK-2 / SK-3 / SK-4 / SK-8</td><td><code>core/scripts/ci/check-skill-triggers.js</code></td><td><strong>待建</strong>（<code>[DESIGN-ARCH-121]</code> §K-08）</td></tr><tr><td>SK-5 / SK-6 / SK-7</td><td>无自动守卫，评审 checklist</td><td>待工具化</td></tr><tr><td>SK-9</td><td>无自动守卫</td><td>待工具化</td></tr></tbody></table>
 <blockquote><p>⚠ <strong><code>check-skill-triggers.js</code> 属概率性检查（触发命中靠语义判断），<br>建议不进三守卫，只做独立脚本</strong>——否则会给门禁带来不稳定的红。</p></blockquote>
 <hr>
 <h2 id="7-版本历史">7. 版本历史<a class="anchor" href="#7-版本历史" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-18</td><td>首版。依据 <code>[DESIGN-ARCH-121]</code> §K-09，把书的 description 三段式本地化为四段式（触发短语提到最前），并补入 khyos 特有的预算机制实测数据（<code>maxDescLen = 62</code>）。<code>allowed-tools</code> 双语法差异与「仅 handler 技能生效」的实测陷阱一并写入 §3。</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-SEMVER-002] 版本管理与发布触发规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-SEMVER-002] 版本管理与发布触发规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-SOURCING-001] 借鉴与实现统一规则</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

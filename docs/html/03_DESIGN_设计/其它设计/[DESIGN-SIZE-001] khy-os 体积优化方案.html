@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-SIZE-001] khy-os 体积优化方案.md -->
 <title>[DESIGN-SIZE-001] khy-os 体积优化方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -256,17 +257,17 @@ khy install browser         <span class="hljs-comment"># → 下载 bundle.brows
 16. check:dep-size 加入 CI 防止回归</code></pre>
 <hr>
 <h2 id="八-预算线-ci-门禁">八、预算线（CI 门禁）<a class="anchor" href="#八-预算线-ci-门禁" aria-label="锚点">#</a></h2>
-<p>在 <code>scripts/ci/check-dependency-size.js</code> 基础上新增 bundle 预算：</p>
+<p>在 <code>core/scripts/ci/check-dependency-size.js</code> 基础上新增 bundle 预算：</p>
 <table><thead><tr><th>档位</th><th>预算</th><th>阻断条件</th></tr></thead><tbody><tr><td><code>bundle.lite.mjs</code></td><td>&lt; 8 MB</td><td>超限 → CI 失败</td></tr><tr><td><code>bundle.standard.mjs</code></td><td>&lt; 15 MB</td><td>超限 → CI 失败</td></tr><tr><td><code>bundle.browser.mjs</code></td><td>&lt; 25 MB</td><td>超限 → CI 失败</td></tr><tr><td>开发安装（pnpm install）</td><td>&lt; 600 MB 磁盘</td><td>仅报告，不阻断</td></tr><tr><td>前端首屏 chunk</td><td>&lt; 500 KB</td><td>超限 → CI 失败</td></tr></tbody></table>
 <hr>
 <h2 id="九-风险与回退">九、风险与回退<a class="anchor" href="#九-风险与回退" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>改动</th><th>风险</th><th>回退方式</th></tr></thead><tbody><tr><td>清理构建产物</td><td>零</td><td>重建即可</td></tr><tr><td>ink/react external</td><td>低</td><td>改回 internal</td></tr><tr><td>数据库懒加载</td><td>中（触及核心 I/O）</td><td>保持同步 require 作为 fallback</td></tr><tr><td>适配器懒加载</td><td>低</td><td>保持同步 require</td></tr><tr><td>chalk → picocolors</td><td>低（API 兼容）</td><td>保留 chalk 作为 fallback</td></tr><tr><td>winston → pino</td><td>中（日志格式变更）</td><td>双写过渡</td></tr><tr><td>moment → dayjs</td><td>低（API 80% 兼容）</td><td>保留 moment 作为 fallback</td></tr><tr><td>三档 bundle</td><td>中（分发流程变更）</td><td>保留全量 bundle 作为 fallback</td></tr></tbody></table>
 <hr>
 <h2 id="十-参考">十、参考<a class="anchor" href="#十-参考" aria-label="锚点">#</a></h2>
-<ul><li><code>scripts/ci/check-dependency-size.js</code> — 依赖体积预算 CI</li><li><code>scripts/ci/check-frontend-size.js</code> — 前端体积检查</li><li><code>packaging/npm/build/</code> — esbuild 打包脚本</li><li><code>services/backend/esbuild.config.js</code> — 后端 bundle 配置</li><li><code>.gitignore</code> — 已排除的构建产物和运行时数据</li></ul>
+<ul><li><code>core/scripts/ci/check-dependency-size.js</code> — 依赖体积预算 CI</li><li><code>core/scripts/ci/check-frontend-size.js</code> — 前端体积检查</li><li><code>packaging/npm/build/</code> — esbuild 打包脚本</li><li><code>services/backend/esbuild.config.js</code> — 后端 bundle 配置</li><li><code>.gitignore</code> — 已排除的构建产物和运行时数据</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/其它设计/[DESIGN-QUICK-REF] 设计模式速查卡.html"><div class="dir">← 上一篇</div><div class="ttl">设计模式速查卡</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/其它设计/[DESIGN-SIZE-002] khy-os 体积治理方案（实测基线版）.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-SIZE-002] khy-os 体积治理方案（实测基线版）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

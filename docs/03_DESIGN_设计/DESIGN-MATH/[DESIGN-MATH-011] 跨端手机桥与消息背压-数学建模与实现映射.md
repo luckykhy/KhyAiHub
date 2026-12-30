@@ -4,7 +4,7 @@
 
 > 本文档是**落地后的形式化规格**：讲「系统现在是什么数学对象、每个构件满足什么性质、哪条测试证明哪条性质、性质对应哪段代码」。不讲动机，不复述背景。
 >
-> 代码锚点以 `runtime/node/backend/` 为根（源码 `src/`）。本域测试落点**有三处**，本文按实际落点书写：
+> 代码锚点以 `core/runtime/node/backend/` 为根（源码 `src/`）。本域测试落点**有三处**，本文按实际落点书写：
 > `tests/`（jest 与 `node:test` 混居）、`src/services/crossPlatform/ws/*.test.js`、`src/services/domain/network/phone/*.test.js`（后两处是与源码同目录共置的 `node:test` 套件）。
 >
 > 统一目标 $J$ 沿用 [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1 的定义。
@@ -841,7 +841,7 @@ CB-SSP 的 $\Phi(s_T)=$「已验证则 0，否则未满足验收项数 × 大常
 
 ## 9. 零硬编码原则
 
-本域所有阈值 / 时间片 / 容量一律经 **env + 命名常量默认值**（真源集中在 `runtime/node/backend/src/constants/serviceDefaults.js`），且**默认值与旧行为逐点等价**：
+本域所有阈值 / 时间片 / 容量一律经 **env + 命名常量默认值**（真源集中在 `core/runtime/node/backend/src/constants/serviceDefaults.js`），且**默认值与旧行为逐点等价**：
 
 - 设备链端口与名额：`KHY_DEVICE_LINK_PORT`（8792）/ `KHY_DEVICE_LINK_ADMIN_PORT`（8793）/ `KHY_DEVICE_LINK_MAX_DEVICES`（8；显式 0 = 不限）；
 - ilink 轮询与心跳：`KHY_ILINK_GETUPDATES_TIMEOUT_MS`（35000）/ `KHY_ILINK_HEARTBEAT_MIN_INTERVAL_MS`（60000）/ `KHY_ILINK_HEARTBEAT_STALE_MS`（240000）/ `KHY_ILINK_SESSION_EXPIRED_PAUSE_MS`（3600000）；
@@ -862,7 +862,7 @@ CB-SSP 的 $\Phi(s_T)=$「已验证则 0，否则未满足验收项数 × 大常
 
 ## 附：测试即证明索引
 
-| 命题 | 测试文件（`runtime/node/backend/` 相对） | 关键断言 |
+| 命题 | 测试文件（`core/runtime/node/backend/` 相对） | 关键断言 |
 |---|---|---|
 | 011.2 优先级四档 | `tests/services/crossPlatform/crossPlatformHub.unit.test.js`（439 行） | `PRIORITY` 逐值 0/1/2/3（L85） |
 | 011.1 入队上报 | 同上 | `queuedMessages === 1`、`sendToDevice` 返回 false（L299） |

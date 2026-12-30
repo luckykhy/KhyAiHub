@@ -1,6 +1,6 @@
 <!-- 文档分类: DESIGN-LAY-009 | 阶段: 设计 | 原路径: 新建 -->
 <!-- IMPL-STATUS: active -->
-> **标记依据**：守卫已落地并跑通（`scripts/ci/check-ssot-data.js`），登记表 `docs/10_规范/registry/DATA-SSOT.json` 已建，首轮归并已完成。
+> **标记依据**：守卫已落地并跑通（`core/scripts/ci/check-ssot-data.js`），登记表 `docs/10_规范/registry/DATA-SSOT.json` 已建，首轮归并已完成。
 # [DESIGN-LAY-009] 数据单一真源与影子副本归并规范
 
 <!-- RULES-REGISTRY: LAYOUT-008 -->
@@ -11,7 +11,7 @@
 >
 > **触发**：用户 2026-10-30 目标——「khyos 中的所有数据必须遵循单一真源 SSOT 原则，做个守卫，归并数据源，避免矛盾」。
 >
-> **守卫**：`scripts/ci/check-ssot-data.js`（`npm run check:ssot-data`，S1 观察者档，恒 exit 0）+ 登记表 `docs/10_规范/registry/DATA-SSOT.json`。
+> **守卫**：`core/scripts/ci/check-ssot-data.js`（`npm run check:ssot-data`，S1 观察者档，恒 exit 0）+ 登记表 `docs/10_规范/registry/DATA-SSOT.json`。
 >
 > **谁该读**：要新增/修改任何「多处共用同一份数据」的人与 AI；以及每次想「顺手再写一份默认值」的人。
 
@@ -32,7 +32,7 @@
 
 ---
 
-## §1 四层判据（详见 `scripts/lib/ssotDataGuard.js`）
+## §1 四层判据（详见 `core/scripts/lib/ssotDataGuard.js`）
 
 ### §1.1 D1/D1b/D2/D3 字段级：同一事实有几处声明
 
@@ -109,7 +109,7 @@
   "mirrors": [ { "path": "…/backendDiscovery.mjs", "kind": "js-const", "pointer": "DEFAULT_BACKEND_PORT",
                  "reason": "前端独立包，不能 require 后端常量" } ],
   "detect":  { "identifiers": ["AI_BACKEND_DEFAULT_PORT", "KHY_DAEMON_PORT", …],
-               "paths": ["runtime/node/backend/", "delivery/"] }
+               "paths": ["core/runtime/node/backend/", "core/delivery/"] }
 }
 ```
 
@@ -154,7 +154,7 @@
 
 | 判据 | 命中 | 性质 |
 | --- | --- | --- |
-| `ssot-shadow-copy` | **11** | 全在 `runtime/node/backend/`（与真源**同一个包**，能 import 却各自写死）：10 处是 AI 后端端口 9090，1 处是手机桥接端口 8896 |
+| `ssot-shadow-copy` | **11** | 全在 `core/runtime/node/backend/`（与真源**同一个包**，能 import 却各自写死）：10 处是 AI 后端端口 9090，1 处是手机桥接端口 8896 |
 | `ssot-value-contradiction` | 1 | 误报（测试文件里的假端口 9876；排除规则的 `**/test/**` 未按路径段匹配所致，已修） |
 | `ssot-self-contradiction` | 1 | **真问题**：`meta.ruleCount` 96 vs 99（已由并行会话修正） |
 | `ssot-source-shadow-copy` | 0 | 全仓**无**登记表的逐字节副本 |
@@ -179,17 +179,17 @@
 | --- | --- | --- |
 | `src/services/daemonEntry.js` | 1 | `process.env.KHY_DAEMON_PORT \|\| AI_BACKEND_DEFAULT_PORT` |
 | `src/services/daemonManager.js` | 1 | 同上 |
-| `scripts/start-mgmt-server.js` | 1 | `\|\| AI_BACKEND_DEFAULT_PORT` |
-| `scripts/ai-manage-daemon.js` | 1 | `const DEFAULT_API_PORT = require(…).AI_BACKEND_DEFAULT_PORT` |
+| `core/scripts/start-mgmt-server.js` | 1 | `\|\| AI_BACKEND_DEFAULT_PORT` |
+| `core/scripts/ai-manage-daemon.js` | 1 | `const DEFAULT_API_PORT = require(…).AI_BACKEND_DEFAULT_PORT` |
 | `src/cli/handlers/mobile.js` | 5 | `\|\| AI_BACKEND_DEFAULT_PORT`；3 行示例改用模板串 |
 | `src/services/aiManagementServer.js` | 2 | `\|\| AI_BACKEND_DEFAULT_PORT` |
 | `src/cli/handlers/gatewayManageDaemon.js` | 3 | `_parsePort(…, AI_BACKEND_DEFAULT_PORT)`；帮助文本改用 `${AI_BACKEND_DEFAULT_PORT}` |
 | `src/cli/handlers/daemon.js` | 1 | 帮助文本改用 `${AI_BACKEND_DEFAULT_PORT}` |
 | `src/services/domain/network/amoo/amooBridgeConfig.js` | 1 | `BRIDGE_PORT: PHONE_BRIDGE_DEFAULT_PORT`（手机桥接端口 8896） |
 | `src/services/ollamaModelManager.js` | 2 | `url.port \|\| DEFAULT_OLLAMA_PORT` |
-| `scripts/domain/deploy/publish/bundleArtifacts.js` | 2 | 生成的 compose 文本里容器端口改用 `${BACKEND_PORT}` |
-| `delivery/extension/scripts/khy-diagnostics/model-type-providers.js` | 1 | 本地端点判定的端口片段改为从已解析的 SSOT 派生 |
-| `delivery/extension/tools/khy-markdown/khyos-md-bridge.js` | 1 | 具名化为 `OLLAMA_DEFAULT_PORT` 并登记为**授权镜像**（跨层不能 require 后端常量） |
+| `core/scripts/domain/deploy/publish/bundleArtifacts.js` | 2 | 生成的 compose 文本里容器端口改用 `${BACKEND_PORT}` |
+| `core/delivery/extension/scripts/khy-diagnostics/model-type-providers.js` | 1 | 本地端点判定的端口片段改为从已解析的 SSOT 派生 |
+| `core/delivery/extension/tools/khy-markdown/khyos-md-bridge.js` | 1 | 具名化为 `OLLAMA_DEFAULT_PORT` 并登记为**授权镜像**（跨层不能 require 后端常量） |
 
 真源侧同步改造：`serviceDefaults.js` 新增 `DEFAULT_OLLAMA_PORT = 11434`，
 `OLLAMA_HOST` 由它派生 —— 此前「端口」只以 URL 片段藏在 host 字符串里，
@@ -205,7 +205,7 @@
 > 改后两者都取 `AI_BACKEND_DEFAULT_PORT`，口径合一。这正是本篇要治的病，
 > 故属**有意的行为收敛**，不是顺手重构。
 
-回归证据：`runtime/node/backend` 的 `npm run test:node:src` **6941 测试全绿**；
+回归证据：`core/runtime/node/backend` 的 `npm run test:node:src` **6941 测试全绿**；
 受影响最直接的 jest 套件（`serviceDefaults` / `daemonManager.runtimePort` /
 `mobilePairingContract`）**3 套件 24 测试全绿**。
 
@@ -275,7 +275,7 @@ npm run check:ssot-data -- --strict # error 即 exit 1（升档前自测）
 npm run check:ssot-data -- --list=ssot-shadow-copy
 ```
 
-单测：`npm run test:one -- scripts/tests/ssotDataGuard.test.js`
+单测：`npm run test:one -- core/scripts/tests/ssotDataGuard.test.js`
 
 ---
 

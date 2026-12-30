@@ -39,7 +39,7 @@
 - `人工` —— 无机器信号可判，由评审按判断标准兜底（必须在 PR 或设计文档里留下判断依据）。
 
 > **执行器（2026-09-21 落地，S1 观察者档）**。规则 `PROCESS-010` 的登记已由 `gate=manual`
-> 升级为 `gate=pr`，执行器 `scripts/ci/check-copyright-readiness.js`，入口 `npm run check:copyright`。
+> 升级为 `gate=pr`，执行器 `core/scripts/ci/check-copyright-readiness.js`，入口 `npm run check:copyright`。
 > 它只做**可机器判**的那部分（7 项检查 + 材料生成器在位性 4 条 finding，后者判 `[DESIGN-IP-002]` 的
 > vendored 树与覆盖层），按 `PROCESS-006` 的 **S1 阶段**落地 ——
 > **恒 exit 0、只记录不阻断**：`error` 级 finding 按 `degradeForStage()` 降为 WARN，
@@ -279,8 +279,8 @@ evidence/
 | 递交件 | `evidence/06_申报材料/`（`递交核对表.md` 逐件状态） | 将随申请出去的东西，不与 `docs/` 混放 |
 
 > 生成工具链**已入仓**（2026-09-29 由 vendored 方式落地）：真源
-> `scripts/copyright/vendor/software-copyright-materials/`（上游 `Fokkyp/SoftwareCopyright-Skill@947d596`，
-> MIT，逐字不改）+ 本仓口径覆盖层 `scripts/copyright/repo-contract.md`，
+> `core/scripts/copyright/vendor/software-copyright-materials/`（上游 `Fokkyp/SoftwareCopyright-Skill@947d596`，
+> MIT，逐字不改）+ 本仓口径覆盖层 `core/scripts/copyright/repo-contract.md`，
 > 契约与借鉴判定见 `[DESIGN-IP-002]`。**入口是 AGENTS.md 规则 9，不是装进某一个智能体的插件目录**
 > —— 读 AGENTS.md 的任何智能体（Claude Code / Codex / Cursor / Kiro / ZCode）都必须按该契约生成材料。
 > 仓外 `D:/Portable/软著交付/Khy-OS/` 退化为**导出壳**（排版后的登记材料）；
@@ -330,7 +330,7 @@ evidence/
 [ ] 6. 提交信息说清目的并引用了文档编号吗？               （C-E3）
 [ ] 7. 混入第三方/vendor/生成代码了吗？                   （C-X3）
 [ ] 8. 软件名称与版本号在各处一致吗？                     （C-MAT2/C-MAT3）
-        → node scripts/ci/check-copyright-readiness.js   （0 error 才算过；它比对界面标题与 README）
+        → node core/scripts/ci/check-copyright-readiness.js   （0 error 才算过；它比对界面标题与 README）
 [ ] 9. 这次改动会让已就位的材料失效吗？                   （C-MAT1）
         → 改了界面标题/版本串/命令输出 → 相关截图重拍；改了模块增删 → 60 页选材复核
 ```

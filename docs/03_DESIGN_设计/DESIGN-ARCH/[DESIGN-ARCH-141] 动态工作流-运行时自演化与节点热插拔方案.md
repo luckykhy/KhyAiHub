@@ -269,8 +269,8 @@ khy hq next  →  按 type 选模板  →  生成一张图  →  入队 workflow
 - 规则 ID **只写在文档里**，**不建执行器、不改登记表**（避免 `check-wiring` 判「执行器不存在」）
 
 ### 步 2「迁移」
-1. 判定逻辑迁入 **`scripts/lib/workflowNodeParityGuard.js`**（纯叶子：零 IO、确定性、绝不抛、可单测）
-2. IO 层迁入 **`scripts/ci/check-workflow-node-parity.js`**
+1. 判定逻辑迁入 **`core/scripts/lib/workflowNodeParityGuard.js`**（纯叶子：零 IO、确定性、绝不抛、可单测）
+2. IO 层迁入 **`core/scripts/ci/check-workflow-node-parity.js`**
 3. `package.json` 加别名 `` `check:workflow-node-parity` ``（裸名，**不写 `npm run` 前缀**，避免 `dangling-task`）
 4. `docs/10_规范/registry/RULES-REGISTRY.json` 补条目：`domain` 十域封闭枚举内选 **`TOOLING`**；`gate:"commit"` + `severity:"advisory"`；`formerly` 写字符串 `"无"`；同步 `meta.ruleCount`
 5. 本文件第 3 行加 `<!-- RULES-REGISTRY: <新ID> -->`（**标记行语义 = 本文件是 ssot**）
@@ -303,9 +303,9 @@ node _产物/workflow-dynamic-probe.js --scenario=divergence
 **持久化守卫（步 2 落地，已纳入版本控制）**：
 
 ```bash
-node scripts/ci/check-workflow-node-parity.js                    # 全量
-node scripts/ci/check-workflow-node-parity.js --scenario=matrix   # 反例矩阵（5/5，含"应放行"对照）
-node scripts/ci/check-workflow-node-parity.js --verbose           # 附目录/执行器类型清单
+node core/scripts/ci/check-workflow-node-parity.js                    # 全量
+node core/scripts/ci/check-workflow-node-parity.js --scenario=matrix   # 反例矩阵（5/5，含"应放行"对照）
+node core/scripts/ci/check-workflow-node-parity.js --verbose           # 附目录/执行器类型清单
 node --test services/backend/tests/workflowExecutor.failClosed.test.js   # 行为测试（5 条）
 ```
 
@@ -318,7 +318,7 @@ node --test services/backend/tests/workflowExecutor.failClosed.test.js   # 行�
 | 应拦 | 图含未知类型节点 | 不得 `completed` | ✓ 实测 `completed`（**当前 fail-open，正是 F2 要修的**） |
 | 应拦 | 运行期注入节点 | 不得被执行 | ✓ 未执行（证明 G3） |
 
-> ⚠ 探针位于 `_产物/`（`.gitignore:214` 的 `/_产物/`）⇒ **新克隆的检出里没有它**。它是步 1 的临时证据，步 2 才迁入 `scripts/lib/` 纳入版本控制。
+> ⚠ 探针位于 `_产物/`（`.gitignore:214` 的 `/_产物/`）⇒ **新克隆的检出里没有它**。它是步 1 的临时证据，步 2 才迁入 `core/scripts/lib/` 纳入版本控制。
 
 ---
 
@@ -376,8 +376,8 @@ node --test services/backend/tests/workflowExecutor.failClosed.test.js   # 行�
 | 项 | 产物 | 验收 |
 |---|---|---|
 | 规则登记 | `TOOLING-011`（`domain: TOOLING`，`gate: commit` + `severity: advisory`） | `check:wiring` / `check:rules` / `check:gov-rules` 全绿 |
-| 判定叶子 | `scripts/lib/workflowNodeParityGuard.js`（纯叶子，零 IO、绝不抛） | 走盘层与原型**共用同一实现** |
-| 执行器 | `scripts/ci/check-workflow-node-parity.js` + 别名 `check:workflow-node-parity` | `rules:gate:commit` 里有 `action=start`（证明**真被执行**） |
+| 判定叶子 | `core/scripts/lib/workflowNodeParityGuard.js`（纯叶子，零 IO、绝不抛） | 走盘层与原型**共用同一实现** |
+| 执行器 | `core/scripts/ci/check-workflow-node-parity.js` + 别名 `check:workflow-node-parity` | `rules:gate:commit` 里有 `action=start`（证明**真被执行**） |
 | 阶段登记 | `FEATURE-OWNERSHIP.json` → `rollout.mechanisms[]`（`workflow-node-parity-guard`，S1） | `check:rollout-stage` 无漂移 |
 | 规则卡 | `docs/10_规范/规则卡/[TOOLING-011] 工作流节点类型接线一致.md` | `check:rules`（TOOLING-008 逐字节一致）通过 |
 | **F2 修复** | `workflowExecutor.js` 的 `default:` 由「标 skipped」改为 **`throw`** | 未知类型图现在**抛错**，不再报 completed |
@@ -420,10 +420,10 @@ D3（动态调度）与 D5（打通 hq）**未实现**（**D1 运行时自演化
 
 | 命令 | 结果 |
 |---|---|
-| `node scripts/ci/check-workflow-node-parity.js` | `Summary: 0 error(s), 0 warning(s).` |
-| `node scripts/ci/check-workflow-node-parity.js --scenario=matrix` | 矩阵 **5/5**（含「应放行」对照 + 升阶自检 S1=0 / S3=1） |
+| `node core/scripts/ci/check-workflow-node-parity.js` | `Summary: 0 error(s), 0 warning(s).` |
+| `node core/scripts/ci/check-workflow-node-parity.js --scenario=matrix` | 矩阵 **5/5**（含「应放行」对照 + 升阶自检 S1=0 / S3=1） |
 | `npm run test:workflow-node-parity` | `# pass 5 / # fail 0` |
-| `npm run rules:gate:commit` | `action=pass target=scripts/ci/check-workflow-node-parity.js … errors=0` |
+| `npm run rules:gate:commit` | `action=pass target=core/scripts/ci/check-workflow-node-parity.js … errors=0` |
 | `npm run check:wiring` | 93 个检查器全部接线（豁免 11 项），无死指针 |
 | `npm run check:rules` | 通过（途中一度红，见下） |
 | `npm run check:gov-rules` / `check:rollout-stage` | 全绿 |
@@ -433,7 +433,7 @@ D3（动态调度）与 D5（打通 hq）**未实现**（**D1 运行时自演化
 **⚠ 验收途中撞到的一处外部红牌（非本方案引入，已处置）**：
 `check:rules` 曾报 `TOOLING-008`「2 份产物与登记表不一致」—— `[DOCS-003]` 与 `[PROCESS-004]`
 两张规则卡陈旧。原因是**同日另一路改动修改了 `RULES-REGISTRY.json`（移除 `windsurf` 残留），
-却没有重跑规则卡生成器**。处置：`node scripts/docs/gen-rules-cards.js` → `check:rules` 转绿。
+却没有重跑规则卡生成器**。处置：`node core/scripts/docs/gen-rules-cards.js` → `check:rules` 转绿。
 
 **判据（可复用）**：**改登记表 = 必须重跑规则卡生成器**。卡片是产物、登记表是真源，
 两者的字节一致性由 `TOOLING-008` 兜底 —— 但**兜底只在被跑到时才生效**：

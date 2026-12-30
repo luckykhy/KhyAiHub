@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-075] opencode高含金量功能教学与khy-os差距补齐路线.md -->
 <title>[DESIGN-ARCH-067] opencode 高含金量功能教学与 khy-os 差距补齐路线 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -64,7 +65,7 @@
 <p><strong>验收</strong>:<code>khy --auto</code> 后常规工具不弹窗,<code>deny</code> 规则仍拦截;配置外部目录放行后,<code>read</code> 允许但 <code>edit</code> 仍按默认。</p>
 <hr>
 <h2 id="2-分阶段实施路线">2. 分阶段实施路线<a class="anchor" href="#2-分阶段实施路线" aria-label="锚点">#</a></h2>
-<blockquote><p>原则:每阶段一小步,先教学(讲清 opencode 机制与 khy-os 对应)、再设计(本文更新/细化)、再实现、再验收。<br>所有改动遵守 khy-os 工程规则(零硬编码 / 状态透明 / 活动超时 / 无滚动区),改动后跑<br><code>node scripts/check-agent-rules.js --changed</code> + 既有单测。</p></blockquote>
+<blockquote><p>原则:每阶段一小步,先教学(讲清 opencode 机制与 khy-os 对应)、再设计(本文更新/细化)、再实现、再验收。<br>所有改动遵守 khy-os 工程规则(零硬编码 / 状态透明 / 活动超时 / 无滚动区),改动后跑<br><code>node core/scripts/check-agent-rules.js --changed</code> + 既有单测。</p></blockquote>
 <table><thead><tr><th>阶段</th><th>内容</th><th>输出</th><th>验收</th></tr></thead><tbody><tr><td><strong>P0</strong></td><td>References 跨目录引用(差距 1.1)</td><td>配置 + 装配 + <code>@alias</code> 补全 + 权限边界 + Git 缓存</td><td>见 1.1 验收</td></tr><tr><td><strong>P1</strong></td><td>LSP 自动诊断反馈循环(差距 1.2)</td><td>lspManager + 诊断检查点 + 开关</td><td>见 1.2 验收</td></tr><tr><td><strong>P2</strong></td><td>Permissions auto 开关 + 外部目录边界(差距 1.3)</td><td>规则面 + CLI 开关 + deny 优先审计</td><td>见 1.3 验收</td></tr><tr><td><strong>P3</strong></td><td>已覆盖功能逐一对照教学 + 收尾</td><td>对照文档补记 + 索引更新</td><td>12 项全部有定稿对照</td></tr></tbody></table>
 <p>每阶段动工前,先在本文档对应小节更新「方案」为带文件:行的落地设计(沿 [DESIGN-ARCH-060] 接线铁律)。</p>
 <hr>
@@ -72,7 +73,7 @@
 <ul><li>系列对照:[DESIGN-ARCH-063] 对照《Claude Code 架构》、[DESIGN-ARCH-061] 更新包学习。</li><li>实现规范:[DESIGN-ARCH-060] khy 功能接线与编排总图(接线五件套)、[DESIGN-ARCH-017] 元工具系统。</li><li>治理上位规范:<code>docs/08_MGMT_项目管理/[MGMT-STD-001]</code>;维护者入口 <code>.ai/</code>。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-074] khyos 账号体系收口-用户名唯一键 alias 软冲突 密码必填 局域网登录.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-074] khy-os 账号体系收口 — 用户名为唯一键 + alias 软冲突 + 密码必填 + 局域网登录</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-076] 任务最小闭环-裁决接线与交付台账.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-072] 任务最小闭环-裁决接线与交付台账</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

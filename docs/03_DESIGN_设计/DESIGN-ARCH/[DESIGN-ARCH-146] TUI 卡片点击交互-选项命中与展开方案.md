@@ -422,7 +422,7 @@ h(PermissionsPrompt, { request, onResolve, cols: _overlayCols })   // ← 没有
 5. **两挂载点一致**：宽屏（`overlayNodes`）与 legacy 树**行为一致**。
 6. **`PermissionsPrompt` 下标正确**：L2（`orderOptions` 重排）下点第 1 行 ⇒ 得到**视觉第 1 行**的语义，
    **不是**原始顺序第 1 项。
-7. 既有 TUI 测试全绿：`node scripts/run-ink-tui-tests.js`（⚠ **不是** `npx jest`，后者路径已断；
+7. 既有 TUI 测试全绿：`node core/scripts/run-ink-tui-tests.js`（⚠ **不是** `npx jest`，后者路径已断；
    缺 `--experimental-vm-modules` 会**静默 skip 像绿**）。
 
 ---

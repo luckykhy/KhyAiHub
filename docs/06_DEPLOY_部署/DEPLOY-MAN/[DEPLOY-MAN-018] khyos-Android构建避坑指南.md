@@ -2,7 +2,7 @@
 
 > ⚠ **2026-09-17 起本指南覆盖范围变更**：随身 App 的默认构建入口已改为
 > Flutter 工程 `apps/khy-os-client-app/`，走 `npm run android:release`
-> （`scripts/release/build-android.ps1`，产签名 APK+AAB）。本指南描述的
+> （`core/scripts/release/build-android.ps1`，产签名 APK+AAB）。本指南描述的
 > Capacitor + `khy build android` 路线**不再针对仓库自带的应用**，仅适用于
 > 用 `KHY_ANDROID_PROJECT=<外部 Capacitor 工程>` 显式指定的外部工程——
 > 仓库里的 `apps/khy-mobile` Capacitor 壳已隔离（0 源码、源码已丢失，

@@ -5,16 +5,16 @@
 # ⚠️ 重要：为什么这里必须 COPY 源码（2026-09-18 实测确认）
 #
 # `pip install khy-os` 装出来的 wheel **只有** khy_platform（Python 启动器）
-# 与一个预打包的 `bundled/runtime/khy/bundle.mjs`，**不包含 runtime/node/backend
+# 与一个预打包的 `bundled/runtime/khy/bundle.mjs`，**不包含 core/runtime/node/backend
 # 源码树**。证据三处：
 #   - pyproject.toml: packages = ["khy_platform"]（wheel 只收该包）
 #   - platform/khy_platform/cli.py:2070 注释原文：
 #       "A standalone-bundle install (the pip wheel) genuinely has no backend
 #        directory: the runtime is one bundle.mjs with its dependencies already
 #        linked in."
-#   - MANIFEST.in 里的 recursive-include runtime/node/backend 只作用于 sdist，不作用于 wheel
+#   - MANIFEST.in 里的 recursive-include core/runtime/node/backend 只作用于 sdist，不作用于 wheel
 #
-# 因此若 CMD 指向 `node runtime/node/backend/...` 而不先 COPY 源码，容器启动即
+# 因此若 CMD 指向 `node core/runtime/node/backend/...` 而不先 COPY 源码，容器启动即
 # MODULE_NOT_FOUND。本镜像现在**源码模式**运行：COPY 仓库树 + 装后端依赖。
 #
 # Usage:
@@ -49,7 +49,7 @@
 #
 # 3) **加一条符号链接完整性断言。**
 #    旧 .dockerignore 的 `node_modules` 只匹配上下文根（Docker 的 `*` 不跨 `/`），
-#    于是 `COPY runtime/node/backend/` 会把宿主机那份 pnpm 符号链接农场搬进镜像，
+#    于是 `COPY core/runtime/node/backend/` 会把宿主机那份 pnpm 符号链接农场搬进镜像，
 #    **覆盖**下面刚 `--prod` 装好的依赖。CI 用干净 checkout、没有这个目录所以全绿；
 #    本机构建则镜像内容取决于开发机装了什么。.dockerignore 已改成 `**/node_modules`，
 #    这条断言是第二道闸。
@@ -136,24 +136,24 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 #      会逃逸到 pnpm 顶层 errorHandler，那里 process.exit(err.errno)；Linux 上
 #      errno = -2 ⇒ 构建报 "exit code: 254"（2026-09-23 实测复现）。
 COPY .npmrc ./
-COPY works/patches/ works/patches/
-# 根 preinstall 钩子（scripts/install/link-shared-dev.js）：pnpm 会在 install 时执行它，
+COPY core/works/patches/ core/works/patches/
+# 根 preinstall 钩子（core/scripts/install/link-shared-dev.js）：pnpm 会在 install 时执行它，
 # 容器里缺这个文件就是 MODULE_NOT_FOUND（脚本自己「永不抛」，但**找不到文件**是 node 层面的
 # 硬失败，它没机会兜底）。带上是纯保险：该脚本在非 dev checkout 下是 no-op。
-COPY scripts/install/link-shared-dev.js scripts/install/link-shared-dev.js
-# 3) runtime/node/backend/vendor/shared —— 它是 `pnpm-workspace.yaml` 里
-#    `overrides: khy-os-backend>@khy/shared: link:runtime/node/backend/vendor/shared`
+COPY core/scripts/install/link-shared-dev.js core/scripts/install/link-shared-dev.js
+# 3) core/runtime/node/backend/vendor/shared —— 它是 `pnpm-workspace.yaml` 里
+#    `overrides: khy-os-backend>@khy/shared: link:core/runtime/node/backend/vendor/shared`
 #    的 **link: 目标**，同理属于「锁文件口径的输入」。
 #
 # ⚠ 缺它**不会**让构建失败 —— 这是最坏的一类失败。2026-09-23 用 pnpm 10.18.0 实测：
 #    link: 目标不存在时 `pnpm install --prod --frozen-lockfile` **仍然 exit 0**，
 #    只是把 node_modules/@khy/shared 建成一条**指向空路径的绝对软链**
-#    （→ /app/runtime/node/backend/vendor/shared）。构建全绿，容器起来后
+#    （→ /app/core/runtime/node/backend/vendor/shared）。构建全绿，容器起来后
 #    require('@khy/shared/...') 才 MODULE_NOT_FOUND。
-#    而且随后 `COPY runtime/node/backend/` 的落点会变成一条软链，行为随 Docker 版本而异。
+#    而且随后 `COPY core/runtime/node/backend/` 的落点会变成一条软链，行为随 Docker 版本而异。
 # 先把真目录放进去：install 期目标就存在，落点也退化成普通的目录合并，确定性。
 # 该目录被 git 跟踪（89 个文件），preinstall 钩子见到真目录会主动跳过、不覆盖。
-COPY runtime/node/backend/vendor/shared runtime/node/backend/vendor/shared
+COPY core/runtime/node/backend/vendor/shared core/runtime/node/backend/vendor/shared
 # 必须把 **全部** workspace 成员的 package.json 都放进来：pnpm 的
 # --frozen-lockfile 会校验锁文件与整个 workspace 的一致性，缺一个成员就会
 # 报 ERR_PNPM_OUTDATED_LOCKFILE。
@@ -163,15 +163,15 @@ COPY runtime/node/backend/vendor/shared runtime/node/backend/vendor/shared
 #   那条 COPY 让 docker build 当场失败；且 pnpm-workspace.yaml 现在只有 **9** 个成员
 #   （不是当年注释里写的 10 个），那一行是 10 成员时代的残留，已删。
 # 新增/删除 workspace 成员时，这里的条数必须与 pnpm-workspace.yaml 逐条对齐。
-COPY runtime/node/backend/package.json runtime/node/backend/
-COPY runtime/node/ai-backend/package.json runtime/node/ai-backend/
-COPY runtime/substrate/platform/packages/shared/package.json runtime/substrate/platform/packages/shared/
-COPY runtime/substrate/platform/packages/ui-shared/package.json runtime/substrate/platform/packages/ui-shared/
-COPY runtime/substrate/platform/packages/plugin-sdk/package.json runtime/substrate/platform/packages/plugin-sdk/
-COPY delivery/extension/tools/khy-markdown/package.json delivery/extension/tools/khy-markdown/
-COPY delivery/channel/web/ai-frontend/package.json delivery/channel/web/ai-frontend/
-COPY delivery/channel/web/provider-hub/package.json delivery/channel/web/provider-hub/
-COPY delivery/channel/khyquant/frontend/package.json delivery/channel/khyquant/frontend/
+COPY core/runtime/node/backend/package.json core/runtime/node/backend/
+COPY core/runtime/node/ai-backend/package.json core/runtime/node/ai-backend/
+COPY core/runtime/substrate/platform/packages/shared/package.json core/runtime/substrate/platform/packages/shared/
+COPY core/runtime/substrate/platform/packages/ui-shared/package.json core/runtime/substrate/platform/packages/ui-shared/
+COPY core/runtime/substrate/platform/packages/plugin-sdk/package.json core/runtime/substrate/platform/packages/plugin-sdk/
+COPY core/delivery/extension/tools/khy-markdown/package.json core/delivery/extension/tools/khy-markdown/
+COPY web/ai-frontend/package.json web/ai-frontend/
+COPY web/provider-hub/package.json web/provider-hub/
+COPY core/delivery/channel/khyquant/frontend/package.json core/delivery/channel/khyquant/frontend/
 
 # --frozen-lockfile：锁文件与 package.json 不同步时**构建即失败**，
 # 而不是悄悄改锁文件。与 CI 的 install:core 保持同一纪律。
@@ -187,7 +187,7 @@ COPY delivery/channel/khyquant/frontend/package.json delivery/channel/khyquant/f
 # （.npmrc 会同时影响开发机与 CI）。
 #
 # ⚠ 不要顺手删 /usr/lib/node_modules/npm：容器内 `khy` 的按需自愈路径
-#    （runtime/substrate/platform/khy_platform/node_provisioner.py 装 node-llama-cpp）
+#    （core/runtime/substrate/platform/khy_platform/node_provisioner.py 装 node-llama-cpp）
 #    会 shell 出去调 npm。corepack/pnpm 同理保留。
 RUN pnpm install --prod --frozen-lockfile \
       --store-dir /tmp/pnpm-store \
@@ -204,11 +204,11 @@ RUN pnpm install --prod --frozen-lockfile \
 #   （khy_platform/node_provisioner.py 装 node-llama-cpp）会 shell 出去调 npm。
 
 # 源码放在依赖之后：改业务代码不必重装依赖（利用 layer cache）。
-COPY runtime/node/backend/ runtime/node/backend/
-COPY runtime/substrate/platform/packages/shared/ runtime/substrate/platform/packages/shared/
+COPY core/runtime/node/backend/ core/runtime/node/backend/
+COPY core/runtime/substrate/platform/packages/shared/ core/runtime/substrate/platform/packages/shared/
 
 # ── 符号链接完整性断言 ────────────────────────────────────────────────────────
-# 防的是 ④ 号缺陷：`COPY runtime/node/backend/` 把宿主机那份 pnpm 符号链接农场
+# 防的是 ④ 号缺陷：`COPY core/runtime/node/backend/` 把宿主机那份 pnpm 符号链接农场
 # 搬进镜像，覆盖上面刚 `--prod` 装好的依赖。CI 用干净 checkout、没有这个目录，
 # 所以永远绿；本机一旦漏了 .dockerignore 的 `**/node_modules` 就会在这里现形。
 #
@@ -222,7 +222,7 @@ COPY runtime/substrate/platform/packages/shared/ runtime/substrate/platform/pack
 #   「解析到 /app 之外」才是：它与平台无关（不假定 pnpm 用相对还是绝对链），
 #   也不受链形影响，且同时覆盖「目标缺失」与「指向宿主」两种坏情况。
 #   顺带查一个普通依赖 express：只查 @khy/shared 的话，宿主机农场里普通包的
-#   泄漏（`runtime/node/backend/node_modules/express`）会漏网。
+#   泄漏（`core/runtime/node/backend/node_modules/express`）会漏网。
 RUN set -e; \
     check() { \
       link="$1"; \
@@ -236,22 +236,25 @@ RUN set -e; \
       esac; \
     }; \
     check /app/node_modules/@khy/shared; \
-    check /app/runtime/node/backend/node_modules/@khy/shared; \
-    check /app/runtime/node/backend/node_modules/express; \
+    check /app/core/runtime/node/backend/node_modules/@khy/shared; \
+    check /app/core/runtime/node/backend/node_modules/express; \
     echo '[build] 符号链接完整性 OK（全部解析在 /app 内）'
 
-# 运行期目录需对 khy 用户可写（sqlite / logs / cache）。
-# data/ 是运行期数据目录（sqlite 等），刻意**不**在这里清空。
+# 运行期目录外置于源码树 /app 之外，并对 khy 用户（UID 1000）可写。
+# /home/khy/.khy 仅保留给老 KHY_HOME 兼容读；新真源是 APP_DATA_DIR / APP_CONFIG_DIR。
 # 首启管理员口令由 services/credentialGenerator.js 按机器指纹派生并落在数据家
 # （.khy/credentials/default-admin.json），**不再**由仓库里的文件提供 ——
 # 那个明文口令文件已从版本库退役（SEC-06）。
-RUN mkdir -p /home/khy/.khy /app/runtime/node/backend/logs /app/runtime/node/backend/data \
-    && chown -R khy:khy /app /home/khy/.khy
+RUN mkdir -p /home/khy/.khy /var/lib/khy-os /etc/khy-os \
+    && chown -R khy:khy /app /home/khy/.khy /var/lib/khy-os /etc/khy-os
 USER khy
-WORKDIR /app/runtime/node/backend
+WORKDIR /app/core/runtime/node/backend
 
 # ── Runtime defaults ──────────────────────────────────────────────────────────
 ENV KHY_HOME=/home/khy/.khy
+ENV APP_ENV=prod
+ENV APP_DATA_DIR=/var/lib/khy-os
+ENV APP_CONFIG_DIR=/etc/khy-os
 ENV PATH="/usr/local/bin:${PATH}"
 # 端口钉死为 3000，与 fly.staging.toml 的 http_service.internal_port 对齐。
 # docker-entrypoint.js 也会再设一次（双保险），此处显式声明便于阅读。

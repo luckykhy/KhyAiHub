@@ -48,9 +48,9 @@
 **实际是什么样**
 
 ```
-scripts/ruleguard/lib/registry.js:42
+core/scripts/ruleguard/lib/registry.js:42
   GATE_ORDER = { commit: 0, pr: 1, release: 2, manual: 3, advisory: 4 };
-scripts/ruleguard/lib/registry.js:66-70
+core/scripts/ruleguard/lib/registry.js:66-70
   function gateIncluded(ruleGate, mode) {
     const max = mode === 'pr' ? 1 : mode === 'commit' ? 0 : mode === 'release' ? 2 : -1;
     return GATE_ORDER[ruleGate] <= max;   // advisory(4) <= 2 恒为 false
@@ -79,7 +79,7 @@ OPS-002, OPS-003, FF-001, PROMPT-001, FE-004
 
 | 规则 | 一句话 | 后果 |
 |------|--------|------|
-| `LAYOUT-005` | 产物唯一根 `entries/<producer>` | 构建产物可以随意落在源码树 |
+| `LAYOUT-005` | 产物唯一根 `core/entries/<producer>` | 构建产物可以随意落在源码树 |
 | `LAYOUT-006` | 可发现性 | 新能力/新入口无人检查 |
 | `API-004` | 错误信封一致性 | API 错误格式漂移无人拦 |
 | `OPS-002/003` | 运维健康与告警 | 运维缺陷无机器判据 |
@@ -115,7 +115,7 @@ npm run rules:gate:commit 2>&1 | grep '模式 commit'
 
 **规范怎么说**
 
-`scripts/ruleguard/lib/coverage.js:24-28` 定义了三条阻断红线，第一条是：
+`core/scripts/ruleguard/lib/coverage.js:24-28` 定义了三条阻断红线，第一条是：
 
 ```js
 const BLOCKING_CODES = {
@@ -168,7 +168,7 @@ buildCoverage().unenforced === []      ← 空的！
 
 ```bash
 # 测前：应报 0 条红线（缺陷）
-node -e "const {buildCoverage}=require('./scripts/ruleguard/lib/coverage');
+node -e "const {buildCoverage}=require('./core/scripts/ruleguard/lib/coverage');
 const c=buildCoverage(process.cwd());
 console.log('redLines:', c.redLines.length, JSON.stringify(c.redLines))"
 
@@ -184,7 +184,7 @@ console.log('redLines:', c.redLines.length, JSON.stringify(c.redLines))"
 
 **规范怎么说**
 
-债务台账真源 `scripts/ci/debt-ledger.json` 的 `_rules` 自述：
+债务台账真源 `core/scripts/ci/debt-ledger.json` 的 `_rules` 自述：
 
 > **QUAL-1 基线必须是实测值，不是估值。** 发现不符时，第一步是把基线改成实测值（即使更宽松）—— 准确的棘轮能拦回归，错误的连恶化都拦不住。
 > **QUAL-3 每一类门禁指标都必须有一条台账条目，由守卫从守卫脚本源码解析后强制覆盖。**
@@ -215,7 +215,7 @@ console.log('redLines:', c.redLines.length, JSON.stringify(c.redLines))"
 复核实测（连跑 3 次）：unresolved-require = 0，三者一致
 ```
 
-根因：这 4 个 `require` 指向的 `services/backend/vendor/shared/` 与 `platform/packages/shared/` 是**由 `preinstall` 钩子（`scripts/install/link-shared-dev.js`）在安装期建立的软链/拷贝**。初稿跑守卫的窗口正落在**这两个目录被重建的瞬间**（目录 mtime 实测为当日 16:21/16:22，与会话同期），于是守卫看不到目标而报「路径不存在」。目录建好后即归零。
+根因：这 4 个 `require` 指向的 `services/backend/vendor/shared/` 与 `platform/packages/shared/` 是**由 `preinstall` 钩子（`core/scripts/install/link-shared-dev.js`）在安装期建立的软链/拷贝**。初稿跑守卫的窗口正落在**这两个目录被重建的瞬间**（目录 mtime 实测为当日 16:21/16:22，与会话同期），于是守卫看不到目标而报「路径不存在」。目录建好后即归零。
 
 ⚠ **这是环境瞬时态，不是代码缺陷**——已从缺陷清单剔除。但这次误判本身**有诊断价值**：它暴露了该守卫的结论**依赖于运行前的环境是否就绪**，在 CI（干净克隆 + 完整 `install`）与本地（增量、可能正在重建）上可能给出不同答案。
 
@@ -236,7 +236,7 @@ console.log('redLines:', c.redLines.length, JSON.stringify(c.redLines))"
 
 ```bash
 # 1. 复现不一致（应看到台账值 != 实测值）
-node -e "const l=require('./scripts/ci/debt-ledger.json');
+node -e "const l=require('./core/scripts/ci/debt-ledger.json');
 for(const id of ['layout.dangling-task','layout.cross-layer-require']){
   const e=l.entries.find(x=>x.id===id);
   console.log(id, '台账 measured =', e.measured, '| status =', e.status);
@@ -279,12 +279,12 @@ npm run check:layout --silent 2>&1 | grep '^counts:'
 **关键**：这不是「死代码」。我抽验了其中 5 个，全部存在且**其中 2 个真在拦人**：
 
 ```
-存在: scripts/ci/check-staged-secrets.js (148 行)
-存在: scripts/ci/check-commit-message.js (76 行)
+存在: core/scripts/ci/check-staged-secrets.js (148 行)
+存在: core/scripts/ci/check-commit-message.js (76 行)
 
-.githooks/pre-commit:68   # 3. 检查是否有敏感信息（真源：scripts/ci/check-staged-secrets.js）
-.githooks/pre-commit:74   if ! node "$ROOT/scripts/ci/check-staged-secrets.js"; then
-.githooks/pre-commit:120    node "$ROOT/scripts/ci/check-commit-message.js" "$COMMIT_MSG_FILE"
+.githooks/pre-commit:68   # 3. 检查是否有敏感信息（真源：core/scripts/ci/check-staged-secrets.js）
+.githooks/pre-commit:74   if ! node "$ROOT/core/scripts/ci/check-staged-secrets.js"; then
+.githooks/pre-commit:120    node "$ROOT/core/scripts/ci/check-commit-message.js" "$COMMIT_MSG_FILE"
 ```
 
 **`check-staged-secrets.js` 是防密钥泄漏的门，真实挂在 pre-commit 上，但规则登记表里没有它对应的规则。**
@@ -345,7 +345,7 @@ function coverageCode(coverage) {
 npm run rules:coverage --silent 2>&1 | grep -A2 "未被任何规则登记"
 # 2. 修后：未登记数应显著下降，且剩下的都有白名单理由
 # 3. 台账必须收录这两个指标
-node -e "const l=require('./scripts/ci/debt-ledger.json');
+node -e "const l=require('./core/scripts/ci/debt-ledger.json');
 console.log(l.entries.filter(e=>e.id.startsWith('coverage.')).map(e=>e.id))"
 ```
 
@@ -362,7 +362,7 @@ console.log(l.entries.filter(e=>e.id.startsWith('coverage.')).map(e=>e.id))"
 `npm run check:json-schemas` 的输出里有一行**自我举报**：
 
 ```
-[json-schema] 注意：COMMS-002 登记的 paths 是 scripts/ci/json-schemas/** 与
+[json-schema] 注意：COMMS-002 登记的 paths 是 core/scripts/ci/json-schemas/** 与
 services/backend/src/contracts/**，与本执行器实际扫描范围不一致，属待修缺陷。
 ```
 
@@ -481,7 +481,7 @@ docs/19_资产/site/00_INDEX_site-总目录.md     ← 真缺
 | 发现 | 性质 | 建议 |
 |------|------|------|
 | 根目录 3 个事故残留：`0)`、`nul`、`x[1].toUpperCase()+'` | `check:layout` 已报 error（存量） | 直接删；并查生成它们的脚本（`x[1].toUpperCase()` 是典型的 JS 模板串展开事故） |
-| `gui-test-screenshots/` 是未登记顶层目录 | `check:layout` 报 error | 登记进 `[DESIGN-LAY-005]` 或迁入 `entries/` |
+| `gui-test-screenshots/` 是未登记顶层目录 | `check:layout` 报 error | 登记进 `[DESIGN-LAY-005]` 或迁入 `core/entries/` |
 | `docs/tui-interaction-optimize/` 缺 `00_INDEX_*` | `check:layout` 报 error | 补索引 |
 | `check:agent-feedback` 报 120 条 warning 但全部不阻断（S1 观察期） | 符合 `PROCESS-006` S1 设计 | 正常；但 120 条样本已远超 S1 门槛（≥200 才毕业），应着手 S2 评估 |
 | `check:proposal-index` 报「提交 `e86bbf6` 同时触及标记/删除/调用方三类改动（1725 个调用方文件）」 | 违反 `SOURCING-001` B-L2 「每步独立可回滚」 | 该提交已落地，建议在后续拆分类似改动 |

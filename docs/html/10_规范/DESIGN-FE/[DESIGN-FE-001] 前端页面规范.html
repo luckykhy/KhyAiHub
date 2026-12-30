@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-FE-001] 前端页面规范.md -->
 <title>[DESIGN-FE-001] 网页端设计规范（实测对齐版） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -130,14 +131,14 @@ html.dark    → 深色主题：同一组 token 整体重指
 <ul><li><strong>断点</strong>（与现状样式一致）：<code>&lt;640px</code> 手机、<code>640–1023px</code> 平板、<code>≥1024px</code> 桌面。khyquant 的布局间距用 <code>clamp()</code> 流式值（<code>--content-padding: clamp(12px, 2vw, 32px)</code>，见 <code>theme.css</code>），新页面优先沿用这个模式而非堆媒体查询。</li><li><strong>khyquant 移动端三件套</strong>：<code>src/styles/mobile.css</code>（组件级移动适配）、<code>responsive.css</code>（布局断点）、<code>mobile-scroll.css</code>（滚动行为）。改移动端样式先定位进对应文件，不要在组件里新开第四处。</li><li><strong>移动端交互变体</strong>：造 <code>Mobile*</code> 组件（§5.2），触控目标 ≥44px，输入框字号 ≥16px 防 iOS 自动缩放。</li><li><strong>Capacitor 打包</strong>：<code>mobile:sync</code> / <code>mobile:apk:debug</code> 等入口在 <code>software/khyquant/frontend/package.json</code>；PWA 更新提示统一用 <code>PwaUpdatePrompt.vue</code>，离线提示用 <code>OfflineIndicator.vue</code>。</li></ul>
 <hr>
 <h2 id="9-性能">9. 性能<a class="anchor" href="#9-性能" aria-label="锚点">#</a></h2>
-<ul><li><strong>代码分割</strong>：路由级懒加载是默认（<code>component: () =&gt; import(...)</code>）；重组件（Vue Flow 编辑器、xterm 终端、K 线图）必须 <code>defineAsyncComponent</code> 或独立 chunk。</li><li><strong>体积门禁</strong>：<code>npm run check:frontend-size</code>（<code>scripts/ci/check-frontend-size.js</code> + <code>frontend-size-baseline.json</code>）——与仓库其他基线同一套路，<strong>只降不升</strong>。</li><li><strong>预取</strong>：路由级预取走 <code>useRoutePrefetch.js</code> composable，不在组件里手写 <code>import()</code> 预取。</li><li><strong>图片</strong>：懒加载 <code>loading=&quot;lazy&quot;</code> + <code>decoding=&quot;async&quot;</code>；图标优先 SVG/图标库，不引位图图标包。</li></ul>
+<ul><li><strong>代码分割</strong>：路由级懒加载是默认（<code>component: () =&gt; import(...)</code>）；重组件（Vue Flow 编辑器、xterm 终端、K 线图）必须 <code>defineAsyncComponent</code> 或独立 chunk。</li><li><strong>体积门禁</strong>：<code>npm run check:frontend-size</code>（<code>core/scripts/ci/check-frontend-size.js</code> + <code>frontend-size-baseline.json</code>）——与仓库其他基线同一套路，<strong>只降不升</strong>。</li><li><strong>预取</strong>：路由级预取走 <code>useRoutePrefetch.js</code> composable，不在组件里手写 <code>import()</code> 预取。</li><li><strong>图片</strong>：懒加载 <code>loading=&quot;lazy&quot;</code> + <code>decoding=&quot;async&quot;</code>；图标优先 SVG/图标库，不引位图图标包。</li></ul>
 <hr>
 <h2 id="10-可访问性">10. 可访问性<a class="anchor" href="#10-可访问性" aria-label="锚点">#</a></h2>
 <p>真源是 <code>[DESIGN-A11Y-001]</code>。网页端最低执行线（并入 §13 验收清单）：</p>
 <ol><li>交互元素键盘可达，focus 态可见（EP 默认可靠，自定义组件必须补 <code>:focus-visible</code> 样式）；</li><li>状态变化区（toast、进度）有 <code>aria-live</code>；加载区有 <code>aria-busy</code>；</li><li>文本对比度满足 WCAG AA（正文 ≥4.5:1），双主题各自达标——暗色下 <code>--khy-text-muted</code> 对 <code>--khy-bg-main</code> 是已知临界项，自查时重点看；</li><li>尊重 <code>prefers-reduced-motion</code>：骨架屏 shimmer、浮动球动画在该偏好下停用。</li></ol>
 <hr>
 <h2 id="11-质量门与工具链-全部真实存在">11. 质量门与工具链（全部真实存在）<a class="anchor" href="#11-质量门与工具链-全部真实存在" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>命令</th><th>作用</th><th>何时跑</th></tr></thead><tbody><tr><td><code>npm run check:frontend-size</code></td><td>前端体积基线门禁（只降不升）</td><td>构建相关 PR</td></tr><tr><td><code>npm run frontend:fix-colors</code> / <code>:apply</code></td><td>硬编码 hex → CSS 变量 扫描/修复</td><td>含样式改动时</td></tr><tr><td><code>npm run frontend:fix-var</code> / <code>:apply</code></td><td>CSS 变量声明问题修复</td><td>含样式改动时</td></tr><tr><td><code>npm run frontend:cleanup-console</code></td><td>前端 console 调试残留清理</td><td>提交前</td></tr><tr><td><code>npm run test:frontend</code></td><td>ai-frontend 的 vitest</td><td>提交前</td></tr><tr><td><code>node scripts/ci/check-agent-rules.js --changed</code></td><td>全仓红线（硬编码端点/含糊状态/硬超时等）</td><td>提交前</td></tr><tr><td><code>npm run lint</code>（各前端目录内）</td><td>eslint（ai-frontend 走 <code>scripts/lint.mjs</code>，门禁覆盖 <code>.vue</code>，error 硬 0、warning 预算只减不增）</td><td>提交前</td></tr></tbody></table>
+<table><thead><tr><th>命令</th><th>作用</th><th>何时跑</th></tr></thead><tbody><tr><td><code>npm run check:frontend-size</code></td><td>前端体积基线门禁（只降不升）</td><td>构建相关 PR</td></tr><tr><td><code>npm run frontend:fix-colors</code> / <code>:apply</code></td><td>硬编码 hex → CSS 变量 扫描/修复</td><td>含样式改动时</td></tr><tr><td><code>npm run frontend:fix-var</code> / <code>:apply</code></td><td>CSS 变量声明问题修复</td><td>含样式改动时</td></tr><tr><td><code>npm run frontend:cleanup-console</code></td><td>前端 console 调试残留清理</td><td>提交前</td></tr><tr><td><code>npm run test:frontend</code></td><td>ai-frontend 的 vitest</td><td>提交前</td></tr><tr><td><code>node core/scripts/ci/check-agent-rules.js --changed</code></td><td>全仓红线（硬编码端点/含糊状态/硬超时等）</td><td>提交前</td></tr><tr><td><code>npm run lint</code>（各前端目录内）</td><td>eslint（ai-frontend 走 <code>core/scripts/lint.mjs</code>，门禁覆盖 <code>.vue</code>，error 硬 0、warning 预算只减不增）</td><td>提交前</td></tr></tbody></table>
 <p><strong>测试约定</strong>：本仓库前端测试的特色是 <strong>wiring test</strong>（<code>*.wiring.test.js</code>，如 <code>nav.wiring.test.js</code>、<code>useProjects.wiring.test.js</code>）——验证「声明的数据/路由/调用」与「真实接线」一致，而非测渲染像素。新增导航项、新增 API 模块时，同步补对应 wiring test。</p>
 <hr>
 <h2 id="12-已知缺口登记表-只降不升">12. 已知缺口登记表（只降不升）<a class="anchor" href="#12-已知缺口登记表-只降不升" aria-label="锚点">#</a></h2>
@@ -153,7 +154,7 @@ html.dark    → 深色主题：同一组 token 整体重指
 <p><em>本规范由 khy-os 前端方向维护；与代码冲突时以代码为准并登记 §12 缺口。</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-DOC/00_INDEX_DESIGN-DOC-总目录.html"><div class="dir">← 上一篇</div><div class="ttl">DESIGN-DOC</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-FE/[DESIGN-FE-002] 前端组件库规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-FE-002] 前端组件库规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

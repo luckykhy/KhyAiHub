@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-131] 报错一键交修闭环方案.md -->
 <title>[DESIGN-ARCH-131] 报错一键交修闭环方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -44,9 +45,9 @@ msg.<span class="hljs-property">content</span> = <span class="hljs-string">&#x27
 <span class="hljs-keyword">await</span> <span class="hljs-title function_">runAssistantTurn</span>(text, msg, attachmentIds);</code></pre>
 <p>⇒ <strong>重试 = 空手再试一次，错误信息本身不进上下文。</strong> 这正是本方案要补的空白。</p>
 <h3 id="1-2-已有的另一半-三模态契约在了-但没有生产者">1.2 已有的另一半：三模态契约在了，但没有生产者<a class="anchor" href="#1-2-已有的另一半-三模态契约在了-但没有生产者" aria-label="锚点">#</a></h3>
-<p><code>scripts/ci/check-agent-feedback.js</code>（629 行）实现了完整契约：<code>detectMode()</code> 纯函数（<code>:122</code>）、<br><code>EVIDENCE</code> 存证清单（<code>:162</code>）、<code>auditFiveQuestions()</code> 反形式主义（<code>:185</code>）、<br><code>docsBackedTokens()</code> 文档背书写护（<code>:245</code>）、<code>customerSpeech()</code> 客户回话文案（<code>:293</code>）。</p>
+<p><code>core/scripts/ci/check-agent-feedback.js</code>（629 行）实现了完整契约：<code>detectMode()</code> 纯函数（<code>:122</code>）、<br><code>EVIDENCE</code> 存证清单（<code>:162</code>）、<code>auditFiveQuestions()</code> 反形式主义（<code>:185</code>）、<br><code>docsBackedTokens()</code> 文档背书写护（<code>:245</code>）、<code>customerSpeech()</code> 客户回话文案（<code>:293</code>）。</p>
 <p>登记状态（现查真源）：</p>
-<table><thead><tr><th>规则</th><th>优先级</th><th>gate</th><th>severity</th><th>执行器</th></tr></thead><tbody><tr><td><code>RUNTIME-007</code> 修复先复现</td><td>P1</td><td>commit</td><td><strong>advisory</strong></td><td><code>scripts/ci/check-agent-feedback.js</code></td></tr><tr><td><code>RUNTIME-008</code> 新增先提问</td><td>P2</td><td>commit</td><td>advisory</td><td>同上</td></tr><tr><td><code>RUNTIME-009</code> 删除先报部位</td><td>P1</td><td>commit</td><td>advisory</td><td>同上</td></tr></tbody></table>
+<table><thead><tr><th>规则</th><th>优先级</th><th>gate</th><th>severity</th><th>执行器</th></tr></thead><tbody><tr><td><code>RUNTIME-007</code> 修复先复现</td><td>P1</td><td>commit</td><td><strong>advisory</strong></td><td><code>core/scripts/ci/check-agent-feedback.js</code></td></tr><tr><td><code>RUNTIME-008</code> 新增先提问</td><td>P2</td><td>commit</td><td>advisory</td><td>同上</td></tr><tr><td><code>RUNTIME-009</code> 删除先报部位</td><td>P1</td><td>commit</td><td>advisory</td><td>同上</td></tr></tbody></table>
 <p>⇒ 三条都处于 <strong>S1 观察期</strong>（<code>gate:commit</code> + <code>severity:advisory</code>，符合 <code>[DESIGN-ARCH-111]</code> 的<br>「只记录不拦截」正确表达）。</p>
 <h3 id="1-3-最关键的一条实证-存证目录-零生产写入">1.3 ★ 最关键的一条实证：存证目录「零生产写入」<a class="anchor" href="#1-3-最关键的一条实证-存证目录-零生产写入" aria-label="锚点">#</a></h3>
 <p>契约要求把证据留在 <code>.khy/feedback/&lt;task-id&gt;/</code>：</p>
@@ -61,7 +62,7 @@ msg.<span class="hljs-property">content</span> = <span class="hljs-string">&#x27
 <p>但 §5.8 四问核验的结果是：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># ① 字段在真源吗 → 在（EVIDENCE 常量）</span>
 <span class="hljs-comment"># ② 写入函数在吗 → 只有 checker 内部自测才写（:435 fs.writeFileSync，在 scenario 分支内）</span>
-git grep -n <span class="hljs-string">&quot;khy/feedback\|evidenceDir&quot;</span> -- <span class="hljs-string">&#x27;services/**&#x27;</span> <span class="hljs-string">&#x27;scripts/**&#x27;</span> | grep -v <span class="hljs-string">&quot;/tests/&quot;</span>
+git grep -n <span class="hljs-string">&quot;khy/feedback\|evidenceDir&quot;</span> -- <span class="hljs-string">&#x27;services/**&#x27;</span> <span class="hljs-string">&#x27;core/scripts/**&#x27;</span> | grep -v <span class="hljs-string">&quot;/tests/&quot;</span>
 <span class="hljs-comment"># → 生产侧命中 0 处 createEvidence/writeEvidence；checker 侧全部是 readEvidence()</span></code></pre>
 <table><thead><tr><th>证据</th><th>结论</th></tr></thead><tbody><tr><td><code>readEvidence(dir, file)</code>（<code>:173</code>）</td><td>✓ 只读</td></tr><tr><td><code>fs.writeFileSync</code>（<code>:435</code>）</td><td>⚠ 仅在 <code>--scenario=</code> 自测分支内</td></tr><tr><td>生产调用点（服务/CLI/routes 调它写存证）</td><td>✗ <strong>0 处</strong></td></tr></tbody></table>
 <p>⇒ <strong>契约把「写存证」的责任完全留给 AI 的自觉，没有任何机器通道帮它落盘。</strong><br>结果是：<code>fix-without-repro</code> 这条 error 判据在真实运行时<strong>永远命不中</strong>——因为没人写，也没人查。<br>（这正是 <code>[DESIGN-ARCH-113]</code> 自己都点出的「存证靠自觉」的漏洞。）</p>
@@ -253,7 +254,7 @@ git grep -n <span class="hljs-string">&quot;khy/feedback\|evidenceDir&quot;</spa
 <pre><code class="language-text">┌────────────────────────────────────────────────────┐
 │ ✓ 已修复  E04 工具执行崩溃                          │
 │                                                     │
-│ 复现命令    node scripts/ci/check-agent-feedback.js │
+│ 复现命令    node core/scripts/ci/check-agent-feedback.js │
 │                                                     │
 │ 改前        Error: Cannot find module &#x27;...&#x27;         │
 │ 改后        Summary: 0 error(s), 0 warning(s).      │
@@ -286,7 +287,7 @@ git grep -n <span class="hljs-string">&quot;PrePrompt&quot;</span> -- <span clas
 git grep -n <span class="hljs-string">&quot;structuredErrorEvent&quot;</span> -- <span class="hljs-string">&#x27;apps/ai-frontend/src/views/aiChatEventUtils.js&#x27;</span>
 
 <span class="hljs-comment"># 1) ★ 存证零生产写入的复核（本方案的核心立论）</span>
-git grep -n <span class="hljs-string">&quot;khy/feedback\|evidenceDir&quot;</span> -- <span class="hljs-string">&#x27;services/**&#x27;</span> <span class="hljs-string">&#x27;scripts/**&#x27;</span> | grep -v <span class="hljs-string">&quot;/tests/&quot;</span>
+git grep -n <span class="hljs-string">&quot;khy/feedback\|evidenceDir&quot;</span> -- <span class="hljs-string">&#x27;services/**&#x27;</span> <span class="hljs-string">&#x27;core/scripts/**&#x27;</span> | grep -v <span class="hljs-string">&quot;/tests/&quot;</span>
 
 <span class="hljs-comment"># 2) 端侧结构化能力缺口</span>
 git grep -n <span class="hljs-string">&quot;errorCode\|error_code\|E0[1-8]&quot;</span> -- <span class="hljs-string">&#x27;services/backend/src/cli/tui/**&#x27;</span> | grep -v <span class="hljs-string">&quot;.html&quot;</span>
@@ -295,15 +296,15 @@ git grep -n <span class="hljs-string">&quot;errorCode\|error_code\|E0[1-8]&quot;
 node -e <span class="hljs-string">&quot;const j=require(&#x27;./docs/10_规范/registry/RULES-REGISTRY.json&#x27;);for(const r of j.rules){if(/^RUNTIME-00[789]\$/.test(r.id))console.log(r.id,r.gate,r.severity,(r.exec||{}).script)}&quot;</span>
 
 <span class="hljs-comment"># 4) 契约自测（既有入口，确认判据可用）</span>
-node scripts/ci/check-agent-feedback.js --scenario=fix-no-repro
-node scripts/ci/check-agent-feedback.js --scenario=fix-with-repro</code></pre>
+node core/scripts/ci/check-agent-feedback.js --scenario=fix-no-repro
+node core/scripts/ci/check-agent-feedback.js --scenario=fix-with-repro</code></pre>
 <h3 id="交付前自检">交付前自检<a class="anchor" href="#交付前自检" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">node scripts/docs/build_docs_site.js     <span class="hljs-comment"># 生成 .html 孪生件（非零副作用，见 §12）</span>
-node scripts/docs/verify_docs_site.js    <span class="hljs-comment"># 期望「全部通过」</span>
-node scripts/ci/check-repo-layout.js     <span class="hljs-comment"># 逐条确认没点到自己</span></code></pre>
+<pre><code class="language-bash">node core/scripts/docs/build_docs_site.js     <span class="hljs-comment"># 生成 .html 孪生件（非零副作用，见 §12）</span>
+node core/scripts/docs/verify_docs_site.js    <span class="hljs-comment"># 期望「全部通过」</span>
+node core/scripts/ci/check-repo-layout.js     <span class="hljs-comment"># 逐条确认没点到自己</span></code></pre>
 <hr>
 <h2 id="12-交付说明-必须向用户点明">12. 交付说明（必须向用户点明）<a class="anchor" href="#12-交付说明-必须向用户点明" aria-label="锚点">#</a></h2>
-<ol><li><strong>本文档为设计提案，未落地任何代码。</strong> §7 的三步是待执行计划。</li><li><code>node scripts/docs/build_docs_site.js</code> <strong>不是零副作用</strong>：它会重写全站陈旧 <code>.html</code> 孪生件</li></ol>
+<ol><li><strong>本文档为设计提案，未落地任何代码。</strong> §7 的三步是待执行计划。</li><li><code>node core/scripts/docs/build_docs_site.js</code> <strong>不是零副作用</strong>：它会重写全站陈旧 <code>.html</code> 孪生件</li></ol>
 <p>（历史实测 232 个），属预期且有益的修复（顺手修好指向已改名资产的断链）。</p>
 <ol><li><strong>本方案不新建注入通道</strong>：<code>additionalContext</code> 已是 <code>PrePrompt</code> 的既有白名单字段</li></ol>
 <p>（<code>hookRunner.js:31</code>），本方案只<strong>消费</strong>这个既有通道。</p>
@@ -313,7 +314,7 @@ node scripts/ci/check-repo-layout.js     <span class="hljs-comment"># 逐条确�
 <table><thead><tr><th>按钮</th><th>一句话</th></tr></thead><tbody><tr><td>重试</td><td><strong>空手再试一次</strong>（错误不进上下文）</td></tr><tr><td>交给 AI 修</td><td><strong>带着体温单去看病</strong>（证据进上下文 + 契约约束 + 前后对比自证）</td></tr><tr><td>技术详情 / 追溯</td><td><strong>调病历</strong>（分阶段时间线，只读不改）</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-130] 任务叙事-热奈特话语层.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-130] 任务叙事-热奈特话语层</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-132] TUI选区锚点漂移修复方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-132] TUI 选区锚点漂移修复方案（内容指纹重定位）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

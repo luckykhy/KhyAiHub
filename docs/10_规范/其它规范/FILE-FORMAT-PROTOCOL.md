@@ -84,7 +84,7 @@ RCPT-<hash>.json                  — 审计回执（时间戳或内容哈希后
    **禁止由缓存回写 transcript**。各文件落点档位（T 档）以
    `docs/10_规范/registry/DATA-LOCATIONS.json` 为准
 
-**JSON Schema 注册表（`scripts/ci/json-schemas/`）：**
+**JSON Schema 注册表（`core/scripts/ci/json-schemas/`）：**
 
 | Schema 文件 | 管控对象 |
 |-------------|----------|
@@ -93,7 +93,7 @@ RCPT-<hash>.json                  — 审计回执（时间戳或内容哈希后
 | `integrity-manifest.schema.json` | `.khy/integrity_manifest.json` |
 | `runtime-config.schema.json` | `.khy/*.json`（通用运行时配置） |
 
-> 新 JSON 格式上线前**必须**在 `scripts/ci/json-schemas/` 注册 schema，并由 `release-gate.js` 校验。
+> 新 JSON 格式上线前**必须**在 `core/scripts/ci/json-schemas/` 注册 schema，并由 `release-gate.js` 校验。
 
 ---
 
@@ -114,8 +114,8 @@ RCPT-<hash>.json                  — 审计回执（时间戳或内容哈希后
 | **审计日志** | `.khy/audit/` | `sess_*.jsonl`, `trace-events.jsonl` |
 | **会话轨迹** | `.khy/sessions/`, `khy-Trajectory/` | `*.jsonl` |
 | **安装账本** | `.khy/` | `.install-ledger.jsonl` |
-| **A/B 测试数据** | `scripts/ab-traces/` | `*.jsonl` |
-| **变更溯源** | `scripts/` | 各类 trace 文件 |
+| **A/B 测试数据** | `core/scripts/ab-traces/` | `*.jsonl` |
+| **变更溯源** | `core/scripts/` | 各类 trace 文件 |
 
 **命名约定：**
 
@@ -355,7 +355,7 @@ khy-os/
 │   ├── *.db                    #  SQLite 持久化
 │   └── cognitive_snapshots/    #  JSON（快照）
 ├── docs/                       # Markdown (.md) + 渲染 HTML
-├── scripts/                    # JavaScript (.js) + Shell (.sh) + Python (.py) + JSONL
+├── core/scripts/                    # JavaScript (.js) + Shell (.sh) + Python (.py) + JSONL
 ├── services/
 │   ├── backend/                # JS + JSON + .env + SQL + PY + Dockerfile
 │   └── ai-backend/             # JS + JSON + Dockerfile
@@ -422,10 +422,10 @@ khy-os/
 | 文档 | 关系 |
 |------|------|
 | [`COMMUNICATION-PROTOCOL.md`](./COMMUNICATION-PROTOCOL.md)（规划中，尚未创建） | 互补：本文件定义「存什么」，该文件定义「怎么传」。HTTP/WebSocket/IPC/SSE 等通信信封格式请参见该文件。 |
-| `scripts/ci/json-schemas/*.schema.json` | 实现：`.khy/` 下 JSON 文件的 JSON Schema 校验定义 |
-| `scripts/ci/validate-json-schemas.js` | 实现：Schema 校验执行器 |
-| `scripts/ci/validate-protocol-contracts.js` | 实现：通信协议契约校验执行器 |
-| `scripts/release/lib/releaseGateStages.js` | 集成：两个校验均已加入发布门禁 |
+| `core/scripts/ci/json-schemas/*.schema.json` | 实现：`.khy/` 下 JSON 文件的 JSON Schema 校验定义 |
+| `core/scripts/ci/validate-json-schemas.js` | 实现：Schema 校验执行器 |
+| `core/scripts/ci/validate-protocol-contracts.js` | 实现：通信协议契约校验执行器 |
+| `core/scripts/release/lib/releaseGateStages.js` | 集成：两个校验均已加入发布门禁 |
 
 ---
 

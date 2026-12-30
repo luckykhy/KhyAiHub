@@ -10,7 +10,7 @@
 >
 > **触发**：用户 2026-09-28 目标——「khyos 的项目目录太混乱，需要重新设计，体现逻辑和物理层级关系」。经实测确认：逻辑层级设计**已存在且全绿**（`check:layout` 的 `layer-registry`/`root-whitelist` 0 违规），乱源是**执行漂移**，故本篇为执行文档而非再设计。
 >
-> **守卫**：本篇无新守卫（不新增拦截型机制，不走 `PROCESS-008` 登记）。所有检查复用既有执行器：`check:layout`、`check:data-layout`（S1 观察者档）、`check:build-root`、`scripts/maintenance/organize.py`。
+> **守卫**：本篇无新守卫（不新增拦截型机制，不走 `PROCESS-008` 登记）。所有检查复用既有执行器：`check:layout`、`check:data-layout`（S1 观察者档）、`check:build-root`、`core/scripts/maintenance/organize.py`。
 >
 > **谁该读**：准备动手搬任何东西的人或 AI。**动手前先读 §4 不变量。**
 
@@ -65,20 +65,20 @@
 
 ---
 
-## §3 裁决二：根级启动器 6 件——**留在根，不并入 `entries/`**
+## §3 裁决二：根级启动器 6 件——**留在根，不并入 `core/entries/`**
 
-候选方案曾有两个：A）收进 `entries/launchers/`；B）原地登记。
+候选方案曾有两个：A）收进 `core/entries/launchers/`；B）原地登记。
 
-**实测引用面**（`git grep`，排除 docs/html）：`khy.bat` 被 20 个文件引用，含 `platform/khy_platform/cli.py`（L1 启动器定位逻辑）、`services/backend/bin/khy.js`、`entries/entries.json`、`extensions/scripts/khy-portable/` 4 件、打包测试 2 件；`install-khy.ps1`/`khy.sh`/`portable-setup.*` 同量级。
+**实测引用面**（`git grep`，排除 docs/html）：`khy.bat` 被 20 个文件引用，含 `platform/khy_platform/cli.py`（L1 启动器定位逻辑）、`services/backend/bin/khy.js`、`core/entries/entries.json`、`extensions/core/scripts/khy-portable/` 4 件、打包测试 2 件；`install-khy.ps1`/`khy.sh`/`portable-setup.*` 同量级。
 
 **裁决取 B，三条理由**：
 
-1. **入口壳是「零依赖引导」，与 `entries/` 的职责相反**。`entries/launch.js` 需要 Node 20+ 才能读；根启动器的存在意义恰恰是「什么都没有时也能起」——收进去后引导链变成 `khy.bat → 找 entries/ → require Node → 读真源 → 起 khy`，把 3 行壳变成 5 跳依赖。
+1. **入口壳是「零依赖引导」，与 `core/entries/` 的职责相反**。`core/entries/launch.js` 需要 Node 20+ 才能读；根启动器的存在意义恰恰是「什么都没有时也能起」——收进去后引导链变成 `khy.bat → 找 core/entries/ → require Node → 读真源 → 起 khy`，把 3 行壳变成 5 跳依赖。
 2. **工具契约红线**（LAY-007 §6.3 / LAY-006 §6.1 的直接适用）：`README.md`、pip wheel、npm 包、便携版打包脚本、软著登记 60 页选材均按**根路径**引用这些文件名，移动即断链。
 3. **churn 不抵收益**：20+ 引用点、跨 L1/L2/横切三层，而收益只是根目录少 6 个条目——目标 20 预算下这 6 项本就在「入口族」分组内合法存在（§4.1 A 轴三族之一）。
 
 **补偿动作（物理不动、逻辑立起来）**：
-- 根级落 `00_INDEX_仓库根.md`（LAY-007 §2.5「楼层索引」，数据态/代码态共用一份），把 77 项按四族列全：**板块层**（L0–L6 七目录）/ **横切层**（`scripts` `packaging` `docs` `evidence` `entries` `deploy` `electron` `patches` `tests`）/ **入口与清单族**（6 启动器 + 包管理清单，逐条标注「工具按名读取，不许动」）/ **生成与豁免**（`node_modules` `build` `dist` `entries/*` 子目录、`.html` 孪生）。每项一行：是什么、真源在哪篇规范、能不能动。
+- 根级落 `00_INDEX_仓库根.md`（LAY-007 §2.5「楼层索引」，数据态/代码态共用一份），把 77 项按四族列全：**板块层**（L0–L6 七目录）/ **横切层**（`scripts` `packaging` `docs` `evidence` `entries` `deploy` `electron` `patches` `tests`）/ **入口与清单族**（6 启动器 + 包管理清单，逐条标注「工具按名读取，不许动」）/ **生成与豁免**（`node_modules` `build` `dist` `core/entries/*` 子目录、`.html` 孪生）。每项一行：是什么、真源在哪篇规范、能不能动。
 - `DATA-LOCATIONS.json` 的 `topLevel` 补 `launchers` 分组（登记不搬，仿裁决 Q2 对安装产物的处理）。
 
 ---
@@ -119,8 +119,8 @@
 
 ### Phase 3 · 代码态减法（与 Phase 2 并行无依赖）
 
-1. **G-3**：`docs/10_规范/DESIGN-LAY/` 内 5 个探针 `.js` 迁 `scripts/ci/`（LAY-007 §4.1 已定，未执行）；
-2. **G-2**：`build/`、`dist/`、`dist-electron/` 的 `outDir` 逐工具切到 `entries/<producer>/`（`entries/README.md` 自述「四端里只有终端现成可用，产物子目录大多不存在」——即 `BUILD-OUTPUTS.json` 条目状态仍为 `migrating`），逐条翻转状态；
+1. **G-3**：`docs/10_规范/DESIGN-LAY/` 内 5 个探针 `.js` 迁 `core/scripts/ci/`（LAY-007 §4.1 已定，未执行）；
+2. **G-2**：`build/`、`dist/`、`dist-electron/` 的 `outDir` 逐工具切到 `core/entries/<producer>/`（`core/entries/README.md` 自述「四端里只有终端现成可用，产物子目录大多不存在」——即 `BUILD-OUTPUTS.json` 条目状态仍为 `migrating`），逐条翻转状态；
 3. 39 处跨包 require 下沉 `@khy/shared`（纯代码轮，独立提交，不与搬家混提）。
 
 ### Phase 4 · 文档态分区（低优先，可长期滚动）
@@ -167,7 +167,7 @@
 | **A（先行）** | 七层名不动；新增 `meta/` 收纳横切与点目录（`scripts` `packaging` `docs` `tests` `deploy` `electron` `patches` `evidence` `.ai` `.claude` `.opencode` `.zcode` `.commandcode` …）；`.khyos/` 并入 `.khy/os/`（`dataHome` 加别名）；生成物出根 | ≈20 | **待执行（下轮）** |
 | **B（二期）** | 七层降为 `runtime/` 二级、启动器进 `bin/`，真 ≤10；代价 = 重指 832+ 处引用 + 推翻 LAY-005「目录名刻意不改」裁定 + 发布链一个冻结窗口 | 10 | 观察 A 档回弹后再议 |
 
-A 档执行前须先做引用审计（`scripts/` 405 文件、`docs/` 2010 文件被全仓按路径引用，`package.json` 的 90 条入口、CI workflow、`check:*` 守卫路径全部要重指），**不允许与 Phase 0 混在一次提交里**。
+A 档执行前须先做引用审计（`core/scripts/` 405 文件、`docs/` 2010 文件被全仓按路径引用，`package.json` 的 90 条入口、CI workflow、`check:*` 守卫路径全部要重指），**不允许与 Phase 0 混在一次提交里**。
 
 ### 11.2 html 孪生：**只退根级 12 个，docs/ 内 1271 对照常生成**
 
@@ -175,9 +175,9 @@ A 档执行前须先做引用审计（`scripts/` 405 文件、`docs/` 2010 文�
 
 | 处 | 改动 |
 | --- | --- |
-| `scripts/docs/build_docs_site.js` | `walkMarkdown` 跳过根级 `.md`（无 `/` 的 rel），不再生成根孪生 |
-| `scripts/docs/verify_docs_site.js` | 配对判据同步豁免根级（两处 SKIP 副本不得漂移） |
-| `scripts/lib/touchCostProbe.js` | 触点表 `AGENTS.html 孪生件` 翻转 `required: false` |
+| `core/scripts/docs/build_docs_site.js` | `walkMarkdown` 跳过根级 `.md`（无 `/` 的 rel），不再生成根孪生 |
+| `core/scripts/docs/verify_docs_site.js` | 配对判据同步豁免根级（两处 SKIP 副本不得漂移） |
+| `core/scripts/lib/touchCostProbe.js` | 触点表 `AGENTS.html 孪生件` 翻转 `required: false` |
 | 12 个根孪生 | `git rm` 语义下线，副本入 `.khyos/housekeeping/2026-09-28/`（manifest + sha256，可原路撤回） |
 
 验证：重建后 1277 页、`docs:verify` 全绿、根级 `.html` 不再复生；引用根孪生的断链被构建器自动降级为纯文本（40 处，在陈旧断链机制内）。
@@ -272,7 +272,7 @@ P4 的**只读前置**（归位引用审计）不受此门约束，已排在裁�
 | 两条历史有关系吗 | `git merge-base main backup/main-ai-polluted-20260927` → **空**（远端 `main` tip = `9f362234`，恰等于这个本地备份分支） | `measurements.txt` §11 |
 | 内容差多少 | 树条目 本地 **10737** vs 远端 **10339**；`M 890 · D 489 · A 91 · R100 3`（D/A 方向见 §16 订正：**本地有远端无 489**，**远端有本地无 91**）。489 的落点：`services 287 · docs 84 · evidence 60 · apps 29 · scripts 16 · platform 6 · software/packaging/kernel/extensions/docker-compose.yml/.githooks 各 1` | §12–§14 |
 | autopull 会静默做错吗 | 不会。它「不能 `--ff-only` 就判分叉、停手」，`--status` 只报告 | §15 |
-| 那 91 个是不是真内容 | 逐条核对：`windsurfAdapter/windsurfProtobuf` 及其两测试**代码注释已登记退役**（`cli/handlers/gateway.js:1305`、`gateway/adapters/_sseParser.js:9`）；`logs/*.log`、`backup.sqlite-shm/-wal`、`*.timestamp-*.mjs`、`*-audit.json` 属不该跟踪的本机态；`software/khyquant/frontend/src/views/TaskBoard.vue` 在本地另有两处同名件（`apps/ai-frontend/src/views/admin/TaskBoard.vue`、`platform/packages/ui-shared/src/board/TaskBoard.vue`），像是被 ui-shared 抽取吸收；**剩 3 处全仓 find 无同名亦无改名**：`apps/khyos-desktop/src/main/menu.ts`、`apps/khyos-desktop/src/renderer/components/composer/MentionPopup.tsx`、`software/khyquant/tests/test_bootstrap_hollow_packages.py` | §16 + 本次 find 复测 |
+| 那 91 个是不是真内容 | 逐条核对：`windsurfAdapter/windsurfProtobuf` 及其两测试**代码注释已登记退役**（`cli/handlers/gateway.js:1305`、`gateway/adapters/_sseParser.js:9`）；`logs/*.log`、`backup.sqlite-shm/-wal`、`*.timestamp-*.mjs`、`*-audit.json` 属不该跟踪的本机态；`software/khyquant/frontend/src/views/TaskBoard.vue` 在本地另有两处同名件（`apps/ai-frontend/src/views/admin/TaskBoard.vue`、`platform/packages/ui-shared/src/board/TaskBoard.vue`），像是被 ui-shared 抽取吸收；**剩 3 处全仓 find 无同名亦无改名**：`desktop/src/main/menu.ts`、`desktop/src/renderer/components/composer/MentionPopup.tsx`、`software/khyquant/tests/test_bootstrap_hollow_packages.py` | §16 + 本次 find 复测 |
 
 **这条发现为什么排在 fsck 之前**：`AGENTS.md`「多机协作自举」把周期拉取/租约协议建立在
 **快进**之上，而 `git fsck` 只是本地完整性的事。当前状态下任何机器 `git pull` 都只能停手，
@@ -298,7 +298,7 @@ P4 的**只读前置**（归位引用审计）不受此门约束，已排在裁�
 - 声明：`docs/10_规范/registry/DOMAIN-DEPS.json`（D1–D5 五域 roots + `mayDependOn` + `enforced[]`）。
   守卫从中派生扫描范围，**不硬编码路径清单**——测试用 fixture 自带迷你登记表即可驱动规则，
   这一条同时证明登记表是真源。
-- 执行：`scripts/ci/check-repo-layout.js` 新增规则 `domain-direction`（warning + 基线棘轮，
+- 执行：`core/scripts/ci/check-repo-layout.js` 新增规则 `domain-direction`（warning + 基线棘轮，
   S1 观察者）。**没有新建独立检查器**：独立脚本会撞 `check:wiring` 反孤儿守卫，且与
   `check:layout` 同属一层治理，属 `[MGMT-STD-008]` §2.2 的重复建设风险。
 - 判据刻意只放开两条无人管辖的边（`d3-purity` / `no-reach-into-archive`）；`D2→D1` 归
@@ -317,8 +317,8 @@ P4 的**只读前置**（归位引用审计）不受此门约束，已排在裁�
   并把「八条 warning 规则」的计数从五条订正）。
 - 全绿复核：`check:layout` 退出 0（58 = 基线，仅 warning）、`check:rules` 通过、
   `check-rollout-stage` 0 error（3 条既有 warning）、`docs:build` 1278 页 + `docs:verify` 全绿、
-  `node --test scripts/tests/check-repo-layout.test.js` 55 pass / 0 fail。
-  ⚠ 顺带照出一处**既存红灯（不属本次改动集）**：`check:wiring` 报 `scripts/ci/check-no-emoji.js`
+  `node --test core/scripts/tests/check-repo-layout.test.js` 55 pass / 0 fail。
+  ⚠ 顺带照出一处**既存红灯（不属本次改动集）**：`check:wiring` 报 `core/scripts/ci/check-no-emoji.js`
   零接线——它登记在 `FEATURE-OWNERSHIP.json` 的 `no-emoji-guard`，但 `package.json` 里并没有
   它声称的 `check:no-emoji` 脚本（2026-09-28 12:01 建的文件，登记与接线未同批落地）。
   补线是另一改动集，且要动 `package.json`，留待与作者在飞改动分开处理。
@@ -338,14 +338,14 @@ P4 的**只读前置**（归位引用审计）不受此门约束，已排在裁�
 | `services → cli` 反向边 | 11 | **9** |
 | `archDebtScan` R1 存量（基线） | 43 | **39** |
 
-验证：`node services/backend/scripts/archDebtScan.js --scc --json`；叶子单测在最小 jest 兼容垫片下
+验证：`node services/backend/core/scripts/archDebtScan.js --scc --json`；叶子单测在最小 jest 兼容垫片下
 **20 pass / 0 fail**（断言用例数 >0，避免空套件假绿）。基线下调用点共 19 处与 `cli/ai.js` 的
 `registerCliLeaves` 注册全部照旧可解析——壳即回滚通道（§3.3 P3/P4 的既定手法）。
 
 ### 12.2b P2 破环 第 2 批（小 SCC 先拆）：**已拆 2 个环，SCC 计数 6 → 4**
 
 `[RESEARCH-018]` §3.1 P2 规定的顺序是「先拆小 SCC（各 2–3 文件，成本最低、可验证机制），
-再攻巨型团」（原文即此序）。2026-09-28 复测（`node services/backend/scripts/archDebtScan.js --json`）当前**只有 4 个环**：
+再攻巨型团」（原文即此序）。2026-09-28 复测（`node services/backend/core/scripts/archDebtScan.js --json`）当前**只有 4 个环**：
 巨型团 205、`onboarding ⇄ router ⇄ routerDispatchSlash`、`uiAdapter ⇄ uiBridge`、`memdir ⇄ paths`
 ——基线里另外 4 条小环（deploy / selfHeal / reverseEngineer + 上面两条本轮拆的）中有 3 条
 **已由作者侧的改动自行消散**（本篇不认领，见 12.3 的口径说明）。本批拆掉两个：
@@ -364,7 +364,7 @@ P4 的**只读前置**（归位引用审计）不受此门约束，已排在裁�
   用例数逐一套件与 `grep -cE '^\s*(it|test)\('` 对过账（6/6/7），并用「故意失败」的正对照确认垫片会报红，
   以免空套件假绿。
 - `check:layout` 仍 exit 0，`domain-direction` 读数 58 未变（本批没新增跨域边）。
-- 棘轮只做了**收缩**：`scripts/arch-debt-baseline.json` 的 `cycles` 由 9 条改为 7 条（删掉本轮消散的两条指纹）。
+- 棘轮只做了**收缩**：`core/scripts/arch-debt-baseline.json` 的 `cycles` 由 9 条改为 7 条（删掉本轮消散的两条指纹）。
   **没有跑 `--update-baseline`**——那会把作者侧的巨石增长（14 项 R2b）和 5 条未入基线的 R1
   （`imageContextCardService:426/609/610`、`inertia/inertialRunService:301`、`sessionWatchdog:198`）
   一并洗成「存量」。这 21 项基线红在**已提交的 HEAD** 上就存在，与本批无关，归属见 12.3。
@@ -401,7 +401,7 @@ re-export 壳（**壳即回滚通道**，所有 cli 侧调用点与测试的 `re
 | `src/cli/ccFormat.js` | 548 行 → 4 行纯 re-export 壳 |
 | `aiUploadStore.js:436`、`archiveManifestPolicy.js:282`、`multimodalInputService.js:235`、`resumeAdvisor.js:126` | require 改指 `../utils/format/ccFormat`（各 1 行，`git diff --numstat` 逐条 `1/1`） |
 | `tests/architectureLayering.test.js` | 删掉这 4 条已切断的 `ALLOWED_REVERSE_EDGES`（`0/4`） |
-| `scripts/arch-debt-baseline.json` | 手删这 4 条已切断的 `R1-layering` 指纹（`layering 39 → 35`） |
+| `core/scripts/arch-debt-baseline.json` | 手删这 4 条已切断的 `R1-layering` 指纹（`layering 39 → 35`） |
 
 另外 4 条同名反向边落在 `fileSalience.js` / `imageService.js` / `tokenUsageService.js`（三条 ` M`＝作者在飞），
 **本批一律不碰**，其白名单与基线条目原样保留。
@@ -669,7 +669,7 @@ D3 新落点 6 → **8**（新增 `utils/text/width.js`、`utils/text/displayWid
 ② 一个**陷阱**——谁真去 `require('./services/compile').registry` 拿编译配置，会拿到一张 CLI 命令表。
 它之所以还没咬人，是因为**没有任何消费者**（下表）。
 
-处置按规则 7 走「重搓（物理下线）」，但先取零引用证据（`scripts/` 全量静态解析，不只 grep 字面量）：
+处置按规则 7 走「重搓（物理下线）」，但先取零引用证据（`core/scripts/` 全量静态解析，不只 grep 字面量）：
 
 | 证据 | 结果 |
 | --- | --- |
@@ -788,7 +788,7 @@ ANSI 层拖进 D3）。所以这次改的是「切一半出来」，并且顺带
 | `src/cli/diffRenderer.js` | 732 → **471** 行 | require D3 并**再导出**同名，20 个 cli/TUI 消费点（`writeDiffRows`/`toolResultSummary`/`ToolLines`…）一行没改 |
 | `src/cli/diffGutter.js` | 144 → **128** 行 | 同上，门控改为再导出（`tests/cli/diffGutter.test.js` 的 `require('../../src/cli/diffGutter')` 路径不变） |
 | `src/services/.../diffCapture.js` | `7/11` | 删掉 `cliLeafPort` 回落 + `require('../../../../cli/ai')` 自举，直连 D3 真身 |
-| `scripts/arch-debt-baseline.json` | 手删 1 条 | **未**跑 `--update-baseline`（该 flag 会把别人的新增一并吞进基线） |
+| `core/scripts/arch-debt-baseline.json` | 手删 1 条 | **未**跑 `--update-baseline`（该 flag 会把别人的新增一并吞进基线） |
 
 等价性存证（规则 5 的「复诊」在这里等价物是**输出逐字节相同**）：
 `.khyos/tmp/hunks-equiv-probe.js` 跑 14 个输入用例 × 7 组 opts（含 `context:0/1/5`、`maxScan:2` 触发规模护栏
@@ -818,13 +818,13 @@ ANSI 层拖进 D3）。所以这次改的是「切一半出来」，并且顺带
   既有基础设施缺口，不是本批引入，已用改前/改后同读数对照确认。
 
 **新记一条仪表盲区**（比先前登记的更具体，影响每一批的手删账）：
-`archDebtScan.findStaleBaselineEntries()`（scripts/archDebtScan.js:797）只遍历
+`archDebtScan.findStaleBaselineEntries()`（core/scripts/archDebtScan.js:797）只遍历
 `['layering','godFiles']` 且**只判 `fs.existsSync(file)`**。于是「文件还在、但那条边已经被修掉」的基线条目
 **永远不会报悬空**——本批复扫时 `baselineStale` 始终是 0，尽管 `diffCapture:170` 已实测消失。
 后果不是假红，而是**假绿**：忘了手删，棘轮就留着一个不存在的债，而这条边日后回归时正好落进这个空槽，
 门不会变红。所以「手删基线」不是洁癖，是这道门的唯一哨兵。
 > **12.2n 订正**：本节原写修法为「逐条比对 `file+line+target` 三元组」——**错**。
-> `fingerprint()`（scripts/archDebtScan.js:820）对 layering 刻意只用 `file|target`，注释写明
+> `fingerprint()`（core/scripts/archDebtScan.js:820）对 layering 刻意只用 `file|target`，注释写明
 > 「行号易抖动，不计入」；作者侧在飞改动会把行号整体推移（本批实测基线里存着 `461/1412/1778/406/565`，
 > 而工作区实际边在 `534/1500/1870/530/530`），按三元组比对会把 6 条已登记的债全部误报成新增。
 > 正确修法是**指纹级**悬空检测：`findStaleBaselineEntries` 除 `existsSync(file)` 外，
@@ -845,7 +845,7 @@ gate 红项 19、`architectureLayering` 未登记反向边 7。
 
 | 部位 | 力度（规则 7 三档） | 实测净增删 | 零引用证据 |
 | --- | --- | --- | --- |
-| `src/services/cliLeafPort.js`（138 行） | 中搓：隔离不删（`LAYOUT-004`）→ `.khyos/tmp/p2b11b-retired/` | −138 | `grep -rn "cliLeafPort\|registerCliLeaves" src/ tests/ scripts/`：除自身、本批删的注册块、5 处历史注释外零命中；端口 4 个 getter 只被自己引用 |
+| `src/services/cliLeafPort.js`（138 行） | 中搓：隔离不删（`LAYOUT-004`）→ `.khyos/tmp/p2b11b-retired/` | −138 | `grep -rn "cliLeafPort\|registerCliLeaves" src/ tests/ core/scripts/`：除自身、本批删的注册块、5 处历史注释外零命中；端口 4 个 getter 只被自己引用 |
 | `src/cli/ai.js:768-780`（`registerCliLeaves` try/catch） | 重搓：物理删除（组装根装配语句，无壳可留） | −13（781 → 768 行） | 三个历史消费者 `intentPreprocess` / `noiseFilter` / `diffCapture` 已各自直连 D3 真身 |
 | `src/cli/fullWidthInput.js:3` 一句注释 | 轻搓：只订正措辞，壳本体保留 | ±0（改写 1 行） | 原句断言「`cliLeafPort registration` 不变」，删块后即假陈述 |
 
@@ -921,7 +921,7 @@ gate 红项 19、`architectureLayering` 未登记反向边 7。
 | `src/utils/format/ccModelName.js` | 新建＝原文件**逐字节**拷贝 + 头部 6 行「home of record」出处注释 | +90 |
 | `src/cli/ccModelName.js` | 87 行真身 → 6 行纯 re-export 壳（与 `cli/ccFormat.js` 同形） | −83/+6 |
 | `src/services/tokenUsageService.js:583` | 改指 `../utils/format/ccModelName` | 1:1 同行替换 |
-| `scripts/arch-debt-baseline.json` | 手删指纹 `tokenUsageService.js\|../cli/ccModelName` | −1 条（17 → 16） |
+| `core/scripts/arch-debt-baseline.json` | 手删指纹 `tokenUsageService.js\|../cli/ccModelName` | −1 条（17 → 16） |
 
 **为什么 cli 侧 6 个消费者一个都不用改**：壳是 `module.exports = require(<真身>)`，
 实测 `require('./src/cli/ccModelName') === require('./src/utils/format/ccModelName')` → `true`
@@ -982,7 +982,7 @@ gate 红项 19、`architectureLayering` 未登记反向边 7。
 （`tree fc3cc13c…→1479f6a1…` 等）⇒ `:176`「未做 fsck 0 error 禁止任何 `git mv`」**仍然生效**；
 ③ 严格 P3 口径（31 个 `services/domain` 上下文）需移动 **244** 个同名测试，牵动
 `jest.config.js`（`TEST_ROOTS` 按内容动态扫描、本身路径无关）与 **37 条** distinct 的
-`tests/...` 硬编码路径（workflows + `scripts/ci` + 根 `package.json`）。
+`tests/...` 硬编码路径（workflows + `core/scripts/ci` + 根 `package.json`）。
 结论：**P3 并非整体锁死在 `.git` 重建上**——C-4 的两半（同名测试映射 + 31 份 `README.md`）
 都可用「纯新增 + 守卫棘轮」在不搬一个文件的前提下推进，参照 P1 的先例（只加声明与守卫）。
 另更正本文此前的两处口径：实测 `services/backend/tests/` 是 **2772** 文件（2757 个 `*.test.js`，
@@ -1274,9 +1274,9 @@ __khyCommandManifest]` 字节相同）。两处消费者改指服务：`aiUpload
 HOW-TO-EXTEND）：
 ① `checkFunctionalUnit(findings, counts)`；② id `functional-unit` 进 `ALL_FINDING_IDS`；
 ③ 进 `BASELINE_IDS` 并在 `repo-layout-baseline.json` 补 `counts` + `_meaning` 两项；
-④ `scripts/tests/check-repo-layout.test.js` 补 7 条用例（`node --test` 后 **62 pass / 0 fail**，
+④ `core/scripts/tests/check-repo-layout.test.js` 补 7 条用例（`node --test` 后 **62 pass / 0 fail**，
 用例数从 55 起算，不是空套件）。登记：`FEATURE-OWNERSHIP.json.rollout.mechanisms`
-新增 `functional-unit-guard`，`stage: S1`、`executor: scripts/ci/check-repo-layout.js`，
+新增 `functional-unit-guard`，`stage: S1`、`executor: core/scripts/ci/check-repo-layout.js`，
 `rules: []`（与 `domain-direction-guard` 同一手法，理由同条 `_rules_note`：
 挂在 blocking 档的门里但自身只记不拦，写进 rules 会被 PP-3 误判）。
 `check-rollout-stage` → 21 mechanisms / 0 error，`check-wiring` → 97 检查器全接线，
@@ -1309,7 +1309,7 @@ C-4 的判据原文是 `D2/*/*/`，换成 D2 口径后分子是 **0**，不是 2
 
 回滚与存证：`.khy/feedback/531-p3-c4-guard/{requirement-5q.md, repro-before.txt,
 repro-after.txt, rollback.txt}`。其中 `repro-before.txt` 不是转述——用
-`git show HEAD:scripts/ci/check-repo-layout.js` 取出无本规则的版本、以
+`git show HEAD:core/scripts/ci/check-repo-layout.js` 取出无本规则的版本、以
 `KHY_REPO_LAYOUT_ROOT` 指回本仓根实跑，得 `counts` 内**没有任何 C-4 读数**；
 `rollback.txt` 的四步在 `.khyos/tmp/` 的副本上**逐条执行验证过**（回滚后测试回到
 55 pass / 0 fail，且不动 12.2 未提交的 `domain-direction`）。
@@ -1323,12 +1323,12 @@ repro-after.txt, rollback.txt}`。其中 `repro-before.txt` 不是转述——�
 所以尺必须有两把。
 
 **范围/路径/文件名/阶段枚举全部取自登记表，守卫内零硬编码**：
-`DOMAIN-DEPS.json` 新增 `_entry_buffer` 块（`coreDomains: [D1,D2,D3]`、`bufferRoot: scripts/quarantine`、
+`DOMAIN-DEPS.json` 新增 `_entry_buffer` 块（`coreDomains: [D1,D2,D3]`、`bufferRoot: core/scripts/quarantine`、
 `manifestName: khy.module.json`、`stages: [staged,stable]`、`promotionCriteria` 三条）。
 刻意**不新建第二份登记表**：本规则的管辖面是 domains 表的子集，另立文件就会长出
 「什么算核心域」的两份真源（`[MGMT-STD-008]` §2.2）。改那张表即改守卫。
 
-**缓冲区为什么落 `scripts/quarantine/` 而不是新根**（三条，写在 `scripts/quarantine/README.md`）：
+**缓冲区为什么落 `core/scripts/quarantine/` 而不是新根**（三条，写在 `core/scripts/quarantine/README.md`）：
 ① §2.2 给 D5 定的第二层轴向本来就是生命周期阶段（build/verify/record/**quarantine**），
 它属于 D5，不需要新根；② 根级白名单是封闭集合（`[MGMT-STD-001]` §1.3），新增根属 A 档、
 被第 0 步锁着；③ 最关键——`scripts` 已在 `D5.roots`，于是「任何运行时代码不得 require 进来」
@@ -1365,7 +1365,7 @@ repro-after.txt, rollback.txt}`。其中 `repro-before.txt` 不是转述——�
 
 **登记与验证**：`FEATURE-OWNERSHIP.json` 新增 `entry-buffer-guard`（S1、`rules: []` +
 `_rules_note`，`samples.observed` 2667）；`check-rollout-stage` → **22 mechanisms / 0 error**
-（3 条 WARN 是本批之前就有的阶段权威常量缺失）；`node --test scripts/tests/check-repo-layout.test.js`
+（3 条 WARN 是本批之前就有的阶段权威常量缺失）；`node --test core/scripts/tests/check-repo-layout.test.js`
 → **76 pass / 0 fail**（+14 条 entry-buffer 用例，含「登记表无 `_entry_buffer` 时静默」
 「一份 manifest 覆盖其下嵌套子目录」「D1/D2 roots 重叠时同一物理文件只记一次」
 「声明的 roots 盘上全不存在 → error 无扫描源，不 fail-open」「超基线 → promoted from warning」）。
@@ -1644,7 +1644,7 @@ require 集与副作用面回答，按「谁注册它」反推层级必然反推
 | 阶段 | 现在有什么 | 还缺什么 | 卡在哪儿 |
 |---|---|---|---|
 | P3 功能单元 | `functional-unit` 尺（基线 **650**，12.2x 建档 653、12.2y 首批降到 650） | 31 个 D2 上下文的单元 README + 622 个源文件的共置测试 | **不卡**：两半都是纯新增，逐上下文一批批降（任务 #11） |
-| P5 入口缓冲 | `entry-buffer` 尺（基线 **2667**）+ 缓冲区 `scripts/quarantine/` + 契约载体 `khy.module.json` 首例 | 存量 2667 个核心域源文件的记录（按单元补，一份 manifest 覆盖其下所有文件） | **晋级动作卡**：把 staged 单元 `git mv` 进核心域需第 0 步闭合；尺与入缓冲不卡 |
+| P5 入口缓冲 | `entry-buffer` 尺（基线 **2667**）+ 缓冲区 `core/scripts/quarantine/` + 契约载体 `khy.module.json` 首例 | 存量 2667 个核心域源文件的记录（按单元补，一份 manifest 覆盖其下所有文件） | **晋级动作卡**：把 staged 单元 `git mv` 进核心域需第 0 步闭合；尺与入缓冲不卡 |
 | P4 D4/D5 归位 | 无 | `meta/` 收纳、`.khyos`→`.khy/os`、交付/档案面归位 | **整档卡**：第 0 步 `.git` 重建 + A 档主执行的引用审计（脚本 405 / 文档 2010 处路径引用、90 个 npm 入口、CI workflow） |
 
 也就是说：12.2p 的结论（「P3 并非整体锁死在 `.git` 重建上」）对 P5 同样成立并已兑现——
@@ -1672,20 +1672,20 @@ require 集与副作用面回答，按「谁注册它」反推层级必然反推
 | `packaging/` | 8 | dual-channel-release.yml 5 处、pyproject 2 处、build-executables 1 处 |
 | `docs/` | 15 | pr-gate.yml 7 处、MANIFEST 6 处（含 3 条 `exclude` 安全件：`INTERNAL_CREDENTIALS.md`、mermaid 资产）、Dockerfile 1 处 |
 | `patches/` | 2 | **Dockerfile:96 `COPY patches/ patches/`**（pnpm 读锁阶段就要它，注释自陈） |
-| `scripts/` | 80 | **Dockerfile:100 `COPY scripts/install/link-shared-dev.js`**（根 preinstall 钩子）、pr-gate.yml 37 处、build-executables 11 处、dual-channel-release 7 处 |
-| `electron/` / `entries/` / `deploy/` | 0 | 该口径内无引用（`entries/` 只在 `BUILD-OUTPUTS.json` 里有 **20** 处产物路径，见 12.5c） |
+| `core/scripts/` | 80 | **Dockerfile:100 `COPY core/scripts/install/link-shared-dev.js`**（根 preinstall 钩子）、pr-gate.yml 37 处、build-executables 11 处、dual-channel-release 7 处 |
+| `electron/` / `core/entries/` / `deploy/` | 0 | 该口径内无引用（`core/entries/` 只在 `BUILD-OUTPUTS.json` 里有 **20** 处产物路径，见 12.5c） |
 | `meta/` | 0 | 目录尚不存在（§12.4 已记） |
 
 **三条审计中发现的口径事实**（决定「改哪里」而不是「改几个文件」）：
 
-1. **`MANIFEST.in` 不是真源**。它第 1–2 行自陈 `AUTO-GENERATED by scripts/release/render_manifest.py`，
-   要求改 `scripts/release/pip_packaging_rules.py` —— 该文件里有 **43** 处路径字面量。
+1. **`MANIFEST.in` 不是真源**。它第 1–2 行自陈 `AUTO-GENERATED by core/scripts/release/render_manifest.py`，
+   要求改 `core/scripts/release/pip_packaging_rules.py` —— 该文件里有 **43** 处路径字面量。
    归位 wheel 内容 = 改规则文件 + 重跑渲染器；手改 MANIFEST 会被下一次渲染静默覆盖。
 2. **门成员资格也按路径写死**，而且比 Dockerfile 更硬：`RULES-REGISTRY.json` 有
-   `scripts/` **125** 处、`docs/` **141** 处（规则的 `exec` 与 `paths`），`FEATURE-OWNERSHIP.json`
-   另有 `scripts/` 37 / `docs/` 13。AGENTS.md 载明「门成员资格从登记表派生，不在 package.json 里硬编码」——
-   所以搬 `scripts/` 不是改 npm 入口，而是让 94 条规则的执行器指针同时失效（`check:rules` 报死指针）。
-3. **`npm run` 面本身**：根 `package.json` 有 **252** 处 `scripts/` 引用。§3.4 把 `npm run build` /
+   `core/scripts/` **125** 处、`docs/` **141** 处（规则的 `exec` 与 `paths`），`FEATURE-OWNERSHIP.json`
+   另有 `core/scripts/` 37 / `docs/` 13。AGENTS.md 载明「门成员资格从登记表派生，不在 package.json 里硬编码」——
+   所以搬 `core/scripts/` 不是改 npm 入口，而是让 94 条规则的执行器指针同时失效（`check:rules` 报死指针）。
+3. **`npm run` 面本身**：根 `package.json` 有 **252** 处 `core/scripts/` 引用。§3.4 把 `npm run build` /
    `npm run check:layout` 列为**冻结接缝**，即这两条链上的路径不可断。
 
 > ⚠ 与 §12.4 P4 行曾写的「脚本 405 / 文档 2010 处路径引用、90 个 npm 入口」对照：那组数**没有留下采集命令**，
@@ -1694,7 +1694,7 @@ require 集与副作用面回答，按「谁注册它」反推层级必然反推
 
 #### 12.5b 「911 图孤儿归 D5」这条判据**按字面执行会搬错东西**（本次审计的主要发现）
 
-`[RESEARCH-018]` §2 把 D5 的范围写成 `scripts/` + `docs/` + `deploy/` + `patches/` + **911 图孤儿**。
+`[RESEARCH-018]` §2 把 D5 的范围写成 `core/scripts/` + `docs/` + `deploy/` + `patches/` + **911 图孤儿**。
 产数探针 `.khyos/tmp/dep-scan.js` 报告自陈**未留存**，且「首版曾因归一化 bug 全零失真」。
 因此我按同一口径重建了只读复算器（`.khyos/tmp/deg-scan.js`，临时件不入仓，依 `[DESIGN-LAY-003]`）：
 
@@ -1725,13 +1725,13 @@ require 去重；报告探针的归一化修正细节未留存。差分记录留
 
 **建议的替代判据（待裁，不代拍）**：D5 收纳 = 零入度 ∧ 零 `tests/` 归属 ∧ 文件名不出现在 `package.json`/workflow ∧
 **且路径不被 12.5a 表中任何 include/COPY 覆盖**。按这条窄判据，**第一批可无引用改动直接归位的只有 37 个**
-（全在 `scripts/` 与 `docs/` 内部），其余 226 个必须与引用改动同批，属 A 档主执行。候选清单已落盘：
+（全在 `core/scripts/` 与 `docs/` 内部），其余 226 个必须与引用改动同批，属 A 档主执行。候选清单已落盘：
 `.khyos/tmp/deg-scan-D5-candidates.txt`（263 行）、`deg-scan-orphans-real.txt`（797 行）。
 
 #### 12.5c 订正：P1 行的「新增 `check:layer-deps`」在本仓**不存在**
 
-`grep -rln "layer-deps" scripts/ docs/10_规范/registry/ package.json` → **0 命中**，`package.json` 无该入口。
-P1 的实际交付物是 `scripts/ci/check-repo-layout.js:1232+` 的 **`domain-direction`** 判据族，
+`grep -rln "layer-deps" core/scripts/ docs/10_规范/registry/ package.json` → **0 命中**，`package.json` 无该入口。
+P1 的实际交付物是 `core/scripts/ci/check-repo-layout.js:1232+` 的 **`domain-direction`** 判据族，
 判据真源为 `docs/10_规范/registry/DOMAIN-DEPS.json`（文件注释即写明「真源 [RESEARCH-018] §2.1/§4 C-7」）。
 C-7 的语义已兑现，只是**名字不同**；§12.1 与本表 P1 行的措辞会引后来人去找一个不存在的门，故在此订正：
 「`check:layer-deps`」应读作「`check:layout` 的 `domain-direction` 判据族」。
@@ -1753,7 +1753,7 @@ C-7 的语义已兑现，只是**名字不同**；§12.1 与本表 P1 行的措�
 |---|---|---|
 | `[DESIGN-LAY-008] …执行路线图.md`（本篇，1 746 行台账） | `??` | **HEAD 里没有它**，`git checkout/restore` 对它无效；误删只能靠 `cp` 备份 |
 | `docs/10_规范/registry/DOMAIN-DEPS.json`（P1 五域方向判据真源） | `??` | 同上。`domain-direction` 尺的**规则本体**不在版本控制内 |
-| `scripts/ci/check-repo-layout.js`、`repo-layout-baseline.json` | ` M` | 与作者的 2 156 处并发改动同池，无法按文件隔离提交 |
+| `core/scripts/ci/check-repo-layout.js`、`repo-layout-baseline.json` | ` M` | 与作者的 2 156 处并发改动同池，无法按文件隔离提交 |
 
 也就是说：这条路线图的**读数与判据**目前只存在于磁盘。第 0 步的 `.git` 争议（§11.4/§12.0/§12.0b）
 与本节是同一件事的两面——不是「能不能 commit」的技术问题，而是**这份台账要不要有一份版本控制内的副本**的决定。
@@ -1844,8 +1844,8 @@ grep `aiGatewayGenerateMethod` 为 **0 命中**，改前后计数都是 620。�
 
 #### 门禁复测（本批后）
 
-- `node scripts/ci/check-agent-rules.js --changed` → **passed，0 违规**（扫 6 个文件）。
-- `node scripts/ci/check-repo-layout.js --json` → counts 与 §12.2zz 逐项相同（见上表），棘轮无破。
+- `node core/scripts/ci/check-agent-rules.js --changed` → **passed，0 违规**（扫 6 个文件）。
+- `node core/scripts/ci/check-repo-layout.js --json` → counts 与 §12.2zz 逐项相同（见上表），棘轮无破。
 - 行尾：`aiGatewayGenerateMethod.js` 改后仍为 **CRLF 0 / 裸 LF 6 577**；`node --check` 通过。
 - 未 commit、未 push（红线 R1）。本篇与 `DOMAIN-DEPS.json` 本身仍是 `??`（§12.5e）。
 
@@ -1853,7 +1853,7 @@ grep `aiGatewayGenerateMethod` 为 **0 命中**，改前后计数都是 620。�
 
 ### 12.7 P2 第 17 批：**`flagRegistry` 归位 D3**（8 条 d3-purity 边一次切断）+ 同批仪器修正（2026-09-28）
 
-**读数（`node scripts/ci/check-repo-layout.js`，同一条命令改前/改后）**：
+**读数（`node core/scripts/ci/check-repo-layout.js`，同一条命令改前/改后）**：
 
 ```
 改前  domain-direction 58（d3-purity 46 / no-reach-into-archive 12） entry-buffer 2667 functional-unit 620
@@ -1900,7 +1900,7 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
    要先判「是不是纯叶子 / 真身是否已在 D3」才能决定改指还是抽取，不是一行改指能收的。
 2. `utils/stripAnsi:37 → cli/ansiSanitizer`、`constants/commandSchema:2144/2163 → cli/commandAutoRegistry`
    属同族但目标在 `cli/`（D1 的另一支），本批未碰。
-3. `platform/khy_platform/bundled/` 该登记为产物根还是改落 `entries/<producer>`（`LAYOUT-005`）**需人拍板**，
+3. `platform/khy_platform/bundled/` 该登记为产物根还是改落 `core/entries/<producer>`（`LAYOUT-005`）**需人拍板**，
    台账只保证它不再污染读数，不代做决定。
 4. `functional-unit` 620 不动是**预期**：`utils/` 与 `services/` 都不在 D2 roots 内（尺只量 `domain/`）。
 
@@ -1910,7 +1910,7 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 `require` 模块，而是**按路径字符串读文件文本 / 派生清单**。真身一旦从那个路径搬走、原地只剩壳，
 这些工具**不报错，只是静默地什么都没读到**——比红更难发现，因为它产出的是「一切正常」。
 
-第 19 批取基线时发现实测证据：`node scripts/ci/check-prompt-taxonomy.js` 因 `FLAG_REGISTRY_PATH`
+第 19 批取基线时发现实测证据：`node core/scripts/ci/check-prompt-taxonomy.js` 因 `FLAG_REGISTRY_PATH`
 读**壳的文本**而报 **PTX-103 两个 error**（「门控未登记」）。`git show HEAD:…services/flagRegistry.js`
 里这两个 flag 计数为 2、D3 真身计数为 2、**壳为 0** —— 假红由仪器指错位置造成，不是代码欠债。
 
@@ -1918,13 +1918,13 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 
 | 仪器 | keyed 方式 | 修法 | 改后实测 |
 |---|---|---|---|
-| `scripts/ci/check-prompt-taxonomy.js` | `readFileSync` 文本核验门控登记 | `FLAG_REGISTRY_PATH` → `src/utils/flagRegistry/index.js` | **exit 0**（原 2 个假 error） |
-| `scripts/ci/check-change-safety.js` | `WEAK_MODEL_BANNER_FILES` 横幅存在清单 | 列表项换成真身（壳上 0 处横幅，真身 15 处） | exit 0 |
-| `scripts/ci/check-ai-gateway.js` | 扫描目标 `dirs` 表 | 追加真身目录，壳路径保留作存在性锚点 | `checked=207` exit 0 |
+| `core/scripts/ci/check-prompt-taxonomy.js` | `readFileSync` 文本核验门控登记 | `FLAG_REGISTRY_PATH` → `src/utils/flagRegistry/index.js` | **exit 0**（原 2 个假 error） |
+| `core/scripts/ci/check-change-safety.js` | `WEAK_MODEL_BANNER_FILES` 横幅存在清单 | 列表项换成真身（壳上 0 处横幅，真身 15 处） | exit 0 |
+| `core/scripts/ci/check-ai-gateway.js` | 扫描目标 `dirs` 表 | 追加真身目录，壳路径保留作存在性锚点 | `checked=207` exit 0 |
 | `docs/14_维护者/registry/维护映射表.json` | area 的 `paths` 数组 → 评审归属 | 26 个 area 各**并列**补真身路径（壳不删），3 处 `node --check <壳>` 改指真身 | `maintainerTriage.loadMap()`：真身命中 area **26**、壳 26；`maintainerMapDocCoverage.test.js` 4/4 |
 
 **CODEOWNERS 这一面本批没碰，原因是它不在我能修的位置**：`.github/CODEOWNERS`（806 行）文件头自称
-由生成器产出，但生成器 `scripts/maintenance/gen-codeowners.js` 在 HEAD 上跑出的只有 **18 行**
+由生成器产出，但生成器 `core/scripts/maintenance/gen-codeowners.js` 在 HEAD 上跑出的只有 **18 行**
 （名册 `.github/maintainers.json` 的 `areaOwners` 111 项**全是空数组**，按设计「未分配维护者的 area
 不产出规则」）。也就是说今天这份 806 行是**遗留手写占位符件**，`--check` 在 HEAD 即 FAIL
 （「存在 2 个占位符 owner，GitHub 会静默忽略」）——**先于本批存在，非我引入**。我试跑生成器时它把
@@ -1933,7 +1933,7 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 真身路径**，名册一旦填上、重跑生成器即产出正确的两条规则，无需再回来改映射表。
 
 **判据（写给下一批归位用）**：搬真身之前，先跑
-`git grep -F -l "<旧路径>"  -- scripts/ docs/14_维护者/ .github/ package.json`
+`git grep -F -l "<旧路径>"  -- core/scripts/ docs/14_维护者/ .github/ package.json`
 把命中分成三类——①`require`（消费者，壳已兜住，不用改）②**文本读/清单派生**（仪器，必须同批改指）
 ③散文与注释（改文案，防假陈述）。只处理 ①③ 而漏 ②，得到的就是「绿但什么都没测」。
 
@@ -1942,12 +1942,12 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 
 ### 12.8 P2 第 18 批：**D4 交付面改指 D2 真身**（no-reach-into-archive 12 → 9）+ 余 9 处的分类判据（2026-09-28）
 
-**读数**（`node scripts/ci/check-repo-layout.js`，同口径前后各跑一次）：
+**读数**（`node core/scripts/ci/check-repo-layout.js`，同口径前后各跑一次）：
 
 | 尺 | 前 | 后 | 为什么是这个数 |
 |---|---|---|---|
 | `domain-direction` | 50 | **47** | no-reach-into-archive 12 → 9；d3-purity 38 不动 |
-| `cross-layer-require` | 39 | 39 | 不动是**预期**：该尺只对 `WORKSPACE_ROOTS` 下的文件计分，`extensions/scripts/**` 不属任何 workspace 根（`workspaceRootOf()` 返回 null 即 `continue`），所以这两向改指既不加分也不减分 |
+| `cross-layer-require` | 39 | 39 | 不动是**预期**：该尺只对 `WORKSPACE_ROOTS` 下的文件计分，`extensions/core/scripts/**` 不属任何 workspace 根（`workspaceRootOf()` 返回 null 即 `continue`），所以这两向改指既不加分也不减分 |
 | `unresolved-require` | 0 | 0 | 新路径全部解析到磁盘真身 |
 | `functional-unit` / `entry-buffer` | 620 / 2666 | 620 / 2666 | D4、D5 都不在其扫描范围（`_entry_buffer.coreDomains` 与 D2 roots 均不含它们） |
 
@@ -1955,11 +1955,11 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 
 | 消费者:行 | 原指（D5 壳） | 现指（D2 真身） |
 |---|---|---|
-| `extensions/scripts/khy-diagnostics/hydration-doctor.js:28` | `scripts/lib/hydrationHealth` | `services/backend/src/services/domain/backup/restore/hydrationHealth` |
-| `extensions/scripts/khy-installer/verify-install.js:26` | `scripts/lib/installIntegrity` | `…/domain/backup/restore/installIntegrity` |
-| `extensions/scripts/khy-installer/verify-install.js:156` | 同上（惰性 require，只在 `--gen-doc` 路径上跑到） | 同上 |
+| `extensions/core/scripts/khy-diagnostics/hydration-doctor.js:28` | `core/scripts/lib/hydrationHealth` | `services/backend/src/services/domain/backup/restore/hydrationHealth` |
+| `extensions/core/scripts/khy-installer/verify-install.js:26` | `core/scripts/lib/installIntegrity` | `…/domain/backup/restore/installIntegrity` |
+| `extensions/core/scripts/khy-installer/verify-install.js:156` | 同上（惰性 require，只在 `--gen-doc` 路径上跑到） | 同上 |
 
-两个壳**保留不删**：`scripts/restore/restore-plan.js` 与 `scripts/tests/{hydrationHealth,installIntegrity}.test.js` 仍是消费者（D5→D5 合法），删壳会断它们的链。
+两个壳**保留不删**：`core/scripts/restore/restore-plan.js` 与 `core/scripts/tests/{hydrationHealth,installIntegrity}.test.js` 仍是消费者（D5→D5 合法），删壳会断它们的链。
 
 **顺带订正 5 处「指向壳的文字」**——它们会误导维护者去改一个一行再导出壳（改了不生效）：
 `hydration-doctor.js:12` 与 `verify-install.js:12` 的设计注释；两份**由脚本确定性生成**的清单正文
@@ -1967,9 +1967,9 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 `[OPS-MAN-070]`、`[OPS-MAN-069]`，各 1 行差异；改前先确认过 `--gen-doc` 对未改动树是**幂等**的）；
 以及 `services/backend/src/bootstrap/startupFailureExplain.js:15` 注释里的壳路径。
 
-**新增回归锁**：`scripts/tests/d4D5RepointContract.test.js`（node:test，4/4 绿；由既有 `test:scripts`
+**新增回归锁**：`core/scripts/tests/d4D5RepointContract.test.js`（node:test，4/4 绿；由既有 `test:scripts`
 的 glob 自动纳入，**未新增 npm 入口**）。四条断言：
-① 壳的消费者集合**精确等于**那 3 个 `scripts/` 文件——用等值而非「只减不增」，同时防禁止边回潮
+① 壳的消费者集合**精确等于**那 3 个 `core/scripts/` 文件——用等值而非「只减不增」，同时防禁止边回潮
 与「扫描失效 → 空集假绿」两个方向；② 两个扩展脚本必须直指真身、源码不再含壳路径；
 ③ 真身必须仍导出消费者实际用到的符号，且 `CRITICAL_BUNDLE_PATHS.length > 0`——防「改指后指向被掏空的模块」；
 ④ 壳仍是单语句 re-export，且与真身 `===` 同一模块实例（防长出第二份实现）。
@@ -1980,11 +1980,11 @@ D3 反向边棘轮 ≤35、父子链在真实 `FLAGS` 表上生效）**4/4** →
 | 类 | 处 | 实测证据 | 唯一正解 | 卡点 |
 |---|---|---|---|---|
 | ① 改指类 | **0**（已全部做完） | 只有 `hydrationHealth` / `installIntegrity` 两个壳的真身在运行时域 | — | 已清 |
-| ② 住错层类 | 6：`khy-diagnostics/{model-type-providers:38, storage-baseline:24, triage:16, triage:17, hydration-doctor:29}` + `khy-installer/verify-install:27` | 其真身 `scripts/lib/{modelTypeProviderPlan, storageBaseline, maintainerTriage, docsPaths}` **在 `services/backend/src`、`apps/`、`software/` 内消费者为 0**（实测 `docsPaths` 22 个消费者文件 = 18 `scripts/restore/**` + 2 `khy-diagnostics` + 1 `scripts/docs` + 1 `khy-installer`；另三个各 2 个文件，全在 `scripts/tests` 与 `khy-diagnostics`）。把它们搬进 D3 是**拿登记喂仪器**：制造一条真实运行时不存在的依赖。且 `docsPaths` 以 `path.resolve(__dirname,'..','..')` 算仓库根，换目录深度即静默算错 | P4 的 `git mv`：这套维护者工具住错了板块——应从 D4 交付面 `extensions/scripts/**` 搬去 `tools/`（L6）或 `scripts/`（D5） | **卡人**：搬目录属甲/乙措辞决定，AI 不自授 |
-| ③ 已文档化的刻意边 | 3：`restoreAgentService.js:51 → scripts/restore/restore-check`、`selfRepair/primitives.js:101 → scripts/lib/leafContractGuard`、`:106 → scripts/lib/modelHardcodingGuard` | 三处源码注释与 `_loadGuards()` 的 fail-soft try/catch **明写**「真身仍在 `scripts/`，必须按服务名惰性解析、取不到降级为 null」——这是已记录的设计决定，不是漂移 | 二选一：把这三个 checker 搬进运行时（再翻转那三处注释），或在 `DOMAIN-DEPS.json` 开一条**带判据**的例外 | **卡人**：翻转别人记录的决定须先有人裁决并订正本篇 |
+| ② 住错层类 | 6：`khy-diagnostics/{model-type-providers:38, storage-baseline:24, triage:16, triage:17, hydration-doctor:29}` + `khy-installer/verify-install:27` | 其真身 `core/scripts/lib/{modelTypeProviderPlan, storageBaseline, maintainerTriage, docsPaths}` **在 `services/backend/src`、`apps/`、`software/` 内消费者为 0**（实测 `docsPaths` 22 个消费者文件 = 18 `core/scripts/restore/**` + 2 `khy-diagnostics` + 1 `core/scripts/docs` + 1 `khy-installer`；另三个各 2 个文件，全在 `core/scripts/tests` 与 `khy-diagnostics`）。把它们搬进 D3 是**拿登记喂仪器**：制造一条真实运行时不存在的依赖。且 `docsPaths` 以 `path.resolve(__dirname,'..','..')` 算仓库根，换目录深度即静默算错 | P4 的 `git mv`：这套维护者工具住错了板块——应从 D4 交付面 `extensions/core/scripts/**` 搬去 `tools/`（L6）或 `core/scripts/`（D5） | **卡人**：搬目录属甲/乙措辞决定，AI 不自授 |
+| ③ 已文档化的刻意边 | 3：`restoreAgentService.js:51 → core/scripts/restore/restore-check`、`selfRepair/primitives.js:101 → core/scripts/lib/leafContractGuard`、`:106 → core/scripts/lib/modelHardcodingGuard` | 三处源码注释与 `_loadGuards()` 的 fail-soft try/catch **明写**「真身仍在 `core/scripts/`，必须按服务名惰性解析、取不到降级为 null」——这是已记录的设计决定，不是漂移 | 二选一：把这三个 checker 搬进运行时（再翻转那三处注释），或在 `DOMAIN-DEPS.json` 开一条**带判据**的例外 | **卡人**：翻转别人记录的决定须先有人裁决并订正本篇 |
 
 **验证链**（全部在改后跑）：`hydration-doctor.js --json` exit 0（真身四个符号全解析）→
-两脚本 `--gen-doc` 重生成 → `node --test scripts/tests/{d4D5RepointContract,hydrationHealth,installIntegrity}.test.js`
+两脚本 `--gen-doc` 重生成 → `node --test core/scripts/tests/{d4D5RepointContract,hydrationHealth,installIntegrity}.test.js`
 = **49/49**（新契约 4 条 + 两套既有真身测试 45 条）→ `services/backend/tests/services/restore/{index,restore}.test.js`（jest 方言，
 本机 root jest 缺件，经 `.khyos/tmp/jest-lite.js` 代跑得 **7/7 + 9/9**；该 shim 只是本地度量手段，
 不等于 CI 的 jest 档）→ `check:layout` **exit 0** → `check:debt-ledger` **0 error / 0 warning**
@@ -2038,7 +2038,7 @@ true）、`ESC[1m_标题_` → `_标题_` 无残留、`stripAnsi(null)` 抛 Type
 
 ### 12.10 P2 第 21 批：**`utils/text/` 建成 D3 功能单元**（entry-buffer 2666 → 2661，`check:layout` 恢复 exit 0）+ 同批揪出的宽度 SSOT 真缺陷（2026-09-28）
 
-**读数（`node scripts/ci/check-repo-layout.js`，同一条命令改前/改后）**：
+**读数（`node core/scripts/ci/check-repo-layout.js`，同一条命令改前/改后）**：
 
 ```
 改前  domain-direction 46（d3-purity 37 / no-reach 9） functional-unit 620 entry-buffer 2668 —— exit 1（超基线 1 处，error）
@@ -2108,7 +2108,7 @@ FAIL 私有参数 CSI: 期望 0 实得 1
 其中 3 件（`seams.js` 62 行 / `routePresets.js` 80 行 / `route.js` 121 行）零 require 纯叶子，
 `predicates.js`+`composer.js` 也只有内建与 D3 边；它是台账 P3 计划里「先做零 IO 纯函数叶子」的正例。
 
-**读数（`node scripts/ci/check-repo-layout.js`，同一条命令前后各跑一次）**：
+**读数（`node core/scripts/ci/check-repo-layout.js`，同一条命令前后各跑一次）**：
 
 | 指标 | 批前 | 批后 | 基线 | 净变化 |
 |------|------|------|------|--------|
@@ -2194,7 +2194,7 @@ FAIL 私有参数 CSI: 期望 0 实得 1
 | 引用落在 | 行数 | 含义 |
 |----------|------|------|
 | `docs/`（含其 `.html` 孪生） | **284** | 设计/运维文档承诺的验收命令 |
-| `scripts/` `services/` `extensions/` | 14 | 脚本注释与自检文案 |
+| `core/scripts/` `services/` `extensions/` | 14 | 脚本注释与自检文案 |
 | `AGENTS.md` | 1 | 唯一一条根级指令文档 |
 | `.github/workflows` | **0** | CI 不调用任何未定义任务（此前无法排除的风险已排除） |
 
@@ -2218,7 +2218,7 @@ FAIL 私有参数 CSI: 期望 0 实得 1
 硬约束写在任务书里：先确认目录干净、只在单元目录内新建文件、**不许改任何既有源码**
 （发现缺陷只留复现存证，源码由我集中改，以免提交来源混杂）、不许碰台账与 `docs/`。
 
-**读数（记录时实测；`node scripts/ci/check-repo-layout.js`）**：`functional-unit` **613 → 582**（−31），
+**读数（记录时实测；`node core/scripts/ci/check-repo-layout.js`）**：`functional-unit` **613 → 582**（−31），
 `entry-buffer` **2654 → 2637**（−17），`domain-direction` 46 不变，`cross-layer-require` 39 不变，exit 0，
 两条基线（620 / 2667）一律未抬。新增共置测试 433 例、0 失败。
 
@@ -2230,11 +2230,11 @@ FAIL 私有参数 CSI: 期望 0 实得 1
 **结论：并行代理适合做逐目录的补件，但汇报不可作为验收口径**——验收只认磁盘与守卫读数。
 
 **我自己犯的两次错，都记在这里**：
-① **重复造仪器**：为兑现 §4 C-8「可复算的环检测应落为常驻守卫」，我写了 `scripts/ci/check-cycle-deps.js`
+① **重复造仪器**：为兑现 §4 C-8「可复算的环检测应落为常驻守卫」，我写了 `core/scripts/ci/check-cycle-deps.js`
 （迭代 Tarjan + 空图判 `instrument-empty`），登记进 FEATURE-OWNERSHIP 并加了 npm 入口，`check:wiring` 当时报 98 检查器全绿。
-但仓内**早就有**常驻环检测——`services/backend/scripts/archDebtScan.js --scc`（只读、退码 0，还带杠杆排序的断边候选）。
-我的 grep 只扫了 `scripts/` 与 `src/cli/handlers/`，漏了 `services/backend/scripts/`，于是造了第二套真源，
-直接撞 `[MGMT-STD-008]` §2.2「重叠即违规」。处置 = 撤回：执行器移出 `scripts/ci/`（存为
+但仓内**早就有**常驻环检测——`services/backend/core/scripts/archDebtScan.js --scc`（只读、退码 0，还带杠杆排序的断边候选）。
+我的 grep 只扫了 `core/scripts/` 与 `src/cli/handlers/`，漏了 `services/backend/core/scripts/`，于是造了第二套真源，
+直接撞 `[MGMT-STD-008]` §2.2「重叠即违规」。处置 = 撤回：执行器移出 `core/scripts/ci/`（存为
 `.khyos/tmp/b23-scc-crosscheck.js` 作交叉核对件），登记表条目删除，`check:cycle-deps` 改指向 archDebtScan
 （保留 §3.1 P2 承诺的 npm 入口，零算法重复）。撤回后 `check:wiring` 回到 97 检查器全绿、`check:rollout-stage` 0 error。
 两套读数的口径差也如实记下：archDebtScan 报巨型 SCC = **196 节点**，我的独立实现报 |SCC|>1 = 5 个 / 207 文件（其中最大 198），
@@ -2297,7 +2297,7 @@ FAIL 私有参数 CSI: 期望 0 实得 1
 单元清单与 README 里原先登记为「未修 / AS-IS 钉住」的两条偏差已同步改到修后口径，129/129 绿、0 skip。
 
 **B23-F5 `docs/docsFreshness/docProductPlan.js` 的 pdf-only 分支**：`mode = hasPdf ? null : '--html-only'`
-把「只有 .pdf」归为**全量**跑，而 `scripts/docs/md-to-pdf.js` 无 flag 时默认同时写 `.html` 与 `.pdf`，
+把「只有 .pdf」归为**全量**跑，而 `core/scripts/docs/md-to-pdf.js` 无 flag 时默认同时写 `.html` 与 `.pdf`，
 于是重生成一个 pdf-only 文档会**新建一个从未提交过的 `.html`**（无 Chrome 时则整体失败），
 直接违背该单元自己的「绝不新建产物」红线，也与 `LAYOUT-005`（产物须登记）相冲。
 修法是按已提交产物集合三分：只有 .html→`--html-only`、只有 .pdf→`--pdf-only`（这面旗标一直存在却从未被用过）、两者都在→全量。
@@ -2340,7 +2340,7 @@ IO 只在 `detectFile`/`inspectProject`/`_readHeadTail`。补 3 份同名测试�
 （`prototype keys cannot reach the bare table lookup`）。**教训与前两条同源：登记「偏差」之前先证明它可达。**
 
 **新增 README 必须同步孪生**：本单元 README 与第 22/23 批的 5 份单元 README 一度只被
-`node scripts/docs/verify_docs_site.js` 报「缺少 HTML」（`check:layout` 与 `check:debt-ledger` 对此全哑）。
+`node core/scripts/docs/verify_docs_site.js` 报「缺少 HTML」（`check:layout` 与 `check:debt-ledger` 对此全哑）。
 已 `build_docs_site` + 复验通过（1321 md / 1322 html / 全链可达），并把这条写进单元 README 的「怎么跑」。
 
 **剩余排队（单人串行，全部实测 ≤3 文件的干净目录）**：`session/session`、`session/conversation`、
@@ -2413,7 +2413,7 @@ IO 只在 `detectFile`/`inspectProject`/`_readHeadTail`。补 3 份同名测试�
 **这个单元暴露的两条 D2 越界，只登记不合法化**（写进清单 `_deviation_note`，交既有棘轮管辖）：
 `primitives.js → ../../../evolutionSafety`、`transactionRunner.js → evolutionPolicy/evolutionSafety/selfRepairTransaction`
 （回滚未净时再惰性伸进 `healEscalationService`）都是 **D2→D1**；而 `primitives.js` 从仓库根
-`scripts/lib/{leafContractGuard,modelHardcodingGuard}` 深相对 require 是 **D2→D5**（缺失时 best-effort 置 null 跳过）。
+`core/scripts/lib/{leafContractGuard,modelHardcodingGuard}` 深相对 require 是 **D2→D5**（缺失时 best-effort 置 null 跳过）。
 后者正是 P4「档案区 D5 不该被运行时伸进来」的实例，也是 `healEscalationService` 那条 D2→D1→D5 链条的一环
 （与台账 #4 的破环目标同源）。
 
@@ -2435,7 +2435,7 @@ IO 只在 `detectFile`/`inspectProject`/`_readHeadTail`。补 3 份同名测试�
 | C-5 入口缓冲 | `check:layout` → `entry-buffer` | **2614 处**（全部 `manifest-missing`），本会话 −40 | 进行中，与 C-4 同终点 |
 | C-6 热温冷 fan-in 分档表 | **无常驻执行器**（已查实） | 分档数据**可复算**：`node .khyos/tmp/b23-scc.js` 复跑输出 fan-in 前 10（`dataHome` 324 / `flagRegistry` 235 / `formatters` 231 / `_baseTool` 194 …）与 **fan-in>30 恰 30 个文件**——与 §1.4/§3.1 P1 的「30 个枢纽」口径吻合。但 `archDebtScan.js` 内 `fanIn`/`fan_in`/`入度` **零命中**，它不做 fan-in；`check:data-layout` 也不产出分档表；而该探针按 `[DESIGN-LAY-003]` 属临时件、不入仓 | **未实装**：判据可复算但无常驻生产者，§4 承诺的「随 `check:data-layout` 同批产出」落空。补法二选一（需人裁决）：把 fan-in 分档并入 `archDebtScan`（同一张依赖图，零重复扫描），或作为 `check:layout` 的一个新子指标（须先定基线与判级，不得自抬） |
 | C-7 单向依赖 | `check:layout` → `domain-direction` | 46 处（d3-purity 37 + no-reach-into-archive 9），exit 0，基线 58 | 仪器在、存量降过，未清 |
-| C-8 无环 | `services/backend/scripts/archDebtScan.js --scc`（唯一真源） | 巨型 SCC **196 节点**，候选反向边 3 条，首选 `healEscalationService → cli/handlers/publish`（杠杆 77，断后 196→119） | **未破**，P2 仍是最高价值项 |
+| C-8 无环 | `services/backend/core/scripts/archDebtScan.js --scc`（唯一真源） | 巨型 SCC **196 节点**，候选反向边 3 条，首选 `healEscalationService → cli/handlers/publish`（杠杆 77，断后 196→119） | **未破**，P2 仍是最高价值项 |
 | C-9 零破坏（六缝） | 逐条实测 | `npm run check:layout` ✓ exit 0；`khy --version` ✓ 1.2.0；根 6 启动器在位（`khy.bat`/`khy.sh`/`khy-cli.bat` 等）；**根 `npm run build` 不存在**——只有 `apps/ai-frontend` 的 `vite build`，CI 的 `npm run build` 是在 workspace 目录内调用；`pip wheel` 在本机不可复现（无 build/twine）；`docker compose` 未验 | **只能部分验证**，其中「六缝之一在根上不存在」是事实而非缺陷（发布面按渠道分包），但 §3.4 的措辞需要照此订正 |
 | C-10 历史完整 | `git fsck --full` | **退码 3**：missing blob 10、tree 2、commit 2、broken link 4 | **FAIL**。第 0 步未做 → `git mv`、提交、P4 归位全部阻塞（期间一律 cp 备份 + manifest，禁 stash/checkout/reset） |
 
@@ -2547,7 +2547,7 @@ token 算术，不 call 模型）。补齐两份同名同目录测试（**34 例
 全部补齐同名同目录 node:test（164 例 / 0 skip / 全绿，逐文件 27/13/11/14/20/19/18/13/16/13），
 一份 `khy.module.json` + 单元级 `README.md` 同批落齐，因此**零新增** `promotion-incomplete`。
 
-实测读数（`node scripts/ci/check-repo-layout.js`，改前 → 改后）：
+实测读数（`node core/scripts/ci/check-repo-layout.js`，改前 → 改后）：
 `functional-unit` **570 → 560**（−10 = 本单元源文件数，与补件数一致，满足台账验收口径）、
 `entry-buffer` **2611 → 2601**（−10，一份清单覆盖 10 个源文件）。`domain-direction` 46、
 `cross-layer-require` 39、`dangling-task` 79 本批零变化。**未抬任何基线**，门仍 exit 0（S1 观察档）。
@@ -2616,7 +2616,7 @@ token 算术，不 call 模型）。补齐两份同名同目录测试（**34 例
 | khy.module.json | 新建（fanIn 4） | 新建（fanIn 6） |
 | 单元级 README.md | 既有件，本轮订正行数 2603 → **2403** | 新建（14 条裁决契约逐条引测试标题） |
 
-`README.html` 孪生随 `node scripts/docs/build_docs_site.js` 重生成（1330 页），
+`README.html` 孪生随 `node core/scripts/docs/build_docs_site.js` 重生成（1330 页），
 `verify_docs_site.js` 报「源 Markdown 1330 · HTML 1331 · 本地链接 14899 · 全部通过」。
 
 **仪表读数**：`functional-unit` **560 → 541**（−19，差值 = 补件数 19，与台账验收口径一致）；
@@ -2679,8 +2679,8 @@ token 算术，不 call 模型）。补齐两份同名同目录测试（**34 例
 不靠清单把它抹平。录制热路径的入边来自作者 in-flight 的 `toolUseLoopCore.js`（当前 ` M`），
 **本批未触碰**，也未据其临时行为下任何结论。
 
-**验证**：`node scripts/ci/check-repo-layout.js`（计数见上）、`node scripts/ci/check-debt-ledger.js`
-（0/0）、`node scripts/docs/verify_docs_site.js`、共置 19 份 `node --test` 315 例全绿。
+**验证**：`node core/scripts/ci/check-repo-layout.js`（计数见上）、`node core/scripts/ci/check-debt-ledger.js`
+（0/0）、`node core/scripts/docs/verify_docs_site.js`、共置 19 份 `node --test` 315 例全绿。
 
 ---
 
@@ -2770,8 +2770,8 @@ DOMAIN-DEPS 的 D2 名义边界，**不需要** `_deviation_note`。它与 `sysc
 干净出边的 D2 单元；与之相对，同目录的 `trajectoryReplay` 有五条反向边。这两个读数说明
 D2→D1 不是结构性必然，而是可避免的实现选择——`declared_not_enforced` 因此更不该被白名单化。
 
-**验证**：`node scripts/ci/check-repo-layout.js`（exit 0，533 / 2574 / 无 promotion-incomplete）、
-`node scripts/ci/check-debt-ledger.js`（0 error / 0 warning）、共置 8 份 `node --test` 182 例全绿、
+**验证**：`node core/scripts/ci/check-repo-layout.js`（exit 0，533 / 2574 / 无 promotion-incomplete）、
+`node core/scripts/ci/check-debt-ledger.js`（0 error / 0 warning）、共置 8 份 `node --test` 182 例全绿、
 单元外 8 份 131 例 0 fail。⚠ 复跑命令必须写**显式文件路径**：`node --test <目录>` 在本便携
 Node（v22.18.0）下把目录当模块解析并报 `Cannot find module`，是仪器级假红。
 跑 `p1Labels` / `p5Trace` 前把 `KHY_PROJECT_DATA_HOME`、`KHY_DATA_HOME` 钉到空临时目录
@@ -2801,7 +2801,7 @@ Node（v22.18.0）下把目录当模块解析并报 `Cannot find module`，是�
 
 **晋级判定为什么两单元都停在 `staged`**：形式三判据齐（单元 README + 整数 fanIn + 每源文件同名同目录测试），但 `stable` 是「已签字的合格证」，在 4 条凭据/用户可见缺陷（externalApps）与 6 条状态失真缺陷（mcp）未闭合时签它，正是 `promotion-incomplete` 要防的那种假证。
 
-**验证**：`node scripts/ci/check-repo-layout.js` exit 0（counts 与 baseline 已同为 497 / 2538，无 promotion-incomplete / manifest-invalid / overstates-edge）、`node scripts/ci/check-debt-ledger.js` 0 error / 0 warning、`node scripts/ci/check-agent-rules.js` 对 mcp 21 个源文件 0 违规（RUNTIME-001 无命中）、共置 15+21 份全绿。⚠ 复跑共置测试一律显式列路径，并把 `KHY_DATA_HOME` / `KHY_PROJECT_DATA_HOME` / `HOME` 钉到 `mkdtemp` 临时目录**再 require**。
+**验证**：`node core/scripts/ci/check-repo-layout.js` exit 0（counts 与 baseline 已同为 497 / 2538，无 promotion-incomplete / manifest-invalid / overstates-edge）、`node core/scripts/ci/check-debt-ledger.js` 0 error / 0 warning、`node core/scripts/ci/check-agent-rules.js` 对 mcp 21 个源文件 0 违规（RUNTIME-001 无命中）、共置 15+21 份全绿。⚠ 复跑共置测试一律显式列路径，并把 `KHY_DATA_HOME` / `KHY_PROJECT_DATA_HOME` / `HOME` 钉到 `mkdtemp` 临时目录**再 require**。
 
 **下一批候选**（按 `--list=functional-unit` 逐目录聚合实测）：`messaging/messaging` 18、`query/query` 15、`desktop/desktopControl` 14、`messaging/channels` 13。同批聚合里 `catalog/toolUseLoop` 13、`state/orchestrator` 11、`query/search` 11 三处属作者 in-flight 的 #7 重构面，**不抢**。
 
@@ -2831,7 +2831,7 @@ Node（v22.18.0）下把目录当模块解析并报 `Cannot find module`，是�
 4. remote 的 `~` 展开红被我判成「真源码缺陷（沙箱泄漏）」并这样告诉了用户；finisher 代理**否证了前提**——libuv 的 `os.homedir()` 在调用时解析 `HOME`→`USERPROFILE`，红测是测试自己的 typo（`\ssh` 写成 `\.ssh`）。已改登记为 B31-R22（low／仪器侧），**当面更正过**，不留错误指控。
 5. 协作侧：我先派了 finisher、随后原始代理才落地，于是 `TaskStop` 停掉 finisher 再核磁盘，未发生覆盖。判据：**代理的死亡通知滞后于磁盘**，派收尾工之前先复核产物。
 
-**验证**：`node scripts/ci/check-repo-layout.js` exit 0（counts 与 baseline 同为 **454 / 2495**，`promotion-incomplete` / `manifest-invalid` / `manifest-overstates-edge` 复测仍为 0）；`node scripts/ci/check-debt-ledger.js` **0 error / 0 warning**（棘轮与台账两边同批统一到实测值，未用 `--update-baseline`，邻居 `dangling-task` 79 / `domain-direction` 46 未被顺手改掉）；`node scripts/docs/build_docs_site.js --quiet` exit 0 生成 4 份 `README.html` 孪生，`verify_docs_site.js` exit 0（1333→**1337** md、1334→**1338** html、14976 链接，增量恰为 4，内容幂等复测成立）；两份 JSON 改后立即重解析（本批一次真实事故：我在 JSON 字符串里写了 `` `\` `` 反斜杠转义，`JSON.parse` 当场报 Bad escaped character，靠「改完带 exit code 复跑」抓到，未流入守卫）。全仓 ` M` 仍为作者的 2194 项，**本批零提交、零推送**（红线 R1）。
+**验证**：`node core/scripts/ci/check-repo-layout.js` exit 0（counts 与 baseline 同为 **454 / 2495**，`promotion-incomplete` / `manifest-invalid` / `manifest-overstates-edge` 复测仍为 0）；`node core/scripts/ci/check-debt-ledger.js` **0 error / 0 warning**（棘轮与台账两边同批统一到实测值，未用 `--update-baseline`，邻居 `dangling-task` 79 / `domain-direction` 46 未被顺手改掉）；`node core/scripts/docs/build_docs_site.js --quiet` exit 0 生成 4 份 `README.html` 孪生，`verify_docs_site.js` exit 0（1333→**1337** md、1334→**1338** html、14976 链接，增量恰为 4，内容幂等复测成立）；两份 JSON 改后立即重解析（本批一次真实事故：我在 JSON 字符串里写了 `` `\` `` 反斜杠转义，`JSON.parse` 当场报 Bad escaped character，靠「改完带 exit code 复跑」抓到，未流入守卫）。全仓 ` M` 仍为作者的 2194 项，**本批零提交、零推送**（红线 R1）。
 
 **下一批候选与容量**：`messaging/messaging` 缺 18（目录内 ` M` 2）、`query/query` 缺 15（` M` 1）、`desktop/desktopControl` 缺 14（` M` 1）、`messaging/channels` 缺 13（` M` 3）。⚠ 目录级 ` M` 计数**不等于**缺件文件本身脏 —— 选单元前必须把「缺件清单 ∩ 脏清单」按文件逐条比对，只要重叠为 0 就可照第 31 批口径做；重叠非 0 则整目录不抢。`catalog/toolUseLoop` 13、`state/orchestrator` 11、`query/search` 11 三处仍在 #7 重构面内，不抢。
 
@@ -2860,14 +2860,14 @@ Node（v22.18.0）下把目录当模块解析并报 `Cannot find module`，是�
 
 | 接口 | 实测 | 证据 |
 |---|---|---|
-| `npm run check:layout` | ✅ exit 0 | 本机 `npm` 不存在，直跑其定义体 `node scripts/ci/check-repo-layout.js`（counts 与 baseline 同为 454/2495） |
+| `npm run check:layout` | ✅ exit 0 | 本机 `npm` 不存在，直跑其定义体 `node core/scripts/ci/check-repo-layout.js`（counts 与 baseline 同为 454/2495） |
 | `khy <cmd>` CLI 面 | ✅ | `node services/backend/bin/khy.js --version` → `1.2.0` exit 0；`check-version-sync.js` exit 0（G1 1.2.0 / G2 1.6.5 / G3 0.1.0，三轨道九真源） |
 | 根 6 个启动器文件名 | ✅ 6/6 在册 | `git ls-files` 命中 `install-khy.ps1`、`khy-cli.bat`、`khy.bat`、`khy.sh`、`portable-setup.bat`、`portable-setup.sh`，均无 ` M` |
-| wheel 可构建 / `pip install khy-os` 入口 | ⚠ **构建成功、审计失败** | `node scripts/release/build-pip-dist.js --no-isolation`：产出 `dist/khy_os-1.2.0-py3-none-any.whl`（5,637,115 B）+ `khy_os-1.2.0.tar.gz`（22,626,394 B）—— **DELIV-001 D2 首次有真实发布物**；但第 4 步纯净度审计 `[FAIL]`，dist 判为不可发布 |
-| `npm run build`（根） | ❌ **该接口在根不存在** | 根 `package.json` 298 个脚本无 `build`；`build` 只存在于 7 个真实子包（`apps/ai-frontend`、`apps/khyos-desktop`、`apps/provider-hub`、`software/khyquant/frontend`、两个 `muya-embed`/`mermaid-embed`、`openflux`）。⚠ 已核 CI **没断**：`frontend-ci.yml:90/:153` 两处裸 `npm run build` 的 job 级 `defaults.run.working-directory` 分别是 `apps/ai-frontend`(49) 与 `software/khyquant/frontend`(119)。`scripts/ci/check-agent-docs.js:488` 早已把「根 package.json 根本没有 build 脚本」写进示例块判据 —— 是 §3.4 的措辞该订正为「app 级 build / `build:pip`」，不是缺脚本 |
+| wheel 可构建 / `pip install khy-os` 入口 | ⚠ **构建成功、审计失败** | `node core/scripts/release/build-pip-dist.js --no-isolation`：产出 `dist/khy_os-1.2.0-py3-none-any.whl`（5,637,115 B）+ `khy_os-1.2.0.tar.gz`（22,626,394 B）—— **DELIV-001 D2 首次有真实发布物**；但第 4 步纯净度审计 `[FAIL]`，dist 判为不可发布 |
+| `npm run build`（根） | ❌ **该接口在根不存在** | 根 `package.json` 298 个脚本无 `build`；`build` 只存在于 7 个真实子包（`apps/ai-frontend`、`desktop`、`apps/provider-hub`、`software/khyquant/frontend`、两个 `muya-embed`/`mermaid-embed`、`openflux`）。⚠ 已核 CI **没断**：`frontend-ci.yml:90/:153` 两处裸 `npm run build` 的 job 级 `defaults.run.working-directory` 分别是 `apps/ai-frontend`(49) 与 `software/khyquant/frontend`(119)。`core/scripts/ci/check-agent-docs.js:488` 早已把「根 package.json 根本没有 build 脚本」写进示例块判据 —— 是 §3.4 的措辞该订正为「app 级 build / `build:pip`」，不是缺脚本 |
 | `docker compose up -d --build` | ⏳ 未测 | 本机 `docker` 与 `npm` 均 NOT FOUND；只剩「静态核 Dockerfile/compose 引用面」这一种可执行口径，尚未做 |
 
-**五、审计期间发现的新缺陷（登记，未修）**：pip 纯净度审计指出的越界文件是 **`apps/ai-frontend/$null`** —— 0 字节、**已被 git 跟踪**、mtime 2026-09-27 12:13、不在 dirty 集内，是 PowerShell 的 `> $null` 在非 PowerShell 解释器下生成的字面残渣；同族还有 **`apps/khyos-desktop/docs/$null`**（sdist 没扫到它，只因为该目录不在 pip 打包路径里）。它同时是 **D2/C-9 的发布阻塞项**。审计给出的两条修法里「加进 `pip_packaging_rules.py` 的 allowlist」对垃圾是错的，正解是删除并让 `.gitignore` 认识这个形态 —— 但**删已跟踪文件会在工作树留下 ` D`，与作者 2194 项在飞改动混来源**（本会话一贯纪律：混合来源不打包、纯新增才自做），故登记 → 任务 #17 交人拍板，命令一并给出：`git rm apps/ai-frontend/'$null' apps/khyos-desktop/docs/'$null'`（回滚等价于 `git checkout -- <同路径>`，两者对已提交且干净的文件都不丢任何人在制品）。**判据入库**：`check:*` 全绿不等于发布链通 —— 本轮第一次真跑打包就撞出一个跟踪状态的 0 字节残渣，而它在任何 layout/agent-rules 守卫里都是隐形的。
+**五、审计期间发现的新缺陷（登记，未修）**：pip 纯净度审计指出的越界文件是 **`apps/ai-frontend/$null`** —— 0 字节、**已被 git 跟踪**、mtime 2026-09-27 12:13、不在 dirty 集内，是 PowerShell 的 `> $null` 在非 PowerShell 解释器下生成的字面残渣；同族还有 **`desktop/docs/$null`**（sdist 没扫到它，只因为该目录不在 pip 打包路径里）。它同时是 **D2/C-9 的发布阻塞项**。审计给出的两条修法里「加进 `pip_packaging_rules.py` 的 allowlist」对垃圾是错的，正解是删除并让 `.gitignore` 认识这个形态 —— 但**删已跟踪文件会在工作树留下 ` D`，与作者 2194 项在飞改动混来源**（本会话一贯纪律：混合来源不打包、纯新增才自做），故登记 → 任务 #17 交人拍板，命令一并给出：`git rm apps/ai-frontend/'$null' desktop/docs/'$null'`（回滚等价于 `git checkout -- <同路径>`，两者对已提交且干净的文件都不丢任何人在制品）。**判据入库**：`check:*` 全绿不等于发布链通 —— 本轮第一次真跑打包就撞出一个跟踪状态的 0 字节残渣，而它在任何 layout/agent-rules 守卫里都是隐形的。
 
 **六、顺手做的仓库巡检（LAYOUT-004，只隔离不删除）**：仓库根发现两个 0 字节未跟踪残渣 `1KB`（mtime 09-28 19:53）与 `b.id`（09-28 21:31），名字本身就是重定向/表达式残片形态；已移入 `.khyos/housekeeping/2026-09-29-c9-audit/` 并留 `manifest.txt`（含原路径、大小、mtime、判据与一行回滚命令）。移走前后 `git status` 的 ` M` 计数不变（2194）。
 
@@ -2914,8 +2914,8 @@ Node（v22.18.0）下把目录当模块解析并报 `Cannot find module`，是�
 「第 3 类假边来源」同族（都是探针自己的解析假设，而非被检对象的错）。
 
 **C-9 现口径（六接口，取代 §12.28 表四）**：**4 绿 · 1 FAIL · 1 本机不可执行（已静态补测，0 error）**。
-其中「绿」的 `check:layout` 是 `node scripts/ci/check-repo-layout.js` 直跑（本机无 npm，
-`npm run X` 与 `node scripts/ci/X.js` 在本文档语境下同一物，已在本批再次核对 exit 0）。
+其中「绿」的 `check:layout` 是 `node core/scripts/ci/check-repo-layout.js` 直跑（本机无 npm，
+`npm run X` 与 `node core/scripts/ci/X.js` 在本文档语境下同一物，已在本批再次核对 exit 0）。
 
 **孪生与守卫状态（本批实测）**：`build_docs_site.js --quiet` + `verify_docs_site.js` →
 源 Markdown **1338** · HTML **1339** · 本地链接 **14987**，全部通过；
@@ -2969,9 +2969,9 @@ C-3 一直是 `[RESEARCH-018]` §4 里唯一写「待建」的一行。本批给
 | 档 | 父目录 | 依据 |
 |---|---|---|
 | **真命中（值得改，4 处）** | `services/backend/src/services/gateway`（adapters / protocolConverter / tlsSidecar）、`services/backend/src/cli/tui`（components hooks utils / ink-components runtime theme vim）、`platform/delivery`（adapters routes templates / demo-output diff orchestrator tasks）、`services/backend/src/services/domain/data`（resources / data reverseEngineer upstreamStudy） | 同一父目录下确有「按技术类型切的」与「按能力切的」两组孩子，且两组都承载活代码；改法是给「人一眼能预判下一步该进哪个目录」的那根轴定下来 |
-| **假阳性（骨架/包名惯例，4 处）** | `apps/khy-os-client-app`（Flutter：`android lib test .dart_tool`）、`apps/khyos-desktop`（Vite/electron：`src public resources scripts tests dist-*`）、`packaging/npm`（`bin scripts test bundled`）、`platform/packages`（`shared ui-shared plugin-sdk moonbit-plugin-sdk` —— 全是包名） | 混轴信号来自**工具链强制的骨架名**，不是人的分类决定；把它们改成业务名会让工具链失效 |
+| **假阳性（骨架/包名惯例，4 处）** | `apps/khy-os-client-app`（Flutter：`android lib test .dart_tool`）、`desktop`（Vite/electron：`src public resources scripts tests dist-*`）、`packaging/npm`（`bin scripts test bundled`）、`platform/packages`（`shared ui-shared plugin-sdk moonbit-plugin-sdk` —— 全是包名） | 混轴信号来自**工具链强制的骨架名**，不是人的分类决定；把它们改成业务名会让工具链失效 |
 | **边界外（1 处）** | `software/khyquant`（16 孩子，tech 12 / cap 4） | khyquant 是**独立项目**（人 2026-09-28 明示），本仓只是它随平台分发的载体 ⇒ 其内部轴不由本路线图裁决 |
-| **待议（6 处）** | `services/backend/src/services/domain/desktop`（browser terminal 与 computerUse desktopControl deviceApps 同层 —— 三个是能力、两个是通道）、`domain/config`（`config` 套 `config`）、`packaging/modules`、`scripts/release`、`deploy/free-test`、`tools/deepseek-eyes` | 每处 1-2 个越界孩子，改动很小但命名裁决属人 |
+| **待议（6 处）** | `services/backend/src/services/domain/desktop`（browser terminal 与 computerUse desktopControl deviceApps 同层 —— 三个是能力、两个是通道）、`domain/config`（`config` 套 `config`）、`packaging/modules`、`core/scripts/release`、`deploy/free-test`、`tools/deepseek-eyes` | 每处 1-2 个越界孩子，改动很小但命名裁决属人 |
 
 **五、为什么本批不建常驻仪器**：C-3 的判据本身就写着「人工评审 **+** 命名表机检」。
 本轮交付的是**命名表 + 首轮评审清单**；把 `c3-axis-scan.js` 变成 `check-*.js` 会同时撞上
@@ -3161,7 +3161,7 @@ require（已核），所以它是合法的下行依赖，不构成回边。四�
 之后紧跟一条 `commit: fix(tui): …`，而 `cli/router.js` 在我眼皮下处于 `M `（已暂存）状态 ——
 暂存与提交都不是本车道做的。把一个跨 6 个文件的记忆子系统改造停在半途，
 就正好可能被别人的一次提交扫进去当成成品，风险高于收益。判据落在这里 + 任务 #6/#17 第 10 项，
-等并行窗口静默后一次做完，验收命令：`node services/backend/scripts/archDebtScan.js`（簇 3 → 2）与
+等并行窗口静默后一次做完，验收命令：`node services/backend/core/scripts/archDebtScan.js`（簇 3 → 2）与
 `node --test services/backend/tests/memdir/`。
 
 **状态**：零提交零推送；本批新增 1 份只读探针，改本文档与任务 #4 / #6 / #18；
@@ -3173,7 +3173,7 @@ require（已核），所以它是合法的下行依赖，不构成回边。四�
 新增 **5 份**同名同目录 `*.test.js`（`toonEncode` / `toonDecode` / `toonCodec` /
 `commandRewriter` / `index`），**源码零改动**，新建物 git 状态全为 `??`。
 守卫读数 `functional-unit` **454 → 449**，差值 5 = 补件数 5，逐条对上（判据 [RESEARCH-018] §4 C-4）。
-回写两处并复测：`scripts/ci/repo-layout-baseline.json` 与 `scripts/ci/debt-ledger.json`
+回写两处并复测：`core/scripts/ci/repo-layout-baseline.json` 与 `core/scripts/ci/debt-ledger.json`
 的 `layout.functional-unit` 都手改为 449，`check-debt-ledger` exit **0**。
 
 **为什么不用 `--update-baseline`**：该命令会把邻居 `entry-buffer` 从 2495 一起**抬到实测 2496**，
@@ -3350,11 +3350,11 @@ C-6 要求「分档表随 `check:data-layout` 同批产出」，而此前它只�
 
 | 件 | 位置 | 性质 |
 |---|---|---|
-| 仪器 | `scripts/lib/fanInTiering.js`（317 行） | 纯测量：只读盘、不写、不 exit、不判合规 |
-| 接线 | `scripts/ci/check-data-layout.js`（395 行，距 400 上限只剩 5 行余量） | 默认产出，`--no-tiers` 可跳；实测 +30s |
+| 仪器 | `core/scripts/lib/fanInTiering.js`（317 行） | 纯测量：只读盘、不写、不 exit、不判合规 |
+| 接线 | `core/scripts/ci/check-data-layout.js`（395 行，距 400 上限只剩 5 行余量） | 默认产出，`--no-tiers` 可跳；实测 +30s |
 | 阈值真源 | `DATA-LOCATIONS.json` 的 `fanInTiers` 块（hot 30 / warm 10 / cool 3） | 缺块或档位非整数即如实抛错，不静默兜底 |
 | 范围真源 | `DOMAIN-DEPS.json` 的 `domains.*.roots`（D5 整域排除） | 脚本内不另立第二份目录清单 |
-| 契约测试 | `scripts/tests/fanInTiering.test.js`（5 例 / 0 fail） | 合成小仓钉口径 + 真仓只验反空转不变量 |
+| 契约测试 | `core/scripts/tests/fanInTiering.test.js`（5 例 / 0 fail） | 合成小仓钉口径 + 真仓只验反空转不变量 |
 
 **当前读数**（2026-09-29 实测，静态代理口径）：核心域源文件 3739 个，
 热 13 / 温 61 / 凉 731 / 冷 2934，fan-in 为 0 者 754 个；最热五件
@@ -3370,7 +3370,7 @@ C-6 要求「分档表随 `check:data-layout` 同批产出」，而此前它只�
 2. **「仪器报 254、独立 grep 报 290」这条报警本身是仪器侧问题**，已按「先怀疑仪器」对账到底
    （探针 `.khyos/tmp/c6-reconcile-datahome.js`）：同一批核心根、同样排除测试之后，
    宽口径文本扫描只得 **259**，与仪器的 254 之差只有 4 处——
-   3 处是 `extensions/scripts/khy-portable/*.js` 的 `require(path.join(BACKEND_SRC,'utils','dataHome'))`
+   3 处是 `extensions/core/scripts/khy-portable/*.js` 的 `require(path.join(BACKEND_SRC,'utils','dataHome'))`
    这类**非字面量**站点（静态口径看不见，现已由 `dynamicRequires` 字段自证），
    1 处是 `software/khyquant/tools/index.js:472` 的 `require('../utils/dataHome')`，
    按它自己所在目录解析到并不存在的 `software/khyquant/utils/dataHome.js`（独立项目侧的悬空 require，
@@ -3427,7 +3427,7 @@ C-6 要求「分档表随 `check:data-layout` 同批产出」，而此前它只�
 
 **第 40 批未竟部分**：`accountPool` 尚有 `candidateDetect`/`poolImporter`/`poolSync` 3 个源文件缺共置测试（worker 中断处），列入第 42 批；`config/config` 目录内已无缺件。
 
-**复现命令**：`node --test <上述 26 个 .test.js 路径>`；`node scripts/ci/check-repo-layout.js`（读数 399 / 拦停项 2497）；`node scripts/ci/check-debt-ledger.js`（0 error / 0 warning）；`node .khyos/tmp/find-new-entry-buffer.js`（名单交集，只读）。
+**复现命令**：`node --test <上述 26 个 .test.js 路径>`；`node core/scripts/ci/check-repo-layout.js`（读数 399 / 拦停项 2497）；`node core/scripts/ci/check-debt-ledger.js`（0 error / 0 warning）；`node .khyos/tmp/find-new-entry-buffer.js`（名单交集，只读）。
 ### 12.40 第 42 批（判据 C-4）：6 份共置测试 / 97 例 / 0 fail，棘轮 399 → 393；顺带查出两条高危（私人邮箱作默认值、原型键进 SQL 参数）
 
 **状态**：本道复验并签认。守卫实测 `functional-unit` 399 → **393**（−6，两份回写文件手改，未使用 `--update-baseline`）。
@@ -3495,7 +3495,7 @@ C-6 要求「分档表随 `check:data-layout` 同批产出」，而此前它只�
 
 本道以显式路径合并复跑实测 **151 例 / 0 fail / 0 skip**（三个 worker 分别报 40 / 52 / 59，相加 151）。`KNOWN-DEFECT` 钉住实测行为共 **20 条**（planner 2、resolverPolicy 1、constraintMatrix 1、thresholds 1、godFile 2、searchPlanBuilder 2、ctxWindowStats 2、logLease 1、ghostValueAnnotator 7、physicalCodes 1；startupPhases 与 providerModule 为 0）。
 
-**对账**：`node scripts/ci/check-repo-layout.js` 现报 `381 处功能单元缺件（test-colocated 381 处）`，与本批 12 份补件之差逐条对上；名单里已无本批 12 个路径，控制行 `account/tokenless/responseCompressor.js` 仍在——两端都取实测，不取 worker 自述。回写仍只动两个手改点（`scripts/ci/repo-layout-baseline.json` 的 `counts` + `_meaning`、`scripts/ci/debt-ledger.json` 的 `measured` + `note`），**未使用 `--update-baseline`**（那会顺手改掉邻居条目，改动集混来源）。
+**对账**：`node core/scripts/ci/check-repo-layout.js` 现报 `381 处功能单元缺件（test-colocated 381 处）`，与本批 12 份补件之差逐条对上；名单里已无本批 12 个路径，控制行 `account/tokenless/responseCompressor.js` 仍在——两端都取实测，不取 worker 自述。回写仍只动两个手改点（`core/scripts/ci/repo-layout-baseline.json` 的 `counts` + `_meaning`、`core/scripts/ci/debt-ledger.json` 的 `measured` + `note`），**未使用 `--update-baseline`**（那会顺手改掉邻居条目，改动集混来源）。
 
 **"报数相符"不等于"结论已验"**：本批三条高危结论是本道另用独立探针（`.khyos/tmp/b43-defect-probe.js`）亲自复现、且每条都带一个对照控制行之后才入账的。三条同属**原型键 / 浅冻结**一族——这是本会话第三次撞见同一族写法（前一次是 `credentialHelpers.js:55` 的原型键进 SQL 参数）。
 
@@ -3513,7 +3513,7 @@ C-6 要求「分档表随 `check:data-layout` 同批产出」，而此前它只�
 
 ```bash
 node .khyos/tmp/b43-defect-probe.js
-node scripts/ci/check-repo-layout.js --list=functional-unit
+node core/scripts/ci/check-repo-layout.js --list=functional-unit
 ```
 
 ### 12.42 第 44 批（判据 C-4）：12 份共置测试 / 203 例 / 0 fail，棘轮 381 → 369；两次读数漂移与「未签的不进基线」
@@ -3527,7 +3527,7 @@ node scripts/ci/check-repo-layout.js --list=functional-unit
 | A | `desktop/desktopControl/voiceBridge`、`eval/guiEval/reviewService`、`query/query/seamlessResume`、`desktop/deviceApps/uninstallRoute` | 4 | 75 | 0 | 20（与自报一致） |
 | 合计 | 6 个上下文 | **12** | **203** | **0** | **55** |
 
-**对账**：381 − 12 = **369**，与守卫实测逐条对上（`node scripts/ci/check-repo-layout.js --list=functional-unit` 列表里这 12 个源文件已不再出现）。12 份新建物 git 状态全为 `??`，源码零改动。
+**对账**：381 − 12 = **369**，与守卫实测逐条对上（`node core/scripts/ci/check-repo-layout.js --list=functional-unit` 列表里这 12 个源文件已不再出现）。12 份新建物 git 状态全为 `??`，源码零改动。
 
 **「未签的不进基线」——本批的回写时序是 381 → 373 → 369，中间那一档是刻意的**：B/C 八份复验通过时，守卫实测已经降到 **371**，比按已签文件算出的 373 还低 2。差值来自 A 车道：当时 2 份已落盘但未过文件级校验、2 份尚未落盘。**没有把实测 371 抄进基线**，而是停在已签的 373，等 A 车道独立复验（75 例 / 0 fail）后才签至 369。这正是第 40 批归因教训（「实测数与自建数不一致时，先问是谁的文件在场」）的正面执行：**棘轮只承认这一道签过字的证据，不承认「盘上恰好有什么」**——否则基线会把别人未验的在制品算成自己的成绩，等他一撤，门就凭空红了。
 
@@ -3555,7 +3555,7 @@ node scripts/ci/check-repo-layout.js --list=functional-unit
 **复现命令**：
 
 ```bash
-node scripts/ci/check-repo-layout.js --list=functional-unit   # 终值 369
+node core/scripts/ci/check-repo-layout.js --list=functional-unit   # 终值 369
 cd services/backend/src/services/domain && node --test --test-reporter=spec \
   desktop/desktopControl/voiceBridge.test.js eval/guiEval/reviewService.test.js \
   query/query/seamlessResume.test.js desktop/deviceApps/uninstallRoute.test.js   # 75/75/0
@@ -3566,7 +3566,7 @@ grep -c KNOWN-DEFECT <任一测试文件>   # 以 grep 为准，不信 worker �
 
 起因：`[RESEARCH-018]` C-7/C-8 把最难的裁决记成一句无差别的「33 条 D2→D1 出域边」。本轮把 33 条逐条落到 `file:line`，并复算它的两个隐含断言，结论是**两个断言都需要订正**，而订正之后这道题从「一坨阻塞」变成「一次可回答的选择题」。全部为只读探针，未改任何源码、未动任何基线。
 
-**尺的产地（不另起炉灶）**：域定义读 `docs/10_规范/registry/DOMAIN-DEPS.json`（含 D1 的 `overrides`——`services/backend/src/services/domain` 让位给 D2，否则会把自己的根当成 D1）；require 抽取与 SCC 复用 `services/backend/scripts/archDebtScan.js` 的 `extractRequires` / `buildRequireGraph` / `_sccComponents`（任务 #5 已立「环检测以 archDebtScan 为唯一真源」）。探针：`.khyos/tmp/d2-d1-edges.js`（全域）、`.khyos/tmp/d2-d1-reconcile.js`（对账 C-8 的 33）、`.khyos/tmp/d2-scc-outedges.js`（决定性：逐成员统计环上出边）。
+**尺的产地（不另起炉灶）**：域定义读 `docs/10_规范/registry/DOMAIN-DEPS.json`（含 D1 的 `overrides`——`services/backend/src/services/domain` 让位给 D2，否则会把自己的根当成 D1）；require 抽取与 SCC 复用 `services/backend/core/scripts/archDebtScan.js` 的 `extractRequires` / `buildRequireGraph` / `_sccComponents`（任务 #5 已立「环检测以 archDebtScan 为唯一真源」）。探针：`.khyos/tmp/d2-d1-edges.js`（全域）、`.khyos/tmp/d2-d1-reconcile.js`（对账 C-8 的 33）、`.khyos/tmp/d2-scc-outedges.js`（决定性：逐成员统计环上出边）。
 
 **读数 1 — 33 条被精确复现，但它是 SCC 口径**：196 文件巨环里 D2 成员 27 个，这 27 个的可解析出域边恰为 **D1 33 · D3 13 · UNMAPPED 9**，D1 目标去重 **22** —— 与 C-7/C-8 逐字相等（27 成员按域：D1 155 · D2 27 · UNMAPPED 13 · D3 1，也复现了 C-8 的域分布）。而**整个 D2 域**（622 源文件）的出域边是 **D1 162 · UNMAPPED 60 · D5 2**，D1 目标去重 89。⇒ 「33」只描述了巨环成员那一份；一旦按 `DOMAIN-DEPS` 的 `mayDependOn: ["D2","D3"]` 建**真实 require 方向门**（任务 #18 currently 悬着的那条），门会亮 **162**，不是 33。裁决表必须按 162 报量级、按 33 排优先级，否则第一次建门就会因为「比设计文档多 5 倍」被当成仪器故障回退。
 
@@ -3646,7 +3646,7 @@ node .khyos/tmp/d2-gate-split.js      # 门控面：涉脏 4 条 / 未门控 37 
 | P2 破环 | 先拆 8 个小 SCC，再攻 216 | **前提已被实测推翻，切割集重算** | 见偏差 ②；本轮 §12.43 给出 41 条完整切割集与 Q1–Q4 |
 | P3 上下文归位 D2 | 补功能单元模板（测试共置 + README + `khy.module.json`） | **进行中（本道主战场）** | C-4 棘轮 653→**359（已签）**/守卫实测 326；README 半区自第 23 批起为 0；manifest 半区即 C-5 |
 | P4 D4/D5 名义域 + 911 图孤儿归 D5 | 归域 + 根 A 档收纳 | **归域已闭合，孤儿前提不成立** | 见偏差 ③；A 档收纳因 §3.0 前置未闭合而停在提案 |
-| P5 源码入口缓冲 | 新代码先落 `D5/quarantine/<日期>/` 再晋级 | **物理落点 + 度量已闭合，晋级闸门未建** | `scripts/quarantine/README.md`（61 行，含「为何放 D5 而非新根」三条依据）；`entry-buffer` 常驻读数 2497/基线 2495 |
+| P5 源码入口缓冲 | 新代码先落 `D5/quarantine/<日期>/` 再晋级 | **物理落点 + 度量已闭合，晋级闸门未建** | `core/scripts/quarantine/README.md`（61 行，含「为何放 D5 而非新根」三条依据）；`entry-buffer` 常驻读数 2497/基线 2495 |
 
 **判据面（§4）**：
 
@@ -3666,9 +3666,9 @@ node .khyos/tmp/d2-gate-split.js      # 门控面：涉脏 4 条 / 未门控 37 
 **四处「报告字面 ≠ 仓内实际」的偏差（如实列出，不改报告正文以留痕）**：
 
 ① **P1 命名的 `check:layer-deps` 这个 npm 脚本不存在**。实际承担同一断言的是 `npm run check:layout`
-（`scripts/ci/check-repo-layout.js`）的 `domain-direction` finding，当前 46 条 = `d3-purity` 37 +
+（`core/scripts/ci/check-repo-layout.js`）的 `domain-direction` finding，当前 46 条 = `d3-purity` 37 +
 `no-reach-into-archive` 9，规则真源 `DOMAIN-DEPS.json.enforced`。语义覆盖，名字不覆盖 —— 按报告字面验收会判「P1 未做」。
-② **P2 的 216 文件与「8 个小 SCC」双双过期**：真源 `services/backend/scripts/archDebtScan.js` 现为 3 簇 / 201 成员（196+3+2），
+② **P2 的 216 文件与「8 个小 SCC」双双过期**：真源 `services/backend/core/scripts/archDebtScan.js` 现为 3 簇 / 201 成员（196+3+2），
 原先 8 个小 SCC 中 6 个已被巨环吸并 ⇒「先拆小的验机制」这条策略**作废**（任务 #6 已改记）。
 ③ **P4 的「911 图孤儿归 D5」前提不成立**：任务 #13 的前置引用审计证明图孤儿判据在动态 require 面上验伪（`R5` 断链清单另行登记），
 所以该动作的规模从未被复现。
@@ -3782,13 +3782,13 @@ D2 里 ≥3 源文件的目录 **81 个**，其中 **16 个已有清单**，剩�
 **收尾守卫读数**（2026-09-29 08:09）：`counts` 的 `functional-unit` **299** / 已签基线 **328**（K、G 车道余量未签）；
 `entry-buffer` **2484** / 基线 2495 ⇒ **该项无 error**；`domain-direction` 46、`cross-layer-require` 39、`dangling-task` 79 三项零位移；
 `check-debt-ledger` 0/0；门内**唯一残留 error 是 `root-whitelist`**——根目录出现白名单外的 `wc-groups.txt`（非本道产物，
-按「不动他人在制品、只隔离不删除」留待其作者或人工处置）。复现：`node scripts/ci/check-repo-layout.js`、
+按「不动他人在制品、只隔离不删除」留待其作者或人工处置）。复现：`node core/scripts/ci/check-repo-layout.js`、
 `node .khyos/tmp/pick-manifest-unit.js`、`node .khyos/tmp/unit-profile.js <单元相对路径>`（单元的 fan-in 与出边画像）。
 
 ### 12.46 第 45–46 批收口：棘轮 369 → 322（六车道共 43 份已签），以及「按目录派车道」被证伪
 
-批次叙事全文在唯一回写点 `scripts/ci/repo-layout-baseline.json` 的 `_meaning['functional-unit']`（本节只给结论与教训，
-避免同一叙事在两份文件里各自漂移）。台账侧同值：`scripts/ci/debt-ledger.json` 的 `layout.functional-unit.measured`。
+批次叙事全文在唯一回写点 `core/scripts/ci/repo-layout-baseline.json` 的 `_meaning['functional-unit']`（本节只给结论与教训，
+避免同一叙事在两份文件里各自漂移）。台账侧同值：`core/scripts/ci/debt-ledger.json` 的 `layout.functional-unit.measured`。
 
 | 签认档 | 值 | 内容（均为本道显式路径复跑 + `grep -c KNOWN-DEFECT` + `git status` 三证后签） |
 |---|---|---|
@@ -3834,7 +3834,7 @@ D2 里 ≥3 源文件的目录 **81 个**，其中 **16 个已有清单**，剩�
 ### 12.47 C-1 目录宽度首测复现不出、改以当前口径重测：255/966 超限，但 **D2 域内零超限**
 
 C-1 行从报告首版起一直记着「>7 者 118 / 336」，而仓内**没有任何目录宽度仪器**
-（`scripts/ci/check-repo-layout.js` 里无 `dir-width` 之类的 finding；`.khyos/tmp/b21-width-repro.js` 量的是 TUI 字符宽度，
+（`core/scripts/ci/check-repo-layout.js` 里无 `dir-width` 之类的 finding；`.khyos/tmp/b21-width-repro.js` 量的是 TUI 字符宽度，
 同名不同义）。本节把这条判据第一次变成**可复现读数**：探针 `.khyos/tmp/c1-width-census.js`（只读，域根取自 `DOMAIN-DEPS.json`，
 跳过 `node_modules/.git/dist/build/coverage/__pycache__`）。
 
@@ -3842,8 +3842,8 @@ C-1 行从报告首版起一直记着「>7 者 118 / 336」，而仓内**没有�
 分档 `>7 255 · >9 201 · >15 115`。最宽的 12 个：
 `docs/07_OPS_运维/OPS-MAN` 374、`docs/03_DESIGN_设计/DESIGN-ARCH` 328、`docs/10_规范/规则卡` 190、
 `services/backend/src/cli/handlers` 157、`docs/10_规范/其它规范` 148、`services/backend/src/services/gateway` 139、
-`kernel/src` 123、`docs/04_IMPL_实现/IMPL-RPT` 116、`software/khyquant/tools` 114、`scripts/ci` 107、
-`scripts/tests` 91、`services/backend/src/cli/tui/ink-components` 82。
+`kernel/src` 123、`docs/04_IMPL_实现/IMPL-RPT` 116、`software/khyquant/tools` 114、`core/scripts/ci` 107、
+`core/scripts/tests` 91、`services/backend/src/cli/tui/ink-components` 82。
 
 **按域分布是这条判据的真正结论**：`{D1: 137, D4: 61, D5: 56, D3: 1, D2: 0}` ——
 **D2 业务域内一个超限目录都没有**。⇒ 「5±2」在功能单元层已自然满足，压力全在别处：
@@ -3913,9 +3913,9 @@ for c in $(git fsck --full --no-progress 2>/dev/null | awk '$2=="commit"{print $
 
 | 检查 | 入口 | 退出 | 读数 |
 |---|---|---|---|
-| 构建产物根 | `scripts/ci/check-build-root.js` | **0** | 3 error / 13 warning，**advisory 模式不阻断**；3 条 error 属存量，warning 全挂在 `apps/*/dist`、`build`、`dist`、`khy_os.egg-info` 这类 **legacy 目录未迁 `entries/`** 上，与本程序的 D2 产出无关 |
-| 产物可再生性 | `scripts/ci/check-build-artifacts.js` | **0** | 已跟踪 10750 条，无可再生产物缺失 |
-| 可交付性基线（规则 12） | `scripts/ci/check-delivery-baseline.js` | **0** | 0 error / 2 warning（S1 阶段 GAP 降级不阻断） |
+| 构建产物根 | `core/scripts/ci/check-build-root.js` | **0** | 3 error / 13 warning，**advisory 模式不阻断**；3 条 error 属存量，warning 全挂在 `apps/*/dist`、`build`、`dist`、`khy_os.egg-info` 这类 **legacy 目录未迁 `core/entries/`** 上，与本程序的 D2 产出无关 |
+| 产物可再生性 | `core/scripts/ci/check-build-artifacts.js` | **0** | 已跟踪 10750 条，无可再生产物缺失 |
+| 可交付性基线（规则 12） | `core/scripts/ci/check-delivery-baseline.js` | **0** | 0 error / 2 warning（S1 阶段 GAP 降级不阻断） |
 
 wheel 构建那一步**本轮没做**：本环境无 `npm`/`build` 依赖（便携机缺件），不拿「跑不了」冒充「跑过」。
 
@@ -3929,8 +3929,8 @@ D3 判据要的是「克隆出来就是能跑的那份」，所以这 478 个文
 同一条 `delivery-surface-ratchet-breach`（`routerCommands=246/245`、`handlerFiles=157/155`）
 **不是本程序造成的**：本轮新增命令 0、别名 0、handler 文件 0、规则 0，全部增量都在 D2 单元侧。
 
-复现：`node scripts/ci/check-build-root.js`、`node scripts/ci/check-build-artifacts.js`、
-`node scripts/ci/check-delivery-baseline.js`，以及归因两行
+复现：`node core/scripts/ci/check-build-root.js`、`node core/scripts/ci/check-build-artifacts.js`、
+`node core/scripts/ci/check-delivery-baseline.js`，以及归因两行
 `git status --porcelain | grep '^??' | grep -c 'src/services/domain/'` 与
 `git status --porcelain | grep '^??' | grep 'src/services/domain/' | grep -vcE '\.test\.js$|\.wip$|khy\.module\.json$|README\.(md|html)$'`。
 
@@ -3949,7 +3949,7 @@ D3 判据要的是「克隆出来就是能跑的那份」，所以这 478 个文
 | P2 | 拆小 SCC 再攻巨环；「每消一条边跑一次常驻环检测」 | 部分 | 环检测真源 `archDebtScan` 已常驻（任务 #5）；33 条边已逐条落 `file:line`（§12.43），**但一条都没消** —— 消边 = 改 import 面，需甲/乙 |
 | P3 | 补齐功能单元三件套 | 读数已备 + 非门控可及部分全拿 | C-4 已签 318（起点 653）；9 个单元有 README + manifest；README 半区无仪器（§12.45）；「≥3 源候选 8 个做了 7 个、单源侧只剩 2 个」（§12.45） |
 | P4 | D4/D5 名义域 + 911 图孤儿归 D5 + 根 A 档 | 部分（前提验伪） | 五域声明齐；图孤儿判据被任务 #13 验伪；A 档收纳停在 §3.0 前置 |
-| P5 | 新代码先落缓冲区再晋级 | 读数已备待人裁 | `scripts/quarantine/README.md`；`entry-buffer` 恒等式与 2450 读数（§12.45）；**晋级闸门 env 未建**（建它 = 拦截型新机制，规则 8 须 S1 起档 + 人裁） |
+| P5 | 新代码先落缓冲区再晋级 | 读数已备待人裁 | `core/scripts/quarantine/README.md`；`entry-buffer` 恒等式与 2450 读数（§12.45）；**晋级闸门 env 未建**（建它 = 拦截型新机制，规则 8 须 S1 起档 + 人裁） |
 
 **判据面**：C-1 读数已备（§12.47：255/966，D2 零超限，三问待裁）· C-2 读数已备（三档 + 口径消解）·
 C-3 读数已备（54 父目录 = 单轴 33/混轴 15/不可判 6；4 处真命中待裁）· C-4 进行中（318 已签，实测 299，差值为未验）·
@@ -3964,7 +3964,7 @@ C-9 待裁（命令是 `git rm`，本道不做 git 写）· C-10 已分级诊断
 | R2 对象库损坏 | 一律「cp 备份 + manifest」，禁 stash/checkout/reset | 已闭合（全程遵守） | 本会话未用任何 git 回滚命令；编辑前 cp 备份 |
 | R3 惰性 require 掩盖真环 | 破环验证不看静态图，**在 require 钩子里记录真实成环尝试**，与静态候选集对账 | **未做（但影响面已界定）** | 这是本轮审计查出的最大空洞：C-7/C-8 的全部结论都建立在静态图上，而报告自己说过惰性 require 会让静态口径失真（`dynamicRequires` 盲区 86 处已量化）。运行时对账需要跑起 backend，属另一条车道该做的事，本道未做。**界定**（`.khyos/tmp/r3-lazy-scope.js`，09:12）：§12.43 的 16 条唯一切割边里，**顶层 require 只有 7 条，其余 9 条是函数体内的惰性 require**，其中 7 条还落在 `try` 块内（缺失即静默降级）、2 条写作 `deps.X \|\| require(…)` 注入缝（可能永不执行）。⇒ Q2 的裁决面应分层：7 条顶层边是无争议的「真边」，9 条惰性边要么按「条件执行不算域边」豁免、要么必须先做运行时对账才能定。**这本身就是第五个待裁问题**（记入任务 #17 第 19 项）。 |
 | R4 上帝文件与目录重构叠加 | 禁止同轮做 | 已闭合 | 本轮零目录迁移、零拆分同轮发生；R4 面（#7 在飞）整体回避 |
-| R5 打包/发布链断 | 每阶段末跑 layout + build-root + delivery + 一次 wheel 构建 | 部分 | layout/build-root/build-artifacts/delivery/docs:verify 全 exit 0（§12.49）；**wheel 构建未做**（便携机缺 npm/build，不拿「跑不了」冒充「跑过」） |
+| R5 打包/发布链断 | 每阶段末跑 layout + build-root + delivery + 一次 wheel 构建 | 部分 | layout/build-root/build-artifacts/core/delivery/docs:verify 全 exit 0（§12.49）；**wheel 构建未做**（便携机缺 npm/build，不拿「跑不了」冒充「跑过」） |
 | R6 单人带宽 | 每阶段一个提交、可单独回滚，禁跨阶段合并提交 | **未做（且不可由本道做）** | 红线 R1 / `PROCESS-001` 禁止 AI 自动 commit/push，post-commit 钩子还会自动推送 ⇒ 本会话 478 个产物至今全是 `??`。这既是「未做」，也是 `delivery-clone-incomplete` warning 的直接根因（§12.49） |
 
 **审计结论（一句话）**：在「不做 `git mv`、不改源码行为、不做 git 写」三条约束内，方案要求的**度量、建档、存量补齐与裁决面**
@@ -4023,7 +4023,7 @@ C-9 待裁（命令是 `git rm`，本道不做 git 写）· C-10 已分级诊断
 （本道据此连错两次，第三次才看出行形状）。能用的抽取是：
 
 ```bash
-node scripts/ci/check-repo-layout.js --list=functional-unit 2>/dev/null \
+node core/scripts/ci/check-repo-layout.js --list=functional-unit 2>/dev/null \
   | sed 's/^ *· //' | awk '/src\/services\/domain/ {print $1}' | grep '\.js$'
 ```
 
@@ -4185,21 +4185,21 @@ Phase 3 G-2 任务，需翻转 `BUILD-OUTPUTS.json` 条目并改各工具 outDir
 
 | A 档候选 | 提及总文件 | **代码/配置面（硬引用）** | 硬面代表 |
 | --- | --- | --- | --- |
-| `scripts/` | 999 | **584** | `.ai/CONTEXT.yaml`、`.ai/MAP.md`、Dockerfile 面 |
+| `core/scripts/` | 999 | **584** | `.ai/CONTEXT.yaml`、`.ai/MAP.md`、Dockerfile 面 |
 | `tools/` | 744 | **583** | `.ai/*`、hq 台账 |
 | `tests/` | 682 | **403** | `.ai/MAP.md`、hq 台账 |
 | `.ai/` | 240 | **138** | 自引 + 守卫 |
 | `packaging/` | 118 | **64** | CONTEXT.yaml、GUARDS.md |
 | `.github/` | 116 | **54** | `.githooks/pre-commit`、labels |
 | `deploy/` | 48 | **37** | `.gitignore`、workflow |
-| `entries/` | 48 | **26** | `.dockerignore` |
+| `core/entries/` | 48 | **26** | `.dockerignore` |
 | `electron/` | 46 | **24** | prompts、CONTEXT.yaml |
 | `evidence/` | 36 | **25** | AGENTS.md、CLAUDE.md |
 | `.zcode/` `.commandcode/` `.githooks` `.cursor/` `.clinerules` `.opencode/` | 10–31 | 3–16 | `.gitignore`、CLI 源码 |
 
-⇒ **A 档结论（给下一手的执行口径）**：① `meta/` 收纳是**数百硬引用的重指工程**（仅 scripts/tests/tools 三家就是
+⇒ **A 档结论（给下一手的执行口径）**：① `meta/` 收纳是**数百硬引用的重指工程**（仅 core/scripts/tests/tools 三家就是
 1 570 个硬引用文件），必须按 §11.1 独立成批、逐族 sub-batch（先 `patches/`(8) 与 `deploy/`(37) 这类小面练手，
-`scripts/` 最后）；② **点目录不建议进 `meta/`**——`.claude/` `.cursor/` `.opencode/` `.zcode/` `.commandcode/`
+`core/scripts/` 最后）；② **点目录不建议进 `meta/`**——`.claude/` `.cursor/` `.opencode/` `.zcode/` `.commandcode/`
 `.githooks/` `.github/` 是各工具**在仓库根读取的契约位**（同 AGENTS.md 红线 §4.3），搬走 = 断工具链；
 A 档的 ≈20 应主要由「垃圾清零（本批）+ 生成物出根（G-2）+ 小面横切收纳」达成，点目录留在根并在
 `00_INDEX_仓库根.md` 里按「工具契约」族登记；③ `tools/` 的 583 硬引用 + 内容不受版本管理，建议 A 档把它
@@ -4216,20 +4216,20 @@ R2 的 executables 族与 R4 按 §13 纪律留待下批（理由见「边界」
 
 | 文件 | 翻转内容 |
 | --- | --- |
-| `scripts/release/build-pip-dist.js` | `DIST_DIR` → `entries/pip`；清理清单加 `entries/pip`；构建后把 setuptools 残渣（`build/`、`khy_os.egg-info`，它们无视 cwd 写在项目根）搬进 `entries/pip/{build,egg-info}`；帮助文本同步 |
-| `scripts/release/build-and-audit-pip-purity.sh` | `DIST_DIR` → `entries/pip`；残渣搬移同上（bash 版） |
-| `scripts/release/build-platform-wheel.ps1 / .sh` | `--outdir entries/pip`；`setup.py sdist/bdist_wheel` 加 `--dist-dir` 重定向；残渣搬移 |
-| `scripts/release/audit_pip_artifacts.py` | `--dist-dir` 默认值 → `entries/pip` |
-| `.github/workflows/dual-channel-release.yml` | sigstore 签名步读 `entries/pip/*.whl|*.tar.gz` |
-| `BUILD-OUTPUTS.json` | `pip-dist` / `pip-build` / `pip-egg-info` → **registered**；新增 `entries/portable`（便携打包产物，legacyPath `dist/portable, dist/releases`） |
-| `extensions/scripts/khy-portable/package-portable.js` + `build-executables.yml` | 便携产物默认输出 → `entries/portable`；CI 上传路径同步 |
+| `core/scripts/release/build-pip-dist.js` | `DIST_DIR` → `core/entries/pip`；清理清单加 `core/entries/pip`；构建后把 setuptools 残渣（`build/`、`khy_os.egg-info`，它们无视 cwd 写在项目根）搬进 `core/entries/pip/{build,egg-info}`；帮助文本同步 |
+| `core/scripts/release/build-and-audit-pip-purity.sh` | `DIST_DIR` → `core/entries/pip`；残渣搬移同上（bash 版） |
+| `core/scripts/release/build-platform-wheel.ps1 / .sh` | `--outdir core/entries/pip`；`setup.py sdist/bdist_wheel` 加 `--dist-dir` 重定向；残渣搬移 |
+| `core/scripts/release/audit_pip_artifacts.py` | `--dist-dir` 默认值 → `core/entries/pip` |
+| `.github/workflows/dual-channel-release.yml` | sigstore 签名步读 `core/entries/pip/*.whl|*.tar.gz` |
+| `BUILD-OUTPUTS.json` | `pip-dist` / `pip-build` / `pip-egg-info` → **registered**；新增 `core/entries/portable`（便携打包产物，legacyPath `dist/portable, dist/releases`） |
+| `extensions/core/scripts/khy-portable/package-portable.js` + `build-executables.yml` | 便携产物默认输出 → `core/entries/portable`；CI 上传路径同步 |
 
 **全链验证（真实构建，非推断）**：`npm run build:pip` 完整跑通——assemble → MANIFEST 同源校验 → 构建 →
-**残渣自动归位（`build/ → entries/pip/build`、`khy_os.egg-info → entries/pip/egg-info`）** → 纯净度审计
+**残渣自动归位（`build/ → core/entries/pip/build`、`khy_os.egg-info → core/entries/pip/egg-info`）** → 纯净度审计
 **[OK] Purity audit passed**（C-9 残渣清掉后这条审计**首次转绿**，此前它 `[FAIL]` 在 `apps/ai-frontend/$null`）。
-存量产物物理搬迁：`dist/`(2 件) → `entries/pip/`、`build/` → `entries/pip/build/`、`khy_os.egg-info/` → `entries/pip/egg-info/`，三者出根。
+存量产物物理搬迁：`dist/`(2 件) → `core/entries/pip/`、`build/` → `core/entries/pip/build/`、`khy_os.egg-info/` → `core/entries/pip/egg-info/`，三者出根。
 `npm run build:root:sync` 登记表 meta 里引用的派生脚本**不存在**（dangling-task 族观察，本批不改 package.json）；
-实际无碍——`.gitignore` 对 `entries/` 是「默认忽略 + 真源白名单」，`entries/pip` 自动覆盖。
+实际无碍——`.gitignore` 对 `core/entries/` 是「默认忽略 + 真源白名单」，`core/entries/pip` 自动覆盖。
 
 **R2c 待认领隔离**（manifest：`.khyos/housekeeping/2026-09-29-root-b/`，可原路撤回）：
 `khy-Trajectory` 符号链接（→ `.khy`，§2 起悬置）、`.workbuddy/`（14 件）、`.workbuddy-ai/`——§11.3 起两批无人认领，
@@ -4262,7 +4262,7 @@ assemble-pip-runtime.js:34 消费 / pack-executable.js / khy-portable` 生产-�
 | 判据 | 今晚读数 | 满足？ |
 |---|---|---|
 | C-6 热温冷 | 常驻仪器在跑：热 13 / 温 61 / 凉 731 / 冷 2935（静态 fan-in 代理，真频率仍被 C-10 挡住） | 机制满足，代理口径 |
-| C-9 零破坏 | `check:layout` 0 error；wheel + sdist 已落 `entries/pip`（§12.55） | 满足 |
+| C-9 零破坏 | `check:layout` 0 error；wheel + sdist 已落 `core/entries/pip`（§12.55） | 满足 |
 | C-4 功能单元 | 实测 **280** 处缺件（全部 test-colocated；D2 31 单元 / 622 源） | 不满足 |
 | C-5 入口缓冲 | 实测 **2445** 处无生命周期记录（核心域 2674 源里仅 229 有记录） | 不满足 |
 | C-7 / C-8 单向与无环 | `domain-direction` 恒 **205**（基线内、S1 只记录）；巨环未消 | 不满足 |
@@ -4304,14 +4304,14 @@ styleTemplates 19 / textEmphasisPolicy 20，合计 **91 例 / 0 fail**，显式�
 **但这条「孪生面可能由他人从你的半成品派生」是本仓多车道下的新事实**，引用孪生件内容前得先看 mtime。同批还回避了 `check-repo-layout.js` 本体（` M` 在飞，一行未动）。
 
 **本批验收读数**：`check:layout` **0 error**；`check-debt-ledger` 0 error / 0 warning；
-`node --test` 显式列四路径 **91 例 / 0 fail**；`check:build-root` 0 error（`entries/pip` 三条 registered 已在真源）；
+`node --test` 显式列四路径 **91 例 / 0 fail**；`check:build-root` 0 error（`core/entries/pip` 三条 registered 已在真源）；
 `check:delivery` 0 error / 3 warning（D2 见下 ①，D4 PASS、D9 已由并行窗口落成 `release-gate.yml` 的 E2E job）。
 
 **「检查」环节报出四条，其中两条经复跑证伪后当场撤回**（都不是本道引入，本道一条不改）：
 
 | # | 现象 | 根因（追到 file:line） | 归属 |
 |---|---|---|---|
-| ① | `check:delivery` 的 **D2 报 GAP**，说 `dist/` 里没有 wheel/sdist | 发布物**真实存在**：`entries/pip/khy_os-1.2.0-py3-none-any.whl` 与 `.tar.gz` 均非零字节。缺的是判据搬家——`scripts/ci/check-delivery-baseline.js:352` 读 `th.artifactRoot.path`，其真源 `[DESIGN-DELIV-002]` §4（第 245 行）仍写 `"path": "dist"`，而 §12.55 那批已把 pip 族产物翻进 `entries/pip`（`BUILD-OUTPUTS.json:157/169/180` registered）。**登记已迁、判据未改**：D2 恰在「产物真做出来了」的时刻亮红灯 | 改法明确（`dist` → `entries/pip` 一行阈值真源），属 R2a 车道或人裁，本道不动别人的门 |
+| ① | `check:delivery` 的 **D2 报 GAP**，说 `dist/` 里没有 wheel/sdist | 发布物**真实存在**：`core/entries/pip/khy_os-1.2.0-py3-none-any.whl` 与 `.tar.gz` 均非零字节。缺的是判据搬家——`core/scripts/ci/check-delivery-baseline.js:352` 读 `th.artifactRoot.path`，其真源 `[DESIGN-DELIV-002]` §4（第 245 行）仍写 `"path": "dist"`，而 §12.55 那批已把 pip 族产物翻进 `core/entries/pip`（`BUILD-OUTPUTS.json:157/169/180` registered）。**登记已迁、判据未改**：D2 恰在「产物真做出来了」的时刻亮红灯 | 改法明确（`dist` → `core/entries/pip` 一行阈值真源），属 R2a 车道或人裁，本道不动别人的门 |
 | ② | ~~`check:rules` **1 error**：PROCESS-018 缺 MGMT-STD-001 §3 的 RULES-REGISTRY 声明行~~ —— **本条已证伪并撤回** | 23:52 首读报该 error，23:56 复跑 **0 error**：写入方正处于「登记表行已落、文档声明行未落」的**中间态**，我抄到的是在飞读数。⇒ 这不是缺陷，是我的读数纪律没做到位（§12.42 ②「测文件正被改写时的读数作废」第二次命中，第一次是编号漂移）。留下的可用结论只有一条：**跨窗口取数必须复跑再入账**，单次数出的红灯不得写进台账 | 无（已自愈）；本道据此把「复跑一遍」定为每日检查的收口动作 |
 | ② | ~~`root-whitelist` **1 error**：根新建 `_scratch/`~~ —— **撤回**：23:52 首读报红，23:59 复跑时该目录已被写入方自行清掉，`check:layout` 现 **0 error** | 我抄到的是并行窗口的**在飞中间态** | 无（已自愈） |
 | ③ | ~~`check:rules` **1 error**：PROCESS-018 缺 MGMT-STD-001 §3 声明行~~ —— **撤回**：同因，写入方正处于「登记表已落、文档声明行未落」之间，23:56 复跑 **通过** | 同上。⇒ 这是 §12.42 ②「测文件正被改写时的读数作废」的**第三次命中，且第一次是我自己踩的**（前两次都是别人的批次）。跨窗口取数**必须复跑再入账**，单次数出的红灯不得写进台账 | 无（已自愈） |
@@ -4322,7 +4322,7 @@ styleTemplates 19 / textEmphasisPolicy 20，合计 **91 例 / 0 fail**，显式�
 > 与 `BUILD-OUTPUTS.json` 对账才会露。故本道把「跨守卫对账」记为每日检查的固定动作之一。
 
 **还有一条必须如实交代：本道写进 `[RESEARCH-018]` 的一段被并发写入抹掉了。**
-23:42 前后本道在该报告 R2/R3 段插入过一段「`entries/` 的根白名单豁免记录」，如今该段在盘上不存在
+23:42 前后本道在该报告 R2/R3 段插入过一段「`core/entries/` 的根白名单豁免记录」，如今该段在盘上不存在
 （`grep 白名单同步` = 0 命中，且 `git diff` 只剩本道后来加的 C-4 / C-5 两行 = 2 insertions / 2 deletions）
 ——并行窗口用旧缓冲整文件重写时把它带走了，而本道随后才做的 C 行追加反而活了下来。
 **处理方式是不再补写**：① 那段所依据的读数本身已被 ②③ 同款的在飞中间态证伪（`entries` 其实一直在白名单里，
@@ -4338,25 +4338,25 @@ styleTemplates 19 / textEmphasisPolicy 20，合计 **91 例 / 0 fail**，显式�
 
 **翻转面（11 文件，逐替换断言命中）**：生产者 `packaging/build/esbuild-modules.js`（modules + debug-symbols）、
 `pack-executable.js`；消费者 `verify-executable.js`、`packaging/installer/build_installer.js`（4 处路径 + 报错文案）、
-**NSIS 双脚本 OutFile**（dist/releases → entries/executables/releases）、
-`packaging/npm/scripts/assemble.js`、`audit-purity.js`、`scripts/ci/check-dependency-size.js`、
-`scripts/release/assemble-pip-runtime.js`（path.join 形态，首轮 grep 漏抓、宽口径补到）、
-`extensions/scripts/khy-portable/build-portable-artifact.js`（dist/portable 与 package-portable.js 收敛到同一 entries/portable 登记位）；
-双 clean 清单（`scripts/maintenance/clean.js`、`services/backend/src/cli/handlers/clean.js`）同步改指。
+**NSIS 双脚本 OutFile**（dist/releases → core/entries/executables/releases）、
+`packaging/npm/core/scripts/assemble.js`、`audit-purity.js`、`core/scripts/ci/check-dependency-size.js`、
+`core/scripts/release/assemble-pip-runtime.js`（path.join 形态，首轮 grep 漏抓、宽口径补到）、
+`extensions/core/scripts/khy-portable/build-portable-artifact.js`（dist/portable 与 package-portable.js 收敛到同一 core/entries/portable 登记位）；
+双 clean 清单（`core/scripts/maintenance/clean.js`、`services/backend/src/cli/handlers/clean.js`）同步改指。
 残差 grep **0 命中**。`check-runtime-placement.js` 经查只管 bundled/runtime staging，不钉 dist/modules，无需翻转。
 
-**登记**：`BUILD-OUTPUTS.json` 新增 `entries/executables`（legacyPath = dist/modules, dist/executables, dist/releases,
-dist/debug-symbols；producer 三段链；rebuild 一条命令）；`.gitignore` 对 entries/ 是默认忽略，零改动。
+**登记**：`BUILD-OUTPUTS.json` 新增 `core/entries/executables`（legacyPath = dist/modules, dist/executables, dist/releases,
+dist/debug-symbols；producer 三段链；rebuild 一条命令）；`.gitignore` 对 core/entries/ 是默认忽略，零改动。
 
-**物理搬迁**：`dist/modules` → `entries/executables/modules`，根 `dist/` 删除。
+**物理搬迁**：`dist/modules` → `core/entries/executables/modules`，根 `dist/` 删除。
 
 **验证（全实跑）**：
-1. `node packaging/build/esbuild-modules.js --prod` → 6 份 bundle 全部落 **entries/executables/modules/**（17.05 MB khy 等）；
+1. `node packaging/build/esbuild-modules.js --prod` → 6 份 bundle 全部落 **core/entries/executables/modules/**（17.05 MB khy 等）；
 2. `npm run build:pip` 全链绿——装配步消费的正是新路径的 bundle.mjs，sdist allowlist 5095 文件全对、纯净度审计 PASS；
 3. `check-dependency-size.js` 读新路径：**6 份 bundle 合计基线 187.8 MB → 当前 95.7 MB（−49%）**——旧 dist/modules
    里的双份残留随搬迁一并清掉，这是本批的意外收益；
-4. sdist 是否会吞下 64 MB 模块：实证不会——现产 sdist 5995 成员中 entries/dist 命中 **0**（MANIFEST 的 graft 粒度
-   不含根级 entries/），无需改 pip_packaging_rules。
+4. sdist 是否会吞下 64 MB 模块：实证不会——现产 sdist 5995 成员中 core/entries/dist 命中 **0**（MANIFEST 的 graft 粒度
+   不含根级 core/entries/），无需改 pip_packaging_rules。
 
 **棘轮**：data-layout 顶层可寻址 **61**（批中曾到 60；+1 为 `.workbuddy` 自愈复生，自愈型本机态非新增债务，如实记）。
 台账 measured 60 → 61，note 附全轨迹。根 census 66 → **62**（tracked 53 不变）。
@@ -4364,7 +4364,7 @@ dist/debug-symbols；producer 三段链；rebuild 一条命令）；`.gitignore`
 **边界如实记**：① `check-dependency-size` 的 node_modules 实测 +6.71% 超预算——超在 `*_tmp_44912` 等
 pnpm 并行安装临时目录，非本批作用面（本批反而把 bundle 降了 49%），登记不修不 update；② R4 横切收纳仍逐族待裁。
 
-### 12.58 第 53 批（方案 R 车道）：R4 终裁 —— 逐族契约钉点定案，duplication-baseline 迁 scripts/ci/（2026-09-30）
+### 12.58 第 53 批（方案 R 车道）：R4 终裁 —— 逐族契约钉点定案，duplication-baseline 迁 core/scripts/ci/（2026-09-30）
 
 用户再次以根目录截图追问 5-3-1 符合性。本批把 §13 R4 的「逐族拍板」用**机器契约钉点证据**定案（探针
 `.khyos/tmp/r4-contract-audit.js`，只扫机器面：pnpm/Dockerfile/package.json/CODEOWNERS/CI/守卫）：
@@ -4376,11 +4376,11 @@ pnpm 并行安装临时目录，非本批作用面（本批反而把 bundle 降�
 | `evidence/` | `package.json` 五条 `evidence:*` 入口 + CODEOWNERS + 软著申报链（PROCESS-010） | **钉死，留根** |
 | `deploy/` | 机器面仅 3 处且全是描述性；内容 = `deploy/free-test/` 自包含试验子树（自带 .github/apps/supabase/ps1）。搬迁收益 1 项、收益/扰动比过低 | **留根**（登记：自包含试验子树，唯一成员） |
 | `electron/` | **疑似退役壳**：目录仅 main.js/preload.js/services，**无 package.json**；BUILD-OUTPUTS 登记的 producer（"pnpm exec electron-builder"）在全仓机器面**零调用点**。但它是 tracked 代码——删除必须走规则 7（scrub-plan + rollback + 文档背书核查） | **退役候选**，登记待 scrub 程序 + 所有者裁决，本批不删 |
-| `.duplication-baseline.json` | 唯一消费者 `check-duplication.js`（env 可覆盖）+ CODEOWNERS 1 行 | **已迁移** → `scripts/ci/duplication-baseline.json`（`git mv` 保历史；与 ruleguard-baseline 同址惯例）；checker 默认路径/自指豁免/CODEOWNERS 同步，套件 8/8 绿，守卫 0 error |
+| `.duplication-baseline.json` | 唯一消费者 `check-duplication.js`（env 可覆盖）+ CODEOWNERS 1 行 | **已迁移** → `core/scripts/ci/duplication-baseline.json`（`git mv` 保历史；与 ruleguard-baseline 同址惯例）；checker 默认路径/自指豁免/CODEOWNERS 同步，套件 8/8 绿，守卫 0 error |
 | `.portable` | 桌面端/provider-hub 沿目录上溯找此标记定位便携根——**位置即契约** | 留根 |
 
 **R4 结论**：根物理收敛到**契约地板**——剩余 61 项中 33 项为机器契约+入口族（位置即契约）、9 项横切层族代表
-（scripts/tests 留根已裁、其余四族被上表钉死）、7 项自愈型本机态。进一步的物理出根只剩 B 档
+（core/scripts/tests 留根已裁、其余四族被上表钉死）、7 项自愈型本机态。进一步的物理出根只剩 B 档
 （§13 R5：七层降级 + 启动器进 bin/ + 发布冻结窗口），触发条件未满足。
 
 **验收**：根 census 62 → **61**；data-layout 顶层可寻址 **60**（台账 measured 61 → 60 同步）；
@@ -4470,14 +4470,14 @@ D1 缝，不要再往 D2 资源里塞 require**。
 > ⚠ **本节手段已于同日被用户否决并整体撤销**（「要的不是看不见，而是真正的 7±2」）——处置与结论见 §12.63。留文作历史轨迹。
 
 用户再指「视觉上仍然不只 5 个」。5-3-1 §1 度量的是**人眼感知**，而 Windows 资源管理器的感知开关
-就是 Hidden 属性（`.git` 从不显示即因其带位）。本批落 `scripts/maintenance/visualFloor.js`
+就是 Hidden 属性（`.git` 从不显示即因其带位）。本批落 `core/scripts/maintenance/visualFloor.js`
 （幂等、`--report` 可预览、回退 = Explorer 勾「显示隐藏项」或 `attrib -h`），对 29 项
 **机器按名读取的契约文件/工具配置位/锁文件/node_modules** 统一打 +h——不移动文件、不改 git 跟踪面、
 node/git/npm/AI 工具全部不读属性，实测 `git status` 零新增脏项。属性不随 clone 传播，脚本可重复执行。
 
 **「视觉 5」的完整算术 = 本半区（已装） + 方案 P 物理半区（待裁）**：
 现状可见 32 = 17 板块目录 + 6 人读文档 + 3 构建清单 + 6 启动器。方案 P 完成后 17 目录收为
-`runtime/business/substrate/delivery/works` 5 项；再把 CHANGELOG/CONTRIBUTING/SECURITY/AGENTS/CLAUDE
+`runtime/business/substrate/core/delivery/works` 5 项；再把 CHANGELOG/CONTRIBUTING/SECURITY/AGENTS/CLAUDE
 与 package.json/pnpm-workspace.yaml/pyproject.toml 并入隐藏名单、启动器进 `bin/`（P6 同批）——
 **终局可见 = 5 域 + README = 6 项**（README 也隐则字面 5），落进 §1 的 5±2。
 ⇒ 用户诉求不需要拆多仓即可满足；剩余的全部差距都压在方案 P 的三个拍板点（P-A/P-B/P-C）上。
@@ -4489,11 +4489,11 @@ node/git/npm/AI 工具全部不读属性，实测 `git status` 零新增脏项�
 | 点 | 裁决 |
 |---|---|
 | **P-A** | **采纳**方案 P（五域物理化）为 B 档完全体 |
-| **P-B** | 目录名取业务术语 `runtime/business/substrate/delivery/works`（§3「禁技术词」） |
+| **P-B** | 目录名取业务术语 `runtime/business/substrate/core/delivery/works`（§3「禁技术词」） |
 | **P-C** | §3.0 前置重述为**可达面健康三判据**（rev-parse 正常 + 可达侧 fsck 0 error + tar 备份/salvage refs 在位，三者 09-29 起全部成立）；repack/gc 择窗执行；**共享工作树下禁 `prune=now`**——并行窗口 `git add` 过的 staged blob 在提交前不可达，prune 会当场毁他人在制品 |
 
 已落地：① `DOMAIN-DEPS.json._physicalization`（targets/exceptions/windowOpens=2026-10-27）登记为判据真源；
-② 观测器 `scripts/ci/check-roots-isomorphic.js`（独立脚本，S1 恒 exit 0）首档读数 **20 条非等根**，
+② 观测器 `core/scripts/ci/check-roots-isomorphic.js`（独立脚本，S1 恒 exit 0）首档读数 **20 条非等根**，
 P1–P5 每段完成应单调下降至 exceptions=1。**接线工单**：`check-repo-layout.js`/`FEATURE-OWNERSHIP.json`/
 其测试现为并行窗口在飞件（` M`，mtime 09-28~09-29），待其干净后把观测函数并入 check:layout（判据同源，零新逻辑）。
 
@@ -4530,7 +4530,7 @@ P1–P5 每段完成应单调下降至 exceptions=1。**接线工单**：`check-
 ⇒ **物理根 ≤7 与「四渠道交付 + 多 AI 工具 + 便携数据随仓」这三件产品事实互斥**——不是执行缺口，
 是接口总和的下界。7±2 在**每一层抽象**上都真正成立且可机判：域层=5（方案 P 物理化后）、
 每域第二层 ≤7（C-1 棘轮，D2 实测零超限）、功能单元 ≤7——**观测器已上线**：
-`scripts/ci/check-roots-isomorphic.js` 首档读数 **20 条非等根**（DOMAIN-DEPS._physicalization 为判据真源，
+`core/scripts/ci/check-roots-isomorphic.js` 首档读数 **20 条非等根**（DOMAIN-DEPS._physicalization 为判据真源，
 P1–P5 每段完成单调下降，终态=exceptions 1）；接线进 check:layout 的工单挂在 §12.62
 （check-repo-layout.js/FEATURE-OWNERSHIP 现为并行在飞件 ` M`，判据同源、并入零成本）。
 
@@ -4546,7 +4546,7 @@ C 点名不再用的 AI 工具位 / D 数据家迁出仓库（与便携设计冲
 
 A 档把全部杠杆押在「物理搬目录进 `meta/`」上，结果被自己制造的引用面锁死：
 
-1. **前置即天堑**：§12.54 审计实测仅 scripts/tests/tools 三家就有 **1 570 个硬引用文件**，加上 CI、Dockerfile、
+1. **前置即天堑**：§12.54 审计实测仅 core/scripts/tests/tools 三家就有 **1 570 个硬引用文件**，加上 CI、Dockerfile、
    `.ai/*` 种子文档与 90 条 npm 入口的重指，「先做引用审计」变成了永远排不上档期的大工程；
 2. **理论自违**：5-3-1 §5（渐进式 / 零破坏）应优先于 §1 的字面达标，而 A 档为追 §1 的根宽数字准备做最大幅度的破坏；
 3. **杠杆选错**：§1 米勒定律管的是**认知负载**，目录宽度只是它的代理变量。物理搬移只是降认知负载的手段之一，
@@ -4562,9 +4562,9 @@ A 档把全部杠杆押在「物理搬目录进 `meta/`」上，结果被自己�
 | 步 | 内容 | 杠杆 | 状态 |
 | --- | --- | --- | --- |
 | **R1 楼层索引** | 根 66 项按**六族**分组：①七层板块 7 · ②机器契约 27 · ③入口族 6 · ④人读文档 6 · ⑤横切层 9 · ⑥本机态 11；索引落 **`docs/00_INDEX_仓库根.md`**（不占根宽、不扩白名单——白名单真源写着「封闭、严禁扩张」，Phase 0.3 的「补一行白名单」路线据此作废），README 加一行导航 | 逻辑分组（零移动） | **已落地**（本批，覆盖 65/65 探针对账，`.git` 不属内容清单） |
-| **R2 生成物与数据出根** | `build/` `dist/` `khy_os.egg-info/` → `entries/<producer>/`（翻转 `BUILD-OUTPUTS.json` + 各工具 outDir，即 Phase 3 G-2）；`tools/` 按 LAY-007 数据落点处置（先审计 `deepseek-eyes` 消费方）；待认领 3 项裁掉 | 物理出根（面小） | 待批（下批首选） |
+| **R2 生成物与数据出根** | `build/` `dist/` `khy_os.egg-info/` → `core/entries/<producer>/`（翻转 `BUILD-OUTPUTS.json` + 各工具 outDir，即 Phase 3 G-2）；`tools/` 按 LAY-007 数据落点处置（先审计 `deepseek-eyes` 消费方）；待认领 3 项裁掉 | 物理出根（面小） | 待批（下批首选） |
 | **R3 宽度棘轮** | 「顶层可寻址项」进 `check:data-layout` 棘轮：基线 **64** 只降不升；新根项准入 = 既有 `root-whitelist` / `layer-registry` / `root-junk` 三判据。A 档的 ≈20 不再是一次性工程样板，而是棘轮的**渐近线** | 机制代替愿望 | 待批（S1 观察者起档，规则 8） |
-| **R4 横切收纳（可选）** | 按 §12.54 硬面**升序**逐族 sub-batch：`patches/`(8) → `electron/`(24) → `evidence/`(25) → `deploy/`(37) → `packaging/`(64)；每族一个提交、全引用重指 + `docs:verify` 兜链；**`scripts/` `tests/` 留根**（它们是 §4.1 A 轴「横切层」的合法族代表，且是 1 570 硬引用的主体——重指成本永不抵收益） | 物理分组（仅小面） | 可选，逐族拍板 |
+| **R4 横切收纳（可选）** | 按 §12.54 硬面**升序**逐族 sub-batch：`patches/`(8) → `electron/`(24) → `evidence/`(25) → `deploy/`(37) → `packaging/`(64)；每族一个提交、全引用重指 + `docs:verify` 兜链；**`core/scripts/` `tests/` 留根**（它们是 §4.1 A 轴「横切层」的合法族代表，且是 1 570 硬引用的主体——重指成本永不抵收益） | 物理分组（仅小面） | 可选，逐族拍板 |
 | **R5 B 档远期门** | 触发条件：R2–R4 完成且棘轮 ≥4 周无回弹，才开「七层降级 / 启动器进 `bin/`」的发布冻结窗口 | 真 ≤10 | 远期，不排期 |
 
 ### 13.3 与 5-3-1 条款的映射（决策可溯源）
@@ -4608,8 +4608,8 @@ khy-os/
   runtime/     D1 运行时内核   ← kernel/ platform/ services/backend/{bin,src/{cli,routes,services\domain 之外}}
   business/    D2 业务上下文   ← services/backend/src/services/domain/**（31 单元，已实测域内零超限）
   substrate/   D3 共享底座     ← services/backend/src/{utils,constants} + fan-in>30 枢纽
-  delivery/    D4 交付与接入   ← apps/ software/ extensions/ tools/ electron/ entries/ packaging/
-  works/       D5 工程与档案   ← scripts/ docs/ tests/ deploy/ patches/（.github 因平台契约留根，仍按 D5 申报）
+  core/delivery/    D4 交付与接入   ← apps/ software/ extensions/ tools/ electron/ core/entries/ packaging/
+  works/       D5 工程与档案   ← core/scripts/ docs/ tests/ deploy/ patches/（.github 因平台契约留根，仍按 D5 申报）
   ── 契约地板（封闭白名单，非架构组件，目标 ≤18）──
   .git/ .github/ package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc node_modules/
   README.md AGENTS.md CLAUDE.md .gitignore .gitattributes .editorconfig .mailmap .portable
@@ -4639,8 +4639,8 @@ domain-direction / entry-buffer / functional-unit 三个判据全部从它派生
 | **P1 substrate** | utils/constants/枢纽 → `substrate/`，旧路径留**恰一句** re-export 壳（守卫已有壳豁免判据，57 处先例） | require 面全被壳吸收；字符串路径 grep 重指 | 壳反指 + housekeeping manifest |
 | **P2 business** | `services/domain/**` → `business/`（整域一次，31 单元目录结构原样平移）+ 建 package.json 入 workspace | 壳吸收；软著 60 页选材路径（COPYRIGHT-MATERIALS.json）同批改 | 同上 |
 | **P3 runtime** | kernel/platform/cli/routes/services 余量 → `runtime/`；**services/backend 解体为本段最大动作**（node_modules 归属、jest 配置、Dockerfile 19 条 COPY 逐条重指） | wheel/npm 两渠道构建面全量复跑 | 同上 |
-| **P4 delivery** | 七目录 → `delivery/`（pnpm 成员路径、electron-builder、compose profile 重指） | 构建链四件套 | 同上 |
-| **P5 works** | scripts/docs/tests/deploy/patches → `works/`（**1 570 个硬引用重指主体**，全字符串面，`docs:verify` 兜链） | autopull/nightly cron/.ai 种子/CODEOWNERS 逐面改 | 同上 |
+| **P4 delivery** | 七目录 → `core/delivery/`（pnpm 成员路径、electron-builder、compose profile 重指） | 构建链四件套 | 同上 |
+| **P5 works** | core/scripts/docs/tests/deploy/patches → `works/`（**1 570 个硬引用重指主体**，全字符串面，`docs:verify` 兜链） | autopull/nightly cron/.ai 种子/CODEOWNERS 逐面改 | 同上 |
 | **P6 地板收敛** | 启动器进 `bin/` + 发布冻结窗口 + 对外安装契约迁移公告（= 原 B 档内容，**并入本窗**，不再单开一轮） | 迁移公告、tag 链复跑 | 版本冻结前不发布即整体可撤 |
 
 **节奏约束**：与作者 #7 重构（replSession/toolUseLoop）**串行不并行**——每段开工前核实在飞面；
@@ -4667,7 +4667,7 @@ pip/npm/docker/软著四链重建 + 跨仓原子提交消失——本方案不�
 ### 14.6 决策点（人拍板，AI 不代改）
 
 - **P-A** 是否采纳方案 P 作为 B 档完全体（替代 §13 R5 的「七层降级」原案）。
-- **P-B** 域目录命名：`runtime/business/substrate/delivery/works`（业务术语，§3 要求）还是保留 `D1..D5`。
+- **P-B** 域目录命名：`runtime/business/substrate/core/delivery/works`（业务术语，§3 要求）还是保留 `D1..D5`。
 - **P-C** C-10 终修三选一（P0 前置，不裁则 P1 起全部冻结）。
 - 本批未动任何文件——§14 只立方案不施工，开工信号 = P-A/P-B/P-C 三点齐。
 
@@ -4695,9 +4695,9 @@ pip/npm/docker/软著四链重建 + 跨仓原子提交消失——本方案不�
 | .git/ | git 定义 | 不可动（资源管理器天然不显） |
 
 **终局算术（重定向全做完 + 方案 P 物理化）**：
-根 = `runtime/ business/ substrate/ delivery/ works/` + `README.md AGENTS.md .github/` = **8 项**
+根 = `runtime/ business/ substrate/ core/delivery/ works/` + `README.md AGENTS.md .github/` = **8 项**
 （.git 不显形，视觉 8）。要字面 ≤7 的唯一解是 §1 与 §3 二选一：把 substrate 物理并入
-`runtime/substrate`（DOMAIN-DEPS.roots 支持任意前缀，D3 纯度门**照旧独立判定**，登记表仍是 5 域）
+`core/runtime/substrate`（DOMAIN-DEPS.roots 支持任意前缀，D3 纯度门**照旧独立判定**，登记表仍是 5 域）
 → 根 = 4 顶层目录 + 3 项 = **7 项，视觉 7**。此为 P-B 命名裁决的追加待裁点（§14.6 P-D）。
 
 **W 清单（重定向工程，按风险升序）**：
@@ -4741,15 +4741,15 @@ khy-os/
     bin/                    启动器族（W6，配迁移公告）
     .portable               便携标记（W9，上溯逻辑同批改）
   business/                 D2 = 原 services/domain 整迁，31 功能单元结构原样（域内零超限已实测）
-  delivery/                 D4 = web/ desktop/ mobile/ extension/ artifact/ channel/（第二层单轴=交付形态）
+  core/delivery/                 D4 = web/ desktop/ mobile/ extension/ artifact/ channel/（第二层单轴=交付形态）
   works/                    D5 = build/ verify/ record/ ship/ quarantine/ data/（第二层单轴=生命周期阶段）
   .github/                  GitHub 平台契约（不可动，D5 在册豁免）
   README.md  AGENTS.md      人读面（D-4 档再并掉 CLAUDE.md）
   .gitignore  (.git)         git 原生（.git 资源管理器不显）
 ```
 
-P-D 裁决（随「按建议设计」生效）：**substrate 物理并入 `runtime/substrate`**——DOMAIN-DEPS 登记
-仍五域、`targets.D3 = runtime/substrate` 已同步改；观测器终态读数 = exceptions(1)。
+P-D 裁决（随「按建议设计」生效）：**substrate 物理并入 `core/runtime/substrate`**——DOMAIN-DEPS 登记
+仍五域、`targets.D3 = core/runtime/substrate` 已同步改；观测器终态读数 = exceptions(1)。
 
 ### 15.2 每域第二层验算（§1 单轴 + ≤7）
 
@@ -4800,19 +4800,19 @@ khy-os/                                    ← 根 = 7 项（D-4 档）
 │   ├── project/                project quality eval build docs
 │   ├── platform/               network desktop deploy account cpa config
 │   └── guard/                  security maintenance system workspace
-├── delivery/                   D4 交付与接入（第二层轴=交付形态，6 个）
+├── core/delivery/                   D4 交付与接入（第二层轴=交付形态，6 个）
 │   ├── web/                    ← apps/ai-frontend apps/provider-hub
-│   ├── desktop/                ← apps/khyos-desktop electron/（electron 退役案另裁）
+│   ├── desktop/                ← desktop electron/（electron 退役案另裁）
 │   ├── mobile/                 ← apps/khy-os-client-app software/akshare_scripts?（akshare 属数据脚本→works，P4 逐行裁）
 │   ├── extension/              ← extensions/（bridges scripts tools 三子族原样）
-│   ├── artifact/               ← entries/（产物单一根整迁）
+│   ├── artifact/               ← core/entries/（产物单一根整迁）
 │   └── channel/                ← packaging/ + software/khyquant（独立项目随仓载体定位不变）
 ├── works/                      D5 工程与档案（第二层轴=生命周期，7 个）
-│   ├── build/                  ← scripts/（整族）+ .githooks/（W10 走 core.hooksPath）
+│   ├── build/                  ← core/scripts/（整族）+ .githooks/（W10 走 core.hooksPath）
 │   ├── verify/                 ← tests/
 │   ├── record/                 ← docs/ evidence/ .ai/ CHANGELOG.md .env.example .mailmap
 │   ├── ship/                   ← deploy/ Dockerfile docker-compose.yml fly.staging.toml
-│   ├── quarantine/             ← patches/ + scripts/quarantine/（入口缓冲，已在）
+│   ├── quarantine/             ← patches/ + core/scripts/quarantine/（入口缓冲，已在）
 │   ├── data/                   ← .khy/ .khyos/ .workbuddy/ .workbuddy-ai/ khy-Trajectory（W9：dataHome 是自家代码可重定向）
 │   └── archive/                ← 18_归档类冷数据（现于 docs 内，P5 逐行裁）
 ├── .github/                    不可动（GitHub 平台契约；D5 在册豁免）
@@ -4826,40 +4826,40 @@ khy-os/                                    ← 根 = 7 项（D-4 档）
 
 | 现根项 | 去向 | 批 | 备注 |
 |---|---|---|---|
-| `.ai/` | works/record/ai/ | W9 | khy metadata 自家码重定向 |
+| `.ai/` | core/works/record/ai/ | W9 | khy metadata 自家码重定向 |
 | `.claude/` `.cursor/` `.opencode/` `.zcode/` `.commandcode/` `.clinerules/` | **退役**（D-4） | 点名批 | 圈留哪个就留哪个（留则根+1） |
 | `.dockerignore` | runtime/Dockerfile.dockerignore | W5 | BuildKit 同名惯例 |
 | `.editorconfig` | 五域各一份 | W3 | 规范支持就近向上找 |
-| `.env.example` | works/record/ | W2 | 6 消费点全自家脚本 |
+| `.env.example` | core/works/record/ | W2 | 6 消费点全自家脚本 |
 | `.git/` | 不动 | — | 原生不可见 |
 | `.gitattributes` | 五域各一份 | W3 | git 支持子树 |
-| `.githooks/` | works/build/githooks/ | W10 | bootstrap 写 core.hooksPath（per-machine，断同步风险已注） |
+| `.githooks/` | core/works/build/githooks/ | W10 | bootstrap 写 core.hooksPath（per-machine，断同步风险已注） |
 | `.github/` | 不动 | — | 豁免 |
 | `.gitignore` | .git/info/exclude（bootstrap 落盘）**或留根** | W10 | 留根则终局 8 项——此行为达标关键行，请明确圈 |
 | `.khy/` `.khyos/` `.workbuddy/` `.workbuddy-ai/` | works/data/ | W9 | dataHome 自家码；AGENTS 数据节同批改 |
-| `.mailmap` | works/record/ | W10 | mailmap.file config |
+| `.mailmap` | core/works/record/ | W10 | mailmap.file config |
 | `.npmrc` | runtime/ | W7 | 随工作区根 |
 | `.portable` | runtime/.portable | W9 | 上溯逻辑自家码同批改 |
 | `AGENTS.md` `README.md` | 留根 | — | 不可动 |
-| `CHANGELOG.md` | works/record/ | W2 | PROCESS-005 bump 锚改指 |
+| `CHANGELOG.md` | core/works/record/ | W2 | PROCESS-005 bump 锚改指 |
 | `CLAUDE.md` | 并入 AGENTS.md | D-4 | 圈留则 +1 |
 | `CONTRIBUTING.md` `SECURITY.md` | .github/ | W2 | GitHub 官方认该位 |
-| `Dockerfile` `docker-compose.yml` `fly.staging.toml` | works/ship/ | W5 | -f/-c 重指 |
-| `MANIFEST.in` `pyproject.toml` | delivery/channel/pip/ | W4 | R3 锚外科批（9 真源之一，动它一批一验） |
+| `Dockerfile` `docker-compose.yml` `fly.staging.toml` | core/works/ship/ | W5 | -f/-c 重指 |
+| `MANIFEST.in` `pyproject.toml` | core/delivery/channel/pip/ | W4 | R3 锚外科批（9 真源之一，动它一批一验） |
 | `install-khy.ps1` `khy.bat` `khy-cli.bat` `khy.sh` `portable-setup.bat` `portable-setup.sh` | runtime/bin/ | W6 | 对外公告一次 |
-| `apps/` | delivery/（按 16.1 拆） | P4 | |
-| `deploy/` `patches/` `evidence/` `docs/` `scripts/` `tests/` | works/（对应族） | P5 | 1570 硬引用重指主体批 |
-| `electron/` | 退役案（规则 7，§12.58 证据在案）**或** delivery/desktop/ | 待裁 | |
-| `entries/` `packaging/` `extensions/` `software/` | delivery/ | P4 | |
-| `kernel/` `platform/` | runtime/boot/ | P3 | |
+| `apps/` | core/delivery/（按 16.1 拆） | P4 | |
+| `deploy/` `patches/` `evidence/` `docs/` `core/scripts/` `tests/` | works/（对应族） | P5 | 1570 硬引用重指主体批 |
+| `electron/` | 退役案（规则 7，§12.58 证据在案）**或** core/delivery/desktop/ | 待裁 | |
+| `core/entries/` `packaging/` `extensions/` `software/` | core/delivery/ | P4 | |
+| `kernel/` `platform/` | core/runtime/boot/ | P3 | |
 | `khy-Trajectory` | 退役（两批待认领）或 works/data/ | 待裁 | |
 | `node_modules/` `package.json` `package-lock.json` `pnpm-lock.yaml` `pnpm-workspace.yaml` | runtime/（lock 若 npm 退役则删） | W7 | 298 脚本+hooks+CI 全链 `pnpm -C runtime` |
-| `services/` | 三分：utils+constants→runtime/substrate（P1）；src/services/domain→business/（P2）；其余→runtime/（P3） | P1-3 | |
+| `services/` | 三分：utils+constants→core/runtime/substrate（P1）；src/services/domain→business/（P2）；其余→runtime/（P3） | P1-3 | |
 | `tools/` | works/data/deepseek-eyes（运行时数据，§12.54 已定性） | P5 | |
 
-### 16.3 runtime/node/ 内部（P3b 可选重组）+ 98 壳退役 + 附录A 全量文件表
+### 16.3 core/runtime/node/ 内部（P3b 可选重组）+ 98 壳退役 + 附录A 全量文件表
 
-**P3 主案 = 整包平移**（`services/backend/** → runtime/node/**`，包边界与 3000+ 相对 require 零破坏）。
+**P3 主案 = 整包平移**（`services/backend/** → core/runtime/node/**`，包边界与 3000+ 相对 require 零破坏）。
 下表 7 族归组是 **P3b 可选内部重组**（做与不做都不影响根 7 项达标；建议随 #7 重构自然收敛而非专项）：
 
 | 族 | 成员（现 services/ 直属真身目录） |
@@ -4874,7 +4874,7 @@ khy-os/                                    ← 根 = 7 项（D-4 档）
 
 （* 标壳者随 P2 真身迁 business/ 后退役。）**98 个壳 = 退役清单**：不搬家——每条壳的下游消费者
 重指到 business/ 真身后删壳（P2 收尾批，逐壳一提交可 revert；这也是 cross-layer-require 与
-`@khy/*` 包名化的同一刀）。**683 个 services/ 直属 .js**：随 P3 整包平移进 `runtime/node/src/services/`
+`@khy/*` 包名化的同一刀）。**683 个 services/ 直属 .js**：随 P3 整包平移进 `core/runtime/node/src/services/`
 （零单独决策）；仅当 P3b 启动时才需要名族聚类逐族点审。
 **全量逐文件去向 = 附录A `[DESIGN-LAY-008] 附录A 方案P全量文件去向表.md`**（git ls-files 10 816 行全覆盖：
 迁移 10 690 · 退役 120 · 孪生随 docs:build 再生 6 · UNMAPPED 0；由 `.khyos/tmp/b54-tree.js` 生成，构建产物不得手改）。
@@ -4883,7 +4883,7 @@ khy-os/                                    ← 根 = 7 项（D-4 档）
 
 W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-3/D-4 退役批。
 每批四判：① root census 棘轮 −N 对上；② `check:layout` exit 0 + 观测器单调降；
-③ R5 四件套（layout/build-root/delivery/wheel）；④ 单提交可 revert。
+③ R5 四件套（layout/build-root/core/delivery/wheel）；④ 单提交可 revert。
 **在飞硬闸**：check-repo-layout.js / package.json / FEATURE-OWNERSHIP 为 ` M` 的批次（W2/W7/P3）
 开工前先核实已干净。
 
@@ -4901,17 +4901,17 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **门控 (c) 累计两次等满（本道自 10-08 以来最硬的一次）**：锁仍是同一把 —— `.git/index.lock` **0 字节、mtime 2026-11-14 11:29:45**，到本节 07:34–07:35 已 **20 小时 04 分**；本节再等满 **6×10 秒未消失 ⇒ 不删锁、不绕过**。⇒ **第 46 节与本节的台账行都停在未落库状态**（工作区 `git diff --numstat` 有内容、`git show HEAD:<该文件>` 里没有第 46 节行）。所需授权仍是那一行：**确认无 git 在跑后 `rm .git/index.lock`**（判据见第 46 节「门控 (c) 第三次命中」段：`.git/index` 写在 11:29:36、锁在其后 9 秒出现，且机上有一个存活 23 小时 55 分的 `git.exe`，故本道不能证明此锁无主）。未落库内容已两次做字节级备份（`lay008-ruler/backup-LAY008-s46-uncommitted.md`，`cmp` 相同）。
 >
-> **读数（07:33–07:36 同批取）**：HEAD `4424c00d`（**无新笔**）；porcelain **562**（+2：一是本道自己那份未提交的台账，二是别道刚开工的 ` M runtime/node/backend/src/cli/router.js`——路由器是本仓最热的文件之一，今晚凡涉及 CLI 面的批次都不可动）；暂存 **28**（19→28，他道在攒）；根项 **119**、根项指纹 **同值** `b3eaeb9f…`、百度件 0。
+> **读数（07:33–07:36 同批取）**：HEAD `4424c00d`（**无新笔**）；porcelain **562**（+2：一是本道自己那份未提交的台账，二是别道刚开工的 ` M terminal/src/cli/router.js`——路由器是本仓最热的文件之一，今晚凡涉及 CLI 面的批次都不可动）；暂存 **28**（19→28，他道在攒）；根项 **119**、根项指纹 **同值** `b3eaeb9f…`、百度件 0。
 >
 > **四判**：① 见本节末「① 补记」。② **J2 = 10 条，与第 46 节 `cmp` 逐字节相同**（exit 0）。③ **J3 = 2 error / 6 warning，与第 46 节逐字节相同**——两条逾期债仍按 `dueBy 2026-10-31` 起算 = **14 天**，无进展。④ 未跑（本机无 docker；且锁使任何提交都不可能）。⇒ **判据不满足 + 全仓不能提交 ⇒ 本节不可能有合规施工，如实零施工。**
 >
-> **新事实 S（本节的净产出：把待裁 #8 从开放题变成近乎机械决定）**：把 `vibe_images` 量到底 —— **9 个 PNG、17 181 KB、9/9 全部 git 跟踪**（11-08 `7407d35b` chore(brand) 入库），文件名一律 `<语义名>_<13 位 epoch 毫秒>_<8 位 hex>.png`，即**图生成器的输出约定**（内容分三族：品牌壁纸 4、主题图 3、吉祥物/宠物 2）。而 **`delivery/brand` 早已存在且已跟踪 91 件，其中 PNG 就有 29 张**（另有 js 19 / svg 12 / json 7 / glb 7 / html 4 / md 4 / ico 1 / txt 1）。⇒ 「给 `vibe_images` 新登记一个顶层域」这个选项**可以直接排除**：登记新顶层域会让 L0 直接子项继续变多，而那正是方案 P 要减的东西，与 5-3-1 自相矛盾。**剩下的唯一合 5-3-1 动作 = 把 9 件 `git mv` 进 `delivery/brand/`**（根 census 119→110、`layer-registry` 5→4，且不需要改 `[DESIGN-LAY-005]` 的名册）。**本节为何不做**：判据① 非 exit 0 + 锁使全仓无法提交 ⇒ 半途的 staged rename 会留在索引里被别道 `git add -A` 一并签走，那正是明令禁止的「半成品提交」。
+> **新事实 S（本节的净产出：把待裁 #8 从开放题变成近乎机械决定）**：把 `vibe_images` 量到底 —— **9 个 PNG、17 181 KB、9/9 全部 git 跟踪**（11-08 `7407d35b` chore(brand) 入库），文件名一律 `<语义名>_<13 位 epoch 毫秒>_<8 位 hex>.png`，即**图生成器的输出约定**（内容分三族：品牌壁纸 4、主题图 3、吉祥物/宠物 2）。而 **`core/delivery/brand` 早已存在且已跟踪 91 件，其中 PNG 就有 29 张**（另有 js 19 / svg 12 / json 7 / glb 7 / html 4 / md 4 / ico 1 / txt 1）。⇒ 「给 `vibe_images` 新登记一个顶层域」这个选项**可以直接排除**：登记新顶层域会让 L0 直接子项继续变多，而那正是方案 P 要减的东西，与 5-3-1 自相矛盾。**剩下的唯一合 5-3-1 动作 = 把 9 件 `git mv` 进 `core/delivery/brand/`**（根 census 119→110、`layer-registry` 5→4，且不需要改 `[DESIGN-LAY-005]` 的名册）。**本节为何不做**：判据① 非 exit 0 + 锁使全仓无法提交 ⇒ 半途的 staged rename 会留在索引里被别道 `git add -A` 一并签走，那正是明令禁止的「半成品提交」。
 >
-> **两条只差授权、不需要人写一行代码的可执行项（并列提交晨审）**：(a) 清掉第 46 节实测为**全空**的 `%T%` / `done` / `echo` / `-p` 四个 token 目录 ⇒ `layer-registry` 5→1、census 119→115、零数据损失；(b) `vibe_images` → `delivery/brand/`（9 件 rename）⇒ census 119→110。两条合起来能把根项从 **119 降到 106**、把判据① 的 error 族从 4 减到 **2**（只剩影子数据目录与 whitelist/junk 存量）。
+> **两条只差授权、不需要人写一行代码的可执行项（并列提交晨审）**：(a) 清掉第 46 节实测为**全空**的 `%T%` / `done` / `echo` / `-p` 四个 token 目录 ⇒ `layer-registry` 5→1、census 119→115、零数据损失；(b) `vibe_images` → `core/delivery/brand/`（9 件 rename）⇒ census 119→110。两条合起来能把根项从 **119 降到 106**、把判据① 的 error 族从 4 减到 **2**（只剩影子数据目录与 whitelist/junk 存量）。
 >
 > **顺带把 whitelist 那两件的归属查实（只读）**：`oc_files.txt` 27 674 B、11-11 16:07 —— 是一份 **Windows 反斜杠路径的文件清单，405 行、其中 399 条路径至今仍存在**（某次「列文件」的转储，不是谁的在制成果）；`probe-out.txt` 671 B、11-13 20:04 —— 是一次 **网络探测转储**，内含本机局域网端点 `192.168.2.46:5555` 与 mDNS 服务列表。⇒ 两者都是**未跟踪件**（不会进任何提交，无泄密路径），但都是「命令输出忘了加引号/忘了重定向到别处」的实物样本，属待裁 #7 的同一条证据链。
 >
-> **仪器噪音如实记一笔**：本节一次对 `runtime/ delivery/ apps/ scripts/ docs/` 的递归 `grep -rl` 超过 120 秒被转后台（此刻磁盘正被别道的构建压着），已改判为「便宜的部分单独跑」；改后所有结论未受影响。另一次手滑：一条 Edit 误指向了不存在的占位路径，未产生任何写入即失败，如实入账。
+> **仪器噪音如实记一笔**：本节一次对 `runtime/ core/delivery/ apps/ core/scripts/ docs/` 的递归 `grep -rl` 超过 120 秒被转后台（此刻磁盘正被别道的构建压着），已改判为「便宜的部分单独跑」；改后所有结论未受影响。另一次手滑：一条 Edit 误指向了不存在的占位路径，未产生任何写入即失败，如实入账。
 >
 > **锁的持有者问题：本节已证到「无主」，与 10-08 那次不同（这是本节最实用的一条产出）**。把机上全部 `git.exe` 连命令行与父进程一起列出（07:41）：① `PID 29812`（起 11-14 07:36:31，即那个 23 小时 55 分的）**命令行是 `git fsmonitor--daemon run --detach --ipc-threads=8`** —— 它是守护进程，走自己的 IPC socket，**不会持有 `index.lock`**；② 另两个 `PID 39216 / 47252`（起 07:41:33，父子关系）命令行是 `git -c core.quotePath=false --no-optional-locks status --porcelain=v1 -z --untracked-files=all` —— 显式 **`--no-optional-locks`**，按定义不可能创建锁；③ 除这三条外**没有任何其它 git 进程**。⇒ 配上第 46 节那两条（`.git/index` 写在 11:29:36、锁在其后 **9 秒**出现；锁 **0 字节**、20 小时无变化），结论从「不能证明无主」升级为「**已证明无主：这是一把崩溃/被杀残留的陈旧锁**」。⇒ 所需的授权仍是那一行 `rm .git/index.lock`，**但现在带着可核的免怀疑证据链**；本道按明令依旧不自行删锁。**代价如实报**：这把锁已连续阻断本道两次收口，第 46 节与本节的台账行（合计 **+45 / −0**，纯追加）仍未落库，备份在 `lay008-ruler/backup-LAY008-s46-uncommitted.md`（第 46 节版，`cmp` 已验）；本节末另拍一份。
 >
@@ -4921,7 +4921,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 
 > **2026-11-15 07:2x 节（第 46 节）**：**本节无未门控批次，零施工**。**本节内墙钟又一次跨天（第 42 节之后第二次，且更长）**：开工一批读数取于 11-12 05:20，收口时已是 11-15 07:26 —— **跨 3.1 天**。⇒ 按第 42 节立、第 45 节用的规矩，**05:20 那一批全部作废**（含当时那次「三把闸与第 45 节逐字节相同」的结论——它只在那一刻成立），下面判定一律用 07:26–07:29 同批重取值。
 >
-> **成对读数（07:26 起同批）**：HEAD `4424c00d`（11-12 06:06）；自第 45 节收口点 `0d4ab37a` 起共 **2 笔**别道（`7e09ea79` 11-12 05:10、`4424c00d` 11-12 06:06，均为 keybindings 车道），**其后 3 天 0 笔**；porcelain **560**（11-12 为 304）、暂存 **28**（19→28）、根项 **119**（93→119）、根项指纹已变 `b3eaeb9f…`、百度件 0、无锁。另记一笔仪器噪音：`git status` 对 `works/ship/build/` 6 个文件刷 `LF will be replaced by CRLF` 警告（行尾抖动，非本道改动，本道一次都没碰过该目录）。
+> **成对读数（07:26 起同批）**：HEAD `4424c00d`（11-12 06:06）；自第 45 节收口点 `0d4ab37a` 起共 **2 笔**别道（`7e09ea79` 11-12 05:10、`4424c00d` 11-12 06:06，均为 keybindings 车道），**其后 3 天 0 笔**；porcelain **560**（11-12 为 304）、暂存 **28**（19→28）、根项 **119**（93→119）、根项指纹已变 `b3eaeb9f…`、百度件 0、无锁。另记一笔仪器噪音：`git status` 对 `core/works/ship/build/` 6 个文件刷 `LF will be replaced by CRLF` 警告（行尾抖动，非本道改动，本道一次都没碰过该目录）。
 >
 > **四判（全部同批重取）**：① **J1 exit 1**，error 族 **4**：`root-shadow-dir` **2**（`.khy`+`.khyos`）/ `root-junk` **49**（11-12 为 29）/ `root-whitelist` **2**（`oc_files.txt`、新增 `probe-out.txt` 671B，11-13 20:04）/ `layer-registry` **5**（11-12 为 1）；`root-uncatalogued` **66**（40→66）。**唯一好消息**：`docs-index-complete` **1→0**（`[DESIGN-ARCH-209]` 已被挂上索引，第 42 节那条他道缺陷已消）。② J2 **10 条**（未变）。③ J3 **2 error / 6 warning**，但**两条逾期债从 9 天涨到 14 天**（`dueBy 2026-10-31`，11-12→11-15 无人处置）——这是待裁 #1 现在的真实账龄。④ 未跑（本机无 docker，且判据① 更差）。
 >
@@ -4946,7 +4946,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 
 > **2026-11-12 04:2x 节（第 45 节）**：**本节无未门控批次，零施工**；50 分钟内三把闸**连 J1 都与第 44 节逐字节相同**，于是本节把力气花在两件一直没查过的事上：**本道证据链的存活性**，和**一次我自己造出来的假红**。
 >
-> **读数（04:20 同批取）**：距第 44 节收口（03:30:18）50 分钟；HEAD `bb544a52`（**+1 笔**别道：孔浩原 04:10 的 keybindings 收口，只动 `keybindingCatalog.js` +5/−2 与其测试 +25/−1）；porcelain **304**（−1：`?? delivery/mobile/khy-os-client-app/android/.kotlin/` 消失，即上节那个 `build-android.ps1` 的车道收掉了它的缓存目录）、暂存 **19** 未动、根项 **93**、**指纹与上节同值** `9de4473e…`、百度件 0、无锁。
+> **读数（04:20 同批取）**：距第 44 节收口（03:30:18）50 分钟；HEAD `bb544a52`（**+1 笔**别道：孔浩原 04:10 的 keybindings 收口，只动 `keybindingCatalog.js` +5/−2 与其测试 +25/−1）；porcelain **304**（−1：`?? core/delivery/mobile/khy-os-client-app/android/.kotlin/` 消失，即上节那个 `build-android.ps1` 的车道收掉了它的缓存目录）、暂存 **19** 未动、根项 **93**、**指纹与上节同值** `9de4473e…`、百度件 0、无锁。
 >
 > **四判（全部同批重取；因名册 −1，三件同证不成立，J1 未引用）**：① J1 **exit 1**，`cmp` 与第 44 节输出**逐字节相同**（5 族 error 一字未动：shadow 2 / junk 29 / whitelist 1 / docs-index 1 / layer-registry 1）。② J2 读数 10，逐字节相同。③ J3 2 error / 6 warning，逐字节相同。④ 未跑（发布链今晚 03:11 起被别道的 `build-android.ps1` 占过，判据① 也不过）。⇒ 本节对盘面无任何新断言可做。
 >
@@ -4954,7 +4954,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **假红自查（印证「审的是仪器的裁决，不是仪器的输出」）**：上一件探针的后台回执写着 **「failed with exit code 1」**，看着像 LAYOUT-007 判红。实际从任务输出取真值：`RC=0`，末行是「[LAYOUT-007 S1] 观察者档：只记录，不阻断」——**那个 1 是我自己命令尾巴上的 `grep -c lay008-ruler` 命中 0 造成的**（`grep -c` 无命中即 exit 1），被 `&&` 链当成整条的背景错误。**⇒ 规矩：任何「后台任务失败」的先看它 stdout 的 RC 行，再决定要不要上报为红**；否则一条只读探针会把我这道引向根本不存在的障碍。
 >
-> **顺带记一条别道的措辞缺陷（只记录，不代改）**：`scripts/ci/check-data-layout.js:469` 在「改善」分支打印 **`↓ 改善（基线下调）`**，而同文件 374–377 行的注释明确规定**守卫不回写登记表**（「基线调整本身是人的决定」，与 PROCESS-008 同纪律）。实测：`棘轮 khyEntries：基线 211 → 实测 210`，而 `DATA-LOCATIONS.json` 的 HEAD 与工作区**都仍是 211**（该文件 `git status` 干净，numstat 空）。⇒ 读输出的人会以为棘轮已经动了，而这恰恰是该文件注释里点名的历史失败形态（「手抄快照腐掉正是 khyEntries 211→420 无人看见的原因」）的镜像：**这次是数在动、话也说动了，签名没动**。措辞应改成「可下调，待人签」一类——那是 LAYOUT-007 车道的件，本道不提改。另：同一次运行还量到 `works/data/khy/` 根 **202 个可见条目（预算 6）**、未归位 205，与 AGENTS 数据节「现状 211 项即为反例」同源，属他道规模问题。
+> **顺带记一条别道的措辞缺陷（只记录，不代改）**：`core/scripts/ci/check-data-layout.js:469` 在「改善」分支打印 **`↓ 改善（基线下调）`**，而同文件 374–377 行的注释明确规定**守卫不回写登记表**（「基线调整本身是人的决定」，与 PROCESS-008 同纪律）。实测：`棘轮 khyEntries：基线 211 → 实测 210`，而 `DATA-LOCATIONS.json` 的 HEAD 与工作区**都仍是 211**（该文件 `git status` 干净，numstat 空）。⇒ 读输出的人会以为棘轮已经动了，而这恰恰是该文件注释里点名的历史失败形态（「手抄快照腐掉正是 khyEntries 211→420 无人看见的原因」）的镜像：**这次是数在动、话也说动了，签名没动**。措辞应改成「可下调，待人签」一类——那是 LAYOUT-007 车道的件，本道不提改。另：同一次运行还量到 `works/data/khy/` 根 **202 个可见条目（预算 6）**、未归位 205，与 AGENTS 数据节「现状 211 项即为反例」同源，属他道规模问题。
 >
 > **自查（探针副作用面，按第 44 节立的规矩）**：`check-data-layout.js` 走完 11 422 个源文件的 fan-in 分档，耗时 >120 秒被转后台；跑后 `git status --porcelain` 与跑前 **diff RC=0**（一个字节都没多），登记表未被写 ⇒ 这次只读探针**没有污染盘面**，其读数可安全引用。
 >
@@ -4969,14 +4969,14 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **读数（03:20 同批取）**：距第 43 节收口（02:25:45）**54 分钟**，**0 笔新提交**；porcelain **305**（+3）、暂存 **19**（未变）、根项 **93**（+1）、百度件 0、无锁。因名册有增量，上节的「三件同证」不成立 ⇒ J1 按规矩重跑，没有引用。
 >
 > **名册三处增量，逐笔具名**：
-> - ` M runtime/node/backend/src/constants/serviceDefaults.js` —— **R1 零硬编码的端点真源正被别道修改**。⇒ 今晚任何涉及 `works/ship` / 打包 / 端点的批次都不可动它，门控 (a) 直接命中。
-> - `?? delivery/mobile/khy-os-client-app/android/.kotlin/` —— 移动车道构建缓存。
+> - ` M core/runtime/node/backend/src/constants/serviceDefaults.js` —— **R1 零硬编码的端点真源正被别道修改**。⇒ 今晚任何涉及 `core/works/ship` / 打包 / 端点的批次都不可动它，门控 (a) 直接命中。
+> - `?? core/delivery/mobile/khy-os-client-app/android/.kotlin/` —— 移动车道构建缓存。
 > - `?? '+fs.readdirSync(p).join('` —— **又一枚代码 token 杂物**，0 字节，mtime **03:09:12**。它比本节我的第一次工具调用（03:20:19）**早 11 分钟** ⇒ **不是我造的**（这条自查必须留档：上一枚同名形态的争议件曾被我怀疑是自己留下的）。
 >
 > **新事实 M（本节最重要的一条，是对本道仪器的更正）**：用 `s42-root-census.js` 把 93 个根项分三档 —— **跟踪 41 / 忽略 36 / 可见未跟踪 16**。那 25 件 `.tmp-*.cjs` 全部落在**忽略档**，命中 `.gitignore:270` 的 `*.tmp-*`（`git check-ignore -v` 实证；`git blame` 显示该规则 **2026-07-25 `3eed2c66`** 就有，起因注释写的是「19 个 `_tmp_dbg*.js` 与 `*.tmp-*` 混进过历史暂存区，而 pre-commit 的临时文件正则 `^tmp-|\.tmp$` 抓不到」——**不是今天为了给杂物隐身而加的**）。⇒ **`git status` 看不见这 25 件**，而门控 (a) 的口径恰恰是「` M`/`A `/`??` 即在飞」。所以**第 43 节写的「28 件 junk 全是 `??`、门控 (a) 命中」这个前提是错的**：其中 25 件从来不在名册里，真 `??` 的只有那几枚 token 名（`e.aliases.length).length)` / `l.includes('export')).slice(0` / `s.slice(1` / `'+fs.readdirSync(p).join('` 等）。⇒ 两个后果：① **本道的在飞检测器对 ignored 层是结构性失明的**，只有 J1（走文件系统）看得见它们；② **待裁 #9 的问题因此要改写**：真正的不是「`??` 件能否回收」，而是「**只有 J1 看得见、git 看不见的 ignored 杂物**归谁回收、前置条件是什么」。措辞改准之后这一项才是可答的。
 >
 > **顺查生产方（进程表 03:22，逐项处置）**：
-> - `powershell -File scripts/release/build-android.ps1 -ApkOnly` **03:11:13 起跑中** ⇒ 发布链此刻是活的，本道今晚连判据④ 的窗口都不存在，更不该在 `pyproject` / `works/ship` 上留手。
+> - `powershell -File core/scripts/release/build-android.ps1 -ApkOnly` **03:11:13 起跑中** ⇒ 发布链此刻是活的，本道今晚连判据④ 的窗口都不存在，更不该在 `pyproject` / `core/works/ship` 上留手。
 > - `D:\Portable\Scripts\maintenance\opencode-watchdog.ps1`（03:20:12 起）曾是杂物机制的头号嫌疑 —— **读了 291 行源码后洗清**：它用 `$nodeExe $proxyScript` 以**脚本文件**方式起 node，无内联 `-e`、无重定向到仓根。⇒ 负结果也要入账：嫌疑少了两个（watchdog、以及「我自己今晚的探针」）。
 > - 上节那个 `tests/agentbusClient.test.mjs` 测试进程**仍活着，已 6 小时 09 分**（PID 17708 / 28656，11-11 21:13:22 起）——桌面车道的挂死件，本道不代杀。
 >
@@ -4992,7 +4992,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 
 > **2026-11-12 02:2x 节（第 43 节）**：**本节无未门控批次**；距第 42 节收口 **58 分钟**（01:2x → 02:20），盘面几乎静止，但本节做了两件本道以前做不到的事：**用进程表判定根上杂物是否真的「在飞」**，以及**用 A/B 对照证伪了「在飞判定读的是 fsmonitor 缓存」这条候选解释**。
 >
-> **读数（02:20–02:22 同批取）**：HEAD `f9032d29`（较上节 **+1 笔**：孔浩原 02:06「fix(tests): 两枚守着「吞回车 / 换行失效」的上游锁因路径层数写错，从未真跑过」，只动 `runtime/node/backend/tests/tui/` 两个测试文件，+51/−17）；porcelain **302**、暂存 **19**、根项 **92**、百度件 0、无锁。
+> **读数（02:20–02:22 同批取）**：HEAD `f9032d29`（较上节 **+1 笔**：孔浩原 02:06「fix(tests): 两枚守着「吞回车 / 换行失效」的上游锁因路径层数写错，从未真跑过」，只动 `core/runtime/node/backend/tests/tui/` 两个测试文件，+51/−17）；porcelain **302**、暂存 **19**、根项 **92**、百度件 0、无锁。
 >
 > **四判现状（全部同批重取，无引用）**：
 > - **判据① J1 = exit 1（RC 由文件取，不经管道）**，且 `s43-J1.txt` 与第 42 节末次 `s42c-J1.txt` **`cmp` 逐字节相同**——5 族 error（`root-shadow-dir` 2 / `root-junk` 28 / `root-whitelist` 1 / `docs-index-complete` 1 / `layer-registry` 1）与 `counts` 行的 13 个数字**一个都没动** ⇒ 那笔测试提交没有移动任何层级判据。**顺带验了一次上节立的严格条件**：三件同证里「无新提交」这条不成立（有 1 笔），按规矩重跑 J1；结果证明重跑与引用会一致，**但严格性不该因此放松**——省这一次不会错，是因为改动恰好无关，而不是因为有保证。
@@ -5002,7 +5002,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **新仪器：进程表判据（比 mtime 硬）**。第 42 节我用 mtime 直方图断言「28 件 junk 全是别道正在跑的脚本」，那只是推断。本节直接查 `Get-CimInstance Win32_Process`（02:20）：**没有任何活进程引用 `.tmp-*.cjs` 或根上任何杂物**。⇒ 三条结论：① 制造那 28 件的流水线**此刻已停**（最后写点 00:25，停 115 分钟）；② 但它们**仍不可动**——人给本道的门控 (a) 口径是「` M`/`A `/`??` 即在飞，绝不触碰」，`??` 是无条件的，进程表证据只改变「有多可能回收」，不改变授权；③ 这构成一处**证据与闸门口径的正式分歧**，裁决权在人 ⇒ 新增 **待裁 #9**：是否允许把「无活持有者 + 内容已入 manifest」作为 `??` 件的回收前置（若允许，`root-junk` 28 这一族本道当场能清零，判据① 的 5 族会掉到 4 族）。
 >
 > **进程表顺带抓到的两条与本道长期现象有关的实况**：
-> ① **`apps/khyos-desktop/tests/agentbusClient.test.mjs` 的两个 node 测试进程自 11-11 21:13:22 存活 5 小时 07 分**（PID 17708 与 28656）——这是桌面车道的挂死测试，也是 302 件脏件长期不动的来源之一；本道不碰、不代杀。
+> ① **`desktop/tests/agentbusClient.test.mjs` 的两个 node 测试进程自 11-11 21:13:22 存活 5 小时 07 分**（PID 17708 与 28656）——这是桌面车道的挂死测试，也是 302 件脏件长期不动的来源之一；本道不碰、不代杀。
 > ② **`core.fsmonitor = true` 且机上共有 9 个 `git fsmonitor--daemon` 在跑**，`git fsmonitor--daemon status` 证实本仓 `D:/Portable/khy-os` 确在被监视。这足以让人怀疑本道一切「在飞集合」的读数走的是缓存，所以立刻做 A/B：**`git -c core.fsmonitor=false status --porcelain` 与常规输出逐字节相同（302 / 302，diff RC=0）** ⇒ **排除**该假设。9 个守护进程归属哪些仓未定位（第二次探针因 PowerShell 的 `$_` 被 bash 吞成 `\extglob` 而失败，如实记仪器故障；跨仓归属待下节换用 `wmic`/`Get-Process -Module` 之外的路子再查）。
 >
 > **批次门控台账（与第 42 节同判，逐批一句话）**：W2 — 待裁 #1 未答；W3 — 结构闸未变（根 `.gitattributes` 仍是全仓 eol 规则唯一载体）；W4 — 两件本体 clean 但判据① exit 1；W5 — 本机无 docker，判据④ 不可能满足；W9 — `.khy` 与 `.khyos` 两个影子体仍在（待裁 #2），且 302 件在飞；W10 — 已由他道落地，本道不重复；P1–P5 — 附录A 生成器 `.khyos/tmp/b54-tree.js` 仍不在仓（待裁 #4），J2 仍 10 条。⇒ **无一批可动，本节零施工、零移动。**
@@ -5011,7 +5011,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **一句话状态**：58 分钟内盘面几乎冻结（名册 ±0、指纹同值、J1/J2/J3 三份输出全部逐字节相同），唯一变化是人的 1 笔测试提交；判据① 仍 5 族、根 census 仍 92。**本节的净产出是一条可能解锁 `root-junk` 的裁决问题（待裁 #9）和两个已被证实/排除的仪器假设**——待裁清单现 **9 项**。
 >
-> **回滚**：本节只追加文字，无文件移动。**一处如实声明**：本节**没有跑** `node scripts/docs/build_docs_site.js`，所以本台账 md 的 html 孪生现在是**过期件**——原因是共享工作区里另有 302 件脏件与 19 件暂存，生成器会连带把别道的派生产物（`nav-data.js` 单行、`dead-links.json` 两本台账）一起改写，而那两本不可拆分，一旦提交就是把别人的派生结果签成我的。⇒ 待盘面收口后由人统一跑一次再生，比本道偷偷再生更安全。
+> **回滚**：本节只追加文字，无文件移动。**一处如实声明**：本节**没有跑** `node core/scripts/docs/build_docs_site.js`，所以本台账 md 的 html 孪生现在是**过期件**——原因是共享工作区里另有 302 件脏件与 19 件暂存，生成器会连带把别道的派生产物（`nav-data.js` 单行、`dead-links.json` 两本台账）一起改写，而那两本不可拆分，一旦提交就是把别人的派生结果签成我的。⇒ 待盘面收口后由人统一跑一次再生，比本道偷偷再生更安全。
 
 > **2026-11-12 01:2x 节（第 42 节）**：**本节无未门控批次**，但本节发生了本道 12 节以来第一次「**同一节之内墙钟跨 2.4 天**」：开工读数 11-09 15:13，末次读数 11-12 01:20 —— 中间只是几次工具调用（含一轮 J1）。⇒ 上节立的「名册 ±0 ＋ 指纹相同 ＋ 无新提交」三件同证在本节**全部不成立**，所有 15:13 的读数当场作废并全部重取。**新规矩（本节立）**：每节读数前先 `date` 与上节时间戳对照，**间隔 >1 小时即把上一节的所有数字视为过期**，不得引用——「节」的边界由墙钟决定，不由我的工具调用次数决定。
 >
@@ -5025,7 +5025,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > | 根项 | **56** | **92** |
 > | 百度件 / 锁 | 0 / 无 | 0 / 无 |
 >
-> **11-09 那半天发生了什么（可核）**：`1a49292a`（第 41 节）→ HEAD 共 **160 笔**，作者全是孔浩原，其中 **159 笔集中在 11-09 13:00–14:52**，标题形如「chore(delivery): … 入库（N/15）」「chore(design): … 入库（N/13）」「chore(record): works/record 入库（1/1）」——**即人亲手把本道盯了两个多月的那 1628 件在飞件逐批签入**。porcelain 因此从 1628 → 2。⇒ 本道的「在飞硬闸」在第 41 节之前从未松过，这次松了约 20 分钟（15:13 我确实取到 porcelain 2），随后夜间自动化又重新把盘面写脏。
+> **11-09 那半天发生了什么（可核）**：`1a49292a`（第 41 节）→ HEAD 共 **160 笔**，作者全是孔浩原，其中 **159 笔集中在 11-09 13:00–14:52**，标题形如「chore(delivery): … 入库（N/15）」「chore(design): … 入库（N/13）」「chore(record): core/works/record 入库（1/1）」——**即人亲手把本道盯了两个多月的那 1628 件在飞件逐批签入**。porcelain 因此从 1628 → 2。⇒ 本道的「在飞硬闸」在第 41 节之前从未松过，这次松了约 20 分钟（15:13 我确实取到 porcelain 2），随后夜间自动化又重新把盘面写脏。
 >
 > **判据①：J1 两把尺（均同批取，非引用）**：
 > - 11-09 15:13 那次：root census **56**，**3 族 error** = `root-shadow-dir` **1**（`.khyos`）、`root-junk` **1**（`-p`）、`layer-registry` **2**（`-p`、`vibe_images`）；`root-uncatalogued` 4；另 `extension-id-hardcode` 基线 0 实测 1 破线。
@@ -5046,7 +5046,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **其余三判与快尺**：J2 读数 **10**（`s42b-J2.txt` 与第 41 节 `cmp` **逐字节相同**，exit 0）；J3 **2 error / 6 warning**（`s42b-J3.txt`，与第 41 节**只差账龄数字**：两条逾期 8→**9 天**、`unresolved-require` 复验 51→52 天，其余逐字相同）⇒ 待裁 #1 的两条逾期债仍未动，**且已跨 9 天**。
 >
-> **批次门控台账（八批逐条）**：W2 `.env.example`/`CHANGELOG.md` — 待裁 #1 未答，且暂存区 19 件他道在攒提交；W3 `.gitattributes`/`.editorconfig` 分域 — 结构闸未变（根件仍是全仓 eol 规则唯一载体）；W4 pip（`pyproject.toml`+`MANIFEST.in`）— 两件本体 clean，但判据① 5 error 使四判不可能全过；W5 docker 族 — 本机无 docker，判据④ 不可能满足；W9 点目录归堆 — **正面命中门控**：`.khy` 复发 + 28 件在飞 junk + 302 脏件；W10（`.githooks`→`works/build/githooks/`）**已由他道落地**（`core.hooksPath` 现指 `works/build/githooks`，见项目台账），本道不再重复施工；P1–P5 五域搬家 — 附录A 生成器 `.khyos/tmp/b54-tree.js` 仍不在仓（待裁 #4），且 J2 仍 10 条。
+> **批次门控台账（八批逐条）**：W2 `.env.example`/`CHANGELOG.md` — 待裁 #1 未答，且暂存区 19 件他道在攒提交；W3 `.gitattributes`/`.editorconfig` 分域 — 结构闸未变（根件仍是全仓 eol 规则唯一载体）；W4 pip（`pyproject.toml`+`MANIFEST.in`）— 两件本体 clean，但判据① 5 error 使四判不可能全过；W5 docker 族 — 本机无 docker，判据④ 不可能满足；W9 点目录归堆 — **正面命中门控**：`.khy` 复发 + 28 件在飞 junk + 302 脏件；W10（`.githooks`→`core/works/build/githooks/`）**已由他道落地**（`core.hooksPath` 现指 `core/works/build/githooks`，见项目台账），本道不再重复施工；P1–P5 五域搬家 — 附录A 生成器 `.khyos/tmp/b54-tree.js` 仍不在仓（待裁 #4），且 J2 仍 10 条。
 >
 > **一句话状态**：本节无未门控批次、无施工、无验收性断言；判据① 从 3 族涨到 **5 族**且**全部为外部障碍**，根 census 30 小时内 56→92。**所需动作仍是那 8 项裁决**（原 7 项 + 新 `vibe_images` 层级归属），外加一件本节新查出的、比裁决更根本的事：**夜间自动化产杂物的速度已实测超过清理速度**，不修待裁 #7 的「命令拼装纪律」，判据① 不可能收敛。
 >
@@ -5099,7 +5099,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **顺带一条 mtime 的反面教材**：`.khyos` **自己的 mtime 已被本道 04:22 那次 `rmdir .khyos/tmp` 覆盖**（现值 11-04T20:22:02Z = 本地 04:22:02）——父目录 mtime 会**擦掉上一个 actor 的时间线**。⇒ 「按 mtime 找写者」这类取证**只有一次机会，必须趁早**；本节就是晚了约 6 小时，只能靠排除法收口。另记一条本仓已知限制：全树 `find` 时间窗扫描会超时（180s 未返回，已 kill），必须**限定目录 + `maxdepth ≤ 2`** 才可用，本节按限定版重跑才有结果。
 >
-> **待人（六项，第②项措辞按本节结论升级）**：① J3 两条逾期债务归零还是 `slipped`；② **删不删根 `.khyos` 本体**——它是判据① 唯一残留，且本节已证明没有任何仓内代码会再造 `housekeeping/`，所以删掉后**不会**因为「写者还在」而复发（复发的只是第 37 节那两处测试造的 `.khyos/tmp`，那是另一条待裁⑥）；③ origin 补推凭据；④ 附录A 生成器收编进 `scripts/`；⑤ manifest 落点矛盾（跟踪区 vs 现落点被整目录忽略）；⑥ 两处测试 scratch 常量改指何处。
+> **待人（六项，第②项措辞按本节结论升级）**：① J3 两条逾期债务归零还是 `slipped`；② **删不删根 `.khyos` 本体**——它是判据① 唯一残留，且本节已证明没有任何仓内代码会再造 `housekeeping/`，所以删掉后**不会**因为「写者还在」而复发（复发的只是第 37 节那两处测试造的 `.khyos/tmp`，那是另一条待裁⑥）；③ origin 补推凭据；④ 附录A 生成器收编进 `core/scripts/`；⑤ manifest 落点矛盾（跟踪区 vs 现落点被整目录忽略）；⑥ 两处测试 scratch 常量改指何处。
 >
 > **回滚**：本节一个提交、只动本文件，纯追加本块；盘上仅新增两份名册快照与三份基准（全在 `.gitignore` 覆盖的 `lay008-ruler/` 内，`git status` 无痕迹），无文件移动、无基线与台账数值改动、无 html 再生；本道未发起 push / tag / force / prune。
 
@@ -5111,20 +5111,20 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **第 37 节那两处测试 scratch 原样未改**：`docsFreshnessRunner.test.js` 的 `path.join(REPO_ROOT, '.khyos', 'tmp')` 与 `selfRepair/primitives.test.js` 的 `path.join(process.cwd(), '.khyos', 'tmp', …)` 各 1 处逐字仍在（本节 grep 复证），`19517db7` 那笔别道提交动的是 keybindings/HelpMenu，不碰它们。⇒ 只要有人跑这两套测试，`.khyos/tmp` 就会再长回来（这次是真的推断，不是观察）。
 >
-> **待人（六项不变，第 ⑥ 项已三节无人动）**：① J3 两条逾期债务；② **删不删根 `.khyos` 本体**（判据① 唯一残留，不删则永远不可施工；里面那个 `housekeeping/` 空目录来历未明，本道不代删）；③ origin 补推凭据；④ 附录A 生成器收编进 `scripts/`；⑤ manifest 落点矛盾（跟踪区 vs 现落点被忽略）；⑥ 两处测试 scratch 常量改指何处。
+> **待人（六项不变，第 ⑥ 项已三节无人动）**：① J3 两条逾期债务；② **删不删根 `.khyos` 本体**（判据① 唯一残留，不删则永远不可施工；里面那个 `housekeeping/` 空目录来历未明，本道不代删）；③ origin 补推凭据；④ 附录A 生成器收编进 `core/scripts/`；⑤ manifest 落点矛盾（跟踪区 vs 现落点被忽略）；⑥ 两处测试 scratch 常量改指何处。
 >
 > **尺具补一件**：上面那句「未逐名归因」暴露了缺项——本道一直只存守卫输出，没存**在飞名册本身**，所以任何计数增量都无法归因。本节起每节另存一份 `git status --porcelain` 快照到 `lay008-ruler/sNN-porcelain.txt`（本节已存 `s38-porcelain.txt`，1499 行），下节的 ±N 就能逐名对上是谁的车道写的，而不是只能报一个数。
 >
 > **回滚**：本节一个提交、只动本文件，纯追加本块；本节唯一的盘上动作是 `rmdir` 本道自造的**空目录** `.khyos/tmp`（发生在 `cmp` 已验等的 8 份原件迁走之后），无文件移动、无基线与台账数值改动、无 html 再生；本道未发起 push / tag / force / prune。
 
-> **2026-11-05 03:2x 节（第 37 节）**：**本节无未门控批次**——三份守卫输出与第 36 节 **`cmp` 逐字节相同**（J1 仍 exit 1 / 1 error、J2 仍 10、J3 仍 2 error / 5 warning）。外部：自本道 `649b7019`（02:24）起**零笔别道提交**，但索引里出现了 **1 件他道暂存件**（`runtime/node/backend/src/cli/tui/ink-components/HelpMenu.js` `M `，+7/−2）⇒ 本道继续只用显式 pathspec 提交（本节即是），且要知道 pre-commit 的暂存扫描跑的是**整个索引**，别人暂存什么都可能染红我的提交。porcelain **1499**、未跟踪 501、根项 **52**、百度件 0、无锁。
+> **2026-11-05 03:2x 节（第 37 节）**：**本节无未门控批次**——三份守卫输出与第 36 节 **`cmp` 逐字节相同**（J1 仍 exit 1 / 1 error、J2 仍 10、J3 仍 2 error / 5 warning）。外部：自本道 `649b7019`（02:24）起**零笔别道提交**，但索引里出现了 **1 件他道暂存件**（`terminal/src/cli/tui/ink-components/HelpMenu.js` `M `，+7/−2）⇒ 本道继续只用显式 pathspec 提交（本节即是），且要知道 pre-commit 的暂存扫描跑的是**整个索引**，别人暂存什么都可能染红我的提交。porcelain **1499**、未跟踪 501、根项 **52**、百度件 0、无锁。
 >
 > **新事实 R（判据① 那条唯一残留红的「再生产机制」找到了，是两处测试的 scratch 常量）**：
 >
 > | 写者（都是**已跟踪且 clean**，非在飞） | 写法 | 头注把这事说成什么 |
 > |---|---|---|
-> | `runtime/node/backend/src/services/domain/docs/docsFreshness/docsFreshnessRunner.test.js:19` | `const TMP_BASE = path.join(REPO_ROOT, '.khyos', 'tmp')` | 「`.khyos/tmp/` — never the repo's real docs/」 |
-> | `runtime/node/backend/src/services/domain/maintenance/selfRepair/primitives.test.js:17` | `const TMP = path.join(process.cwd(), '.khyos', 'tmp', 'b25-selfrepair-primitives')` | 「under .khyos/tmp (never the repo's own sources)」 |
+> | `core/runtime/node/backend/src/services/domain/docs/docsFreshness/docsFreshnessRunner.test.js:19` | `const TMP_BASE = path.join(REPO_ROOT, '.khyos', 'tmp')` | 「`.khyos/tmp/` — never the repo's real docs/」 |
+> | `core/runtime/node/backend/src/services/domain/maintenance/selfRepair/primitives.test.js:17` | `const TMP = path.join(process.cwd(), '.khyos', 'tmp', 'b25-selfrepair-primitives')` | 「under .khyos/tmp (never the repo's own sources)」 |
 >
 > ⇒ **只要跑这两套测试，就重建 `root-shadow-dir` 的 offender**——这就是守卫注释里「2026-10-05 ~ 10-11 清理过六次，每次都复发」的同型机制：那 10 处 `path.join(process.cwd(), '.khy')` 在 10-12 被修掉了，**测试侧这两处至今还在**，而且被写成「刻意不碰真实源树」的正确做法。判据① 不删根 `.khyos` 就永远红，而删了也会被下一次测试跑回来——**这是一条「清理不可能收敛」的确证，不是又一次没打扫干净**。
 > 修法本道不代做：改这两处常量要动别人写的测试，且其隔离前提（「绝不写真实 docs/ 与源树」）必须在新落点上重新成立，属规则 5「先复现再开药」的活——列待人。
@@ -5145,7 +5145,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > | 陈旧声明处 | 在飞状态 | 后果 |
 > |---|---|---|
-> | `scripts/ci/check-env-gateway-pin.js` 的建议文案「隔离到 `.khyos/housekeeping/`」 | clean | 守卫**亲自**把用户往 offender 里指 |
+> | `core/scripts/ci/check-env-gateway-pin.js` 的建议文案「隔离到 `.khyos/housekeeping/`」 | clean | 守卫**亲自**把用户往 offender 里指 |
 > | `[DESIGN-LAY-003]` 的 L2 隔离行（`.khyos/housekeeping/<日期>/`） | clean | 规则正文即真源，未跟改判 |
 > | `RULES-REGISTRY.json` 里 LAYOUT-004 的 `paths` 含 `.khyos/housekeeping/**` | **` M` 他道在飞** | 按第 3 节新事实 G 的机理：不改则**新落点的改动不再命中任何规则**，静默失守 |
 > | `DATA-LOCATIONS.json` 的 rollback 文案 | **` M` 他道在飞** | 回滚说明指向不存在的根 |
@@ -5157,7 +5157,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **本道两处自纠**：① 我把对拍基准与探针存在 `.khyos/tmp/`——那正是守卫点名「删掉它」的目录，等于**把自家的尺放进 offender 里**；s35 那次「整目录被清空、基准全失」的机制与此同源。本节起基准改存 `works/data/khy/T4-transient/tmp/lay008-ruler/`（实测被 `.gitignore:327` 忽略、不入 git 状态），`s35-J*` 与 `s36-J*` 六份已随迁。② s35 把已裁之事写成待裁，起因是我复述守卫注释时只读了半句（读到「仓库根不应出现任何一个」就停了，没去查 `OUT_ROOT` 现行值）。
 >
-> **待人（第 5 项按新事实 P 改写、第 6 项本节已自解决）**：① J3 两条逾期债务归零还是 `slipped`；② 根上 `.khyos` 空壳由谁删（判据① 唯一残留，且不删就永远不可施工）；③ origin 补推凭据；④ 附录A 生成器收编进 `scripts/`；⑤ **【新】裁决 manifest 落点**——`[DESIGN-LAY-007]` §2.4 要求落跟踪区 vs `organize.py` 现落点在 gitignore 区，二者只能留一；顺带把上表 6 处声明面对齐（3 处须等车道提交）。
+> **待人（第 5 项按新事实 P 改写、第 6 项本节已自解决）**：① J3 两条逾期债务归零还是 `slipped`；② 根上 `.khyos` 空壳由谁删（判据① 唯一残留，且不删就永远不可施工）；③ origin 补推凭据；④ 附录A 生成器收编进 `core/scripts/`；⑤ **【新】裁决 manifest 落点**——`[DESIGN-LAY-007]` §2.4 要求落跟踪区 vs `organize.py` 现落点在 gitignore 区，二者只能留一；顺带把上表 6 处声明面对齐（3 处须等车道提交）。
 >
 > **回滚**：本节一个提交、只动本文件，纯追加本块；无文件移动（基准搬迁落在全忽略目录，不进 git）、无基线与台账数值改动、无 html 再生；本道未发起 push / tag / force / prune。
 
@@ -5172,9 +5172,9 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **本道的账：尺具链断了一次**（如实记，不遮）。`.khyos/tmp/` 被**整目录清空且无 manifest**，随它失传的有：第 33/34 节存进去的 `sNN-J{1,2,3}.txt` 对拍基准、`s31-batch-gate-scan.js` / `s33-offender-check.js` 等探针，以及 §16.6 里第 28/29 节引用过的 `backup-LAY008-s28.md` / `s29.md`。`.khyos/housekeeping/` 是空目录，`works/data/khy/T4-transient/tmp/housekeeping` 存在但不含这些文件。⇒ **本节无法与第 34 节逐字节 `cmp`**，只能与该节行内记录的数字比对——这是弱一格的尺，已标注；本节起重建 `.khyos/tmp/` 继续按节存文件，并另找不受清根波及的落点（待人清单第 6 项）。同类第二例：第 34 节我报的未跟踪 `?? docs/13_工具/00_INDEX_工具-分类索引.md` 如今连目录一起消失（`git ls-files docs/13_工具` = **0**，未跟踪 = 不可恢复）。
 >
-> **第 34 节那条登记的成因补全**：附录A 生成器 `.khyos/tmp/b54-tree.js` 的失踪，当时我写的是「换机/新克隆就永久没有」；今天知道**在本机也会没**——它就住在这个被清空的目录里。所以「附录A 是否收编进 `scripts/`」这项待人的优先级，比第 34 节写下的更高。
+> **第 34 节那条登记的成因补全**：附录A 生成器 `.khyos/tmp/b54-tree.js` 的失踪，当时我写的是「换机/新克隆就永久没有」；今天知道**在本机也会没**——它就住在这个被清空的目录里。所以「附录A 是否收编进 `core/scripts/`」这项待人的优先级，比第 34 节写下的更高。
 >
-> **待人（新增第 5、6 两项）**：① J3 两条逾期债务归零还是 `slipped`；② 根上未跟踪残件已由 `17d7c5f4` 清掉，**但同一个 `.khyos` 空壳仍在触发判据①**；③ origin 补推凭据；④ 附录A 生成器收编进 `scripts/` 并登记；⑤ **裁决 housekeeping 落点**（新事实 O 的两条出路选一）；⑥ 给本道的对拍基准找一个不被清根波及的存放处（`works/data/…` 或已跟踪目录）。
+> **待人（新增第 5、6 两项）**：① J3 两条逾期债务归零还是 `slipped`；② 根上未跟踪残件已由 `17d7c5f4` 清掉，**但同一个 `.khyos` 空壳仍在触发判据①**；③ origin 补推凭据；④ 附录A 生成器收编进 `core/scripts/` 并登记；⑤ **裁决 housekeeping 落点**（新事实 O 的两条出路选一）；⑥ 给本道的对拍基准找一个不被清根波及的存放处（`works/data/…` 或已跟踪目录）。
 >
 > **回滚**：本节一个提交、只动本文件，纯追加本块；无文件移动、无基线与台账数值改动、无 html 再生（孪生仍是他道在飞件）；本道未发起 push / tag / force / prune。
 
@@ -5186,13 +5186,13 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > |---|---|
 > | 主路线图 §14/§15/§16 | 在（HEAD 那份 **683,351B**，本节动手前 mtime 11-03 04:23 = 本道上节那笔提交），`### 16.6` 可定位 |
 > | 附录A 方案P全量文件去向表 | 文件在（721,213B），**但 mtime 停在 10-18 20:22**，头注写着「生成器 `.khyos/tmp/b54-tree.js` ｜ 构建产物不得手改」 |
-> | `DOMAIN-DEPS.json` 的 `_physicalization` | 在，`targets = D1:runtime · D2:business · D3:runtime/substrate · D4:delivery · D5:works`（D2 `business/` 尚未建，与 P 批未开工一致） |
-> | **生成器 `.khyos/tmp/b54-tree.js`** | **已不存在**（`ls` 报 No such file directory），且**从未被 git 跟踪**（`git ls-files` 内 `b54-tree` 命中 **0**）；`scripts/` 下也没有接管它的生成器（`tree` / `去向` / `b54` / `appendix` 四类名全空） |
+> | `DOMAIN-DEPS.json` 的 `_physicalization` | 在，`targets = D1:runtime · D2:business · D3:core/runtime/substrate · D4:delivery · D5:works`（D2 `business/` 尚未建，与 P 批未开工一致） |
+> | **生成器 `.khyos/tmp/b54-tree.js`** | **已不存在**（`ls` 报 No such file directory），且**从未被 git 跟踪**（`git ls-files` 内 `b54-tree` 命中 **0**）；`core/scripts/` 下也没有接管它的生成器（`tree` / `去向` / `b54` / `appendix` 四类名全空） |
 >
 > ⇒ **第 5 节（2026-10-02 05:20）判过的风险今天成了事实**。那一节已查证并写下：「它**只存在于这台机器的这个目录**……换机/新克隆就永久没有（附录A 退化成不可刷新的死表）」，并把处置挂给人——「入库位置属新增文件决定，**本道不擅自建文件**」。所以今天不是新风险而是**丢失已发生**：任务书第 6 步「跑了文件移动的批次就重跑 `.khyos/tmp/b54-tree.js` 刷新附录A」**从此永久不可执行**，附录A 只能冻结在 10-18 那份；死路径至今仍被 **4 个文件**引用（路线图正文 **4 处**——本节新写的行除外、附录A 头注 **1 处**，外加这两件各自的 html 孪生）。
 > 本道**不重建**它：凭记忆再造一件别人写过的工具，等于绕开 `[DESIGN-LAY-004]` 的产物登记与 `[DESIGN-LAY-005]` 的板块归属——那是新增文件的决定，得人点头。本节只把「不可执行」钉进台账，并把**附录A 的再生手段**加进待人清单。
 >
-> **待人（第 4 项为本节新增）**：① J3 两条逾期债务归零还是 `slipped`；② 根上 14 个未跟踪残件（含三个事故文件）；③ origin 补推凭据；④ **附录A 生成器要不要收编进 `scripts/` 并登记**——不裁的话，今后任何搬家批次都没有去向表可对账。
+> **待人（第 4 项为本节新增）**：① J3 两条逾期债务归零还是 `slipped`；② 根上 14 个未跟踪残件（含三个事故文件）；③ origin 补推凭据；④ **附录A 生成器要不要收编进 `core/scripts/` 并登记**——不裁的话，今后任何搬家批次都没有去向表可对账。
 >
 > **回滚**：本节一个提交、只动本文件，纯追加本块；无文件移动、无基线与台账数值改动、无 html 再生（附录A 的孪生同样指向死生成器，再生也刷不出新表）；本道未发起 push / tag / force / prune。
 
@@ -5223,12 +5223,12 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 
 > **2026-11-03 03:2x 节（第 32 节）**：**零施工**。四项读数与第 31 节逐项持平（03:21 同批重取）：J1 **exit 1**、`counts` 逐字同（root-uncatalogued 14 / entry-buffer 2385 / domain-direction 196 / unresolved-require 0 / extension-id-hardcode 0），4 error 仍是 root-whitelist 4 + root-shadow-dir 2 + root-junk 9 + layer-registry 1；J2 **exit 0，读数 10**；J3 **exit 1 = 2 error / 5 warning**；根项 **66**、百度件 **0**、无锁。
 >
-> **porcelain 1432 → 1433 的 +1 已逐名归因**（脏件 mtime 排序 + 提交窗两把尺）：新增的三件写于 19:03——`runtime/node/backend/src/cli/handlers/phone.js`（` M`）、`.../network/phone/phoneBridgeClient.test.js`（` M`）、`.../phone/phoneCollect.test.js`（`??`）。**这正是第 30 节那两条棘轮红的同一条车道**（amoon/phone），它仍在写盘；而提交窗内无新 commit（HEAD 仍是本道 `03fc77be`）⇒「有人在改、没人提交」。
+> **porcelain 1432 → 1433 的 +1 已逐名归因**（脏件 mtime 排序 + 提交窗两把尺）：新增的三件写于 19:03——`terminal/src/cli/handlers/phone.js`（` M`）、`.../network/phone/phoneBridgeClient.test.js`（` M`）、`.../phone/phoneCollect.test.js`（`??`）。**这正是第 30 节那两条棘轮红的同一条车道**（amoon/phone），它仍在写盘；而提交窗内无新 commit（HEAD 仍是本道 `03fc77be`）⇒「有人在改、没人提交」。
 >
-> **新事实 M（第二把尺在本机是「零输出的失败」）**：LAYOUT-004 的巡检 `scripts/maintenance/organize.py --report` 本机**跑不起来且不给任何解释**。两次实测 `python scripts/maintenance/organize.py --report` → **exit 49，stdout 与 stderr 均 0 字节**。根因不在脚本：本机**没有任何 Python**——`python` / `python3` 都是 `WindowsApps/…/AppInstallerPythonRedirector.exe`（商店占位桩），`py` 不存在，`D:\Portable` 下 maxdepth 4 无 `python.exe`。对照实验：把一件只打印版本的最小脚本 `.khyos/tmp/s32-probe.py` 交给仓内包装器 `scripts/ci/run-python.js` 跑 → 同样 exit 49，但**包装器把返回码透出**（响亮失败，不是假绿）；差别在于 `package.json:254` 的 `maintenance:organize` 用的是**裸 `python`**，绕过了 run-python.js 的候选解析与「Python not found」文案，于是什么都不说就退码 49。
+> **新事实 M（第二把尺在本机是「零输出的失败」）**：LAYOUT-004 的巡检 `core/scripts/maintenance/organize.py --report` 本机**跑不起来且不给任何解释**。两次实测 `python core/scripts/maintenance/organize.py --report` → **exit 49，stdout 与 stderr 均 0 字节**。根因不在脚本：本机**没有任何 Python**——`python` / `python3` 都是 `WindowsApps/…/AppInstallerPythonRedirector.exe`（商店占位桩），`py` 不存在，`D:\Portable` 下 maxdepth 4 无 `python.exe`。对照实验：把一件只打印版本的最小脚本 `.khyos/tmp/s32-probe.py` 交给仓内包装器 `core/scripts/ci/run-python.js` 跑 → 同样 exit 49，但**包装器把返回码透出**（响亮失败，不是假绿）；差别在于 `package.json:254` 的 `maintenance:organize` 用的是**裸 `python`**，绕过了 run-python.js 的候选解析与「Python not found」文案，于是什么都不说就退码 49。
 > ⇒ 三条后果要分开读：① 凡依赖 `organize.py` 的巡检读数，在本机**一律不可信**，本道不再拿它当尺；② `RULES-REGISTRY.json` 里 **LAYOUT-004 的 `exec.script` 就是 `organize.py`（gate=pr）**——本机跑 `npm run rules:gate` 得到的是 RC 49 而不是判据结果，「守卫全绿」这一句在本机对 LAYOUT-004 不成立；③ 修法落在别人名下（要么给 `maintenance:organize` 也套 `run-python.js`，要么本机装 Python），**本道不改别人的模块**，只登记。
 >
-> **新事实 N（§16.6 自己的指针体检）**：块内 `file:NNN` 型指针共 **53** 处，其中 **31** 处按仓根路径解析不出来（探针 `.khyos/tmp/s32-pointer-audit.js`；多数是裸文件名与 `services/backend/.../x.js` 这种省略写法，属**歧义**而非死路径），逐条人工定夺超出一节带宽。本节只钉死并修了其中**唯一 1 处真死路径**：`.ai/MAP.md:99` —— 实测 `.ai/` 今天只剩 `__scope_probe/`，真源在 `works/record/ai/MAP.md`（存在，10-27 更新）。修法是**保留原叙述 + 括注现址**，不改写历史观察；同族第 30 节已登记的 `docs/00_INDEX_仓库根.md:37` 本节再证一次：今天第 37 行是「`.env.example` 与 `fly.staging.toml` 属 D9 迁出候选」，被引句实际在第 **48** 行。
+> **新事实 N（§16.6 自己的指针体检）**：块内 `file:NNN` 型指针共 **53** 处，其中 **31** 处按仓根路径解析不出来（探针 `.khyos/tmp/s32-pointer-audit.js`；多数是裸文件名与 `services/backend/.../x.js` 这种省略写法，属**歧义**而非死路径），逐条人工定夺超出一节带宽。本节只钉死并修了其中**唯一 1 处真死路径**：`.ai/MAP.md:99` —— 实测 `.ai/` 今天只剩 `__scope_probe/`，真源在 `core/works/record/ai/MAP.md`（存在，10-27 更新）。修法是**保留原叙述 + 括注现址**，不改写历史观察；同族第 30 节已登记的 `docs/00_INDEX_仓库根.md:37` 本节再证一次：今天第 37 行是「`.env.example` 与 `fly.staging.toml` 属 D9 迁出候选」，被引句实际在第 **48** 行。
 >
 > **待人（不变，本道不动他人件）**：J3 两条逾期债务归零还是 `slipped` 由 owner 定；根上 12 个未跟踪可见残件（含三个 shell 引号事故文件）由物主或你处置；origin 补推队列仍全部凭据被拒。
 >
@@ -5245,11 +5245,11 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > | W5 docker 族（4 件） | 51 | 52 | **10** | 41 |
 > | W9′ 点目录（6 项） | 336 | 369 | **50** | 286 |
 > | P3 `apps/` | 95 | 未测 | **21** | 74 |
-> | P5 `docs/` + `scripts/` | 438 | 未测 | **63** | 375 |
+> | P5 `docs/` + `core/scripts/` | 438 | 未测 | **63** | 375 |
 >
 > **三条表外的事实**：
 > ① **六批的搬迁本体今天逐条实测全 clean**（`.env.example` `CHANGELOG.md` `pyproject.toml` `MANIFEST.in` `Dockerfile` `docker-compose.yml` `fly.staging.toml` `.dockerignore` 的 `git status -uall` 均空输出）——10-02 版台账里「本体在飞即不可动」这一路闸**已全部自行解除**，现在卡住每批的只剩消费方。
-> ② W2 的真闸与 10-02 新事实 D 点名的**是同一条、同一个文件**：`scripts/ci/check-repo-layout.js`（根文档白名单数组）今天 ` M`——24 天后它还在被改。W2 的 8 个在飞消费方里有 1 个是生成物（`works/ship/npm/bundled/runtime/khy/bundle.mjs`，19.5MB 打包件），压到 7 才是真人闸。
+> ② W2 的真闸与 10-02 新事实 D 点名的**是同一条、同一个文件**：`core/scripts/ci/check-repo-layout.js`（根文档白名单数组）今天 ` M`——24 天后它还在被改。W2 的 8 个在飞消费方里有 1 个是生成物（`core/works/ship/npm/bundled/runtime/khy/bundle.mjs`，19.5MB 打包件），压到 7 才是真人闸。
 > ③ **本道差点把这张表写成假的**：探针首版把 `git status` 返回的字符串当数组迭代，`inflight` 集合里存进去的是**单个字符**，于是六批「在飞」齐刷刷报 **0**——读起来恰好像「六批同时开闸、可以搬家了」。修掉才有上面的数。⇒ 记法固化：**任何「在飞 = 0 / 零命中」的结论，必须先在同一份输出里证明那个集合非空**（本探针尾行的 `porcelain=6233` 就是这道自证；与「空注册表上的绿测试」同族）。
 >
 > **待人（本道不放宽、不动他人件）**：J3 两条逾期债务（`cross-layer-require` 37 / `dangling-task` 101，due 2026-10-31）归零还是置 `slipped` 顺延，由 owner 定；根上 12 个未跟踪可见残件（含三个 shell 引号事故文件 `x[1])`、`{clearTimeout(timer)`、`{process.exit(code`）由物主或你处置；origin 补推队列已计到第 250 次失败（凭据）。
@@ -5262,7 +5262,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **回填第 29 节自哈希 = `134f432c`（10-10 10:41）**：用 `git log -S "第 N 节"` 逐条反查，第 24–29 **六条** pending 行全部命中这同一个提交——它们不是我提交的，是作者收口积压时一起带走的。封锁实测：锁出现 10-08 12:35 → 10-10 09:09 别道第一笔提交 → 10:41 我的行入库 = **约 46 小时**；此后直到本节，**24 天没有新节**（排期断了，不是被门控）。
 >
-> **新事实 L（同一节隔 16 小时的读数整批作废，且是当场抓到的）**：本节在 11-02 09:01 取过同一套四项读数，当时 HEAD 是 `c8dd3125`／分支 `feat/thinking-fold-block`、**暂存 1601 件**、根项 63，J1 里另有两条**基线为 0 的棘轮红**：`unresolved-require 1`（`runtime/node/backend/src/cli/tui/runtime/terminalCapabilities.js:27` 的搬迁壳写成 `../../utils/terminal/…`，比真源 `src/utils/terminal/` 少一层 `../`）与 `extension-id-hardcode 1`（`phone.js:63` 硬编码 `khy-amoon-bridge`）——两件当时都是 `M ` 他道暂存在飞件，按门控 (a) 未触碰。01:24 重取：那 1601 件已被那道自行提交，**两项均归 0**。⇒ 可复用判据：**「暂存区很大」是一次性状态而非冻结状态**；在飞计数与 offender 集合必须与提交同批取，隔 16 小时抄写的每个数字都会失效（连「锁」这种看起来永久的事也是）。
+> **新事实 L（同一节隔 16 小时的读数整批作废，且是当场抓到的）**：本节在 11-02 09:01 取过同一套四项读数，当时 HEAD 是 `c8dd3125`／分支 `feat/thinking-fold-block`、**暂存 1601 件**、根项 63，J1 里另有两条**基线为 0 的棘轮红**：`unresolved-require 1`（`terminal/src/cli/tui/runtime/terminalCapabilities.js:27` 的搬迁壳写成 `../../utils/terminal/…`，比真源 `src/utils/terminal/` 少一层 `../`）与 `extension-id-hardcode 1`（`phone.js:63` 硬编码 `khy-amoon-bridge`）——两件当时都是 `M ` 他道暂存在飞件，按门控 (a) 未触碰。01:24 重取：那 1601 件已被那道自行提交，**两项均归 0**。⇒ 可复用判据：**「暂存区很大」是一次性状态而非冻结状态**；在飞计数与 offender 集合必须与提交同批取，隔 16 小时抄写的每个数字都会失效（连「锁」这种看起来永久的事也是）。
 >
 > **根 census +17 的逐名归因**（新分类器 `.khyos/tmp/s30-root-census.js`，按 已跟踪 / 未跟踪已忽略 / 未跟踪可见 三档）：66 = **38 + 16 + 12**。12 个守卫可见的：`.git`、`.claude`(488h)、`.mavis`(199h)、`.qoder`(2.3h)、`4-output`(26.5h，**空目录**，是 `layer-registry` error 的唯一 offender)、`head_amoo_tmp.js`(74h)、`tmp_log_mobile_err.txt`(71h)、`khy-env.bat` / `start-web.cmd`(98h，未跟踪)，以及**三个由 shell 引号事故生成的文件**：`x[1])`(0.5h/0B)、`{clearTimeout(timer)`(2.2h/38B)、`{process.exit(code`(2.2h/0B)——00:5x–01:0x 之间某道把 JS 片段直接塞进重定向留下的，**未跟踪件删了不可恢复**，本道不动。16 个已忽略的里含 `.tmp-docs.txt` 等 5 件(75h)、`atomic-out.tmp`、`SelfDesc.index.java.tmp`、`dist/` 与 `.khy`/`.khyos`（后两者同时是 `root-shadow-dir` error 的 offender）。
 >
@@ -5281,7 +5281,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > 三处都是「引某一节里的原话」，而 §16.6 每节都在**文件顶部**插入——任何「行 N」在写下那一刻就开始腐。本节只删行号项，保留 §标题锚（`§22.2` / `§22.5` / `§12.54`），**被引句原文一字未动**，`grep -F` 可复核。同族另有一处 `docs/00_INDEX_仓库根.md:37`（该句今天在第 **48** 行）出现在两张**历史处方**表行里：那是当时开的工作单、不是活指针，本节不改写历史，只在此登记它已腐。
 >
-> **回滚**：本节一个提交、只动本文件（本路线图 `.md`）——新增本块 + 上表三处去掉行号项；`git revert` 单提交即回 11-03 01:2x 前态。**未做**：无文件移动、无 `git mv`、无基线与台账数值改动（J2 的 −5 非本道所为，既不写 `repo-layout-baseline.json` 也不写 `debt-ledger.json`）、无 html 再生（本文档孪生 `docs/html/…路线图.html` 本体就是 ` M` 他道在飞件，`docs/html/` 下脏件 281 份，再生即夹带）、本道未发起任何 push / tag / force / prune（仓内 `post-commit` 对每笔提交自动跑 `scripts/sync/push-mirrors.sh`，属仓库既有同步协议）。
+> **回滚**：本节一个提交、只动本文件（本路线图 `.md`）——新增本块 + 上表三处去掉行号项；`git revert` 单提交即回 11-03 01:2x 前态。**未做**：无文件移动、无 `git mv`、无基线与台账数值改动（J2 的 −5 非本道所为，既不写 `repo-layout-baseline.json` 也不写 `debt-ledger.json`）、无 html 再生（本文档孪生 `docs/html/…路线图.html` 本体就是 ` M` 他道在飞件，`docs/html/` 下脏件 281 份，再生即夹带）、本道未发起任何 push / tag / force / prune（仓内 `post-commit` 对每笔提交自动跑 `core/scripts/sync/push-mirrors.sh`，属仓库既有同步协议）。
 
 > **2026-10-10 05:2x 节（第 29 节）**：**零施工，仍不能提交**——锁龄 **40.7 小时**，按规矩等满 6×10s 未消失，
 > 不删锁、不绕过。本节只新增两条**保全性**实测，其余读数与第 28 节逐项相同（同批重取，非抄写）：
@@ -5358,7 +5358,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 实测：目录 mtime **2026-10-09 22:12:27**，内含 `settings.local.json`（127B，同一分钟）；
 > **未跟踪且未被 `.gitignore` 覆盖**（`check-ignore` exit=1）——它此前没出现在我的 `??` 根件清单里，
 > 是因为那串命令用 `grep -v /` 过滤了目录形态项，**这是我这把尺的一个真实盲区，已在此记下**。
-> 归因（读码为证，不是猜）：仓内 `apps/khyos-desktop/src/main/keyManager/agentWriters.ts:77` 写的是
+> 归因（读码为证，不是猜）：仓内 `desktop/src/main/keyManager/agentWriters.ts:77` 写的是
 > `expandHome(CLAUDE_CONFIG_DIR || '~/.claude')`，**落点在用户主目录而非仓根** ⇒ 仓根这个 `.claude/`
 > 不是自家代码造的，是 **Claude Code 自己在项目根写本地权限文件**（`settings.local.json` 就是它的载体）。
 > 这与 §22.5 对 `.workbuddy*` 记的「隔离后自愈复生」同族，也解释了 census 为何反复被推回去：
@@ -5428,7 +5428,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 实测：827B，mtime **10-08 10:28:24**，未跟踪**且未被 `.gitignore` 覆盖**（`check-ignore` exit=1），
 > 是当前根上唯一的 `??` 件；可寻址 **46 → 47**；跟踪测试 `q1-criteria` 子测 2 **再次红**
 > （3 pass / 1 fail，断言原文 `根上有未登记实体：khy-os.lnk`）。
-> **归因过程如实记**：我先看到仓内有造快捷方式的脚本（`apps/khyos-desktop/create-shortcut.{bat,ps1}`），
+> **归因过程如实记**：我先看到仓内有造快捷方式的脚本（`desktop/create-shortcut.{bat,ps1}`），
 > 差一点就写成「又是自家代码在根上造东西」；读脚本才知两者落点都是
 > `%USERPROFILE%\Desktop\KhyOS Desktop.lnk`——**目录与文件名都对不上** ⇒ `khy-os.lnk` **不是仓内代码造的**。
 > 它是同族第三个，但成因链与前两个（`$null`＝重定向残渣、`.khy-runtime`＝自家写入候选）**不同类**，
@@ -5452,9 +5452,9 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **好消息（两条，都是真的，实测）**：
 > ① 根上两件人质**已离根**——`.khy-runtime` 与 `docs.rar` 都不在根上（不是我清的：我只清过 `ERR`）。
 > 可寻址 **48 → 46**，**回到 W2c 后的低点**，单调曲线在中断两次后续上。
-> ② `scripts/tests/q1-criteria.test.js` **4 pass / 0 fail**——第 14 节以来第一次全绿
+> ② `core/scripts/tests/q1-criteria.test.js` **4 pass / 0 fail**——第 14 节以来第一次全绿
 > （它红着的整个期间，offender 一直是 `.khy-runtime` + `docs.rar`）。
-> **但 `.khy-runtime` 的生成源没被修**：`runtime/node/backend/src/cli/handlers/docs.js:183` 那条
+> **但 `.khy-runtime` 的生成源没被修**：`terminal/src/cli/handlers/docs.js:183` 那条
 > `path.join(repoRoot, '.khy-runtime', fileName)` 候选**原样还在** ⇒ 下一次 `khy docs ai-fastlane` 就会再造出来。
 > 待办①**没有关闭，只是被清了一次现场**。
 >
@@ -5473,14 +5473,14 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > `measured==0`、`measuredAt` 别超 90 天），**从不回调那个 guard 重测**。⇒ 这是一类可复用的假绿：
 > **棘轮台账的「closed」是一句自我声明，不是一次测量**；底层守卫一旦变红，台账只会显得「已结案」。
 > 本仓的 D7/「度量必须有一根表针朝外」正是要防这个，而它恰好漏在门与账之间。
-> 3. **本道没有权限去修这道裂缝**：`scripts/ci/debt-ledger.json` **本身是 ` M` 在飞件**，
+> 3. **本道没有权限去修这道裂缝**：`core/scripts/ci/debt-ledger.json` **本身是 ` M` 在飞件**，
 > 我改它就是把 5 行他人未提交内容签进我自己的提交信息（本道自第 8 节起的铁规）。
 > 也不许 `--update-baseline` 把这 5 处吸收进基线（既有禁令：用基线盖住仪器/缺陷＝把仪器 bug 变成授权债务）。
 >
 > **给晨审的具体动作（两条，都能一次做完）**：
 > ① 等 `agentRestorePlan.js` 那笔落地后复跑守卫——若它带着这五行走进 HEAD，
 > `layout.extension-id-hardcode` 就从 `closed/0` 变成**重开 0→5**，台账那行必须同时改回
-> `status: open` + `measured: 5` + 新 `measuredAt`，并写清是**迁移把 `extensions/` 改成 `delivery/extension/` 后
+> `status: open` + `measured: 5` + 新 `measuredAt`，并写清是**迁移把 `extensions/` 改成 `core/delivery/extension/` 后
 > 路径字面量里出现了拓展 id**（判据本身是否该把「路径出现」与「按 id 查找」区分开，是这条债的下一个真问题）；
 > ② 顺手给 `check-debt-ledger.js` 补一根真表针：对**可机判的 metric**（本仓 `check-repo-layout` 已在 stdout
 > 打 `counts:` JSON）做一次实测定一致性，至少对 `status: closed` 的行断言「守卫当前实测仍为 0」，
@@ -5536,7 +5536,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **本节唯一的新事实，是给上节那条建议补的量化依据（用第二把尺测的，不是推断）**：
 > 探针 `.khyos/tmp/freshness-1007.js` 把 422 件脏件的**文件 mtime** 全部 stat 一遍取最大值 ⇒
-> **过去 60 分钟内被写过的脏件数 = 0**；最新一次写盘是 `runtime/node/Tools/opencode/config/opencode.json`
+> **过去 60 分钟内被写过的脏件数 = 0**；最新一次写盘是 `core/runtime/node/Tools/opencode/config/opencode.json`
 > 的 **02:23:50**，距 04:22 已 **117 分钟**。也就是说到此刻为止，**所有并行车道在本夜窗口内都没有再动过盘**，
 > 那四笔「已写未提交」的改动不会自己落地——第 20 节「继续每夜跑就是零产出等待」从判断升级为实测。
 > 累计形状（照台账标题逐条数）：第 12–21 节共十节，**八节零施工**，一节队列推进（第 14 节 W2c 出根）、
@@ -5591,15 +5591,15 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > | 套件 | 结果 | 读法 |
 > |---|---|---|
-> | `scripts/tests/check-repo-layout.test.js` | **80 pass / 0 fail** | 层级守卫的测试面不因这四笔变红 |
-> | `scripts/tests/check-rules-registry.test.js` | **14 pass / 0 fail** | 登记表那笔（−43 悬空、新增 0）过它自己的体系校验 |
-> | `scripts/tests/q1-criteria.test.js` | 3 pass / **1 fail** | 唯一红是子测 2，offender `.khy-runtime` + `docs.rar`，**与这四笔无关**（第 16/18 节各自归属） |
+> | `core/scripts/tests/check-repo-layout.test.js` | **80 pass / 0 fail** | 层级守卫的测试面不因这四笔变红 |
+> | `core/scripts/tests/check-rules-registry.test.js` | **14 pass / 0 fail** | 登记表那笔（−43 悬空、新增 0）过它自己的体系校验 |
+> | `core/scripts/tests/q1-criteria.test.js` | 3 pass / **1 fail** | 唯一红是子测 2，offender `.khy-runtime` + `docs.rar`，**与这四笔无关**（第 16/18 节各自归属） |
 >
 > ⇒ 给晨审的一句话：**「提交这四件」的风险面已被排除，剩下等的只是决定，不是验证。**
 >
 > **逻辑层同类缺陷正在被别人制度化（对我这套报法是好信号，记为进展不是竞争）**：
 > `cfc07df3`（01:05）「把『默认解析出的路径必须存在』钉成回归测试（并修开一处同类死锚点）」、
-> `d10acbd2`（02:04）新增 `runtime/node/backend/tests/cli/handlers/docsFastlaneContextPack.test.js`（56 行）——
+> `d10acbd2`（02:04）新增 `core/runtime/node/backend/tests/cli/handlers/docsFastlaneContextPack.test.js`（56 行）——
 > 断言包内 `RepoRoot:` 行解析出的目录下 `AGENTS.md`/`pyproject.toml` 存在、必读清单非空且**每条路径 existsSync**，
 > 并把 `buildAiFastlaneContextPack` 导出「仅为可测」，其注释自述「这三处本夜都静默坏过」。
 > 病根描述与我连续几节报的「层级迁移后锚点静默失效」同源（`从 __dirname 数层数` 迁移后指到 `runtime/`，
@@ -5608,7 +5608,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **顺手替自己的建议做了一次否证检查（结果：建议仍然成立）**：新测试**没有**把 `.khy-runtime` 钉成写入位置——
 > 逐行读该测试，它只校验包**内容**里的路径存在，不碰 `docs.js` 的四候选写入目录；
 > 所以第 16 节待办①（根候选改指 `works/data/khyos/`）不会撞上这个新测试。
-> **但**发现一处必须同步的耦合：`runtime/node/backend/tests/jest.taskStoreIsolation.setup.js:11` 的注释写明
+> **但**发现一处必须同步的耦合：`core/runtime/node/backend/tests/jest.taskStoreIsolation.setup.js:11` 的注释写明
 > 测试隔离层依赖 `process.cwd()/.khy-runtime/tasks` 这条回退——若动 `deliveryLedger.js:67` 的 `cwd` 拼法，
 > **该 setup 必须同批改**，否则隔离失效。这条加进待办①的验收清单。
 >
@@ -5684,7 +5684,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 在飞 397、百度件 0、无 `index.lock`。
 >
 > **先把上节我自己标的那处不完整闭掉**：CHANGELOG 的消费方家族本节实测**已全部落定**——
-> `releaseNotes.js`、`changelogParse.js`、`scripts/release/changelog-new.js` 三件 `git status` 皆空
+> `releaseNotes.js`、`changelogParse.js`、`core/scripts/release/changelog-new.js` 三件 `git status` 皆空
 > （他道在 04:03 `33476710` 与 05:03 `8a45cde4` 把它们提交了）。所以 W2 的 CHANGELOG 现在
 > **只剩一把闸**，不再是「登记表 + 正在写的消费方」双重门控。
 >
@@ -5694,8 +5694,8 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > | 在飞件 | 改动实质（逐条读了 diff 行） | 量化判定 |
 > |---|---|---|
-> | `docs/10_规范/registry/RULES-REGISTRY.json`（+69/−58） | 把 `platform/**`、`services/**`、`software/**`、`extensions/**` 这类**已迁走**的路径重指为 `runtime/substrate/platform/**`、`runtime/node/**`、`delivery/web/**`、`delivery/channel/**`；`scope`/`exception` 文本同步 | **用守卫自己的判据复算**：`require('./scripts/ci/check-rules-registry.js')` 导出的 `findDanglingRegistryPaths`，注入 `fs.existsSync`，比 HEAD 版与工作区版 ⇒ **悬空 66 → 23（−43），且新增悬空 0 条**；工作区版 23 与该守卫实时输出**逐字相同**，证明我的复算与它是同一把尺不是第二把猜测的尺。含义：这 43 条不是美观问题，是**规则对已迁移文件静默解绑**的实际失效面（A2-4 反例的存量） |
-> | `MANIFEST.in`（+11/−11） | `recursive-include extensions *` → `delivery/extension *`；`software/khyquant` → `delivery/channel/khyquant`；两条 `prune` 同步 | 同一迁移的重指，无新增落点 |
+> | `docs/10_规范/registry/RULES-REGISTRY.json`（+69/−58） | 把 `platform/**`、`services/**`、`software/**`、`extensions/**` 这类**已迁走**的路径重指为 `core/runtime/substrate/platform/**`、`core/runtime/node/**`、`core/delivery/web/**`、`core/delivery/channel/**`；`scope`/`exception` 文本同步 | **用守卫自己的判据复算**：`require('./core/scripts/ci/check-rules-registry.js')` 导出的 `findDanglingRegistryPaths`，注入 `fs.existsSync`，比 HEAD 版与工作区版 ⇒ **悬空 66 → 23（−43），且新增悬空 0 条**；工作区版 23 与该守卫实时输出**逐字相同**，证明我的复算与它是同一把尺不是第二把猜测的尺。含义：这 43 条不是美观问题，是**规则对已迁移文件静默解绑**的实际失效面（A2-4 反例的存量） |
+> | `MANIFEST.in`（+11/−11） | `recursive-include extensions *` → `core/delivery/extension *`；`software/khyquant` → `core/delivery/channel/khyquant`；两条 `prune` 同步 | 同一迁移的重指，无新增落点 |
 > | `khy.bat`（+1/−1） | `extensions\scripts\khy-portable\repair-portable.js` → `delivery\extension\scripts\khy-portable\...` | 一行，纯路径 |
 > | `.opencode/README.html`（+10/−10） | 孪生的 CSS 与 brand 链接深度 `../` → `../../../` | 10-05 `docs/html/` 镜像树落点裁决的连带产物 |
 >
@@ -5707,7 +5707,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > ```bash
 > git show HEAD:docs/10_规范/registry/RULES-REGISTRY.json > .khyos/tmp/rr-head.json
-> node -e "const {findDanglingRegistryPaths}=require('./scripts/ci/check-rules-registry.js'),fs=require('fs'),ex=p=>fs.existsSync(p),j=p=>JSON.parse(fs.readFileSync(p,'utf8')).rules;console.log(findDanglingRegistryPaths(j('.khyos/tmp/rr-head.json'),ex).length, findDanglingRegistryPaths(j('docs/10_规范/registry/RULES-REGISTRY.json'),ex).length)"
+> node -e "const {findDanglingRegistryPaths}=require('./core/scripts/ci/check-rules-registry.js'),fs=require('fs'),ex=p=>fs.existsSync(p),j=p=>JSON.parse(fs.readFileSync(p,'utf8')).rules;console.log(findDanglingRegistryPaths(j('.khyos/tmp/rr-head.json'),ex).length, findDanglingRegistryPaths(j('docs/10_规范/registry/RULES-REGISTRY.json'),ex).length)"
 > ```
 >
 > 两点口径必须一起读：① 存在性按**当前工作区盘**判，所以它回答「按这份登记表提交后还剩几条悬空」，
@@ -5722,7 +5722,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **仍挂人的三件，无变化**：① `.khy-runtime` 定性（留根契约 vs 改指 `works/data/khyos/`，验收命令见第 16 节）；
 > ② `.env.example` 待裁 #1；③ 附录A 已整体失效且生成器 `.khyos/tmp/b54-tree.js` 不在仓内（10-05 实测表内仍有
-> 101 处 `services/backend`、0 处 `runtime/node/backend`）——**流程第 6 步「重跑生成器刷新附录A」已连续三节无法执行**。
+> 101 处 `services/backend`、0 处 `core/runtime/node/backend`）——**流程第 6 步「重跑生成器刷新附录A」已连续三节无法执行**。
 >
 > **回滚**：本节只追加本块文字，`git revert` 单提交即回 05:2x 前态；无文件移动、无副作用。
 
@@ -5735,14 +5735,14 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 目录 ctime **03:03:53**）。它**对 git 不可见**（`.gitignore:67 .khy-runtime/`、`.dockerignore:39` 都覆盖它），
 > 但**对守卫可见**（`check-repo-layout` 的 Q-1 走 `fs.readdirSync`）⇒ 这正是本方案最怕的形状：
 > 一个由代码在根上造的、版本控制看不见的落点。造它的代码是
-> `runtime/node/backend/src/cli/handlers/docs.js:175-186` 的 `writeAiFastlaneContextPack()`，
+> `terminal/src/cli/handlers/docs.js:175-186` 的 `writeAiFastlaneContextPack()`，
 > 四个写入候选里第三条就是 `path.join(repoRoot, '.khy-runtime', fileName)`，循环体对**每个**候选
 > `mkdirSync(recursive) + writeFileSync` ⇒ 跑一次 `khy docs ai-fastlane` 就在根上补一个目录。
-> 同族第二写入点：`runtime/node/backend/src/services/deliveryLedger.js:67` 用 `process.cwd()` 拼同一根目录。
+> 同族第二写入点：`core/runtime/node/backend/src/services/deliveryLedger.js:67` 用 `process.cwd()` 拼同一根目录。
 > 归属：`docs.js` 最后一次改动 = **`22a6f01c`（03:04，他道）**，距我开测 16 分钟——不是历史遗留，是刚落的新行为。
 >
 > **它已经把跟踪测试打红第二次（同一耦合，上节刚记过）**：
-> `node --test scripts/tests/q1-criteria.test.js` → **`not ok 2`**，断言原文 `根上有未登记实体：.khy-runtime`，
+> `node --test core/scripts/tests/q1-criteria.test.js` → **`not ok 2`**，断言原文 `根上有未登记实体：.khy-runtime`，
 > `# pass 3 / # fail 1`；`check-repo-layout` 的 `root-uncatalogued` warning 同步复现。
 > 与 `$null` 的区别决定处理优先级：`$null` 是外部 shell 习惯造的一次性残渣，
 > `.khy-runtime` 是**仓内功能每次跑都造**——所以「移走就绿」对它不成立，只有改写入点或正式登记才收敛。
@@ -5791,8 +5791,8 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > | 批 | 闸（具名） | 该闸现在的改动量 | 为什么这一件挡住它 |
 > |---|---|---|---|
-> | W2 `CHANGELOG.md` → `docs/` | `docs/10_规范/registry/RULES-REGISTRY.json` | **+69 / −58**（正被重写） | `rules.41.paths[4]` 就是字面量 `"CHANGELOG.md"`。这些 glob 是**锚定到仓根**的相对路径（`scripts/ruleguard/lib/glob.js`），文件一挪，这条规则对该文件**静默解绑**——`rules:apply` 查不到、门不再纳管，属第 10 条规则的「声明面收窄必须有执行面强制」反例。要么改登记表要么先提交它，而它正在别人手里改 |
-> | W4 pip（`pyproject.toml`/`MANIFEST.in` → `delivery/channel/pip/`） | `MANIFEST.in` | +11 / −11 | R3 版本锚外科批的配套件，且该批改指后要 `check-version-sync` 验 0（三轨道 9 源），不能借道 |
+> | W2 `CHANGELOG.md` → `docs/` | `docs/10_规范/registry/RULES-REGISTRY.json` | **+69 / −58**（正被重写） | `rules.41.paths[4]` 就是字面量 `"CHANGELOG.md"`。这些 glob 是**锚定到仓根**的相对路径（`core/scripts/ruleguard/lib/glob.js`），文件一挪，这条规则对该文件**静默解绑**——`rules:apply` 查不到、门不再纳管，属第 10 条规则的「声明面收窄必须有执行面强制」反例。要么改登记表要么先提交它，而它正在别人手里改 |
+> | W4 pip（`pyproject.toml`/`MANIFEST.in` → `core/delivery/channel/pip/`） | `MANIFEST.in` | +11 / −11 | R3 版本锚外科批的配套件，且该批改指后要 `check-version-sync` 验 0（三轨道 9 源），不能借道 |
 > | W6 五启动器 → `runtime/bin/` | `khy.bat` | +1 / −1 | 本体在飞；且 `runtime/bin/` 仍未建（`runtime/` 现为 `boot node substrate khy-Trajectory`） |
 > | W9 点目录归堆 | `.opencode/`（其 `README.html` +10 / −10） | 同上 | 工具位本道不碰；且 R1（W9′）已由他道以**符号链接**方式开工，见第 13 节新事实 L |
 > | W2 `.env.example` | **不门控**，只待裁 | — | 实测：把 `RULES-REGISTRY.json` 整棵 `paths` 走一遍，`.env.example` **不在任何 `paths` 数组**（探针逐键遍历）⇒ 唯一闸是人裁 #1 + 10 处用户可照抄的 `cp .env.example .env` |
@@ -5808,7 +5808,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **四判（本节零施工，判据④ 不适用）**：`check-repo-layout` **exit 0 / 0 error**，warning 只剩 5 条已知棘轮
 > （dangling-task 101 / cross-layer-require 37 / domain-direction 192 / functional-unit 259 / entry-buffer 2302），
 > `root-uncatalogued` 自 W2c 起不再出现。`check-roots-isomorphic` **15**（持平）。`check-debt-ledger` **exit 0 / 0/0**。
-> `scripts/tests/q1-criteria.test.js` **4 pass / 0 fail**（保持绿依赖 `$null` 不再复生；来源未断，
+> `core/scripts/tests/q1-criteria.test.js` **4 pass / 0 fail**（保持绿依赖 `$null` 不再复生；来源未断，
 > 一旦复发该子测即红，这是第 14 节已坐实的耦合）。
 >
 > **一处需人过目的读数（本道不签）**：`entry-buffer` **2301 → 2302（+1）**。上节逐字持平、今夜 +1，
@@ -5831,12 +5831,12 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **前置清根（HK，非队列批次，无提交）**：根上 0 字节无主件 `$null`（`?? ` 未跟踪，10-05 17:34 复生）
 > 移入 `.khyos/housekeeping/2026-10-06-root-litter/null-junk`。动手理由不是「难看」，是实测：
-> **跟踪测试 `scripts/tests/q1-criteria.test.js` 子测 2「当前真实根上无未登记实体」当时是红的**
+> **跟踪测试 `core/scripts/tests/q1-criteria.test.js` 子测 2「当前真实根上无未登记实体」当时是红的**
 > （`node --test` → `# pass 3 / # fail 1`，断言消息原文 `根上有未登记实体：$null`）。
 > 移走即 **4 pass / 0 fail**。上节我判「移了也复生，不值得移」——错在只算视觉账，没算这一条：
 > 该 Q-1 判据是**跟踪的 node:test**，不是 warning，红着就是全绿口径破了。
 > **来源未断**（第 13 节已记：17:33 他道隔离 → 17:34 复生；本道复跑 `git grep` 见
-> `runtime/node/backend/src/constants/shellChainStyle.js:131` 对 PowerShell 家族注入 `2>$null` 文案，
+> `core/runtime/node/backend/src/constants/shellChainStyle.js:131` 对 PowerShell 家族注入 `2>$null` 文案，
 > 若同一指令落到 cmd.exe 解释器即在 CWD 造出 `$null`——**这是推断不是实测**，未坐实前不改该行）。
 >
 > **本批逐件（六件，全部 clean 起手工，`git mv` 保历史 → `R` 检测成立）**：
@@ -5844,18 +5844,18 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > | 件 | 改动 | 为什么必须同批 |
 > |---|---|---|
 > | `SECURITY.md` → `.github/SECURITY.md` | `git mv` | 本体 |
-> | `scripts/ci/check-incident-dr.js:47` | `path.join(REPO_ROOT, 'SECURITY.md')` → `(..., '.github', 'SECURITY.md')` | 唯一硬路径消费方；不改则 IR-001 的 SLA 检查静默失去目标（existsSync 假阴） |
+> | `core/scripts/ci/check-incident-dr.js:47` | `path.join(REPO_ROOT, 'SECURITY.md')` → `(..., '.github', 'SECURITY.md')` | 唯一硬路径消费方；不改则 IR-001 的 SLA 检查静默失去目标（existsSync 假阴） |
 > | `.github/CONTRIBUTING.md:202` | `](../SECURITY.md)` → `](SECURITY.md)` | 同目录相对链接，上批 W2a 把 CONTRIBUTING 搬进 `.github/` 后它是反向引用 |
 > | `docs/08_MGMT_项目管理/00_INDEX_项目管理-分类索引.md:89` | `](../../SECURITY.md)` → `](../../.github/SECURITY.md)` | 真死链，用第 11 节建的源码级扫描口径逐条查得 |
 > | `docs/00_INDEX_仓库根.md:37` | 根文件列举去掉 `SECURITY.md`，与 `CONTRIBUTING.md` 并列为「已移入 `.github/`」 | 根项清单必须与盘上一致 |
 > | `docs/10_规范/registry/DATA-LOCATIONS.json` | `protected.toolContractRootFiles` 删 `SECURITY.md` **与 `CONTRIBUTING.md`** | 该数组语义实测＝「允许留在根的契约件」（守卫只在**根层**做集合豁免：`!protectedSet.has(f) && !f.startsWith('.')` → `unprotectedRootFiles`），文件出根后留着条目就是让真源对盘说谎；`CONTRIBUTING.md` 是上批 W2a 的**同类遗留**，一并收口 |
 >
 > **不受影响的「假消费方」（逐条读过原文，防过度改指）**：
-> `runtime/node/backend/src/services/evolutionPolicy.js`（`['LICENSE','SECURITY.md',...].includes(_base(p))` 取 **basename** 比对，与位置无关）；
-> `runtime/node/backend/tests/ci/repoLayoutRootJunk.test.js` 与 `scripts/tests/check-repo-layout.test.js`（自建临时目录的 fixture）；
-> `scripts/ci/check-repo-layout.js:151` 的 `ROOT_DOC_WHITELIST` 与 `[MGMT-STD-001]`/`[DESIGN-LAY-005]`/`[MGMT-STD-007]` 的封闭白名单 prose——
+> `core/runtime/node/backend/src/services/evolutionPolicy.js`（`['LICENSE','SECURITY.md',...].includes(_base(p))` 取 **basename** 比对，与位置无关）；
+> `core/runtime/node/backend/tests/ci/repoLayoutRootJunk.test.js` 与 `core/scripts/tests/check-repo-layout.test.js`（自建临时目录的 fixture）；
+> `core/scripts/ci/check-repo-layout.js:151` 的 `ROOT_DOC_WHITELIST` 与 `[MGMT-STD-001]`/`[DESIGN-LAY-005]`/`[MGMT-STD-007]` 的封闭白名单 prose——
 > 它们表达的是**许可**（根上允许有它），不是指针，文件出根不使许可失效（沿用 W2a 的同一判定）。
-> 其中 `check-repo-layout.js`、`scripts/tests/check-repo-layout.test.js`、`[DESIGN-ARCH-068]` 三件本就在飞，本批**未触碰**。
+> 其中 `check-repo-layout.js`、`core/scripts/tests/check-repo-layout.test.js`、`[DESIGN-ARCH-068]` 三件本就在飞，本批**未触碰**。
 >
 > **四判（逐字读数）**：① `check-repo-layout.js` **exit 0 / 0 error**，`root-uncatalogued` 消失（因 `$null` 出根），
 > 其余计数与 10-05 基线逐字持平（dangling-task 101 / cross-layer-require 37 / domain-direction 192 / functional-unit 259 / entry-buffer 2301）；
@@ -5870,7 +5870,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **队列推进**：W2 还剩 `CHANGELOG.md`（16 处路径消费 + PROCESS-005 bump 锚 → 需 R5 四件套）与
 > `.env.example`（**待裁 #1 仍未答**：建议照 `.dockerignore` 先例改判留根 `contract`，或授权单原子批 ≥16 文件）；
-> W3 的 blocker **换了**：不再是「五域目录未建」（`runtime/ delivery/ works/` 现已存在），
+> W3 的 blocker **换了**：不再是「五域目录未建」（`runtime/ core/delivery/ works/` 现已存在），
 > 实测为「**根上仍有 28 个跟踪件**」（含 `khy.sh`/`*.bat`/`*.ps1` 等 6 个受行尾规则保护的脚本），
 > 而根 `.gitattributes` 是全仓 `*.sh text eol=lf` / `*.bat *.cmd *.ps1 eol=crlf` 的**唯一**载体，
 > 嵌套 `gitattributes` 目前只有根那一份 ⇒ 拆散即让根件失去 CRLF 保护（本仓有翻搅血案记忆），仍不可单独提前。
@@ -5881,7 +5881,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **2026-10-05 21:0x 节（第 13 节）**：**本节零施工、零文件移动**（队列上每一批都名花有主或闸门未开）。
 > 但本节撞上一个必须登记的结构变化：**测量在被测量的对象还在动的时候做的**——
 > 本节期间 HEAD 前进了两次（`7bfc49d9` 10:36 → `4b018f7b` 21:09 → `eae0522e` 21:12，最后一距我开测 3 分钟），
-> 索引里压着 **965 个 staged rename + 366 个 staged M**（`docs/` 927、`runtime/` 277、`scripts/` 63、`works/` 47、`delivery/` 24），
+> 索引里压着 **965 个 staged rename + 366 个 staged M**（`docs/` 927、`runtime/` 277、`core/scripts/` 63、`works/` 47、`core/delivery/` 24），
 > 根上 `$null`/`AGENTS.md`/`MANIFEST.in`/`khy.bat`/`.github/`/`apps/` 皆在飞。⇒ 按 N-3 与「绝不夹带他人在飞件」，
 > 本道这批**一律不动**；下列读数都带时刻，不许跨节当现状复用。
 >
@@ -5893,12 +5893,12 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > | `96830e88` 10-03 21:33 起 **44 个子批** | 「kernel+platform→runtime 迁移收口（方案P R2，392件rename+73重指）」= §22.4 的 **R2** |
 > | `bc43302f` 10-04 10:45 | 「R4 apps 迁移收口」= **R4** |
 > | `559a7a8d`/`1a3aad9a` 10-04 12:2x | 「R2-R4 迁移后基线同步」——守卫基线跟着改判 |
-> | `7bfc49d9` 10-05 10:36 | 831 件：`evidence → works/record/evidence`（**R6**）+ 全仓路径同步（**R5** 的 packaging/patches 已在根上消失） |
+> | `7bfc49d9` 10-05 10:36 | 831 件：`evidence → core/works/record/evidence`（**R6**）+ 全仓路径同步（**R5** 的 packaging/patches 已在根上消失） |
 > | 本道实测 | 根项 55→**48**；根**普通目录 24→8**（`apps delivery docs entries node_modules runtime scripts works`）；`business/` 仍未建 |
 >
 > 也就是说 §22.1 阶梯里「P1–P5 → 9 目录」那一档**已经在事实上到站**（8 + `.github`），
 > 而本篇作为「方案唯一真源」对此**一行裁决出处都没有**。两种可能：人在另一窗口明示推翻（那是合法推翻，只是没落文），
-> 或某道自行开工（那是违规）。**本道无法从盘上区分这两种**——git 提交信息、`works/record/ai/hq/` 决策记录、本篇均无推翻记录。
+> 或某道自行开工（那是违规）。**本道无法从盘上区分这两种**——git 提交信息、`core/works/record/ai/hq/` 决策记录、本篇均无推翻记录。
 > ⇒ 待办转人：**要么补记「10-XX 用户明示推翻 §12.60」的出处，要么追认并改写 §22.2/§22.5 的开闸时间**。
 > 在此之前，「闸门」一词在本篇已失去可执行含义，任何后续引用它的判断都不可靠。
 >
@@ -5928,7 +5928,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > | W2 `.env.example` | 待裁 #1 未答 | 消费方零在飞（未变），代价仍是 **10 处用户可照抄的 `cp .env.example .env`**；文件本身 clean |
 > | W2 `CHANGELOG.md` | 内容成本 + 发布锚 | clean，但 16 处路径消费 + PROCESS-005 bump 锚 → 判据④ 要 R5 四件套 |
 > | W2 `SECURITY.md` | **N-1 无证明** | clean；官方 security policy 页仍未列可识别路径，第 9 节挂起未变 |
-> | W5 Dockerfile/.dockerignore/docker-compose.yml | 目标在飞 + 本机无 docker | 三件本体 clean，但落点 `works/ship/` 整目录在本次 staged rename 里；`.dockerignore` 依用户裁决留根不搬 |
+> | W5 Dockerfile/.dockerignore/docker-compose.yml | 目标在飞 + 本机无 docker | 三件本体 clean，但落点 `core/works/ship/` 整目录在本次 staged rename 里；`.dockerignore` 依用户裁决留根不搬 |
 > | W6 五启动器 | 落点未建 + 消费方在飞 | `runtime/bin/` 不存在（`runtime/` 现为 `boot node substrate khy-Trajectory`），且 `khy.bat` 本体 ` M` |
 > | W4 / W9′ / P1–P5 / W7 | 已在他道名下或在飞 | R2/R4/R5/R6 见新事实 K；R1（W9′）正在做（`.khyos/housekeeping/2026-10-05/manifest.md` 记 runtime/works 残壳，文本为 GBK 乱码）；R7 独占冻结窗未开；R8 是产品决策 |
 > | HK `$null` | **只能移不能治** | 0 字节无主件，`?? ` 未跟踪，今天 17:34 复生（他道 17:33 刚隔离过，manifest 就在那儿）。`check-repo-layout` 的 `findUncataloguedRootEntries` 走 `fs.readdirSync` **不读 .gitignore** ⇒ 补 ROOT_CATALOG 或加 ignore 都清不掉这条 warning，只能物理移走（复生）或断来源。来源未坐实，本节不重复移第二次 |
@@ -5938,7 +5938,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > `check-roots-isomorphic` **exit 0，余 15 条映射**（上节 19；用同一套判据跑 `7bfc49d9^` 版登记表复现 **19**，
 故 −4 确实来自 R 道提交，非读数口径变化。逐行 diff（探针 `.khyos/tmp/iso-diff-1005.js`）：消 7 增 3，
 **真正解决的是 4 条 D1**——`services/backend/{bin,src/cli,src/routes,src/services}` 在
-`services→runtime/node/backend` 改指后落入 `runtime/` 前缀而合规；另 3 条（D2 domain、D3 utils/constants）
+`services→core/runtime/node/backend` 改指后落入 `runtime/` 前缀而合规；另 3 条（D2 domain、D3 utils/constants）
 只是路径写法换了、仍不合规。**归因 R 道，非本道**）；`check-debt-ledger` **exit 0 无违规**；
 > `check:data-layout` 顶层**可寻址 48**（预算 20，另 9 目录 / 40 文件，node_modules 登记不计数）。
 > 棘轮 `layout.root-top-level` 台账 measured 仍写 **54**、target 15：本道**不替他道签这笔 −6**——
@@ -5969,10 +5969,10 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > | 批 | 今夜实测的门控类型 | 具体证据 |
 > |---|---|---|
-> | W2 `.env.example`→`works/record/` | **内容成本**（不是门控文件） | 消费方零在飞；但 `cp .env.example .env` 这条**用户可直接复制的指令**存在于 **10 个文件**（`README.md` + 8 份 DEPLOY/OPS/DESIGN 文档 + 模板自身）。搬家后照抄即失败 |
-> | W2 `CHANGELOG.md`→`works/record/` | 内容成本 + 发布链 | 路径级消费 16 件（`changelog-new.js`/`check-release-triggers.js`/`releaseNotes.js` 10 处/`changelogParse.js` + 6 个测试），且它是 PROCESS-005 的 bump 锚 → 判据④ 要跑 R5 四件套 |
+> | W2 `.env.example`→`core/works/record/` | **内容成本**（不是门控文件） | 消费方零在飞；但 `cp .env.example .env` 这条**用户可直接复制的指令**存在于 **10 个文件**（`README.md` + 8 份 DEPLOY/OPS/DESIGN 文档 + 模板自身）。搬家后照抄即失败 |
+> | W2 `CHANGELOG.md`→`core/works/record/` | 内容成本 + 发布链 | 路径级消费 16 件（`changelog-new.js`/`check-release-triggers.js`/`releaseNotes.js` 10 处/`changelogParse.js` + 6 个测试），且它是 PROCESS-005 的 bump 锚 → 判据④ 要跑 R5 四件套 |
 > | W2 `SECURITY.md`→`.github/` | **N-1 无证明** | 官方 security policy 页正文未列可识别路径，无法证明 `.github/SECURITY.md` 仍被识别（第 9 节已挂起，今夜复核未变） |
-> | W4 / W6 | **目标域目录未建** | `runtime/` `business/` `delivery/` 实测均不存在；W4 要 `delivery/channel/pip/`、W6 要 `runtime/bin/`。§22.2 把 W6 列为闸前允许批，但它落点不存在——**§22.1 与 §22.2 的这条矛盾仍等人裁** |
+> | W4 / W6 | **目标域目录未建** | `runtime/` `business/` `core/delivery/` 实测均不存在；W4 要 `core/delivery/channel/pip/`、W6 要 `runtime/bin/`。§22.2 把 W6 列为闸前允许批，但它落点不存在——**§22.1 与 §22.2 的这条矛盾仍等人裁** |
 > | W5 / W9 / P1–P5 | 闸门 + CI | §12.60 的 10-27 窗；W5 的 `docker compose config` 证明本机无 docker 只能 CI |
 >
 > **`.env.example` 的具体建议（待你裁，本道不动）**：它与 `.dockerignore` 是同一族——
@@ -5988,7 +5988,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 这条约束本身就是「该不该搬」的论据，请一并裁。
 >
 > **上节报的账已被收掉（记验证方式）**：第 8 节我报 `ROOT_CATALOG` 留着 `'_产物'` 死指针。
-> 今夜复测：27 条目录项中**指向不存在实体 0 条**，`scripts/tests/q1-criteria.test.js` **4 pass / 0 fail**；
+> 今夜复测：27 条目录项中**指向不存在实体 0 条**，`core/scripts/tests/q1-criteria.test.js` **4 pass / 0 fail**；
 > 且 `check-repo-layout.js:133-134` 的注释写的正是我报的那个理由（保留会在有人重建 `_产物/` 时
 > 静默放行）。修复落在 Q1′/Q-1 那批。
 >
@@ -5998,9 +5998,9 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > **2026-10-03 04:20 节（第 11 节）· 批次 = W2 第二步（真死链修复）+ 两处自我更正**
 > 根项 55 / 可寻址 54 不变（本批不搬文件，只修引用）。
 >
-> **更正一：上节推荐的 W4 撞闸门，不该做。** 实测 `delivery/` 尚未创建（`runtime/` `business/` 同样未建），
+> **更正一：上节推荐的 W4 撞闸门，不该做。** 实测 `core/delivery/` 尚未创建（`runtime/` `business/` 同样未建），
 > 而 §22.2 明写「未推翻 §12.60（10-27）前各车道只做 W2/W5/W6 文件级批」。
-> W4 的目标位 `delivery/channel/pip/` 要**先建域目录**，那已是 P 批动作。
+> W4 的目标位 `core/delivery/channel/pip/` 要**先建域目录**，那已是 P 批动作。
 > 顺带一条同源矛盾请人裁：§22.1 把 **W6** 也写成「五启动器 → `runtime/bin/`」，同样需要未建的 `runtime/`
 > ——按 §22.2 它是闸门前的允许批，按 §22.1 它做不到。两者必有一处要改。
 >
@@ -6010,7 +6010,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > ① `docs/08_MGMT_项目管理/00_INDEX_项目管理-分类索引.md:88` 的 `](../../CONTRIBUTING.md)`
 > —— **这是我上节搬家亲手造出的真死链**（解析到已不存在的根路径）；② 同文件 92 行「根目录为唯一权威」
 > 的表述；③ `.github/CONTRIBUTING.md:4` 自称「因此它放在根目录」；④ `docs/00_INDEX_仓库根.md:37`
-> 的根文件枚举仍列 `CONTRIBUTING.md`。另 `.ai/MAP.md:99`（真源现址 `works/record/ai/MAP.md`；`.ai/` 今天只剩 `__scope_probe/`——第 32 节实测）同样列了它，但该文件头部标
+> 的根文件枚举仍列 `CONTRIBUTING.md`。另 `.ai/MAP.md:99`（真源现址 `core/works/record/ai/MAP.md`；`.ai/` 今天只剩 `__scope_probe/`——第 32 节实测）同样列了它，但该文件头部标
 > `khy-metadata:auto`、由 `khy metadata refresh` 覆盖，**不手改**。
 >
 > **更正三（最重要，关于我自己的判据）**：上节我拿 `verify_docs_site.js`「15240 条本地链接全可达」
@@ -6036,11 +6036,11 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 跟踪文件数从 10816 涨到 11457 是 Q0 收口与新件入仓的累积效果，非本批所致。
 >
 > **⚠ 重跑暴露一条真缺陷（旧表把它藏住了）**：三条 `UNMAPPED-待议` 全部是
-> `works/build/githooks/{pre-commit,commit-msg,post-commit}` —— 即 **W10b（`a76c6a44`）把钩子
-> 搬进 `works/build/githooks/` 时，没有给附录A 生成器补映射规则**，所以旧表里那三行仍按
+> `core/works/build/githooks/{pre-commit,commit-msg,post-commit}` —— 即 **W10b（`a76c6a44`）把钩子
+> 搬进 `core/works/build/githooks/` 时，没有给附录A 生成器补映射规则**，所以旧表里那三行仍按
 > `.githooks/` 的旧位置映射、看起来一切正常；表一重跑就现出「无去向」。本批**不掩盖**：
 > 提交的就是带这三条 UNMAPPED 的表，把缺陷留在可见处。
-> 修法有两条，都要人点头（本道不代改）：① 给生成器补一条 `works/build/githooks/**` 映射；
+> 修法有两条，都要人点头（本道不代改）：① 给生成器补一条 `core/works/build/githooks/**` 映射；
 > ② 认定钩子已在目标位、把这三条从「待议」改为「已就位」。
 > **连带事实**：该生成器**至今未被 git 跟踪**（`.khyos/tmp/` 是 gitignore 目录，本机独有），
 > 与第 8 节报的同一风险同源——附录A 的唯一生产工具不在仓内，换机即无法重跑。
@@ -6052,7 +6052,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 本节是方案启动以来**第一个真正搬文件的每夜批**（前八节净搬家 −1，本节 −1：根项 56 → 55）。
 > 门控：W2a 的 11 个消费方宿主本节**全部现测为干净**（上节报的规模低估已按 §8 更正拆成三步，本步只做本体+代码消费方）。
 >
-> **等价证明（N-1，before/after 同一条命令）**：`node scripts/docs/verify_docs_site.js`
+> **等价证明（N-1，before/after 同一条命令）**：`node core/scripts/docs/verify_docs_site.js`
 > before = 源 md 1360 / html 1361 / 本地链接 **15240** 全可达 exit 0；
 > after = 源 md 1361 / html 1362 / 本地链接 **15270** 全可达 exit 0。
 > md +1 是 CONTRIBUTING 进入被扫描集（`.github/` 不在构建器 `SKIP_DIRS` 内），html +1 是它的新孪生，
@@ -6064,7 +6064,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 消费方改指 6 件：`.github/CODEOWNERS`（属主规则路径）、`services/backend/src/cli/handlers/docs.js`
 > （`getContributingPath()` 的 `path.join` + 两处提示文案——这是唯一会让 `khy docs contributing`
 > 真断的功能性消费方）、`README.md`、`AGENTS.md`（含把「在仓库根目录」改成已查证的识别顺序）、
-> `scripts/ci/check-commit-message.js`、`scripts/ruleguard/backfill-fields.js`（两处文案）。
+> `core/scripts/ci/check-commit-message.js`、`core/scripts/ruleguard/backfill-fields.js`（两处文案）。
 >
 > **刻意不改的两处（记理由，不是漏做）**：① `check-repo-layout.js` 的 `ROOT_DOC_WHITELIST`
 > 保留 `'CONTRIBUTING.md'` 条目——它是**许可集**不是指针，GitHub 仍接受根位贡献指南，删了反而
@@ -6103,7 +6103,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **W2 规模更正（本节实测，供下节排期用）**：§22.1 把 W2 记成「文件侧 −4」，**低估了改指面**：
 > ① `CONTRIBUTING.md` 内有 **23 条根相对链接**（`AGENTS.md`、`CHANGELOG.md`、`.github/CODEOWNERS`、
-> `docs/…`、`scripts/…`），移进 `.github/` 后全部要改写为 `../` 形式，漏一条即断链；
+> `docs/…`、`core/scripts/…`），移进 `.github/` 后全部要改写为 `../` 形式，漏一条即断链；
 > ② 根级 `.md` 已于 2026-09-28 裁决**停用 html 孪生**（`verify_docs_site.js:45`），但子目录未停——
 > 移入 `.github/` 会**新增一个受跟踪的孪生件义务**（`.github/*.html` 确实在跟踪集内）；
 > ③ 另有 24 份文档 `.md` 的散文引用待订正。合计 >30 文件，**不是 30 分钟能带等价证明收口的批**，
@@ -6114,7 +6114,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 文件夹，`.github/CONTRIBUTING.md` 属被优先识别的位置。故可动的是 CONTRIBUTING，不是 SECURITY。
 >
 > 四判：`check-repo-layout` exit 0 / 0 error；`check-roots-isomorphic` 读数 **19**（前七节均为 20，
-> 本节首见下降）——**归因已逐条核对**：消失的那条正是 `D4: electron → delivery/`，即 Q10 electron
+> 本节首见下降）——**归因已逐条核对**：消失的那条正是 `D4: electron → core/delivery/`，即 Q10 electron
 > 退役（`b30d1be4`）的累积效果；与 W10b 无关（`.githooks` 从来不是 `DOMAIN-DEPS` 的 root，不在此表口径内）。
 > `check-debt-ledger` **0 error / 0 warning**（target 15 < measured 55，棘轮判据成立）；
 > 本批只动台账与债务条目，不触发布链，R5 四件套未跑。
@@ -6130,7 +6130,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 >
 > **本节两项「不做」决定（都是 N-1/N-3 逼出来的，不是偷懒）**：
 > 1. **不跑 `python -m build` 抓 W4 的 before 侧产物清单**。实测 `git check-ignore dist build`
->    **exit 1（不被忽略）**——本仓构建产物根是 `entries/`（LAYOUT-005），`python -m build` 默认在
+>    **exit 1（不被忽略）**——本仓构建产物根是 `core/entries/`（LAYOUT-005），`python -m build` 默认在
 >    pyproject 同目录落 `dist/` + `build/` + `*.egg-info`，这三者既未被 gitignore，就会在**网盘正在
 >    同步的共享根**上凭空造出未跟踪杂物（§19.6 blast-radius 同一族）。且 §19.4 明写该项「待补（各批
 >    开工前抓，**不阻塞**）」——W4 本体未搬、且未搬状态会一直持续到 Q0 收口，before 侧在 W4 开工节抓
@@ -6169,7 +6169,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > `.commandcode` ⏸ 未跟踪的**活工具配置**（`settings.json` + `taste/`，~1MB），
 > git revert 对它无效，「单独可 revert」这个前提不成立，且删了不改他人克隆的根宽——等用户明确
 > 「这台机器不用 CommandCode」；`.cursor` ⛔ `.clinerules` ⛔（上述双重锁死）；
-> `.opencode` ⛔ 1 件在飞；`.zcode` ⛔ **21 件在飞**（与 `apps/khyos-desktop/zcode-analysis/**`
+> `.opencode` ⛔ 1 件在飞；`.zcode` ⛔ **21 件在飞**（与 `desktop/zcode-analysis/**`
 > 的 ZCode 对齐工作同源，正在用）；`CLAUDE.md` ⛔ 本体在飞，且「并入 AGENTS.md」是内容合并不是搬家。
 >
 > **新事实 K（10-02 第 6 节·修正「无人写入」的口径）**：本节点名检查近 30 分钟 mtime，
@@ -6200,13 +6200,13 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 > 报 "Did you forget to 'git add'?"），与 348 个 `.js` 临时件同住在 `.khyos/tmp/`。同目录还有本三节
 > 新造的 `w4w9-gate.js` / `unlock-set.js`。
 > **风险机制（已查证，不是「会被 clean 掉」）**：`services/backend/src/cli/handlers/clean.js` 的
-> `TARGETS` 只列构建产物（`entries/**`、`build`、`bundled` 等），其 `--runtime` 侧的 `tmp` 目标是
-> `.khy/tmp`（`RUNTIME_KEEP_PREFIXES.tmp=['quarantine']` 可证），`scripts/maintenance/organize.py`
+> `TARGETS` 只列构建产物（`core/entries/**`、`build`、`bundled` 等），其 `--runtime` 侧的 `tmp` 目标是
+> `.khy/tmp`（`RUNTIME_KEEP_PREFIXES.tmp=['quarantine']` 可证），`core/scripts/maintenance/organize.py`
 > 也只往 `.khyos/housekeeping/` 写、不扫 `.khyos/tmp/` —— **没有任何自动清理会删它**。
 > 真正的风险是反过来的：它**只存在于这台机器的这个目录**，`[DESIGN-ARCH-118]` 的多机协作下
 > 换机/新克隆就永久没有（附录A 10 816 行退化成不可刷新的死表，每节门控判据从零重做），
 > 且无备份、无 rebuild 登记。入库位置属新增文件决定（`[DESIGN-LAY-005]` 板块归属 +
-> `[DESIGN-LAY-004]` 产物登记），**本道不擅自建文件**，列此待人裁决：要么把探针收进 `scripts/`
+> `[DESIGN-LAY-004]` 产物登记），**本道不擅自建文件**，列此待人裁决：要么把探针收进 `core/scripts/`
 > 并登记，要么接受每节重造工具 + 附录A 只能冻结的代价。
 
 > **2026-10-02 04:20 节（第 4 节）**：**仍无未门控批次**，零文件移动。脏件 2895 与前三节同源未变，
@@ -6244,11 +6244,11 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 | **D-4 工具位退役批**（`.claude`/`.cursor`/`.opencode`/`.zcode`/`.commandcode`/`.clinerules` + `CLAUDE.md` 并入） | 部分 ✅ 1/7 | `.claude` 已下线 → 根 79→78（架构可见 58→57）。其余 6 部位：`.cursor`/`.clinerules` 由用户 06:3x **裁决圈留**（继续支持 Cline/Cursor 生态，见 §17.2，不再是待办）；`.opencode` 1 件在飞、`.zcode` 21 件在飞、`CLAUDE.md` 本体在飞；`.commandcode` 待用户据 §17.1 取证决定。存证 `.khy/feedback/d4-retire-20261002/` |
 | W2 余量（CONTRIBUTING/SECURITY/CHANGELOG/.env.example） | ⛔ 门控（第 2 节收窄，见新事实 D） | `CONTRIBUTING.md`/`SECURITY.md` 半批的**真闸收窄为一条**：`check-repo-layout.js:143–149` 的根文档白名单数组（含 `CHANGELOG.md`/`CONTRIBUTING.md`/`SECURITY.md`）在飞——`check-commit-message.js:59` 只是报错文案、非路径消费，`CODEOWNERS:96` 干净可随批改。`SECURITY.md` 仍有 8 个在飞消费方（含落点真源 `DATA-LOCATIONS.json`）；`CHANGELOG.md` **本体即 ` M`** 且消费方含 `AGENTS.md`、`.ai/hq/ROADMAP.md`；`.env.example` 消费方 12+ 在飞（`.ai/**`、`pip_packaging_rules.py`、`handlers/publish.js`、`RULES-REGISTRY.json`） |
 | W3 `.gitattributes`/`.editorconfig` 分域 | ⛔ 前置未备 | 五域目录尚未创建（§16.2 的「五域各一份」依赖 P1–P5）；且根位 `.gitattributes` 一旦拆散，**仍留在根的全部跟踪文件将失去行尾/合并规则覆盖**——只能与域目录创建同批做，不可单独提前 |
-| W4 pyproject/MANIFEST→`delivery/channel/pip/` | ⛔ 门控 | 本体 `pyproject.toml` 为 ` M`（R3 版本锚 9 真源之一，本体在飞即不可动）；且 `delivery/` 尚不存在。**第 4 节精化**：真编辑面远大于「改指三处」——77 个路径消费方（63 干净 / 14 在飞），须拆 ≥4 提交，见新事实 H |
+| W4 pyproject/MANIFEST→`core/delivery/channel/pip/` | ⛔ 门控 | 本体 `pyproject.toml` 为 ` M`（R3 版本锚 9 真源之一，本体在飞即不可动）；且 `core/delivery/` 尚不存在。**第 4 节精化**：真编辑面远大于「改指三处」——77 个路径消费方（63 干净 / 14 在飞），须拆 ≥4 提交，见新事实 H |
 | W5 Docker 族（Dockerfile/docker-compose/fly/.dockerignore） | ⛔ 门控（判据已于第 2 节更正，见新事实 D） | 四件本体全 clean。上节记的三个闸**不成立**（三者都是 basename 正则/样本夹具，搬家后照样命中）；真闸 = 70 个消费方中 **19 个在飞**，关键是落点真源 `DATA-LOCATIONS.json` 与 `AGENTS.md`。真路径消费只有 4 处：`docker.yml:76`、`deploy-staging.yml:121`（`file: ./Dockerfile`）、`deploy-staging.yml:148`（`--config fly.staging.toml`）、`docker-compose.yml:34`（`dockerfile: Dockerfile`） |
 | W9 点目录归堆（.ai / .khy / .khyos / .workbuddy*） | ⛔ 门控 | `.ai/` 48 项在飞；重定向落点 `dataHome` 属 `services/backend`（该目录 1063 项在飞）；`works/` 尚不存在。**第 4 节精化**：消费方 1680 / 路径命中 443 / 在飞 54 —— 需 ≥22 提交，§15.3 把它排在 P5 前在带宽上不成立，见新事实 H 第 3 点 |
-| W10b `.githooks`→`works/build/githooks/` | ⛔ 门控（第 3 节判据精化，见新事实 F） | 上节记「28 个消费方中 27 个在飞」**过粗**——逐条读实物后：真**路径**消费 11 个，其中在飞**只有 3 个**：`scripts/ci/check-touch-cost.js:87`（git grep pathspec）、`services/backend/.../deploy/publish/bundleCommon.js:34`（`A ` 暂存态）、**`docs/10_规范/registry/RULES-REGISTRY.json:921` 的 `".githooks/**"` 规则作用域 glob**（漏改则该目录下改动不再命中任何规则，静默失守——本批最危险的一处）。其余 8 个路径消费方全干净（`install-hooks.sh` 的 `core.hooksPath`、`install-git-hooks.js:13`、`ruleguard/lib/wiring.js:131`、`backfill-fields.js:131`、`cli/commitTiming.js:86`、`evolutionPolicy.js:179`、钩子本体两件）。文档侧另有 **11 份 `docs/**/*.md` 在飞**需同批改指（散文非路径，但本批必须一起改准）。`.gitignore` 仅注释命中，不算消费方 |
-| P1–P5 五域搬家 | ⛔ 门控 | `services/` 1063、`docs/` 1459、`software/` 78、`scripts/` 62 项在飞；作者 #7 重构面未收口 |
+| W10b `.githooks`→`core/works/build/githooks/` | ⛔ 门控（第 3 节判据精化，见新事实 F） | 上节记「28 个消费方中 27 个在飞」**过粗**——逐条读实物后：真**路径**消费 11 个，其中在飞**只有 3 个**：`core/scripts/ci/check-touch-cost.js:87`（git grep pathspec）、`services/backend/.../deploy/publish/bundleCommon.js:34`（`A ` 暂存态）、**`docs/10_规范/registry/RULES-REGISTRY.json:921` 的 `".githooks/**"` 规则作用域 glob**（漏改则该目录下改动不再命中任何规则，静默失守——本批最危险的一处）。其余 8 个路径消费方全干净（`install-hooks.sh` 的 `core.hooksPath`、`install-git-hooks.js:13`、`ruleguard/lib/wiring.js:131`、`backfill-fields.js:131`、`cli/commitTiming.js:86`、`evolutionPolicy.js:179`、钩子本体两件）。文档侧另有 **11 份 `docs/**/*.md` 在飞**需同批改指（散文非路径，但本批必须一起改准）。`.gitignore` 仅注释命中，不算消费方 |
+| P1–P5 五域搬家 | ⛔ 门控 | `services/` 1063、`docs/` 1459、`software/` 78、`core/scripts/` 62 项在飞；作者 #7 重构面未收口 |
 | HK 根残留清理（非 W/P 批，本道自净） | ✅ 本道 | 清出两件 0 字节根残留：① `.tmp-guard.txt`（mtime 10-01 15:51，gitignore 命中 `*.tmp-*`、全仓零引用）按 `check-repo-layout` 自己的处方收容进 `.khy/tmp/2026-10-02-tmp-guard.txt`；② `$null`（mtime 10-01 23:32，未跟踪、**不在 .gitignore 内**、全仓零引用，PowerShell 重定向 `>$null` 在非 PowerShell shell 下落成真实文件名的那类残留）按 `LAYOUT-004`「只隔离不删除」进 `.khyos/housekeeping/2026-10-02-root-litter/dollar-null` + `manifest.json`（含原路撤回命令）。效果：`root-junk` + `root-whitelist` 两个 **error 清零**，`check-repo-layout` **exit 1 → exit 0**；`check:data-layout` 顶层可寻址 **81 → 79** |
 | DL 债务台账两条逾期处置（判据③前置） | ✅ 本道 | `check-debt-ledger` 2 error → **0 error / 0 warning**：`layout.extension-id-hardcode` 复测真归零后置 closed（原债位 `"khy-markdown"` 字面量已从代码消失、仅剩注释，非仪器口径变化）；`standards.namingViolations` 按守卫处方置 `slipped` + 理由 + 期限顺延 2026-11-30，读数校正见 §16.6 末「新事实 B」 |
 | W6 启动器族→`runtime/bin/` | ⛔ 前置未备 + 待人 | 6 个启动器本体全 clean，但落点 `runtime/bin/` 尚不存在（`runtime/` 由 W7/P3 造）；且 §14.3 把 W6 钉在 **P6 发布冻结窗**并要求「对外安装契约迁移公告一次」——公告内容属人的决定，本道不代拟 |
@@ -6258,7 +6258,7 @@ W3→W10→W2→W4→W5→W9→W6→W7→P1→P2(+壳退役)→P3→P4→P5→D-
 并非活跃进程正在写入——逐文件 mtime 显示上表全部**闸文件**停在 09-28 09:56 ~ 09-29 21:17
 （`pyproject.toml` 09-28 09:56、`check-commit-message.js`/`check-touch-cost.js`/`check-native-registry.js`
 09-28 12:03、`CHANGELOG.md` 09-28 13:59、`check-repo-layout.js` 09-29 21:17），顶层目录 mtime 中
-只有 `scripts/`（10-01 10:24）与 `docs/`（10-01 15:54）昨日有动静。⇒ 这是作者车道**积压未提交的批次**，
+只有 `core/scripts/`（10-01 10:24）与 `docs/`（10-01 15:54）昨日有动静。⇒ 这是作者车道**积压未提交的批次**，
 不会「等到它自己收口」；**要么由作者提交/回退，要么本节之后所有 W/P 批次永久冻结**。
 晨审建议：确认这批是否可提交，一次解除 W2/W4/W5/W9/W10b 五道闸。
 > 口径限定见本节末「自我更正 2」：闸文件本体确实停在 09-28/29，但 10-01 有 1360 件被写过
@@ -6303,14 +6303,14 @@ CI 侧真路径消费只有 `.github/workflows/deploy-staging.yml:121`（`file: 
 
 **新事实 E（10-02 第 2 节·§16.2 的 `.dockerignore` 去向行经核实存疑，待人改判）**：该行写的是
 「`.dockerignore` → `runtime/Dockerfile.dockerignore`（W5）」，但同一篇 §16.1 把 `Dockerfile` 判给
-`works/ship/`——两者不同目录，就近 ignore 文件必须与 Dockerfile **同目录**才生效。
+`core/works/ship/`——两者不同目录，就近 ignore 文件必须与 Dockerfile **同目录**才生效。
 官方规则原文（docker.com/build/concepts/context，2026-10-02 查证）：
 「Place your ignore-file in the same directory as the Dockerfile」，且
 「A Dockerfile-specific ignore-file takes precedence over the `.dockerignore` file at the root of the
 build context if both exist」。本仓两条构建路径确实走 BuildKit
 （`.github/workflows/docker.yml:56/73`、`deploy-staging.yml:108/118` 用
 `docker/setup-buildx-action` + `docker/build-push-action`），故就近规则适用、按 §16.2 字面执行会落空。
-**两种改判供人二选一**（本道不代裁）：① 该行改为 `works/ship/Dockerfile.dockerignore`（随 W5/P5 同目录）；
+**两种改判供人二选一**（本道不代裁）：① 该行改为 `core/works/ship/Dockerfile.dockerignore`（随 W5/P5 同目录）；
 ② 根 `.dockerignore` **暂不出根**——上下文根 `.dockerignore` 在无就近件时仍生效，
 先搬 Docker 三件（根 −3），`.dockerignore` 留作后续单独一行，代价是终局根宽 +1。
 
@@ -6320,18 +6320,18 @@ build context if both exist」。本仓两条构建路径确实走 BuildKit
 git grep 的 pathspec / 配置里的作用域 glob）算闸；**文件名词**（basename 正则、样本夹具、报错文案、
 注释与文档散文）不算——前者搬家后照样命中，后者只是文字陈旧。
 W10b 按此重判得到一份可直接交晨审的**最小解锁清单**：作者只要先收口提交
-`scripts/ci/check-touch-cost.js`、`services/backend/src/services/domain/deploy/publish/bundleCommon.js`、
+`core/scripts/ci/check-touch-cost.js`、`services/backend/src/services/domain/deploy/publish/bundleCommon.js`、
 `docs/10_规范/registry/RULES-REGISTRY.json` 这三件（外加 11 份 `docs/**/*.md` 的散文改指），
 W10b 的代码面即可一次改全（其余 8 个路径消费方全干净，随批带走），根 −1。
 其中最危险的一条不是脚本：`RULES-REGISTRY.json:918–923` 的 `paths` 数组（属规则
-**`TOOLING-005`「本地与 CI 双注册」**，执行器 `scripts/ci/check-wiring.js`，`gate: pr`）里列着
+**`TOOLING-005`「本地与 CI 双注册」**，执行器 `core/scripts/ci/check-wiring.js`，`gate: pr`）里列着
 `".githooks/**"`——这一处漏改，搬家后钩子目录的任何改动**不再命中该规则**，而所有守卫仍然全绿、
 pr 门照样通过，属「看起来一切正常、实际已失守」那一类，优先级高于本批其余各项。
 > 建议（待你点头再落进真源，本道不擅自改 §16.4）：把上述二分判据写进 §16.4 的门控扫描步骤，
 > 每节**先分类再计数**，免得每节都重出一个「几十个消费方」这种既不准又吓人的闸。
 
 **新事实 G（10-02 第 3 节·搬家会静默削窄规则声明面，已实测）**：`RULES-REGISTRY.json` 的 `paths`
-是**锚定的仓库根相对 glob**（实现在 `scripts/ruleguard/lib/glob.js`：字面量转成 anchored RegExp，
+是**锚定的仓库根相对 glob**（实现在 `core/scripts/ruleguard/lib/glob.js`：字面量转成 anchored RegExp，
 `services/**` 这类尾双星才吃子路径），所以根项一旦搬家，声明面**自动变窄**而不会有任何守卫报红。
 用 `npm run rules:apply -- <路径>` 实测两组对照（同一台机器、当下可复跑）：
 
@@ -6340,7 +6340,7 @@ pr 门照样通过，属「看起来一切正常、实际已失守」那一类�
 | `rules:apply -- Dockerfile` | 适用 **2** 条（PROCESS-013 + PROCESS-014） |
 | `rules:apply -- deploy/Dockerfile` | 适用 **1** 条（PROCESS-014 已丢） |
 | `rules:apply -- .githooks/pre-commit` | 适用 1 条（TOOLING-005 本地与 CI 双注册） |
-| `rules:apply -- works/build/githooks/pre-commit` | **规则：无匹配** |
+| `rules:apply -- core/works/build/githooks/pre-commit` | **规则：无匹配** |
 
 这正是 AGENTS.md 规则 10 判据 A2-4 的反面形态：执行器仍在管（`check-native-registry.js` 用
 basename 正则照收 `deploy/Dockerfile`），但**声明面不再说它管**——查「我该改这个文件要守哪些规则」的人
@@ -6363,9 +6363,9 @@ W9    .khyos/housekeeping/**  ← LAYOUT-004    (gate=pr, organize.py)
 W9    .khy/{hooks,permissions}.json ← PROCESS-006/007；.khy/skills/** ← SKILL-001 (均 gate=manual)
 ```
 
-（P 批的量级一并给出，供排期：`paths` 命中 `services/**` 103 条、`docs/**` 46、`scripts/**` 28、
+（P 批的量级一并给出，供排期：`paths` 命中 `services/**` 103 条、`docs/**` 46、`core/scripts/**` 28、
 `apps/**` 17、`platform/**` 15、`software/**` 14、`tools/**` 10、`kernel/**` 8、`extensions/**` 8、
-`packaging/**` 8、`electron` 1 —— 合计 279 条。P5 搬 `docs/`+`scripts/` 时这是主战场。）
+`packaging/**` 8、`electron` 1 —— 合计 279 条。P5 搬 `docs/`+`core/scripts/` 时这是主战场。）
 > 两条系统性解法待你选（本道不代裁，也不擅自改登记表）：① 逐批手工改写这 21/279 条 `paths`；
 > ② 把根项声明改成目录无关形态（如 `Dockerfile` → `**/Dockerfile`），搬家免改但**扩大作用域**到任意
 > 同名文件，需评估 PROCESS-013 这类零容忍判据会不会因此误伤用户子项目里的同名件。
@@ -6375,7 +6375,7 @@ W9    .khy/{hooks,permissions}.json ← PROCESS-006/007；.khy/skills/** ← SKI
 
 | 批 | 消费方 | 真路径消费 | 其中在飞（=最小解锁集） | §16.2/§15.3 的预估 |
 |---|---|---|---|---|
-| W4 pip 构建根 | 189（代码 107 / 文档 82） | **77** | **14**：`package.json`、`scripts/release/pip_packaging_rules.py`、`check-copyright-readiness.js`、`gen-rules-cards.js`、`DATA-LOCATIONS.json`、`RULES-REGISTRY.json`、`维护映射表.json`、`tests/check-repo-layout.test.js`、`handlers/project.js`、`forgeCore.js`、`publish/projectState.js`、`fileSalience.js`、`tools/buildProject.js`、`site/dead-links.json` |  nightly 只写「改指 check-version-sync/publish-dual/build:pip」三处 |
+| W4 pip 构建根 | 189（代码 107 / 文档 82） | **77** | **14**：`package.json`、`core/scripts/release/pip_packaging_rules.py`、`check-copyright-readiness.js`、`gen-rules-cards.js`、`DATA-LOCATIONS.json`、`RULES-REGISTRY.json`、`维护映射表.json`、`tests/check-repo-layout.test.js`、`handlers/project.js`、`forgeCore.js`、`publish/projectState.js`、`fileSalience.js`、`tools/buildProject.js`、`site/dead-links.json` |  nightly 只写「改指 check-version-sync/publish-dual/build:pip」三处 |
 | W9 数据家归堆 | **1680**（代码 1254 / 文档 426） | **443** | **54** | 排在与 P5 之前的「小批」 |
 
 三点必须说清的口径修正：
@@ -6392,8 +6392,8 @@ W9    .khy/{hooks,permissions}.json ← PROCESS-006/007；.khy/skills/** ← SKI
 
 **新事实 I（10-02 第 4 节·被 git 跟踪的构建残料落在 `check:build-root` 的类型盲区）**：实测
 `git ls-files` 里有 **5 个** `apps/ai-frontend/vite.config.js.timestamp-<数字>-<hash>.mjs`
-（vite 编译配置的一次性临时件）与 **62 个** `apps/khyos-desktop/dist-ts/**` + `apps/provider-hub/.build-tmp/**`
-生成物；`BUILD-OUTPUTS.json` 对这三类**登记命中为 0**。跑 `node scripts/ci/check-build-root.js --json`
+（vite 编译配置的一次性临时件）与 **62 个** `desktop/dist-ts/**` + `apps/provider-hub/.build-tmp/**`
+生成物；`BUILD-OUTPUTS.json` 对这三类**登记命中为 0**。跑 `node core/scripts/ci/check-build-root.js --json`
 复核：18 条 finding（`legacy-path`/`outside-root`/`not-in-build-all`/`legacy-without-status`）里
 对 `timestamp` / `dist-ts` / `build-tmp` / `vite.config` **零命中** —— 不是我推测的漏网，是该守卫的
 **判定单元为「产物目录」**（`scanned: 24` 走盘 + 登记表差异），所以 ① 单个临时**文件**结构性不可见，
@@ -6419,8 +6419,8 @@ scope 过窄，绿着放行 10 个已跟踪产物），本条是同一族的新�
 ```text
 5/5 批  docs/10_规范/registry/RULES-REGISTRY.json
 4/5 批  docs/14_维护者/registry/维护映射表.json
-3/5 批  docs/10_规范/registry/DATA-LOCATIONS.json · scripts/release/pip_packaging_rules.py
-        scripts/tests/check-repo-layout.test.js · handlers/publish.js · forge/forgeCore.js
+3/5 批  docs/10_规范/registry/DATA-LOCATIONS.json · core/scripts/release/pip_packaging_rules.py
+        core/scripts/tests/check-repo-layout.test.js · handlers/publish.js · forge/forgeCore.js
 2/5 批  site/dead-links.json · handlers/{project,docs}.js · constants/prompts.js
         publish/{bundleArtifacts,dockerBundleBuilder}.js
 ```
@@ -6495,7 +6495,7 @@ Qoder 定时任务 `每夜 5-3-1 目录整理（方案 P 施工节）`（id `937
 
 关键事实：**整个目录未被 git 跟踪**（`.gitignore` 命中），所以它只存在于这台机器，
 删掉**没有任何 git 恢复路径**，而 `git revert` 对它天然无效。⇒ 我的建议不是「删/不删」，而是：
-**先把 `taste.md` 收编进仓库**（它是有价值的人类偏好记录，位置建议 `works/record/` 或我的记忆库），
+**先把 `taste.md` 收编进仓库**（它是有价值的人类偏好记录，位置建议 `core/works/record/` 或我的记忆库），
 **再决定目录去留**。这一步需要你点头选收编位置，本道不擅自搬。
 
 ### 17.2 裁决记录（人 2026-10-02 明示，AI 不代裁）
@@ -6515,7 +6515,7 @@ khy-os/                                    ← 终态可见根 = 10（本档，�
 │   └── .portable
 ├── business/                   D2（第二层 7 上下文族 ≤7 ✓，第三层 31 单元整族平移）
 │   ├── dialogue/ intelligence/ tooling/ data/ project/ platform/ guard/
-├── delivery/                   D4（第二层 6 项 ≤7 ✓）
+├── core/delivery/                   D4（第二层 6 项 ≤7 ✓）
 │   ├── web/ desktop/ mobile/ extension/ artifact/ channel/
 ├── works/                      D5（第二层 7 项 ≤7 ✓）
 │   ├── build/ verify/ record/ ship/ quarantine/ data/ archive/
@@ -6556,7 +6556,7 @@ khy-os/                                    ← 终态可见根 = 10（本档，�
 > `electron/` 退（Q10 独立批，规则 7 全程序——28 份文档背书须先订正）。下方原文留痕。
 
 1. **终局档选哪一档**：10（圈留优先）/ 8（退役待裁项）/ 7（连 `.gitignore` 也下沉）。
-2. **`taste.md` 收编位置**：`works/record/` 入仓？还是并入我的记忆库？还是原地不动（则 `.commandcode` 必须留）。
+2. **`taste.md` 收编位置**：`core/works/record/` 入仓？还是并入我的记忆库？还是原地不动（则 `.commandcode` 必须留）。
 3. **W7 是否排期**：不做 W7，根最多到 15；做才有 10。它是全案最重的一刀（298 脚本 + hooks + CI + autopull + nightly 全链 `pnpm -C runtime`），需独占冻结窗。
 4. **`.opencode` / `.zcode` / `CLAUDE.md` / `electron` / `khy-Trajectory`** 各自留或退——其中 `.zcode` 有 21 件在飞、`CLAUDE.md` 本体在飞，点名后也要等收口。
 
@@ -6592,7 +6592,7 @@ khy-os/                                    ← 终态可见根 = 10（本档，�
 ### 18.2 三件工程（全部复用既有机制，不新建一套 —— 规则 D7）
 
 **Q-1 根项逐名登记 + `root-uncatalogued`（error）**
-扩展 `scripts/ci/check-repo-layout.js` 已有的两张封闭集（第 120–152 行的根级实体登记表 +
+扩展 `core/scripts/ci/check-repo-layout.js` 已有的两张封闭集（第 120–152 行的根级实体登记表 +
 `ROOT_DOC_WHITELIST` / `GENERATED_TOP_LEVEL_DIRS`），给每个根项补三字段：`category`
 （domain / contract / tool-retained / localdata / pending-retire / client-artifact）、
 `reason`、`reviewBy`。**根上出现未登记项即 error**，而不是像现在这样只对 `.md/.txt` 生效。
@@ -6605,12 +6605,12 @@ khy-os/                                    ← 终态可见根 = 10（本档，�
 **Q-2 `registry-path-dangling`（防 §16.6 新事实 G 的静默削窄）**
 对 `docs/10_规范/registry/RULES-REGISTRY.json` 每条规则的 `paths` glob，取其首段路径做存在性校验：
 指向不存在的路径即 error。理由已实测：`rules:apply -- Dockerfile` 报 2 条规则，
-`-- deploy/Dockerfile` 只剩 1 条，`-- works/build/githooks/pre-commit` 归零，
+`-- deploy/Dockerfile` 只剩 1 条，`-- core/works/build/githooks/pre-commit` 归零，
 而**执行器（basename 正则）仍在管**——声明面与执行面背离且门全绿。这条检查比任何人工提醒都便宜。
 （`check-rules-registry.js` 已存在，本判据加在它里面，不新起脚本。）
 
 **Q-3 地板棘轮拆两行**
-`scripts/ci/debt-ledger.json` 的 `layout.root-top-level` 拆为
+`core/scripts/ci/debt-ledger.json` 的 `layout.root-top-level` 拆为
 `layout.root-domain-count`（架构口径，target 4）与 `layout.root-floor-items`（地板口径，
 target 6），各自只降不升；今夜已确认的**网盘在制件（20 件）单列一行 `client-artifact`，
 不计入任何棘轮**，避免 §16.6 上节那种「客户端噪声污染读数」的口径争论重演。
@@ -6625,7 +6625,7 @@ AGENTS.md       智能体根读取位（Qoder 原生面）
 .cursor/        圈留（用户 2026-10-02）——Cursor 只认这个根路径
 .clinerules     圈留（同上）——Cline 只认这个根路径
 ────────────────────────────────────────────
-+ runtime/ business/ delivery/ works/  = 根 10 项
++ runtime/ business/ core/delivery/ works/  = 根 10 项
 ```
 > 前提：W7（工作区根下沉）做完，`package.json`/`pnpm-lock.yaml`/`pnpm-workspace.yaml`/`.npmrc`/
 > `node_modules` 五项出根；**不做 W7 则地板是 11、根是 15**。这是本方案唯一的硬前置。
@@ -6636,9 +6636,9 @@ AGENTS.md       智能体根读取位（Qoder 原生面）
 |---|---|---|---|---|
 | Q0 | **作者积压收口**（2895 件分类提交） | 人的一次决定 | — | 解锁 W2/W4/W5/W10b |
 | Q1 | 落 Q-1/Q-2/Q-3 三条判据（**S1 观察者档起步**，规则 8 四阶段） | 3 文件内 | 不依赖 Q0 | 0（但从此不再反弹） |
-| Q2 | W10b `.githooks`→`works/build/githooks/` | 最小解锁集 **3 件** + 11 份文档 | Q0 | **−1** |
+| Q2 | W10b `.githooks`→`core/works/build/githooks/` | 最小解锁集 **3 件** + 11 份文档 | Q0 | **−1** |
 | Q3 | W2 `CHANGELOG`/`.env.example`/`CONTRIBUTING`/`SECURITY` | 真闸 1 件（`check-repo-layout.js` 白名单） | Q0 | −3~−4 |
-| Q4 | W5 Docker 族→`works/ship/` | 4 处真路径 + 51 干净消费方，**须拆 ≥4 提交** | Q0 | −3 或 −4（视 §16.6 新事实 E 的 `.dockerignore` 裁决） |
+| Q4 | W5 Docker 族→`core/works/ship/` | 4 处真路径 + 51 干净消费方，**须拆 ≥4 提交** | Q0 | −3 或 −4（视 §16.6 新事实 E 的 `.dockerignore` 裁决） |
 | Q5 | W4 pip 构建根（R3 版本锚外科批） | 77 路径消费 / 14 在飞，**≥4 提交**；改完必跑 `check-version-sync` 验 0 | Q0 | −2 |
 | Q6 | P1–P5 五域搬家 | 279 条 `paths` 改写 + 壳退役 | 10-27 窗 + #7 重构收口 | → **15** |
 | Q7 | W7 工作区根下沉 | 298 脚本 + hooks + CI + autopull + nightly，独占冻结窗 | Q6 | → **10** |
@@ -6671,7 +6671,7 @@ AGENTS.md       智能体根读取位（Qoder 原生面）
    终局 10（不做 W7 则 15）。若你要的是「资源管理器里数字必须 ≤7」，那只能回到退役工具位，
    与本方案前提冲突，需要你先改 §17.2 的圈留裁决。
 2. **Q1 三条判据是否开工**：它不依赖积压、不搬文件，是今夜唯一能立刻推进且防止明夜继续空转的一步。
-3. **`taste.md` 收编位置**：`works/record/` 入仓 / 并入智能体记忆库 / 原地不动（则 `.commandcode` 必留）。
+3. **`taste.md` 收编位置**：`core/works/record/` 入仓 / 并入智能体记忆库 / 原地不动（则 `.commandcode` 必留）。
 
 
 ## §19 方案 Q′（功能无损版）：把「不破功能」变成验收条件而非意愿（2026-10-02，待点头）
@@ -6694,10 +6694,10 @@ AGENTS.md       智能体根读取位（Qoder 原生面）
 
 | 工程 | 需改的宿主 | 状态 |
 |---|---|---|
-| Q-1 根项逐名登记 | `scripts/ci/check-repo-layout.js` | ⛔ **在飞** |
-| Q-2 dangling 检查 | `scripts/ci/check-rules-registry.js` | ✅ 干净 |
+| Q-1 根项逐名登记 | `core/scripts/ci/check-repo-layout.js` | ⛔ **在飞** |
+| Q-2 dangling 检查 | `core/scripts/ci/check-rules-registry.js` | ✅ 干净 |
 | Q-2 / Q-1 的**机制登记** | `docs/10_规范/registry/FEATURE-OWNERSHIP.json`（rollout.mechanisms[]）、`RULES-REGISTRY.json` | ⛔ **两件都在飞**（前者近 30 分钟被写过） |
-| Q-3 棘轮拆行 | `scripts/ci/debt-ledger.json` | ✅ 干净 |
+| Q-3 棘轮拆行 | `core/scripts/ci/debt-ledger.json` | ✅ 干净 |
 
 ⇒ **Q-1/Q-2 全部延后到 Q0 之后**：新机制不登记就是「无档机制」，`check-rollout-stage` 与
 `rules:coverage` 会报漂移，而登记要写的两张表正在被别车道改。**没有一条合法路径能绕开这一点。**
@@ -6721,10 +6721,10 @@ AGENTS.md       智能体根读取位（Qoder 原生面）
 
 | 批 | 最可能的功能破坏方式 | before 侧探针（已可跑） | after 侧判据 | 回滚 |
 |---|---|---|---|---|
-| **W10b** `.githooks`→`works/build/githooks/` | **`core.hooksPath` 是 per-machine git 配置**（实测当前值 `.githooks`）。搬家后未重跑 `install-hooks.sh` 的机器上**全部守卫静默失效**，而提交照样成功——最坏的一类失守 | `git config core.hooksPath`；`grep -c KHY_MANAGED_HOOK .githooks/*`（实测只有 `post-commit` 有标记，`pre-commit`/`commit-msg` 第 2 行是**自述路径注释**，本身就是绊线）；`rules:apply -- .githooks/pre-commit` → TOOLING-005 | ① 同批改 `install-hooks.sh` 并**本机立即执行一次**，`git config core.hooksPath` 新值 == 新目录；② 钩子文件第 2 行自述路径与实际一致（改注释）；③ 造一次故意违规（含糊状态文本）提交，**必须被 pre-commit 拦下**才算活；④ `metadata-non-git-rc.test.js` 仍过；⑤ 同批改 `RULES-REGISTRY.json` 的 `.githooks/**` glob | 单提交 `git revert`；配置侧 `git config core.hooksPath .githooks` |
-| **W2** `CONTRIBUTING`/`SECURITY`→`.github/`、`CHANGELOG`/`.env.example`→`works/record/` | GitHub 是否仍认 `.github/CONTRIBUTING.md`（本仓 `AGENTS.md`「人工维护参考」节已写明：GitHub 从**根、`.github/`、`docs/` 顶层**三处识别贡献指南 → 有仓内依据，非我臆测）；`CHANGELOG` 是 PROCESS-005 的 bump 锚，改指漏一处则发布链断 | `rules:apply` 四路径规则集（已落档）；`changelog-new.js --check` 现值 | ① `changelog-new --check` 与 `check-release-triggers` 均 exit 0；② 同批改 `check-repo-layout.js` 的根文档白名单（该文件在飞 → 等 Q0）；③ `docs:verify` 断链 0 | 每文件一提交，逐件 revert |
-| **W5** Docker 族→`works/ship/` | **构建上下文语义变化**：`.dockerignore` 就近件优先于上下文根件（§16.6 新事实 E 已查证官方原文）；compose 的 `context`/`dockerfile` 是相对路径 | `docker compose config` 归一化输出（**本机无 docker，只能在 CI 跑**） | ① `docker compose config` 前后 diff 仅允许出现在 `context`/`dockerfile` 两行；② `.dockerignore` 按 §17 裁决**暂留根**（避免就近优先级变化）；③ CI `docker.yml` 构建通过 + 镜像内 `khy --version` 冒烟 | 单提交 revert（本体与改指同批，revert 即整体回退） |
-| **W4** `pyproject`/`MANIFEST`→`delivery/channel/pip/` | R3 版本锚 9 真源之一指错 → 发布链静默用旧版本；`MANIFEST.in` 是 `render_manifest.py` **自动生成件**（文件头已写明），手改会被下次生成覆盖 | `check-version-sync`（已落档，exit 0）；`python -m build` 产物清单 | ① `check-version-sync` exit 0；② **`python -m build` 出 sdist+wheel，`tar -tzf` / `unzip -l` 排序后与 before 清单逐行 diff = 0**（本机可做，这是 W4 的核心证明）；③ `MANIFEST.in` 只改生成器不改产物；④ 同批改 4 条 `RULES-REGISTRY` 声明（PROCESS-002/005/010/014） | 单提交 revert；构建产物不入库无残留 |
+| **W10b** `.githooks`→`core/works/build/githooks/` | **`core.hooksPath` 是 per-machine git 配置**（实测当前值 `.githooks`）。搬家后未重跑 `install-hooks.sh` 的机器上**全部守卫静默失效**，而提交照样成功——最坏的一类失守 | `git config core.hooksPath`；`grep -c KHY_MANAGED_HOOK .githooks/*`（实测只有 `post-commit` 有标记，`pre-commit`/`commit-msg` 第 2 行是**自述路径注释**，本身就是绊线）；`rules:apply -- .githooks/pre-commit` → TOOLING-005 | ① 同批改 `install-hooks.sh` 并**本机立即执行一次**，`git config core.hooksPath` 新值 == 新目录；② 钩子文件第 2 行自述路径与实际一致（改注释）；③ 造一次故意违规（含糊状态文本）提交，**必须被 pre-commit 拦下**才算活；④ `metadata-non-git-rc.test.js` 仍过；⑤ 同批改 `RULES-REGISTRY.json` 的 `.githooks/**` glob | 单提交 `git revert`；配置侧 `git config core.hooksPath .githooks` |
+| **W2** `CONTRIBUTING`/`SECURITY`→`.github/`、`CHANGELOG`/`.env.example`→`core/works/record/` | GitHub 是否仍认 `.github/CONTRIBUTING.md`（本仓 `AGENTS.md`「人工维护参考」节已写明：GitHub 从**根、`.github/`、`docs/` 顶层**三处识别贡献指南 → 有仓内依据，非我臆测）；`CHANGELOG` 是 PROCESS-005 的 bump 锚，改指漏一处则发布链断 | `rules:apply` 四路径规则集（已落档）；`changelog-new.js --check` 现值 | ① `changelog-new --check` 与 `check-release-triggers` 均 exit 0；② 同批改 `check-repo-layout.js` 的根文档白名单（该文件在飞 → 等 Q0）；③ `docs:verify` 断链 0 | 每文件一提交，逐件 revert |
+| **W5** Docker 族→`core/works/ship/` | **构建上下文语义变化**：`.dockerignore` 就近件优先于上下文根件（§16.6 新事实 E 已查证官方原文）；compose 的 `context`/`dockerfile` 是相对路径 | `docker compose config` 归一化输出（**本机无 docker，只能在 CI 跑**） | ① `docker compose config` 前后 diff 仅允许出现在 `context`/`dockerfile` 两行；② `.dockerignore` 按 §17 裁决**暂留根**（避免就近优先级变化）；③ CI `docker.yml` 构建通过 + 镜像内 `khy --version` 冒烟 | 单提交 revert（本体与改指同批，revert 即整体回退） |
+| **W4** `pyproject`/`MANIFEST`→`core/delivery/channel/pip/` | R3 版本锚 9 真源之一指错 → 发布链静默用旧版本；`MANIFEST.in` 是 `render_manifest.py` **自动生成件**（文件头已写明），手改会被下次生成覆盖 | `check-version-sync`（已落档，exit 0）；`python -m build` 产物清单 | ① `check-version-sync` exit 0；② **`python -m build` 出 sdist+wheel，`tar -tzf` / `unzip -l` 排序后与 before 清单逐行 diff = 0**（本机可做，这是 W4 的核心证明）；③ `MANIFEST.in` 只改生成器不改产物；④ 同批改 4 条 `RULES-REGISTRY` 声明（PROCESS-002/005/010/014） | 单提交 revert；构建产物不入库无残留 |
 | **P1/P2** 抽包 + 整域平移 | 3000+ 相对 require 断链；98 个再导出壳的下游消费者 | 关键模块 `require` 冒烟清单（**须先逐件确认无副作用**——本仓有探针副作用前科：router dispatch / mutating 动词 / env patch，故不在本节盲跑） | ① 旧路径 `require` 经壳仍解析；② `node:test` + jest 全套前后计数与失败集合**逐名相同**（不是只看失败数，见既有记忆）；③ `check:layout` 的 `domain-direction` 不升 | 每族一提交 |
 | **P3** `services/backend` 解体 | `node_modules` 归属、jest 配置根、Dockerfile 19 条 COPY | — | **本道不可自证**（无 docker）→ 交 CI + 人 | 分族提交 |
 | **W7** 工作区根下沉 | 298 脚本 + hooks + CI + autopull + nightly 全链 | — | 三链各跑通一次 | **默认不做**（见 19.5） |
@@ -6764,7 +6764,7 @@ require 冒烟清单（P1/P2，先做副作用甄别）。
 
 ### 19.6 N-3 的新证据：每节全量再生 html 孪生是一台blast-radius 机器（07:0x 实测）
 
-任务书要求每节跑 `node scripts/docs/build_docs_site.js`。实测其影响面：
+任务书要求每节跑 `node core/scripts/docs/build_docs_site.js`。实测其影响面：
 
 | 读数 | 值 |
 |---|---|
@@ -6811,7 +6811,7 @@ mtime 全部重刷——在共享工作树里，这让「谁改了孪生件」�
 khy-os/                                                    可见 27 目录
 ├─ 将并入四域（P1-P5，15 个 + 1 链接） ─────────────────────────────
 │   kernel/  platform/  services/  apps/  software/  extensions/
-│   packaging/  entries/  electron/  scripts/  docs/  tests/
+│   packaging/  core/entries/  electron/  core/scripts/  docs/  tests/
 │   deploy/  patches/  evidence/          （另 khy-Trajectory 是符号链接，非目录）
 ├─ 可迁的自家治理位（W9/W10，6 个） ───────────────────────────────
 │   .ai/  .githooks/  .khy/  .khyos/  .workbuddy/  .workbuddy-ai/
@@ -6828,7 +6828,7 @@ khy-os/                                                    可见 27 目录
 ──────────────────────────────              ──────────────────────────────
 runtime/      ← 域，内含 substrate/boot/     runtime/
 business/       node/ ai-backend/ bin/      business/
-delivery/                                   delivery/
+core/delivery/                                   core/delivery/
 works/                                      works/
 .cursor/        你圈留                       .cursor/        你圈留
 .clinerules 是文件，不在目录侧                .opencode/      未点名 = 留
@@ -6885,7 +6885,7 @@ node_modules/   W7 未做故留根
 
 ### 21.2 裁决二：taste.md → 入仓 `docs/14_维护者/taste.md`；`.commandcode` 隔离出根（**已执行**）
 
-- 三个候选位判定：`works/record/` 要等 Q6 才存在（实测 `works/` 不存在）——**不为此提前开根目录**；
+- 三个候选位判定：`core/works/record/` 要等 Q6 才存在（实测 `works/` 不存在）——**不为此提前开根目录**；
   「并入智能体记忆库」落在 `works/data/khy/T1-domains/memory/memory`（gitignore 本机态）＝没收编（多机不可见、无 git 恢复路径）。
   `docs/14_维护者/` 今天就存在且 P1–P5 后定格为档案域——落此**不需要** Q6 再搬一次。
 - **复制、不移动**（N-3：原件未跟踪，git revert 对它无效）：逐字副本 43954B 入仓（sha256 校验一致），
@@ -6910,7 +6910,7 @@ node_modules/   W7 未做故留根
 | `.zcode` | **留** | 活工具：21 件在飞（§18.5）；本节裁决即 ZCode 会话产出 | 登记 `tool-retained`，reviewBy **2026-12-31** |
 | `CLAUDE.md` | **留** | Claude Code 根读取位，与 `AGENTS.md` 同性质（生态加载位）；在飞收口后仍留 | 登记 `contract`，随 AGENTS.md 一体维护 |
 | `.opencode` | **留至 2026-11-15 复审** | 1023 件多为工具本体与 html 孪生；三目录「今日写入」实为 02:34 docs:build 批量再生（同秒写入，活性证据被污染），真实使用证据不足但也不足以下岗 | `tool-retained(pending-review)`；复审判据 = 复审日前 30 天内**非 html 孪生**写入；无 → 隔离（LAYOUT-003） |
-| `electron/` | **退**，排独立批 Q10 | R4 终裁「无 package.json、无调用点」**经 Q10 复审更正：判词不完整**——根 `package.json:19` 有活入口 `electron:dev` → `scripts/electron-dev.js` → `electron/main.js`（`entries/entries.json:104` 亦载，desktop-legacy 线）。除该入口外零运行时消费者（`.khy/feedback/q10-electron-retire-20261002/citation-audit.md`）；**28 份设计/规范文档提及、规范真源背书 2 份**（DESIGN-LAY-005 §1.4、DESIGN-ARCH-068——均在飞） | 存证已落（scrub-plan/rollback/citation-audit，同目录）；**中搓（下线入口）被 `package.json` 在飞卡住（N-3），订正两规范真源同样在飞** ⇒ 重搓与订正挂 Q0 后首批执行，三提交分步 |
+| `electron/` | **退**，排独立批 Q10 | R4 终裁「无 package.json、无调用点」**经 Q10 复审更正：判词不完整**——根 `package.json:19` 有活入口 `electron:dev` → `core/scripts/electron-dev.js` → `electron/main.js`（`core/entries/entries.json:104` 亦载，desktop-legacy 线）。除该入口外零运行时消费者（`.khy/feedback/q10-electron-retire-20261002/citation-audit.md`）；**28 份设计/规范文档提及、规范真源背书 2 份**（DESIGN-LAY-005 §1.4、DESIGN-ARCH-068——均在飞） | 存证已落（scrub-plan/rollback/citation-audit，同目录）；**中搓（下线入口）被 `package.json` 在飞卡住（N-3），订正两规范真源同样在飞** ⇒ 重搓与订正挂 Q0 后首批执行，三提交分步 |
 | `khy-Trajectory` | **留** | 自愈型本机态，已在 gitignore + LOCAL_STATE 台账；Trajectory 录制数据属用户数据非仓库杂物 | 不单独退役；随 Q8 数据家归堆 |
 
 ### 21.5 统一排期（与 §18.3 Q 阶梯合并后的全序）
@@ -6964,12 +6964,12 @@ node_modules/   W7 未做故留根
 | 步 | 内容 | 目录数 |
 |---|---|---|---|
 | 起点已清 egg-info | | **24** |
-| W10b 收尾（L2 进行中） | .githooks → works/build/githooks | 24 |
-| W2 | CHANGELOG/.env.example → works/record；CONTRIBUTING/SECURITY → .github | 24（文件侧 −4） |
-| W5 | Dockerfile/.dockerignore/docker-compose.yml → works/ship（CI 等价证明） | 24 |
+| W10b 收尾（L2 进行中） | .githooks → core/works/build/githooks | 24 |
+| W2 | CHANGELOG/.env.example → core/works/record；CONTRIBUTING/SECURITY → .github | 24（文件侧 −4） |
+| W5 | Dockerfile/.dockerignore/docker-compose.yml → core/works/ship（CI 等价证明） | 24 |
 | W6 | 五启动器 → runtime/bin/（khy.sh 引用面 200+，逐个重指+测试） | 24 |
 | **W9′** | 五本机态目录 → works/data/（dataHome.js 改指 + 迁移脚本 + 便携版兼容） | **19** |
-| **P1–P5** | 七层板块 + 工程横切 → 四域（runtime/business/delivery/works） | **9** |
+| **P1–P5** | 七层板块 + 工程横切 → 四域（runtime/business/core/delivery/works） | **9** |
 | W7 | 工作区根下沉（node_modules → runtime/；298 脚本面） | **8** |
 | 退役 .opencode | 2026-11-15 复审提前或用户点名 | **7** |
 
@@ -6993,7 +6993,7 @@ node_modules/   W7 未做故留根
 |---|---|---|---|---|
 | A 访问器改指 | .khy | 指针重定位（`~/.khy/.location.json` projectDataHome → works/data/khy）+ 存量数据迁移；**不建别名** | −1 | 活体会话/DB 路径迁移，须 `khy storage migrate` 回归 + 便携指针表（portable-relative 指针格式已支持） |
 | A 访问器改指 | .khyos | getBaseHome() 便携分支一行改指（getAppRoot()/.khyos → works/data/khyos）+ NSIS 安装/卸载清单同批 | −1 | 便携契约面（setup.nsi/uninstall 列表/打包测试） |
-| C 跟踪件 | .ai | git mv → works/record/ai + 工具链重指（metadata 生成器、check-memory-schema、hq 处理器、AGENTS.md 指针）约 12 文件 | −1 | 引用面一批可清；.ai/hq 多机入仓语义不变 |
+| C 跟踪件 | .ai | git mv → core/works/record/ai + 工具链重指（metadata 生成器、check-memory-schema、hq 处理器、AGENTS.md 指针）约 12 文件 | −1 | 引用面一批可清；.ai/hq 多机入仓语义不变 |
 | B 工具根绑定 | .cursor .zcode .opencode | 第三方工具只认根，**不可移**（裁决 D-4 圈留） | 0 | 退役需用户点名 |
 | B 工具自愈 | .workbuddy .workbuddy-ai | 应用在根自建，搬走即复生——除非应用配置支持改向（待查） | 0 | 复生波动 |
 
@@ -7008,11 +7008,11 @@ node_modules/   W7 未做故留根
 | # | 批 | 减目录 | 内容与等价证明 | 风险 |
 |---|---|---|---|---|
 | R1 | **W9′-A 数据家** | **−2**（.khy/.khyos） | getBaseHome() 便携分支改指 works/data/khyos + getProjectDataHome() 指针重定位 works/data/khy；存量数据用 `khy storage migrate` 回归；NSIS 安装/卸载清单同批；`khy storage status` 前后一致为证 | 中高（活体数据） |
-| R2 | **P1 kernel+platform** | **−2** | kernel/ + platform/ → runtime/substrate/（P-D 裁决）；附录A 树为图；platform/khy_platform 的 __bootstrap 路径与 pyproject 打包配置同批；import 重指后跑全套 jest | 中（打包契约） |
-| R3 | **P2 services** | **−1** | services/ → runtime/node/（akshare 先例路径）；backend 解体按 §19.3 P3（docker 证明在 CI） | 高（最大族） |
-| R4 | **P3 apps** | **−1** | apps/ → delivery/{web,desktop,mobile}/（desktop 等 khyos-desktop 车道在飞收口后动） | 中 |
-| R5 | **packaging/patches** | **−2** | packaging/ → works/ship/（80 处机器引用重指）；patches/ → works/patches/（package.json patchedDependencies 路径同批，pnpm install 前后等价） | 中（pnpm 契约） |
-| R6 | **evidence** | **−1** | evidence/ → works/record/evidence/（软著链 80 处引用重指 + COPYRIGHT-MATERIALS.json 路径批改） | 中（软著链复跑） |
+| R2 | **P1 kernel+platform** | **−2** | kernel/ + platform/ → core/runtime/substrate/（P-D 裁决）；附录A 树为图；platform/khy_platform 的 __bootstrap 路径与 pyproject 打包配置同批；import 重指后跑全套 jest | 中（打包契约） |
+| R3 | **P2 services** | **−1** | services/ → core/runtime/node/（akshare 先例路径）；backend 解体按 §19.3 P3（docker 证明在 CI） | 高（最大族） |
+| R4 | **P3 apps** | **−1** | apps/ → core/delivery/{web,desktop,mobile}/（desktop 等 khyos-desktop 车道在飞收口后动） | 中 |
+| R5 | **packaging/patches** | **−2** | packaging/ → core/works/ship/（80 处机器引用重指）；patches/ → core/works/patches/（package.json patchedDependencies 路径同批，pnpm install 前后等价） | 中（pnpm 契约） |
+| R6 | **evidence** | **−1** | evidence/ → core/works/record/evidence/（软著链 80 处引用重指 + COPYRIGHT-MATERIALS.json 路径批改） | 中（软著链复跑） |
 | R7 | **W7 工作区根下沉** | **−1**（node_modules） | 298 脚本 + hooks + CI 全链 `pnpm -C runtime`；独占冻结窗 | 高 |
 | R8 | **工具位退役** | **−1~-3** | .opencode（复审提前）/ .zcode / .cursor —— 每项都是你的产品决策 | 决策 |
 
@@ -7039,7 +7039,7 @@ node_modules/   W7 未做故留根
 |---|---|---|---|---|
 | `.khy/` | **53 项活数据**（`settings.json`/`api_keys.json`/`sessions.db`/`credentials/`/`memory/`/`skills/`…） | A 访问器改指 | 指针重定位 → `works/data/khy` | 仍活（W9′ 未执行）；便携设计**刻意放根内**（§12.54），迁走=改便携定位，须产品决定 |
 | `.khyos/` | 4 项残留（`__scope_probe/` `backup/` `diag/` `tmp/`） | A 访问器改指 | `getBaseHome()` → `works/data/khyos` | 已近空壳 |
-| `.ai/` | 1 项残留（`__scope_probe/`） | C 跟踪件 | `git mv` → `works/record/ai/` | 种子文档已随 `khy metadata` 迁走，仅剩探针；**指针漂移**：`metadataPointers.js` 的 `_pointerBody` 仍写 `.ai/GUARDS.md`，须订正 |
+| `.ai/` | 1 项残留（`__scope_probe/`） | C 跟踪件 | `git mv` → `core/works/record/ai/` | 种子文档已随 `khy metadata` 迁走，仅剩探针；**指针漂移**：`metadataPointers.js` 的 `_pointerBody` 仍写 `.ai/GUARDS.md`，须订正 |
 | `.workbuddy/` `.workbuddy-ai/` | 各 1 项（`memory/`） | B 工具自愈 | 应用改向（待查） | 隔离后自愈复生（§12.54 实证）；**非施工可解** |
 | `.codeartsdoer/` | `.codebase/`（`file-index.db` 索引）+`rule/`+`mcp/`+`AGENTS.md`+`mem-exp-config.json` | **B 工具根绑定（新位）** | 不可移 | **§22.3 / §22.4 与 `00_INDEX` 均未登记；本节新增** |
 | `.cursor/` `.clinerules` | `rules/khy-maintainability.mdc` / 指针块 | B 工具根绑定 | 不可移 | 用户圈留（§17.2） |
@@ -7063,7 +7063,7 @@ node_modules/   W7 未做故留根
 
 1. **无新裁决**：点目录收敛按 §22.3 执行，闸门维持 10-27；可出根的仅自家位（`.khy` `.khyos` `.ai` `.workbuddy*`），工具位（`.cursor` `.clinerules` `.opencode` `.zcode` `.codeartsdoer`）只能**退役**不能搬，`.github` 为永久契约。
 2. `.codeartsdoer/` 按用户 2026-10-04 裁定登记为待复审，不处理。
-3. **待办登记（防丢）**：① `docs/00_INDEX_仓库根.md` 补 `.codeartsdoer/`（索引当前未含它，根条目覆盖不全）；② `metadataPointers.js` 订正 `.ai/GUARDS.md` 指针漂移（种子文档已在 `works/record/ai/`）。两项均为独立小改，不在本节施工。
+3. **待办登记（防丢）**：① `docs/00_INDEX_仓库根.md` 补 `.codeartsdoer/`（索引当前未含它，根条目覆盖不全）；② `metadataPointers.js` 订正 `.ai/GUARDS.md` 指针漂移（种子文档已在 `core/works/record/ai/`）。两项均为独立小改，不在本节施工。
 4. **回滚**：删除本节即回到 2026-10-02 态——本节无文件移动、无副作用。
 
 #### 22.5.5 第 3 项两条待办的销账（2026-10-10）
@@ -7073,14 +7073,14 @@ node_modules/   W7 未做故留根
 | 原待办 | 实际状态 | 证据 |
 |---|---|---|
 | ① `docs/00_INDEX_仓库根.md` 补 `.codeartsdoer/` | ✅ 已完成 | 该文件第 51 行已有 `.codeartsdoer/` 条目（`工具私有（目录内 .gitignore 全忽略）；2026-10-04 补登，与 .opencode/ .zcode/ 同列待复审`） |
-| ② `metadataPointers.js` 订正 `.ai/GUARDS.md` 指针漂移 | ✅ **生成器本身早就是对的**，漂移在消费侧 | `metadataPointers.js` 的 `_pointerBody()`（L61-78）一直正确输出 `works/record/ai/`；陈旧的是**已生成落盘的那 8 份文件**——它们在种子文档迁移之前生成，之后再没重跑过 `khy metadata link`。2026-10-10 已按生成器输出逐份重生成（见下） |
+| ② `metadataPointers.js` 订正 `.ai/GUARDS.md` 指针漂移 | ✅ **生成器本身早就是对的**，漂移在消费侧 | `metadataPointers.js` 的 `_pointerBody()`（L61-78）一直正确输出 `core/works/record/ai/`；陈旧的是**已生成落盘的那 8 份文件**——它们在种子文档迁移之前生成，之后再没重跑过 `khy metadata link`。2026-10-10 已按生成器输出逐份重生成（见下） |
 
-**同日顺带修掉的同类死指针**（都是 `.ai/` → `works/record/ai/`，全仓再无残留）：
-- `scripts/docs/gen-evolution-prompts.js:118` —— 提示词原文写「先读 `.ai/MAP.md`」
-- `scripts/ruleguard/backfill-fields.js:206` —— MEMORY-002 的理由写「靠 `.ai/CONTEXT` 兜底」
+**同日顺带修掉的同类死指针**（都是 `.ai/` → `core/works/record/ai/`，全仓再无残留）：
+- `core/scripts/docs/gen-evolution-prompts.js:118` —— 提示词原文写「先读 `.ai/MAP.md`」
+- `core/scripts/ruleguard/backfill-fields.js:206` —— MEMORY-002 的理由写「靠 `.ai/CONTEXT` 兜底」
 - 8 份由 `khy metadata link` 生成、指针块停在旧路径的文件：
-  `runtime/node/backend/{CLAUDE.md,AGENTS.md,.github/copilot-instructions.md,.cursor/rules/khy-maintainability.mdc}`
-  与 `works/record/{CLAUDE.md,AGENTS.md,.github/copilot-instructions.md,.cursor/rules/khy-maintainability.mdc}`。
+  `core/runtime/node/backend/{CLAUDE.md,AGENTS.md,.github/copilot-instructions.md,.cursor/rules/khy-maintainability.mdc}`
+  与 `core/works/record/{CLAUDE.md,AGENTS.md,.github/copilot-instructions.md,.cursor/rules/khy-maintainability.mdc}`。
   做法是直接调 `metadataPointers._pointerBody()` 重写 START..END 块，不手抄 —— 保证与生成器逐字节一致，下次重跑不会再产生 diff。
 
 > 登记这条的原因：`[DESIGN-LAY-008]` 的待办是跨 Block 的，完成不销账就会一直在表上。
@@ -7089,7 +7089,7 @@ node_modules/   W7 未做故留根
 ## 关联
 
 - 本篇 §17 = 圈留 Cline/Cursor 后重绘的终态树与可达阶梯；§15/§16 的「终局 7」已被 §17.4 作废。§18 = 方案 Q（两口径达标），待点头。**§21 = 四条裁决与统一排期（方案唯一真源，2026-10-02 已裁）。**
-- 本篇 §18 的三条判据设计若获批，落点为 scripts/ci/check-repo-layout.js（扩展既有封闭集）与 scripts/ci/check-rules-registry.js（新增 registry-path-dangling），不新起脚本。
+- 本篇 §18 的三条判据设计若获批，落点为 core/scripts/ci/check-repo-layout.js（扩展既有封闭集）与 core/scripts/ci/check-rules-registry.js（新增 registry-path-dangling），不新起脚本。
 - 设计真源：`[DESIGN-LAY-005]`（层）、`[DESIGN-LAY-006]`（可发现性）、`[DESIGN-LAY-007]`（三态 × 五轴，**本篇的上位**）、`[DESIGN-LAY-003]`（回收通道）、`[DESIGN-LAY-004]`（产物单一根）
 - 代码级迁移路线与判据：`[RESEARCH-018] 5-3-1架构符合性调研与迁移设计`（§12 台账的对象）；五域边界与依赖方向真源：`docs/10_规范/registry/DOMAIN-DEPS.json`
 - 入口矩阵：`[DESIGN-ARCH-117]`；落地阶段约束：`[DESIGN-PROCESS-002]`（S1–S4，规则 8）

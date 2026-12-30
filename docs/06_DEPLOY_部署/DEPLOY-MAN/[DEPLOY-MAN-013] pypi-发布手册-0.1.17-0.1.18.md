@@ -32,7 +32,7 @@
 1. 更新了 `setup.py` 中的 wheel 平台标签映射：
    - `linux_x86_64` -> `manylinux2014_x86_64`
    - `linux_aarch64` / `linux_arm64` -> `manylinux2014_aarch64`
-2. `MANIFEST.in` 已包含 `scripts/release`，以保证源码分发构建的一致性。
+2. `MANIFEST.in` 已包含 `core/scripts/release`，以保证源码分发构建的一致性。
 3. 发布脚本现在同时支持 Windows 上的 `py` 和 `python` 启动器。
 
 ## 3. 0.1.17 当前构件状态

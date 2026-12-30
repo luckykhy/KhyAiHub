@@ -1,10 +1,35 @@
 {
-  "total": 170,
+  "total": 209,
   "items": [
     {
       "from": ".github/CONTRIBUTING.html",
       "type": "a",
-      "href": "dependabot.yml"
+      "href": "../scripts/ci/frontend-size-baseline.json"
+    },
+    {
+      "from": ".github/CONTRIBUTING.html",
+      "type": "a",
+      "href": "../runtime/node/backend/src/observability/otel.js"
+    },
+    {
+      "from": ".github/CONTRIBUTING.html",
+      "type": "a",
+      "href": "../runtime/node/backend/src/services/domain/desktop/browser/engine.js"
+    },
+    {
+      "from": ".github/CONTRIBUTING.html",
+      "type": "a",
+      "href": "../scripts/ci/dependency-size-baseline.json"
+    },
+    {
+      "from": ".github/CONTRIBUTING.html",
+      "type": "a",
+      "href": "../works/ship/build/esbuild-modules.js"
+    },
+    {
+      "from": ".github/CONTRIBUTING.html",
+      "type": "a",
+      "href": "../scripts/maintenance/clean.js"
     },
     {
       "from": ".github/SECURITY.html",
@@ -17,224 +42,439 @@
       "href": "CHANGELOG.html"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/AMOO-INTEGRATION.html",
+      "type": "a",
+      "href": "../../../../docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-237]%20Amoo%20MITM%20单%20APK%20双后端与%20Apex%20内迁.html"
+    },
+    {
+      "from": "apk/khy-os-client-app/AMOO-INTEGRATION.html",
+      "type": "a",
+      "href": "../../../../docs/04_IMPL_实现/其它实现/[IMPL-DOC-004]%20Amoo%20MITM%20单%20APK%20实施记录.html"
+    },
+    {
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L367-L388"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L254-L274"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L280-L295"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L176-L194"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L196-L200"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L202-L210"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L212-L217"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L301-L361"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat.cpp#L1280-L1310"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser-helpers.h#L68"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "common/chat-auto-parser.h#L28-L37"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/autoparser.html",
       "type": "a",
       "href": "tests/test-chat.cpp#L947-L1043"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/backend/OPENCL.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/backend/OPENCL.html",
       "type": "a",
-      "href": "../../../../../../../../docs/backend/SYCL.html"
+      "href": "../../../../../../docs/backend/SYCL.html"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/backend/SYCL.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/backend/snapdragon/developer.html",
       "type": "a",
-      "href": "../../../../../../../../docs/backend/OPENCL.html"
+      "href": "../../../core/scripts/snapdragon/ggml-hexagon-align-macros.py"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/backend/snapdragon/developer.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/backend/snapdragon/developer.html",
       "type": "a",
-      "href": "../../../ggml/src/ggml-hexagon/htp/act-ops.c"
+      "href": "../../../core/scripts/snapdragon/ggml-hexagon-inspect.py"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/backend/snapdragon/developer.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../ggml/src/ggml-hexagon/htp/act-ops.c"
+      "href": "../../../../../../tools/cli"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../tools/cli"
+      "href": "../../../../../../tools/completion"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../tools/completion"
+      "href": "../../../../../../tools/imatrix"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../tools/imatrix"
+      "href": "../../../../../../tools/quantize"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../tools/quantize"
+      "href": "../../../../../../tools/server"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../tools/server"
+      "href": "../../../../../../convert_hf_to_gguf.py"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../convert_hf_to_gguf.py"
+      "href": "../../../../../../examples/convert_legacy_llama.py"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../examples/convert_legacy_llama.py"
+      "href": "../../../../../../conversion"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../conversion"
+      "href": "../../../../../../gguf-py/gguf/constants.py"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../gguf-py/gguf/constants.py"
+      "href": "../../../../../../gguf-py/gguf/tensor_mapping.py"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
-      "href": "../../../../../../../../gguf-py/gguf/tensor_mapping.py"
+      "href": "../../../../../../examples/eval-callback"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
-      "type": "a",
-      "href": "../../../../../../../../examples/eval-callback"
-    },
-    {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/HOWTO-add-model.html",
       "type": "a",
       "href": "tools/mtmd/debug/mtmd-debug.cpp"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/parsing.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/parsing.html",
       "type": "a",
-      "href": "../../../../../../../../tests/test-chat-peg-parser.cpp"
+      "href": "../../../../../../tests/test-chat-peg-parser.cpp"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/parsing.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/parsing.html",
       "type": "a",
-      "href": "../../../../../../../../common/chat-peg-parser.h"
+      "href": "../../../../../../common/chat-peg-parser.h"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/development/token_generation_performance_tips.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/development/token_generation_performance_tips.html",
       "type": "a",
-      "href": "../../../../../../../../docs/build.html#cuda"
+      "href": "../../../../../../docs/build.html#cuda"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/docs/release.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/function-calling.html",
+      "type": "a",
+      "href": "../core/scripts/get_chat_template.py"
+    },
+    {
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/release.html",
       "type": "a",
       "href": ".github/workflows/make-release.yml"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/grammars/README.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/docs/tts-norm-patterns.html",
+      "type": "a",
+      "href": "../core/scripts/chat_tts_norm.py"
+    },
+    {
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/grammars/README.html",
       "type": "a",
       "href": "../examples/gbnf-validator/gbnf-validator.cpp"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/tools/server/README-dev.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/tools/server/README-dev.html",
       "type": "a",
-      "href": "../ui/docs"
+      "href": "../../ui/apps/chat/docs"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
       "type": "a",
       "href": "../embedding"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
       "type": "a",
       "href": "chat.mjs"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
       "type": "a",
       "href": "chat.sh"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
+      "from": "apk/khy-os-client-app/third_party/llama.cpp/tools/server/README.html",
       "type": "a",
       "href": "../ui/src/lib/constants/settings-keys.ts"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/quickjs/docs/docs/building.html",
+      "from": "apk/khy-os-client-app/third_party/quickjs/docs/docs/building.html",
       "type": "a",
       "href": "cli"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/quickjs/docs/docs/installation.html",
+      "from": "apk/khy-os-client-app/third_party/quickjs/docs/docs/installation.html",
       "type": "a",
       "href": "building"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/quickjs/docs/docs/intro.html",
+      "from": "apk/khy-os-client-app/third_party/quickjs/docs/docs/intro.html",
       "type": "a",
       "href": "diff"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/quickjs/docs/docs/intro.html",
+      "from": "apk/khy-os-client-app/third_party/quickjs/docs/docs/intro.html",
       "type": "a",
       "href": "building"
     },
     {
-      "from": "delivery/channel/mobile/khy-os-client-app/third_party/quickjs/docs/docs/intro.html",
+      "from": "apk/khy-os-client-app/third_party/quickjs/docs/docs/intro.html",
       "type": "a",
       "href": "installation"
+    },
+    {
+      "from": "core/delivery/channel/khyquant/frontend/README.html",
+      "type": "a",
+      "href": "../../../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-FE/[DESIGN-FE-001]%20%E5%89%8D%E7%AB%AF%E9%A1%B5%E9%9D%A2%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/delivery/channel/khyquant/frontend/README.html",
+      "type": "a",
+      "href": "../../../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-FE/[DESIGN-FE-002]%20%E5%89%8D%E7%AB%AF%E7%BB%84%E4%BB%B6%E5%BA%93%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/delivery/channel/khyquant/frontend/README.html",
+      "type": "a",
+      "href": "../../../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-FE/[DESIGN-FE-003]%20%E5%89%8D%E7%AB%AF%E5%BF%AB%E9%80%9F%E5%8F%82%E8%80%83%E5%8D%A1.html"
+    },
+    {
+      "from": "core/entries/README.html",
+      "type": "a",
+      "href": "../docs/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-117]%20khy-%E5%A4%9A%E7%AB%AF%E5%85%A5%E5%8F%A3%E7%9F%A9%E9%98%B5.html"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "a",
+      "href": "../../releases"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/breach.jpg"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/archer.jpg"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/release.jpg"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/whales.jpg"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/maw.jpg"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/wave.jpg"
+    },
+    {
+      "from": "core/entries/research/leviathan-readme.html",
+      "type": "img",
+      "href": "docs/pierce.jpg"
+    },
+    {
+      "from": "core/runtime/node/backend/README.html",
+      "type": "a",
+      "href": "../../../docs/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-106]%20%E9%A1%B9%E7%9B%AE%E8%A7%84%E8%8C%83%E5%8C%96%E6%80%BB%E7%BA%B2.html"
+    },
+    {
+      "from": "core/runtime/node/backend/README.html",
+      "type": "a",
+      "href": "../../../docs/07_OPS_%E8%BF%90%E7%BB%B4/OPS-MAN/[OPS-MAN-173]%20MCP%E5%B7%A5%E5%85%B7%E6%8E%A5%E5%85%A5%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.html"
+    },
+    {
+      "from": "core/runtime/node/backend/README.html",
+      "type": "a",
+      "href": "../../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-MEM/[DESIGN-MEM-001]%20%E8%AE%B0%E5%BF%86%E7%B3%BB%E7%BB%9F%E6%A0%87%E5%87%86%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/runtime/node/backend/src/data/cliAnythingRegistry/skills/cli-anything-unimol-tools/SKILL.html",
+      "type": "a",
+      "href": "../UNIMOL_TOOLS.html"
+    },
+    {
+      "from": "core/runtime/node/backend/src/data/cliAnythingRegistry/skills/cli-anything-unimol-tools/SKILL.html",
+      "type": "a",
+      "href": "../docs/guides/02-QUICK-START.html"
+    },
+    {
+      "from": "core/runtime/node/backend/src/data/cliAnythingRegistry/skills/cli-anything-unimol-tools/SKILL.html",
+      "type": "a",
+      "href": "../docs/README.html"
+    },
+    {
+      "from": "core/runtime/node/backend/src/skills/built-in/idea-refine/prompt.html",
+      "type": "a",
+      "href": "../../../../../../../docs/02_CONCEPTS_%E6%A6%82%E5%BF%B5%E5%85%A5%E9%97%A8/CONCEPT/[CONCEPT-32]%20%E4%BB%80%E4%B9%88%E6%98%AFMVP-%E6%9C%80%E5%B0%8F%E5%8F%AF%E8%A1%8C%E4%BA%A7%E5%93%81.html"
+    },
+    {
+      "from": "core/scripts/frontend/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-FE/[DESIGN-FE-001]%20%E5%89%8D%E7%AB%AF%E9%A1%B5%E9%9D%A2%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/scripts/frontend/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-FE/[DESIGN-FE-002]%20%E5%89%8D%E7%AB%AF%E7%BB%84%E4%BB%B6%E5%BA%93%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/scripts/frontend/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-FE/[DESIGN-FE-003]%20%E5%89%8D%E7%AB%AF%E5%BF%AB%E9%80%9F%E5%8F%82%E8%80%83%E5%8D%A1.html"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-MEM/[DESIGN-MEM-001]%20%E8%AE%B0%E5%BF%86%E7%B3%BB%E7%BB%9F%E6%A0%87%E5%87%86%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/registry/MEMORY-RECORD-SCHEMA.json"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../core/works/design/memory-scheme/%E8%AE%B0%E5%BF%86%E6%96%B9%E6%A1%88-%E4%B8%80%E8%A1%A8%E4%B8%80%E5%85%A5%E5%8F%A3-2026-11-26.html"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/DESIGN-MEM/[DESIGN-MEM-006]%20%E8%AE%B0%E5%BF%86%E4%B8%8E%E7%BB%B4%E6%8A%A4%E5%85%83%E6%95%B0%E6%8D%AE%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E8%A7%84%E8%8C%83.html"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../core/runtime/node/backend/src/services/domain/memory/memoryEngine/distiller.js"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../core/runtime/node/backend/src/services/memoryTier.js"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../core/runtime/node/backend/src/memdir/memdir.js"
+    },
+    {
+      "from": "core/scripts/memory/README.html",
+      "type": "a",
+      "href": "../../core/runtime/node/backend/src/utils/dataHome.js"
+    },
+    {
+      "from": "core/scripts/quarantine/README.html",
+      "type": "a",
+      "href": "../../docs/11_%E6%8A%A5%E5%91%8A/RESEARCH/[RESEARCH-018]%205-3-1%E6%9E%B6%E6%9E%84%E7%AC%A6%E5%90%88%E6%80%A7%E8%B0%83%E7%A0%94%E4%B8%8E%E8%BF%81%E7%A7%BB%E8%AE%BE%E8%AE%A1-2026-09-28.html"
+    },
+    {
+      "from": "core/scripts/quarantine/README.html",
+      "type": "a",
+      "href": "../../docs/10_%E8%A7%84%E8%8C%83/registry/DOMAIN-DEPS.json"
+    },
+    {
+      "from": "core/works/evidence/amoo-keepalive-20261202/README.html",
+      "type": "a",
+      "href": "../../../docs/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-240]%20Khyaihub%20APK%20Amoo%20%E8%BF%9E%E6%8E%A5%E4%BF%9D%E6%B4%BB%E4%B8%8E%E5%AE%89%E5%85%A8%E6%81%A2%E5%A4%8D.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-keepalive-20261202/README.html",
+      "type": "a",
+      "href": "../../../docs/04_IMPL_%E5%AE%9E%E7%8E%B0/%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0/[IMPL-DOC-004]%20Amoo%20MITM%20%E5%8D%95%20APK%20%E5%AE%9E%E6%96%BD%E8%AE%B0%E5%BD%95.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-native-execution-20261203/README.html",
+      "type": "a",
+      "href": "../../../docs/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-244]%20Amoo%20%E5%8E%9F%E7%94%9F%E6%89%A7%E8%A1%8C%E5%A7%94%E6%89%98%E4%B8%8E%E4%BB%BB%E5%8A%A1%E5%AE%8C%E6%88%90%E8%A3%81%E5%86%B3.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-native-execution-20261203/README.html",
+      "type": "a",
+      "href": "../../../docs/04_IMPL_%E5%AE%9E%E7%8E%B0/%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0/[IMPL-DOC-009]%20Amoo%20%E5%8E%9F%E7%94%9F%E6%89%A7%E8%A1%8C%E5%A7%94%E6%89%98%E4%B8%8E%E4%BB%BB%E5%8A%A1%E5%AE%8C%E6%88%90%E8%A3%81%E5%86%B3%E5%AE%9E%E6%96%BD%E8%AE%B0%E5%BD%95.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-single-apk-20261202/README.html",
+      "type": "a",
+      "href": "../../../docs/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-237]%20Amoo%20MITM%20%E5%8D%95%20APK%20%E5%8F%8C%E5%90%8E%E7%AB%AF%E4%B8%8E%20Apex%20%E5%86%85%E8%BF%81.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-single-apk-20261202/README.html",
+      "type": "a",
+      "href": "../../../docs/04_IMPL_%E5%AE%9E%E7%8E%B0/%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0/[IMPL-DOC-004]%20Amoo%20MITM%20%E5%8D%95%20APK%20%E5%AE%9E%E6%96%BD%E8%AE%B0%E5%BD%95.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-unified-entry-20261203/README.html",
+      "type": "a",
+      "href": "../../../docs/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-241]%20%E7%BB%9F%E4%B8%80%20Amoo%20%E6%8F%90%E4%BE%9B%E5%95%86%E5%85%A5%E5%8F%A3%E4%B8%8E%E5%8E%9F%E7%94%9F%E8%87%AA%E5%8A%A8%E5%8C%96%E8%BE%B9%E7%95%8C.html"
+    },
+    {
+      "from": "core/works/evidence/amoo-unified-entry-20261203/README.html",
+      "type": "a",
+      "href": "../../../docs/04_IMPL_%E5%AE%9E%E7%8E%B0/%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0/[IMPL-DOC-008]%20Amoo%20%E7%BB%9F%E4%B8%80%E6%8F%90%E4%BE%9B%E5%95%86%E5%85%A5%E5%8F%A3%E5%AE%9E%E6%96%BD%E8%AE%B0%E5%BD%95.html"
     },
     {
       "from": "docs/html/01_INIT_立项/INIT-PRD/[INIT-PRD-001] Khy-OS-定位与已实现能力-2026-06-12.html",
@@ -259,382 +499,382 @@
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/app_driver_registry.dart#L49"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/app_driver_registry.dart#L49"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L506"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L506"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L63"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L63"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L73"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L73"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L198"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L198"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/ui/widgets/local_model_section.dart#L133"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/ui/widgets/local_model_section.dart#L133"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L133"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L133"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L117"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L117"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L130"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L130"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellSidecar.java#L160"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellSidecar.java#L160"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeToken.java#L24"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeToken.java#L24"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeService.java#L425"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeService.java#L425"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/services/conversation_db.dart#L19"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/services/conversation_db.dart#L19"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ScreenCaptureService.kt#L192"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ScreenCaptureService.kt#L192"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/VfsBridge.kt#L1565"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/VfsBridge.kt#L1565"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/services/local_model_store.dart#L289"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/services/local_model_store.dart#L289"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/engine/LocalVisionServer.kt#L149"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/engine/LocalVisionServer.kt#L149"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/build.gradle#L136"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/build.gradle#L136"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/services/update_check_service.dart#L340"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/services/update_check_service.dart#L340"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BootReceiver.java#L49"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BootReceiver.java#L49"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/build.gradle#L64"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/build.gradle#L64"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L150"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L150"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L7"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/test/tool_engine_test.dart#L7"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/test/drivers/tool_host_client_test.dart#L13"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/test/drivers/tool_host_client_test.dart#L13"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/test/wechat_approval_bridge_test.dart#L7"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/test/wechat_approval_bridge_test.dart#L7"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L150"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L150"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L810"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L810"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L154"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L154"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_approval_bridge.dart#L223"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_approval_bridge.dart#L223"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/LoopModes.java#L42"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/LoopModes.java#L42"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ShellCommandPolicy.kt#L21"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ShellCommandPolicy.kt#L21"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L71"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L71"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/tools/vision_tools.dart#L96"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/tools/vision_tools.dart#L96"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/config/permission_mode.dart#L32"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/config/permission_mode.dart#L32"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/driver_event.dart"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/driver_event.dart"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L30"
+      "href": "../../../../core/delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L30"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/ui/screens/agent_screen_new.dart#L38"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/ui/screens/agent_screen_new.dart#L38"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/ui/screens/longcat_chat_screen.dart#L58"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/ui/screens/longcat_chat_screen.dart#L58"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_approval_bridge.dart#L208"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_approval_bridge.dart#L208"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/authz/dialog_approval_channel.dart#L14"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/authz/dialog_approval_channel.dart#L14"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/build/app/outputs/flutter-apk/app-release.apk"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/build/app/outputs/flutter-apk/app-release.apk"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/agent/tool_verdict.dart#L5"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/agent/tool_verdict.dart#L5"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/test/authz_residual_gate_test.dart"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/test/authz_residual_gate_test.dart"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L837"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L837"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/ui/screens/agent_screen_new.dart#L437"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/ui/screens/agent_screen_new.dart#L437"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/ui/screens/longcat_chat_screen.dart#L359"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/ui/screens/longcat_chat_screen.dart#L359"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L337"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L337"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/ui/screens/tools_hub_screen.dart#L43"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/ui/screens/tools_hub_screen.dart#L43"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L207"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L207"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L55"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/tools/tool_engine.dart#L55"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/tools/vision_tools.dart#L104"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/tools/vision_tools.dart#L104"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/config/permission_mode.dart#L32"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/config/permission_mode.dart#L32"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/LoopModes.java#L42"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/LoopModes.java#L42"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/test/permission_mode_test.dart#L29"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/test/permission_mode_test.dart#L29"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/Tools.java#L1748"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/Tools.java#L1748"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/MainActivity.kt#L2158"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/MainActivity.kt#L2158"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/VfsBridge.kt#L190"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/VfsBridge.kt#L190"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/MainActivity.kt#L418"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/MainActivity.kt#L418"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/lib/core/vfs/ai_safety.dart#L81"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/lib/core/vfs/ai_safety.dart#L81"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
-      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/KhyAppFunctions.java"
+      "href": "../../../03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/file:/D:/Portable/khy-os/core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/KhyAppFunctions.java"
     },
     {
       "from": "docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-026] 生态架构重塑日志-2026-06-12.html",
@@ -777,6 +1017,11 @@
       "href": "../../../07_OPS_%E8%BF%90%E7%BB%B4/runbooks/drill-schedule.html"
     },
     {
+      "from": "docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-013] 项目级规划与决策机制（PLANNING）.html",
+      "type": "a",
+      "href": "../../../08_MGMT_%E9%A1%B9%E7%9B%AE%E7%AE%A1%E7%90%86/03_DESIGN_%E8%AE%BE%E8%AE%A1/ADR/ADR-0006-%E6%89%8B%E6%9C%BA%E7%AB%AF%E9%A1%B9%E7%9B%AE%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E5%8F%8C%E7%AB%AF%E8%BF%9E%E6%8E%A5%E5%A5%91%E7%BA%A6.html"
+    },
+    {
       "from": "docs/html/10_规范/DESIGN-DOC/[DESIGN-DOC-007] 开发版文档地图与层间关系.html",
       "type": "a",
       "href": "../../../10_%E8%A7%84%E8%8C%83/00_INDEX_%E6%96%87%E6%A1%A3%E7%B4%A2%E5%BC%95.html"
@@ -792,64 +1037,14 @@
       "href": "../../../10_%E8%A7%84%E8%8C%83/00_INDEX_%E4%BB%93%E5%BA%93%E6%A0%B9.html"
     },
     {
+      "from": "docs/html/10_规范/DESIGN-LAY/[DESIGN-LAY-005] 仓库层级板块规范.html",
+      "type": "a",
+      "href": "../../../../works/README.html"
+    },
+    {
       "from": "docs/html/10_规范/其它规范/FILE-FORMAT-PROTOCOL.html",
       "type": "a",
       "href": "../../../10_%E8%A7%84%E8%8C%83/%E5%85%B6%E5%AE%83%E8%A7%84%E8%8C%83/COMMUNICATION-PROTOCOL.html"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "a",
-      "href": "../../releases"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/breach.jpg"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/archer.jpg"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/release.jpg"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/whales.jpg"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/maw.jpg"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/wave.jpg"
-    },
-    {
-      "from": "entries/research/leviathan-readme.html",
-      "type": "img",
-      "href": "docs/pierce.jpg"
-    },
-    {
-      "from": "runtime/node/backend/src/data/cliAnythingRegistry/skills/cli-anything-unimol-tools/SKILL.html",
-      "type": "a",
-      "href": "../UNIMOL_TOOLS.html"
-    },
-    {
-      "from": "runtime/node/backend/src/data/cliAnythingRegistry/skills/cli-anything-unimol-tools/SKILL.html",
-      "type": "a",
-      "href": "../docs/guides/02-QUICK-START.html"
-    },
-    {
-      "from": "runtime/node/backend/src/data/cliAnythingRegistry/skills/cli-anything-unimol-tools/SKILL.html",
-      "type": "a",
-      "href": "../docs/README.html"
     }
   ]
 }

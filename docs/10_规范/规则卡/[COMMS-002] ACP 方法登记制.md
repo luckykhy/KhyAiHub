@@ -12,10 +12,10 @@ benefit: "调用方不必翻 transport 源码找方法签名；schema 变更有�
 exception: 无
 version: "1.0.0 (2026-09-15)"
 status: active
-ssot: "docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md / scripts/ci/validate-json-schemas.js"
+ssot: "docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md / core/scripts/ci/validate-json-schemas.js"
 formerly: GOV-ACP-002
 owner: protocol-team
-enforcement: "scripts/ci/validate-json-schemas.js"
+enforcement: "core/scripts/ci/validate-json-schemas.js"
 ---
 
 # [COMMS-002] ACP 方法登记制
@@ -25,8 +25,8 @@ enforcement: "scripts/ci/validate-json-schemas.js"
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md / scripts/ci/validate-json-schemas.js。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.md / core/scripts/ci/validate-json-schemas.js。
 
 ## 约束
 

@@ -47,7 +47,7 @@
 
 ### 1.1 上游设计（结论级描述，不搬代码）
 
-该提交修的是启动卡顿：技能指纹原实现遍历技能目录的**每一个文件**再逐个读字节，跳过规则只有 `__pycache__` 与 `.pyc`。上游内置的一个公众号发布类技能会携带 `scripts/node_modules`（6326 个文件），而该技能目录本体只有 29 个文件——装完依赖约 200 倍膨胀。上游自测：冷盘首次扫描 25.6 秒，读取文件数 6355 → 29，单目录提速 204 倍、整轮 11.5 倍（注：上游无对应基准脚本，此数据无法用提交代码复现，按推算值对待）。
+该提交修的是启动卡顿：技能指纹原实现遍历技能目录的**每一个文件**再逐个读字节，跳过规则只有 `__pycache__` 与 `.pyc`。上游内置的一个公众号发布类技能会携带 `core/scripts/node_modules`（6326 个文件），而该技能目录本体只有 29 个文件——装完依赖约 200 倍膨胀。上游自测：冷盘首次扫描 25.6 秒，读取文件数 6355 → 29，单目录提速 204 倍、整轮 11.5 倍（注：上游无对应基准脚本，此数据无法用提交代码复现，按推算值对待）。
 
 三层机制：
 
@@ -61,7 +61,7 @@
 
 `services/backend/src/services/skillVersionSync.js` 已具备完整语义：`INDEX_VERSION=1`、内容指纹（逐文件 sha256 + 相对路径排序再 sha256）、首次同步释放副本、khy 版本变更时未改动的自动**原子替换**（staging → `fs.renameSync`）、用户改动保留并标 `user_modified`、用户删除 tombstone 永不复活、索引 schema 不兼容时跳过且不改动任何文件、6 个写工具外的 43 个内置技能目录随版分发。
 
-**但 `_collectRelativeFiles`（`:55`）递归进入每一个子目录，没有任何剪枝集合；`computeDirFingerprint`（`:42`）每次全量读所有文件字节，没有签名缓存，没有口径版本迁移。** 这正是上游 3 天前刚修掉的同一缺陷。khy 的内置技能目录是随 pip wheel / npm 包分发的，一旦某个技能携带 `scripts/node_modules`（上游已有实例），冷启动会重复踩 200 倍膨胀。
+**但 `_collectRelativeFiles`（`:55`）递归进入每一个子目录，没有任何剪枝集合；`computeDirFingerprint`（`:42`）每次全量读所有文件字节，没有签名缓存，没有口径版本迁移。** 这正是上游 3 天前刚修掉的同一缺陷。khy 的内置技能目录是随 pip wheel / npm 包分发的，一旦某个技能携带 `core/scripts/node_modules`（上游已有实例），冷启动会重复踩 200 倍膨胀。
 
 ### 【借鉴提案 P-01】技能指纹剪枝 + 两级失效缓存 + 口径版本迁移
 
@@ -86,7 +86,7 @@
       无并行实现；③ 模式注册表无「指纹缓存」条目，本仓既有实现即「内容哈希」，
       不新增模式名；④ 层级：L2（services），与第二轮 D 项一致
 7. 验收方式：
-   - 新建带 `scripts/node_modules/pkg/index.js` 与 `dist/bundle.js` 的技能目录，
+   - 新建带 `core/scripts/node_modules/pkg/index.js` 与 `dist/bundle.js` 的技能目录，
      改 node_modules 内文件 / 在 node_modules 新增文件 / 删 dist 内文件，
      断言指纹**不变**；改 `manifest.json` 或 `prompt.md` 断言指纹**必须变**
      （双向断言，防剪枝过度误伤）
@@ -200,7 +200,7 @@
       `Chain of Responsibility`(15)/`Strategy`(144) 既有；④ 层级 L2
 7. 验收方式：自动化来源 + 高风险请求 → 立即得到「自动拒绝」结果且带独立错误码；
    人工来源 + 用户离开 → 请求保持待决且不计入执行超时；用户点取消与点拒绝
-   在结果结构中可区分；`node scripts/ci/check-agent-rules.js --changed` 绿
+   在结果结构中可区分；`node core/scripts/ci/check-agent-rules.js --changed` 绿
 ```
 
 ### 2.3 MCP 硬化 —— 四项低成本低风险改进
@@ -311,11 +311,11 @@
 |---|---|---|---|
 | 1 | 2026-09-14 三个品牌提交（界面文案统一为「星瑶Code」、技能与提示词统一为「星瑶」、官网更名与站点资源） | **B-S2 第 5 条**：品牌素材（名称/logo/站点资源）属品牌资产，搬运即侵权 | 不借。khy-os 的品牌与文案保持自有 |
 | 2 | `assets/CHANGELOG.md`、`README.md`、`LICENSE` 文本 | B-S2 第 5 条 | 不借。许可证仅用于判定借鉴方式（§0.2），不入库 |
-| 3 | 官网一键部署脚本 `scripts/` + 站点部署流程 | **B-S2 第 2 条**：上游的构建/发布/CI 系统 | 不借。khy-os 有独立的 pip+npm 双轨版本同步（6 真源） |
+| 3 | 官网一键部署脚本 `core/scripts/` + 站点部署流程 | **B-S2 第 2 条**：上游的构建/发布/CI 系统 | 不借。khy-os 有独立的 pip+npm 双轨版本同步（6 真源） |
 | 4 | 上游目录布局（`core/`/`待开发/`/`skills/`/`vendor/ripgrep/`） | **B-S2 第 1 条**：上游内部约定；khy-os 分层真源是 [DESIGN-LAY-005] | 不借 |
 | 5 | `~/.ycode/` 数据目录布局与 SQLite 表 schema（harness_owners/harness_turns/harness_steps/harness_events、`permissions.json`、`builtin_skills_index.version`） | **B-S2 第 3 条**：运行时数据目录与状态文件格式，破坏 `~/.khyquant/` 与 `.khy/` 既有消费者 | 只借信息模型，落本仓自己的路径（如 P-07 已改写为 `.khy/agents/`） |
 | 6 | 上游治理/决策文档条款（`AGENTS.md`、`CLAUDE.md`、`待开发/*/01-完整设计规格.md` 的章节措辞、验收清单措辞） | **B-S2 第 4 条 + B-S5**：治理必须内源；连续 12 个中文字以上完全相同即判 ERROR | 只提炼原则，重写成本仓条款。§6 的工程文化经验已全部改写，不含上游连续 12 字以上原文 |
-| 7 | 上游 Python 源码文件本体（`core/harness/`、`core/computer/`、`core/skills.py`、`core/permission_broker.py` 等） | **B-S3 红线**：不得复制进 `services/`、`apps/`、`platform/`、`scripts/`；且本轮已按 B-S4.1 排除 `vendored` | 不搬任何文件 |
+| 7 | 上游 Python 源码文件本体（`core/harness/`、`core/computer/`、`core/skills.py`、`core/permission_broker.py` 等） | **B-S3 红线**：不得复制进 `services/`、`apps/`、`platform/`、`core/scripts/`；且本轮已按 B-S4.1 排除 `vendored` | 不搬任何文件 |
 | 8 | `core/llm.py` 6704 行单文件 + 27 处 `if harness_runtime is not None` 守卫挂接的形态 | B-S2 第 1 条（模块分层） | 这是渐进迁移的**历史产物**，上游自己在规格里承认目标是逐步收缩该文件。本仓不应复制该形态，应直接分层（P-03） |
 | 9 | 上游 LSP-lite 正则跳转定义、Git Worktree 四函数 | 非黑名单，但属**反向不借** | 见 §4：khy-os 已有完整真实 LSP 客户端（`lspClient.js` 780 行，含 definition/references/hover/completion/codeActions/diagnostics）与更重的 worktree 支持（`worktreeManager.js` + `worktreeSessionCwd.js` + `repl/worktreeCommand.js`）。上游的正则版是其严格子集，作为对标基准会误导方向 |
 

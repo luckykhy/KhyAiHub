@@ -67,7 +67,7 @@ v1 因此只做一件事：**把词汇与模板指针收进一张注册表，让
 ## 3 卡片注册表（单一真源）
 
 落点 `docs/10_规范/registry/CARD-REGISTRY.json`；运行时由
-`runtime/node/backend/src/cli/cardRegistry.js` **按 path 读、不 require**
+`terminal/src/cli/cardRegistry.js` **按 path 读、不 require**
 （先例 `services/entrypoints/registry.js:34`：读一个已登记的真源数据文件，不构成跨层 import 源码）。
 
 ### 3.1 语义层落 `src/cli/` 根，不落 `tui/`
@@ -247,11 +247,11 @@ v1 无任何调用方传参（三个既有 `groupTimeline` 调用点都只传 1 
 |---|---|---|
 | `docs/10_规范/registry/CARD-REGISTRY.json` | — | 由 `cardRegistry.test.js` 正测覆盖 |
 | `docs/10_规范/registry/CARD-REGISTRY.prompt.md` | 52 | 生成物，两次生成 sha256 一致 |
-| `runtime/node/backend/src/cli/cardRegistry.js` | 746 | 23 例 |
-| `runtime/node/backend/src/cli/cardMerge.js` | 388 | 19 例 |
-| `runtime/node/backend/src/cli/osc8.js` | 321 | 19 例 |
-| `runtime/node/backend/src/cli/tui/ink-components/CcSkillCard.js` | 571 | 21 例 |
-| `runtime/node/backend/scripts/ci/check-card-registry.js` | 268 | 13 例 |
+| `terminal/src/cli/cardRegistry.js` | 746 | 23 例 |
+| `terminal/src/cli/cardMerge.js` | 388 | 19 例 |
+| `terminal/src/cli/osc8.js` | 321 | 19 例 |
+| `terminal/src/cli/tui/ink-components/CcSkillCard.js` | 571 | 21 例 |
+| `core/scripts/ci/check-card-registry.js` | 268 | 13 例 |
 
 **合计 95 例全绿**；`node --check` 全过；守卫本体 exit 0（0 error / 4 warning）。
 门禁：`check-tui-gates` **227/242** exit 0（未新增 `KHY_*`）；

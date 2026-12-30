@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-053] TUI-输出回显与滚轮修复-验收报告-2026-09-16.md -->
 <title>TUI「输出回显不可见」+「滚轮回溯历史」修复 · 验收报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -149,7 +150,7 @@
 <h3 id="9-4-顺带修正的文件头谎话">9.4 顺带修正的文件头谎话<a class="anchor" href="#9-4-顺带修正的文件头谎话" aria-label="锚点">#</a></h3>
 <p>4 个 QUARANTINE 空壳的文件头原文写「the original tests were <strong>lost</strong>…<strong>No local recovery<br>source was available</strong>」—— 实测是错的（原件在 HEAD 里、断言可读）。已改为<br><code>RECOVERABLE:</code> + 点名 <code>git show HEAD:&lt;具体路径&gt;</code>，见 §八。</p>
 <h3 id="9-5-守门">9.5 守门<a class="anchor" href="#9-5-守门" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>检查</th><th>结果</th></tr></thead><tbody><tr><td><code>node --check</code> × 5</td><td>全过</td></tr><tr><td><code>npx eslint</code> × 5</td><td><strong>0 error / 0 warning</strong>（初版有 5 条 <code>import/order</code> 警告，已把 <code>node:assert</code> 提到 <code>node:test</code> 之前）</td></tr><tr><td><code>scripts/ci/check-agent-rules.js</code></td><td><code>passed: no violations found</code></td></tr><tr><td><code>npm run test:tui</code>（jest）</td><td><strong>29/29 套件、435/435 用例</strong>（未受影响）</td></tr><tr><td>逐帧回归 100×24 / 130×40</td><td><code>h&gt;=rows: []</code>、<code>clear: []</code></td></tr></tbody></table>
+<table><thead><tr><th>检查</th><th>结果</th></tr></thead><tbody><tr><td><code>node --check</code> × 5</td><td>全过</td></tr><tr><td><code>npx eslint</code> × 5</td><td><strong>0 error / 0 warning</strong>（初版有 5 条 <code>import/order</code> 警告，已把 <code>node:assert</code> 提到 <code>node:test</code> 之前）</td></tr><tr><td><code>core/scripts/ci/check-agent-rules.js</code></td><td><code>passed: no violations found</code></td></tr><tr><td><code>npm run test:tui</code>（jest）</td><td><strong>29/29 套件、435/435 用例</strong>（未受影响）</td></tr><tr><td>逐帧回归 100×24 / 130×40</td><td><code>h&gt;=rows: []</code>、<code>clear: []</code></td></tr></tbody></table>
 <h3 id="9-6-debt-md-同步">9.6 DEBT.md 同步<a class="anchor" href="#9-6-debt-md-同步" aria-label="锚点">#</a></h3>
 <ul><li>隔离表从 54 条降到 <strong>48 条</strong>（移除 5 个已恢复 + 此前已恢复的 <code>toolEntryRows</code>）；</li><li>新增「2026-09-16 第三批（5 个，全部走通）」恢复记录，含逐文件覆盖清单与方法说明。</li></ul>
 <hr>
@@ -166,7 +167,7 @@
 <ul><li>[ ] <code>threeColumnMode</code> 未接线的 <code>ThreeColumnLayout</code> / <code>ChatColumn</code> 孤儿树 —— 决定救活还是订正注释</li><li>[ ] <code>test:node</code> 的 glob 重叠（1122 个 jest 风格文件，接在 4 条 CI 上）—— 决定是否加排除条件</li><li>[x] <del>4 个隔离 TUI 测试文件是否重写恢复</del> → <strong>已完成，5 个文件 92 用例全绿</strong>（§九）</li><li>[ ] DEBT.md 剩余 <strong>48 个</strong> QUARANTINE 空壳 —— 方法已跑通（§九.2），可继续批量回收</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-052] khy-启动性能修复报告-2026-09-14.html"><div class="dir">← 上一篇</div><div class="ttl">khy 启动性能修复报告</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-054] khy-os-代码规范修复报告-2026-09-04.html"><div class="dir">下一篇 →</div><div class="ttl">khy-os 代码规范修复报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -36,7 +36,7 @@ cd {$HOME}/Khy-OS
 
 # 正常发布(任选)
 python -m build && twine check dist/* && twine upload dist/*
-#   或:bash scripts/release/publish-dual.sh 0.1.95
+#   或:bash core/scripts/release/publish-dual.sh 0.1.95
 
 # 自检:构建出的 wheel 里应包含 _source/snapshot.json
 unzip -l dist/khy_os-0.1.94-py3-none-any.whl | grep _source/

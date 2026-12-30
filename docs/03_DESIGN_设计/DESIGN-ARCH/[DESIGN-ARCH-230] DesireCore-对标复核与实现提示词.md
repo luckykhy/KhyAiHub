@@ -23,7 +23,7 @@
 
 | 核实项 | 实测结论 | 证据 |
 |---|---|---|
-| GitHub 仓内容 | **只有 3 类文件**：`README.md`、`README.zh-CN.md`、`scripts/{install-linux.sh, verify-checksum.sh, verify-checksum.ps1}` | `git clone --depth 1` 后根目录仅 4 项 + `.git` |
+| GitHub 仓内容 | **只有 3 类文件**：`README.md`、`README.zh-CN.md`、`core/scripts/{install-linux.sh, verify-checksum.sh, verify-checksum.ps1}` | `git clone --depth 1` 后根目录仅 4 项 + `.git` |
 | 源码 | **闭源**。仓内无 `src/`、无构建配置、无包清单 | 同上 |
 | 许可 | DesireCore License（分层私有许可，v10 起分档收费），非 MIT / BSD / Apache-2.0 / ISC | README「License」节 → 指向 `desirecore/desirecore` 仓的 LICENSE |
 | 可借鉴档位 | **`idea`**（只取结论，本仓从零实现） | 按 [DESIGN-SOURCING-001] **B-S4**：非宽松许可 → 不得 `verbatim`；**B-S4.1** 进一步要求"许可证无法在仓库内确认即按最严格档" |
@@ -34,7 +34,7 @@
 ### 1.2 本次复核的三条方法论纪律
 
 1. **不重做旧对标**：MGMT-RPT-002 已列 12 条并给出落地记录。本文只做**漂移审计**——把"✓已落地"的标记拿到今天的代码上重测，而不是再写一遍泛泛的"值得学习"。
-2. **旧结论不等于事实**：MGMT-RPT-002 的落地记录写于 2026-06，其路径口径（`services/backend/…`）与今天（`runtime/node/backend/…`）已经不同，标记必须以**当前代码**为准。
+2. **旧结论不等于事实**：MGMT-RPT-002 的落地记录写于 2026-06，其路径口径（`services/backend/…`）与今天（`core/runtime/node/backend/…`）已经不同，标记必须以**当前代码**为准。
 3. **区分"文档说有"与"代码真跑"**：凡是标「已落地」但只见于文档注释、只见于 scaffold、或默认关闭的，一律降级为「半落地」。
 
 ---
@@ -43,7 +43,7 @@
 
 | # | 旧结论（2026-06） | 2026-11 实测 | 判定 | 证据 |
 |---|---|---|---|---|
-| 1 | AgentFS（文件 + git 化智能体资产）✓ | 服务真实存在，931 行，每 agent 一个独立 git repo、写入自动 commit、`revertTo` 走 `git restore`；**但无导出/打包、无 remote/push/clone** | **半落地** | `runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js:39-46`（资产集）、`:323-327`（git init）、`:424`（auto-commit）、`:775-792`（revertTo） |
+| 1 | AgentFS（文件 + git 化智能体资产）✓ | 服务真实存在，931 行，每 agent 一个独立 git repo、写入自动 commit、`revertTo` 走 `git restore`；**但无导出/打包、无 remote/push/clone** | **半落地** | `core/runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js:39-46`（资产集）、`:323-327`（git init）、`:424`（auto-commit）、`:775-792`（revertTo） |
 | 2 | 五类核心资产模型 ✓ | Persona / Principles / Memory / Tools / Receipts 五类均以文件或独立服务存在 | **在产** | persona `services/personaService.js:67-89`；memory `src/memdir/paths.js:84-124`（文件，非 SQLite）；rules `services/instructionFileService.js:44-53`；receipts `services/receiptService.js:1-35` |
 | 3 | 三层可控性（可见/可控/可逆） | 可见：trace/回执/事件日志齐全；可控：三级审批矩阵在；可逆：**只到文件级** | **半落地** | 审批 `services/domain/system/syscallGateway/resourceClassifier.js:36-105` + `approvalRouter.js:1-40`；回滚 `services/rollbackService.js`（patch/turn/session/version 四级，全是文件内容）；`services/reversibility.js` **不是**回滚，是投机执行的安全闸 |
 | 4 | 固化/灵活/人闸门 三类步骤 ✓ | `hardened / flexible / human-gate` 三态在 riskGate 与编排流里都在 | **在产** | `services/riskGate.js:27-31`；`services/orchestrationFlow.js:47`（`VALID_STEP_TYPES`）、`:258`（`runHardenedFlow`） |
@@ -54,7 +54,7 @@
 | 9 | 心跳监控 ✓ | 服务在、无真实探针、`run` 是 dry-run | **半落地** | `services/heartbeatService.js:266-269`（无 execute 能力）；`cli/handlers/companion.js:312-323`（"当前为 dry-run（未接入真实数据源探针）"） |
 | 10 | 智能任务编排引擎 | 并行/串行依赖判定、汇总回执**都在**，但是**严格串行**（注释明写），且无并行依赖分析 | **半落地** | `services/orchestrationFlow.js:8-14`（"strictly-sequential SOP"）；`services/subAgentOrchestrator.js`；`tools/AgentTool/index.js:1898`（`aggregateResults`） |
 | 11 | 命名与定位叙事 | 不影响代码 | **N/A** | — |
-| 12 | BYOK 算力模型 | 自有多供应商适配器 + 密钥中心已覆盖 | **已具备** | `runtime/node/backend/src/services/gateway/`、`apps/khyos-desktop/src/main/keyManager/` |
+| 12 | BYOK 算力模型 | 自有多供应商适配器 + 密钥中心已覆盖 | **已具备** | `core/runtime/node/backend/src/services/gateway/`、`desktop/src/main/keyManager/` |
 
 **复核净结论**：12 条里真正"在产"只有 4 条（#2 #4 #8 #12），**半落地 6 条**，未落地 1 条（#7），N/A 1 条。**没有任何一条是"完全没做"**——所以"DesireCore 有而 khyaihub 没有"这个命题在 2026-06 的 12 条范围内**已经基本不成立**。
 
@@ -87,7 +87,7 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 | 项 | 判定 | 理由 |
 |---|---|---|
 | 一键回退任意操作 | **不抄** | shell / 网络 / git / 部署 / DB 副作用没有通用逆操作。硬做只会产出一个"看起来能回滚、实际回滚不了"的假按钮，比没有更危险。已有的四级文件回滚（`rollbackService.js`）就是本仓该有的天花板 |
-| 智能体市场 | **不抄** | [DESIGN-ARCH-203] §553 已裁决不做；`works/market/index.json` 是静态勘察目录（108 条外部生态），不是分发面 |
+| 智能体市场 | **不抄** | [DESIGN-ARCH-203] §553 已裁决不做；`core/works/market/index.json` 是静态勘察目录（108 条外部生态），不是分发面 |
 | HostAgent 远程 GUI | **不抄** | 已有 `desktop-computer-use` 域；新增跨设备远程输入是权限与安全面的净增负担 |
 | DesireCore 的品牌 / 文案 / 文档 | **禁抄** | B-S2 黑名单第 4/5 项：上游治理文档与品牌素材一律不搬运 |
 
@@ -113,7 +113,7 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 - B-P2.1 先提案后编码：动手前先把六字段提案写进 PR 描述或看板卡片，评审通过再落码。
   事后补提案 = 违规，评审不得以"反正写好了"放行。
 - 不得自行 bump MINOR / MAJOR 版本（B7：须人明示；PATCH 可自决）。
-- 数据目录一律经 runtime/node/backend/src/utils/dataHome.js 解析
+- 数据目录一律经 core/runtime/node/backend/src/utils/dataHome.js 解析
   （B8：禁止 path.join(process.cwd(), '.khy') / '.khyos' 之类 cwd 相对写者）。
 - 新增文件不得使任一文件超 2500 行（R4 / arch:god）。
 - 不得把上游目录布局、命名风格、错误码空间搬进来（B-S2 黑名单第 1 项）。
@@ -121,10 +121,10 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 - 完成后跑：
     node --check <改动文件>
     相关 jest / node:test 全绿（node:test 文件须 node --test）
-    node scripts/ci/check-change-safety.js --changed
-    node scripts/ci/check-agent-rules.js --changed
-    node scripts/ci/check-repo-layout.js
-    node scripts/ci/check-gov-rules.js
+    node core/scripts/ci/check-change-safety.js --changed
+    node core/scripts/ci/check-agent-rules.js --changed
+    node core/scripts/ci/check-repo-layout.js
+    node core/scripts/ci/check-gov-rules.js
 
 §1 五个工作项共享的合规前提
 ─────────────────────────────
@@ -177,10 +177,10 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
    各自从不同角度切入，最后收敛出结果」）。
 ② 借鉴内容：只取"结论"——并行多视角 + 收敛裁决这一形态，以及"分工先于执行"的产品约定。
 ③ 解决的问题（现状证据）：
-   - runtime/node/backend/src/services/agentCommunicationService.js:497-510 的 collaborativeQuery
+   - core/runtime/node/backend/src/services/agentCommunicationService.js:497-510 的 collaborativeQuery
      只返回 { collaborators, prompt, strategy }，函数体末尾注释写着
      "Actual execution delegated to caller"，是不产出结果的空壳；
-   - runtime/node/backend/src/services/verificationAgent.js:841/865 的两个 ensemble 默认 n=1
+   - core/runtime/node/backend/src/services/verificationAgent.js:841/865 的两个 ensemble 默认 n=1
      （_clampInt(params.n ?? env.KHY_VERIFY_ENSEMBLE, 1, 1, 5)），实际退化为单验证者；
    - 现有 fan-out/fan-in（tools/AgentTool/index.js 的 subtasks[] + services/subAgentOrchestrator.js
      的 aggregateResults）是"把一个问题拆成不同子问题"，不是"多个视角攻同一个问题再收敛"。
@@ -189,7 +189,7 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ⑥ 落点与现有实现对比：
    a. 落点（新增能力域，先登记 FEATURE-OWNERSHIP.json）：
       domain=swarm-convergence
-      canonical=runtime/node/backend/src/services/domain/agents/swarm/swarmConvergence.js
+      canonical=core/runtime/node/backend/src/services/domain/agents/swarm/swarmConvergence.js
       ownedLayers=["L2"]  pattern=Strategy  method=idea
       source="desirecore/agent-os@v10 README — 并行多视角 + 收敛裁决的形态结论"
    b. 检索命令与结论（写进提案 ⑥b）：
@@ -222,21 +222,21 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
    与同一套启停语义。
 ③ 解决的问题（现状证据）：
    - 定时触发有两套并行实现：
-     runtime/node/backend/src/jobs/cronScheduler.js:377-414
+     core/runtime/node/backend/src/jobs/cronScheduler.js:377-414
        （createJob{cron,prompt,recurring,durable}）
-     runtime/node/backend/src/services/cronScheduler.js:206-233
+     core/runtime/node/backend/src/services/cronScheduler.js:206-233
        （addJob{cron,prompt,channel,noAgent,contextFrom}）；
-   - 事件触发只有硬编码的 IM 通道（runtime/node/backend/src/routes/webhooks.js:1-17 →
+   - 事件触发只有硬编码的 IM 通道（core/runtime/node/backend/src/routes/webhooks.js:1-17 →
      messageRouter.js → msgReplyBridge.js），用户无法自行声明"当 X 发生时跑 Y"；
    - 条件触发完全缺失：没有 "when <predicate> then run" 的声明式登记表，唯一的条件判定在图内
      （workflowExecutor 的 ifElse），且是运行中的分支，不是触发器；
-   - apps/khyos-desktop/src/scheduler/index.ts 目前只有心跳进程，注释明写"业务编排见 Phase 10"。
+   - desktop/src/scheduler/index.ts 目前只有心跳进程，注释明写"业务编排见 Phase 10"。
 ④ 许可证与代码性质：见 §1.1 → idea 档。
 ⑤ 借鉴方式：idea（结论 + 协议形态）。
 ⑥ 落点与现有实现对比：
    a. 落点（新增能力域，先登记 FEATURE-OWNERSHIP.json）：
       domain=trigger-registry
-      canonical=runtime/node/backend/src/services/domain/project/trigger/triggerRegistry.js
+      canonical=core/runtime/node/backend/src/services/domain/project/trigger/triggerRegistry.js
       ownedLayers=["L2"]  pattern=Registry  method=idea
       source="desirecore/agent-os@v10 README — 定时/事件/条件三态触发共用一张登记表"
       条件判定复用 workflowExecutor.js:157-180 的受限比较器（a OP b，禁用 eval），
@@ -274,10 +274,10 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ② 借鉴内容：结论与文件形态 —— 一个 agent 的分享单元 = 一个自包含目录 + 一份清单 + 一份校验；
    "推到 git 仓库"作为分享路径之一。不借其目录布局（其 ~/.desirecore/agents/<id>/ 不引入）。
 ③ 解决的问题（现状证据）：
-   - runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js 已有每 agent
+   - core/runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js 已有每 agent
      独立 git repo（:323-327 git init、:424 写入自动 commit、:775-792 revertTo 走 git restore），
      但没有任何 remote 配置、push、clone，也没有把 agent 导出成可携带文件的路径；
-   - CLI 动词白名单封闭（runtime/node/backend/src/cli/handlers/companion.js:29-32：
+   - CLI 动词白名单封闭（terminal/src/cli/handlers/companion.js:29-32：
      create,list,show,history,path,assets,receipts,use,unuse,active,heartbeat），
      没有 export / import / push / pull；
    - 结论：AgentFS 落了"存"与"回滚"，唯独没落"带走"。
@@ -285,9 +285,9 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ⑤ 借鉴方式：idea。
 ⑥ 落点与现有实现对比：
    a. 落点：扩展既有 canonical，不新开并行实现 ——
-      canonical 仍是 runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js
+      canonical 仍是 core/runtime/node/backend/src/services/domain/agents/agentFs/agentFsService.js
       （新增 exportBundle / importBundle / pushToRemote / pullFromRemote 四个方法）；
-      CLI 侧扩展 runtime/node/backend/src/cli/handlers/companion.js 的动词白名单与 usage 文案。
+      CLI 侧扩展 terminal/src/cli/handlers/companion.js 的动词白名单与 usage 文案。
       另在 FEATURE-OWNERSHIP.json 新登记 domain=agent-bundle（canonical 指向同一文件的
       导出方法，aliases 含 "agent 导出"、"agent 打包"、"agent 分享"）。
    b. 检索命令与结论：
@@ -304,7 +304,7 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
    - khy companion import <dir> 在另一台机器 / 另一 dataHome 下还原出等价 agent
      （manifest 校验失败即拒绝，且不写半份）；
    - khy companion push <id> --remote <url> 配置 remote 并推送；pull 方向对称；
-   - 导出产物中零明文密钥（复用 scripts/check_builtin_keys.py 的判据，密钥只允许 XOR 形态
+   - 导出产物中零明文密钥（复用 core/scripts/check_builtin_keys.py 的判据，密钥只允许 XOR 形态
      或占位形态）；
    - 往返一致性：export → import → 再 export，两次 manifest 的 sha256 集合一致。
 约束：
@@ -325,10 +325,10 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ② 借鉴内容：只取结论 —— "团队 = 一组固定角色 + 一份共享任务状态 + 跨会话存活"。
    不借其实现，不引其"编排 / 画布"UI 形态。
 ③ 解决的问题（现状证据）：
-   - runtime/node/backend/src/tools/teammateBus.js 是进程内 Map（_teammates，第 53 行），
+   - core/runtime/node/backend/src/tools/teammateBus.js 是进程内 Map（_teammates，第 53 行），
      createTeammate({name, task, tools})（第 105-118 行）—— 没有角色字段、没有共享任务状态、
      不跨会话；
-   - 磁盘上其实已经有持久化的角色定义：runtime/node/backend/src/agents/loadAgents.js:205-234
+   - 磁盘上其实已经有持久化的角色定义：core/runtime/node/backend/src/agents/loadAgents.js:205-234
      读 ~/.khy/agents/*.md 与项目 .khy/agents/（经 utils/dataHome.js 解析），
      但从未被绑进任何常设团队；
    - 现有 TeamCreateTool / TeamDeleteTool / SendMessageTool 只在当次进程内有效；
@@ -336,9 +336,9 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ④ 许可证与代码性质：见 §1.1 → idea 档。
 ⑤ 借鉴方式：idea。
 ⑥ 落点与现有实现对比：
-   a. 落点：扩展既有 canonical = runtime/node/backend/src/tools/teammateBus.js
+   a. 落点：扩展既有 canonical = core/runtime/node/backend/src/tools/teammateBus.js
       （新增持久化层与角色字段，保留既有 createTeammate / sendToLead 导出面，行为向后兼容）；
-      新增能力域登记 domain=agent-team，canonical=runtime/node/backend/src/tools/teammateBus.js，
+      新增能力域登记 domain=agent-team，canonical=core/runtime/node/backend/src/tools/teammateBus.js，
       aliases 含 "team"、"团队"、"角色团队"、"teammate"、"常设团队"。
    b. 检索命令与结论：
       grep -rn "createTeammate|_teammates|TeamCreateTool|SendMessageTool|leadInbox|loadAgents"
@@ -369,7 +369,7 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ② 借鉴内容：只取结论 —— "逐步重放 + 看清为什么"这件事值得做；不取其实现、不取其 UI 结构。
 ③ 解决的问题（现状证据）：
    - 每步日志其实已经很全：
-     runtime/node/backend/src/services/domain/project/workflow/workflowRunWorker.js:222-314
+     core/runtime/node/backend/src/services/domain/project/workflow/workflowRunWorker.js:222-314
        持久化 logJson（每节点 nodeId/type/name/status）与 varsJson；
      services/traceAuditService.js:137-144 有 JSONL 事件流；
      services/receiptService.js:1-35 有不可变回执；
@@ -382,11 +382,11 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
 ⑤ 借鉴方式：idea。
 ⑥ 落点与现有实现对比：
    a. 落点：扩展既有 canonical ——
-      runtime/node/backend/src/services/domain/project/workflow/workflowExecutor.js
+      core/runtime/node/backend/src/services/domain/project/workflow/workflowExecutor.js
         （注入 vars 覆盖与起点恢复）
       与 workflowRunWorker.js（从既有 run 的 logJson / varsJson 还原起点状态）。
       新增能力域登记 domain=workflow-replay，
-      canonical=runtime/node/backend/src/services/domain/project/workflow/workflowRunWorker.js，
+      canonical=core/runtime/node/backend/src/services/domain/project/workflow/workflowRunWorker.js，
       aliases 含 "workflow 重放"、"run 回放"、"重跑"、"replay from step"。
    b. 检索命令与结论：
       grep -rn "playback|replay|resumeJson|pendingJson|logJson|varsJson|traceAuditService"
@@ -429,10 +429,10 @@ DesireCore v10 README 比 2026-06 时多讲了七件事。逐条实测：
   □ B-U2 四步检索结论已写进提案 ⑥b 字段
   □ 相关 jest / node:test 全绿（含本工作项专属断言，见各节 ⑦）
   □ node --check 通过
-  □ node scripts/ci/check-change-safety.js --changed 通过
-  □ node scripts/ci/check-agent-rules.js --changed 通过
-  □ node scripts/ci/check-repo-layout.js 通过（不得新增超基线的违规项）
-  □ node scripts/ci/check-gov-rules.js 通过
+  □ node core/scripts/ci/check-change-safety.js --changed 通过
+  □ node core/scripts/ci/check-agent-rules.js --changed 通过
+  □ node core/scripts/ci/check-repo-layout.js 通过（不得新增超基线的违规项）
+  □ node core/scripts/ci/check-gov-rules.js 通过
   □ 未新增超 2500 行的文件（arch:god）
   □ 数据落盘路径经 utils/dataHome.js 解析；仓库内无 .khy/.khyos/.khy-runtime 影子目录
   □ 提交信息含六字段提案正文；无 AI 作者署名（无 Co-Authored-By / Generated with）

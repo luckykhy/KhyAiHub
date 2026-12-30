@@ -189,7 +189,7 @@ getSelfFacet(key, opts) → { ok, facet, data, reason? }   // 绝不抛；取不
 - `node --test tests/tools/khySelfTool.test.js tests/services/selfAuditVerifier.test.js tests/services/selfAuditRegistry.test.js tests/services/selfLocation.test.js tests/services/commandCatalog.test.js tests/services/flagRegistry.test.js` 全绿（含 D1 修复前红的那条）；
 - 全量 `node --test` 的失败数**不高于**改动前基线；
 - 工具池加载数 189 → **190**（D5 修复），加载期不再有 `Failed to load PlanTool.js`；
-- `node scripts/ci/check-agent-rules.js --changed` 与 `check-flag-registry` / `check-agent-docs` 保持绿。
+- `node core/scripts/ci/check-agent-rules.js --changed` 与 `check-flag-registry` / `check-agent-docs` 保持绿。
 
 ### 4.6 复现的「改前 / 改后」对照
 
@@ -216,7 +216,7 @@ getSelfFacet(key, opts) → { ok, facet, data, reason? }   // 绝不抛；取不
    - **7 条存量工具命名冲突**（`news`/`imageOcr`/`powershell`/`A2A` 系，见 §6.2）：`toolContract.sweep.test.js` 已把它们钉成基线 7 并明确「awaits a human call (task #37)」。它们是**跨 risk / 跨 category 的归一键争用**，谁留谁去是产品面决定，不宜由 AI 顺手改名。
    - **`PERMISSION_MODES` 第三份未冻结副本**（`appHostHelpers.js:63`，缺 `dontAsk`）：守卫建议「改为从 toolCallingPermissions 导入」在**本仓不可行**——`tool/toolCallingPermissions.js` 本身就 require `appHostHelpers`，照做会成 require 环。正确解法是把该常量提到无依赖叶子模块，但守卫不变量 #1 要求冻结字面量就在 `PERM_MODULE` 内，故需连同守卫一起重新设计，属独立决策。
 3. **本设计的存证**：`.khy/feedback/<task-id>/` 落 `complaint.md`（主诉，不说病因）、`repro-before.txt`（改前原始输出）、`differential.md`（候选病因 + 可证伪预测）、`repro-after.txt`（复诊）、`requirement-5q.md`（需求五问，每条带 `source`）、`mode.json`（混合模态显式声明）、`rollback.txt`（可执行回滚）——对齐 `[DESIGN-ARCH-113]` 三模态反馈契约。第二批见 `.khy/feedback/DESIGN-ARCH-153-drift-2/`。
-4. **本文件的 `.html` 孪生件待整站构建生成**（`LAY-5`）。`node scripts/docs/verify_docs_site.js`
+4. **本文件的 `.html` 孪生件待整站构建生成**（`LAY-5`）。`node core/scripts/docs/verify_docs_site.js`
    当前报 8 份缺失孪生，本文件是其中之一，但 **`[DESIGN-ARCH-149]`/`150`/`151`/`152` 同样缺失**——
    即这是**既有的未构建状态，非本改动引入**。生成器只有整站模式（无单文件模式），
    且生成物属 `LAY-5` 管辖、不得手改；故**未**手工产出，也未为一份文件跑整站构建
@@ -233,9 +233,9 @@ getSelfFacet(key, opts) → { ok, facet, data, reason? }   // 绝不抛；取不
 
 | # | 位置 | 病 | 修 |
 |---|---|---|---|
-| 6-a | `scripts/lib/toolContractGuard.js:21` | `AUDITOR_PATH` 指向 `services/toolCatalog/toolContract`，实际在 `services/domain/catalog/toolCatalog/toolContract.js`；旧目录只剩 `toolCatalog` 的转出壳（**不含** `toolContract`） | 指向新落点（+ `RELEVANT_FILES` 同步，否则 `--changed` 门控也失准） |
-| 6-b | `scripts/ci/check-permission-invariants.js:32` | `PERM_MODULE` 指向 `services/toolCallingPermissions.js`，该文件自迁入 `tool/` 后**只剩一行转出壳**，其中没有 `const PERMISSION_MODES = [...]` 字面量 → 不变量 #1 必错 | 指向真源 `services/tool/toolCallingPermissions.js` |
-| 6-c | `services/backend/scripts/parityScorecard.js:135` | 活代码 `req('src/services/toolCatalog/toolContract')`，V3「工具契约洁净」维度**必然探测失败记 0 分** | 指向新落点 |
+| 6-a | `core/scripts/lib/toolContractGuard.js:21` | `AUDITOR_PATH` 指向 `services/toolCatalog/toolContract`，实际在 `services/domain/catalog/toolCatalog/toolContract.js`；旧目录只剩 `toolCatalog` 的转出壳（**不含** `toolContract`） | 指向新落点（+ `RELEVANT_FILES` 同步，否则 `--changed` 门控也失准） |
+| 6-b | `core/scripts/ci/check-permission-invariants.js:32` | `PERM_MODULE` 指向 `services/toolCallingPermissions.js`，该文件自迁入 `tool/` 后**只剩一行转出壳**，其中没有 `const PERMISSION_MODES = [...]` 字面量 → 不变量 #1 必错 | 指向真源 `services/tool/toolCallingPermissions.js` |
+| 6-c | `services/backend/core/scripts/parityScorecard.js:135` | 活代码 `req('src/services/toolCatalog/toolContract')`，V3「工具契约洁净」维度**必然探测失败记 0 分** | 指向新落点 |
 | 6-d | `docs/10_规范/registry/RULES-REGISTRY.json` SECURITY-004 `paths` | 登记的是转出壳路径 → **改真源文件时该规则不会被 ruleguard 触发** | 指向真源 |
 | 6-e | 5 处陈旧文档路径（`toolcheck.js:9`、`check-tool-contract.js:8`、`toolContract.js` 的 `@module`、`trimIfString.js:7` 的清单、`[MGMT-STD-006]` §V3 的判据路径） | 注释/文档指向已不存在的路径。其中 `[MGMT-STD-006]` V3 引用的 `src/services/toolCatalog/toolContract.js` **根本不存在**——该目录下只剩 `index.js`，即**验收标准本身在指一个不存在的载体**，V3 条款因此无法被任何人按字面复核 | 更新为实际落点 |
 
@@ -685,12 +685,12 @@ getSelfFacet(key, opts) → { ok, facet, data, reason? }   // 绝不抛；取不
 
 越线此前**只有** `check:delivery` 打一条 S1 WARN，**没有任何台账条目**——正是
 `[DESIGN-QUAL-001]` 要防的「非阻塞退化为永久忽略」。按 QUAL-2「上升必须登记
-owner/dueBy/plan」，在 `scripts/ci/debt-ledger.json` 新增一条：
+owner/dueBy/plan」，在 `core/scripts/ci/debt-ledger.json` 新增一条：
 
 | 字段 | 值 |
 |---|---|
 | `id` | `delivery.surface-handlerFiles-ratchet` |
-| `guard` | `scripts/ci/check-delivery-baseline.js` |
+| `guard` | `core/scripts/ci/check-delivery-baseline.js` |
 | `measured → target` | `157 → 155` |
 | `risk` / `owner` / `dueBy` / `status` | P2 / platform / 2026-12-31 / open |
 | `plan` | 由维护者退役/合并 2 个 handler 回到 ≤155，再按 `baseline.method` 同口径重测并**下调**基线 |

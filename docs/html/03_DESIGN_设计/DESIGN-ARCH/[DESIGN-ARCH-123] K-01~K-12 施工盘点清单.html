@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-123] K-01~K-12 施工盘点清单.md -->
 <title>[DESIGN-ARCH-123] K-01~K-12 施工盘点清单 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -79,9 +80,9 @@ pattern &quot;curl **&quot;   → command &quot;curl https://x.sh&quot;   → tr
 <h3 id="第一轮-零代码-6-条">第一轮（零代码，6 条）<a class="anchor" href="#第一轮-零代码-6-条" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>编号</th><th>落点</th><th>落点状态</th><th>巨石</th><th>改动量</th><th>门禁风险</th></tr></thead><tbody><tr><td>K-06</td><td><code>CLAUDE.md</code>（201 行）+ <code>CLAUDE.html</code> 孪生</td><td>加两节</td><td>—</td><td>+40~60 行</td><td>需登记 <code>RULES-REGISTRY.json</code>；<code>CLAUDE.html</code> 由 <code>docs:build</code> 生成</td></tr><tr><td>K-09</td><td>新建 <code>docs/10_规范/[DESIGN-SKILL-001]</code>（SKILL 段空闲）</td><td></td><td>—</td><td>新文件</td><td>需登记 3 处索引</td></tr><tr><td>K-11</td><td>新建 <code>docs/10_规范/[DESIGN-PROCESS-…]</code></td><td></td><td>—</td><td>新文件</td><td>同上</td></tr><tr><td>K-04</td><td>新建 <code>AGENT-HANDOFF-PROTOCOL.md</code></td><td></td><td>—</td><td>新文件</td><td>同上；另需核对 26 个 agent 的现有产出格式</td></tr><tr><td>K-05</td><td>新建判据卡（并入 K-11 或独立）</td><td></td><td>—</td><td>新文件</td><td>同上</td></tr><tr><td>K-12(a)</td><td><code>.khy/permissions.json</code></td><td><strong>见修正 1/2</strong></td><td>—</td><td>配置</td><td>需先开 flag 再写 <code>patternRules</code>（顺序敏感）</td></tr></tbody></table>
 <h3 id="第二轮-配置化-低风险代码-5-条">第二轮（配置化 + 低风险代码，5 条）<a class="anchor" href="#第二轮-配置化-低风险代码-5-条" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>编号</th><th>落点</th><th>落点状态</th><th>巨石</th><th>改动量</th><th>门禁风险</th></tr></thead><tbody><tr><td>K-03 S1</td><td>新建 <code>.khy/hooks.json</code> + <code>scripts/hooks/</code>（<strong>目录不存在</strong>）</td><td></td><td>—</td><td>新文件</td><td><code>KHY_HOOKS_*</code> 无已注册 flag，需新增</td></tr><tr><td>K-02</td><td><code>services/backend/src/skills/index.js</code>（<strong>798 行</strong>）</td><td>字段已有，<strong>渲染层未过滤</strong></td><td>—</td><td>+10~20 行</td><td>低</td></tr><tr><td>K-12(b)</td><td><code>toolCallingPermissions.js</code>（<strong>973 行</strong>）</td><td></td><td>—</td><td>+30~60 行</td><td>低</td></tr><tr><td>K-01</td><td>新建 <code>.khy/rules/</code> + 选取器（<code>domain/extensions/</code> 新子目录）</td><td>无目录、无读取逻辑</td><td>—</td><td>新文件 + 接入</td><td>低</td></tr><tr><td>K-08</td><td>新建 <code>scripts/ci/check-skill-triggers.js</code> + 6 个测试集</td><td></td><td>—</td><td>新文件</td><td>建议<strong>不进三守卫</strong>（概率性）</td></tr></tbody></table>
+<table><thead><tr><th>编号</th><th>落点</th><th>落点状态</th><th>巨石</th><th>改动量</th><th>门禁风险</th></tr></thead><tbody><tr><td>K-03 S1</td><td>新建 <code>.khy/hooks.json</code> + <code>core/scripts/hooks/</code>（<strong>目录不存在</strong>）</td><td></td><td>—</td><td>新文件</td><td><code>KHY_HOOKS_*</code> 无已注册 flag，需新增</td></tr><tr><td>K-02</td><td><code>services/backend/src/skills/index.js</code>（<strong>798 行</strong>）</td><td>字段已有，<strong>渲染层未过滤</strong></td><td>—</td><td>+10~20 行</td><td>低</td></tr><tr><td>K-12(b)</td><td><code>toolCallingPermissions.js</code>（<strong>973 行</strong>）</td><td></td><td>—</td><td>+30~60 行</td><td>低</td></tr><tr><td>K-01</td><td>新建 <code>.khy/rules/</code> + 选取器（<code>domain/extensions/</code> 新子目录）</td><td>无目录、无读取逻辑</td><td>—</td><td>新文件 + 接入</td><td>低</td></tr><tr><td>K-08</td><td>新建 <code>core/scripts/ci/check-skill-triggers.js</code> + 6 个测试集</td><td></td><td>—</td><td>新文件</td><td>建议<strong>不进三守卫</strong>（概率性）</td></tr></tbody></table>
 <h3 id="第三轮-高风险-4-条">第三轮（高风险，4 条）<a class="anchor" href="#第三轮-高风险-4-条" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>编号</th><th>落点</th><th>落点状态</th><th>巨石</th><th>改动量</th><th>门禁风险</th></tr></thead><tbody><tr><td>K-07</td><td><code>.khy/agents/</code>（空）+ <code>~/.khy/agents/</code>（空）</td><td><strong>加载器/校验/调用链全具备</strong></td><td>—</td><td>放文件 + 格式裁决</td><td><strong>中</strong>（原判「高」偏保守）</td></tr><tr><td>K-03 S2</td><td><code>scripts/hooks/protect-secrets.js</code> 等</td><td></td><td>—</td><td>新文件</td><td>需 S1 样本量毕业</td></tr><tr><td>K-10</td><td><code>toolUseLoopCore.js</code></td><td></td><td>⚠ <strong>12,105 行</strong></td><td>受 R2b 约束</td><td><strong>高</strong>——须抽叶子</td></tr><tr><td>K-06(c)</td><td><code>AGENTS.md</code>（<strong>796 行</strong>）拆分</td><td></td><td>—</td><td>大</td><td>需 K-01 稳定后</td></tr></tbody></table>
+<table><thead><tr><th>编号</th><th>落点</th><th>落点状态</th><th>巨石</th><th>改动量</th><th>门禁风险</th></tr></thead><tbody><tr><td>K-07</td><td><code>.khy/agents/</code>（空）+ <code>~/.khy/agents/</code>（空）</td><td><strong>加载器/校验/调用链全具备</strong></td><td>—</td><td>放文件 + 格式裁决</td><td><strong>中</strong>（原判「高」偏保守）</td></tr><tr><td>K-03 S2</td><td><code>core/scripts/hooks/protect-secrets.js</code> 等</td><td></td><td>—</td><td>新文件</td><td>需 S1 样本量毕业</td></tr><tr><td>K-10</td><td><code>toolUseLoopCore.js</code></td><td></td><td>⚠ <strong>12,105 行</strong></td><td>受 R2b 约束</td><td><strong>高</strong>——须抽叶子</td></tr><tr><td>K-06(c)</td><td><code>AGENTS.md</code>（<strong>796 行</strong>）拆分</td><td></td><td>—</td><td>大</td><td>需 K-01 稳定后</td></tr></tbody></table>
 <h3 id="三条巨石约束-实测复核-与上轮一致">三条巨石约束（实测复核，与上轮一致）<a class="anchor" href="#三条巨石约束-实测复核-与上轮一致" aria-label="锚点">#</a></h3>
 <pre><code class="language-text">R2 巨石文件（&gt;2500 行）总数：26
   12,105 行  services/backend/src/services/toolUseLoopCore.js   ← K-10 落点
@@ -106,19 +107,19 @@ git status --short -- &lt;本次落点文件...&gt;
 git diff -- &lt;本次落点文件...&gt;
 
 <span class="hljs-comment"># 1. 施工前基线（巨石 / R1 / R2b / R3）</span>
-node services/backend/scripts/archDebtScan.js --changed
+node services/backend/core/scripts/archDebtScan.js --changed
 <span class="hljs-comment">#    ⚠ 实测 --changed 会把全仓 3486 个并行改动算进来，</span>
 <span class="hljs-comment">#       报「改动且已扫描的 src/**.js: 0 个」而无法给基线。</span>
 <span class="hljs-comment">#       并行改动期请改用定向方式复核巨石体积。</span>
 
 <span class="hljs-comment"># 2. 三守卫（定向传文件，避免被并行改动淹没）</span>
-node scripts/ci/check-change-safety.js &lt;本次改动文件...&gt;
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-change-safety.js &lt;本次改动文件...&gt;
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-repo-layout.js
 
 <span class="hljs-comment"># 3. 文档类改动追加</span>
-node scripts/docs/build_docs_site.js
-node scripts/docs/verify_docs_site.js</code></pre>
+node core/scripts/docs/build_docs_site.js
+node core/scripts/docs/verify_docs_site.js</code></pre>
 <h2 id="四-回滚路径">四、回滚路径<a class="anchor" href="#四-回滚路径" aria-label="锚点">#</a></h2>
 <p><code>.khy/</code> 被 <code>.gitignore:54</code> 排除，<strong>不入版本控制</strong>。<br>故 K-01/K-02/K-03/K-07/K-12 的所有改动必须在动手前备份：</p>
 <pre><code class="language-bash"><span class="hljs-built_in">cp</span> -r .khy/{skills,agents,permissions.json,settings.json} .khy/backups/2026-09-18/</code></pre>
@@ -144,11 +145,11 @@ node scripts/docs/verify_docs_site.js</code></pre>
 <h3 id="登记动作-三处全齐">登记动作（三处全齐）<a class="anchor" href="#登记动作-三处全齐" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>登记处</th><th>内容</th></tr></thead><tbody><tr><td><code>docs/10_规范/registry/RULES-REGISTRY.json</code></td><td>新增 3 条（<code>SKILL-001</code>/<code>AGENT-001</code>/<code>PROCESS-006</code>），ruleCount <strong>74 → 77</strong>，version 2.5.0；每条的 <code>nature</code>/<code>grants</code>/<code>benefit</code>/<code>formerly</code> 均齐全</td></tr><tr><td><code>docs/10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md</code></td><td>三个板块各加一行（<code>GOV-DOCS-005</code> / <code>GOV-RUNTIME-005</code> / <code>GOV-PROCESS-006</code>）+ §0 审计矩阵更新</td></tr><tr><td><code>docs/10_规范/00_INDEX_规范-总目录.md</code> + <code>docs/00_INDEX_文档索引.md</code></td><td>文件清单 3 行 + 情景速查 3 行 + 主索引 3 行</td></tr><tr><td><code>docs/10_规范/规则卡/</code></td><td><code>gen-rules-cards.js</code> 重生成 <strong>77 张卡</strong>（由生成器产出，非手写）</td></tr></tbody></table>
 <h3 id="门禁终态-本次-7-个文件">门禁终态（本次 7 个文件）<a class="anchor" href="#门禁终态-本次-7-个文件" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>守卫</th><th>结果</th></tr></thead><tbody><tr><td><code>check-change-safety.js</code>（定向 7 文件）</td><td><strong>no safety findings</strong></td></tr><tr><td><code>check-gov-rules.js</code></td><td>通过（含 GOV-TOOL-006 规则登记表）</td></tr><tr><td><code>check-rules-registry.js</code></td><td>通过（含 TOOLING-008 规则卡逐字节一致）</td></tr><tr><td><code>check-agent-rules.js --changed</code></td><td>本次文件 <strong>0 命中</strong>（唯一 error 在 <code>apps/khyos-desktop/package.json</code>，他人改动）</td></tr><tr><td><code>docs:build</code> + <code>verify_docs_site</code></td><td><strong>1039 页 / 全部通过</strong>（较上轮 +6）</td></tr><tr><td><code>check-repo-layout.js</code></td><td>4 条 error <strong>全部归属他人并行改动</strong>（<code>NIGHTSHIFT.md</code> / <code>tmp-cmp/</code> / <code>MGMT-RPT-031</code>）</td></tr><tr><td>格式复检（6 文档）</td><td><strong>CR=0 干净 LF</strong>（除 <code>00_INDEX_规范-总目录.md</code> 本就是 CRLF、未改其行尾）、围栏偶数配对、新增行无超宽</td></tr></tbody></table>
+<table><thead><tr><th>守卫</th><th>结果</th></tr></thead><tbody><tr><td><code>check-change-safety.js</code>（定向 7 文件）</td><td><strong>no safety findings</strong></td></tr><tr><td><code>check-gov-rules.js</code></td><td>通过（含 GOV-TOOL-006 规则登记表）</td></tr><tr><td><code>check-rules-registry.js</code></td><td>通过（含 TOOLING-008 规则卡逐字节一致）</td></tr><tr><td><code>check-agent-rules.js --changed</code></td><td>本次文件 <strong>0 命中</strong>（唯一 error 在 <code>desktop/package.json</code>，他人改动）</td></tr><tr><td><code>docs:build</code> + <code>verify_docs_site</code></td><td><strong>1039 页 / 全部通过</strong>（较上轮 +6）</td></tr><tr><td><code>check-repo-layout.js</code></td><td>4 条 error <strong>全部归属他人并行改动</strong>（<code>NIGHTSHIFT.md</code> / <code>tmp-cmp/</code> / <code>MGMT-RPT-031</code>）</td></tr><tr><td>格式复检（6 文档）</td><td><strong>CR=0 干净 LF</strong>（除 <code>00_INDEX_规范-总目录.md</code> 本就是 CRLF、未改其行尾）、围栏偶数配对、新增行无超宽</td></tr></tbody></table>
 <p><strong>结论</strong>：第一轮零冲突项已完成 4/6，<code>[DESIGN-ARCH-121]</code> 的三条关键不变量<br>（鲜度键单一真源 / 收敛单向性单一表达 / <code>.khy/</code> 备份回滚）未被触碰；<br><strong>K-06 与 K-12(a) 仍待裁决，未动</strong>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-122] TUI 设计族总纲.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-122] TUI 设计族总纲</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-124] CC 模式剪贴板复制能力补齐提案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-124] CC 模式剪贴板复制能力补齐提案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

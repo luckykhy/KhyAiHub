@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-PROCESS-002] 新机制落地四阶段流程.md -->
 <title>[DESIGN-PROCESS-002] 新机制落地四阶段流程 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -66,7 +67,7 @@
 <blockquote><p>若三问皆「否」——<strong>不要委派</strong>。委派的固定开销（报文往返 + 上下文重建）<br>会超过收益。这与 <code>[DESIGN-PROCESS-001]</code> 的「默认自做」是同一结论的两个视角。</p></blockquote>
 <hr>
 <h2 id="6-校验-守卫">6. 校验（守卫）<a class="anchor" href="#6-校验-守卫" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>红线</th><th>守卫</th><th>状态</th></tr></thead><tbody><tr><td>PP-1 / PP-2 / PP-3</td><td><code>scripts/ci/check-rollout-stage.js</code></td><td><strong>已建</strong>（规则 <code>PROCESS-008</code>，2026-09-18）</td></tr><tr><td>PP-4</td><td>同上的 <code>rollout-stage-no-rollback</code></td><td><strong>已建</strong>（warning 级，2026-09-18）</td></tr><tr><td>PP-6</td><td>同上的 <code>rollout-stage-jump</code></td><td><strong>已建</strong>（2026-09-18）</td></tr><tr><td>PP-5（争议样本未裁决）</td><td>无</td><td>人工评审——争议收敛本就无法机械判定</td></tr></tbody></table>
+<table><thead><tr><th>红线</th><th>守卫</th><th>状态</th></tr></thead><tbody><tr><td>PP-1 / PP-2 / PP-3</td><td><code>core/scripts/ci/check-rollout-stage.js</code></td><td><strong>已建</strong>（规则 <code>PROCESS-008</code>，2026-09-18）</td></tr><tr><td>PP-4</td><td>同上的 <code>rollout-stage-no-rollback</code></td><td><strong>已建</strong>（warning 级，2026-09-18）</td></tr><tr><td>PP-6</td><td>同上的 <code>rollout-stage-jump</code></td><td><strong>已建</strong>（2026-09-18）</td></tr><tr><td>PP-5（争议样本未裁决）</td><td>无</td><td>人工评审——争议收敛本就无法机械判定</td></tr></tbody></table>
 <blockquote><p><strong>本守卫自身也在 S1</strong>：<code>check-rollout-stage.js</code> 是新机制，按 PP-1 必须先过观察期，<br>故 <code>PROCESS-008</code> 的 <code>severity=advisory</code>（只记录不阻断），阶段常量 <code>GUARD_STAGE='S1'</code>。<br><strong>守门人自己也要守门。</strong></p></blockquote>
 <h3 id="阶段登记位置-已落地">阶段登记位置（已落地）<a class="anchor" href="#阶段登记位置-已落地" aria-label="锚点">#</a></h3>
 <p>「当前各机制处于哪个阶段」登记在 <strong><code>FEATURE-OWNERSHIP.json</code> 的 <code>rollout.mechanisms[]</code></strong><br>（该表已有能力域 → 实现位置的单一真源结构），字段：<code>stage</code> / <code>previousStage</code> /<br><code>samples.observed</code> / <code>rollback</code> / <code>executorStage</code>。已登记两个机制：</p>
@@ -78,7 +79,7 @@
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-18</td><td>首版。依据 <code>[DESIGN-ARCH-121]</code> §K-11 + §K-05。<strong>两处对书结论的必要修正</strong>：① 四阶段毕业条件由「2–4 周」改为<strong>样本量</strong>（S1 ≥200 / S2 误报 &lt;10% / S3 豁免 &lt;20%），因 khyos 单机单用户无团队接受度维度；② Token 收益优先级由书的「成本优先」重排为<strong>「上下文窗口保护 &gt; 响应质量 &gt; 成本」</strong>，因 khyos 的窗口是硬约束（<code>charBudget</code>）而多供应商价差稀释了 6.8% 算例。</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-PROCESS-001] 委派边界决策矩阵（第六通道：外部智能体）</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-PROCESS-003] 规范-实现变更判定规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-PROCESS-003] 规范-实现变更判定规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

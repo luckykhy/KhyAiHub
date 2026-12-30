@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The INTERNET permission is required for development. Specifically,
+         the Flutter tool needs it to communicate with the running application
+         to allow setting breakpoints, to provide hot reload, etc.
+    -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Debug-only acceptance gate for the quickjs-ng integration (DESIGN-ARCH-195,
+         prerequisite T2). Ships in debug APKs only — this manifest is merged into
+         debug builds alone, so a release APK has no such activity to launch.
+
+         No LAUNCHER category on purpose: it must not appear in the app drawer.
+         Launch it explicitly:
+           adb shell am start -n com.khyos.khy_os_client/.KhyJsSelfTestActivity
+         It writes its verdict to logcat under tag KhyJsSelfTest and finishes.
+    -->
+    <application>
+        <activity
+            android:name=".KhyJsSelfTestActivity"
+            android:exported="true"
+            android:noHistory="true"/>
+    </application>
+</manifest>

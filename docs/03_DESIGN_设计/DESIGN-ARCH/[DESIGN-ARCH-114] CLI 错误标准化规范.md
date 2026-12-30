@@ -189,7 +189,7 @@ CLI/TUI 的失败展示**必须**由**一个结构化对象**渲染，禁止再�
 | 3 | `src/cli/aiChatCore.js`（同处） | 推广清单门控（R-GW-1）：`showPromoPanel` 为假时按行剔除//✱ 三段及各自链接行 | 清单文本不动，仅决定是否保留 | ✓ 已落地 |
 | 4 | `services/backend/tests/gateway/cliFailureEnvelope.test.js` | **新增**：27 个用例，覆盖 §5 A1–A4 与 §3.1 钉选边界 | — | ✓ 已落地 |
 | 5 | `docs/10_规范/registry/RULES-REGISTRY.json` | 登记 `RUNTIME-005`，gate=commit | 登记表 + `check-gov-rules.js` | ✓ 已登记 |
-| 6 | `scripts/ci/check-agent-rules.js` | 新增 finding `cli-raw-error-truncate`（检测对失败文本做 `.slice()` 截断） | 既有检查框架 | … 待实现 |
+| 6 | `core/scripts/ci/check-agent-rules.js` | 新增 finding `cli-raw-error-truncate`（检测对失败文本做 `.slice()` 截断） | 既有检查框架 | … 待实现 |
 | 7 | `src/cli/aiGatewayGenerateHelpers.js` | `_buildRecoverySuggestions` 输出并入 `hint[]`（当前仍是独立第 2 屏） | 现有 `_buildRecoverySuggestions` | … 待收敛 |
 
 > **注**：第 6/7 项不阻塞验收——信封已接管首屏，`failureCode` 已随返回值外露，

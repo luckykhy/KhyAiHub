@@ -35,8 +35,8 @@ khy-os 已有 **88 条规则**、**约 70 个 `check:*` 守卫**、**发布门�
 
 - 本文是**判断标准**（standard），不是整改清单。它定义"什么叫可交付"以及如何度量。
 - 它**不替代**任何既有单一真源：发布流程真源仍为
-  `scripts/release/publish-dual.sh` 及其头注，门禁真源仍为
-  `scripts/release/lib/releaseGateStages.js`。
+  `core/scripts/release/publish-dual.sh` 及其头注，门禁真源仍为
+  `core/scripts/release/lib/releaseGateStages.js`。
 - 本文定义的度量**应被实现为一个记分板**（对标既有的 `check-zcode-baseline.js`），
   但**首轮以 S1 观察者落地**（只记录不拦截），理由见 §4.3。
 
@@ -98,7 +98,7 @@ git log --oneline --all                      # fatal: bad object
 ```bash
 grep -n -A6 -B4 "sbom" .github/workflows/dual-channel-release.yml
 grep -n "non-fatal" .github/workflows/dual-channel-release.yml
-node scripts/ci/check-zcode-baseline.js   # PASS 7 · 但"恒返回 0"
+node core/scripts/ci/check-zcode-baseline.js   # PASS 7 · 但"恒返回 0"
 ```
 
 **要害**：`check-zcode-baseline.js` 的记分板打印 **PASS 7 · PARTIAL 0 · GAP 0**，
@@ -125,8 +125,8 @@ node scripts/ci/check-zcode-baseline.js   # PASS 7 · 但"恒返回 0"
 
 复现：
 ```bash
-grep -n "STAGE = " scripts/release/source-hygiene-scan.js scripts/ci/check-zcode-baseline.js
-grep -n "ALWAYS exits 0\|恒返回 0" scripts/release/source-hygiene-scan.js scripts/ci/check-zcode-baseline.js
+grep -n "STAGE = " core/scripts/release/source-hygiene-scan.js core/scripts/ci/check-zcode-baseline.js
+grep -n "ALWAYS exits 0\|恒返回 0" core/scripts/release/source-hygiene-scan.js core/scripts/ci/check-zcode-baseline.js
 ```
 
 **判断**：这不是"机制设计错"，而是**毕业机制没有被执行**——
@@ -134,7 +134,7 @@ S1 的样本量门槛（≥200 条）从未被任何人结算，于是 S1 成了
 
 ### 1.4 发布流程依赖"人的记忆"，而非可重复的自动化
 
-`scripts/release/publish-dual.sh` 的头注完整记录了真实痛点，摘录：
+`core/scripts/release/publish-dual.sh` 的头注完整记录了真实痛点，摘录：
 
 - 标准发版命令需要 `yes y | bash ...` **喂交互确认**（非交互环境才这么用）
 - **已知坑**：离线时 `python3 -m build --sdist` **静默失败**，`dist/` 只剩 wheel，
@@ -461,7 +461,7 @@ grep -c "^## " CHANGELOG.md                         # 4
 
 ### 4.2 记分板设计（对标 `check-zcode-baseline.js`）
 
-建议新增 `scripts/ci/check-delivery-baseline.js`，输出**同构**的记分板：
+建议新增 `core/scripts/ci/check-delivery-baseline.js`，输出**同构**的记分板：
 
 ```
 == 可交付性记分板（[DESIGN-DELIV-001]）==
@@ -510,13 +510,13 @@ grep -c "^## " CHANGELOG.md                         # 4
 
 新增 `check-delivery-baseline.js` 后，按既有接线契约补齐：
 
-1. **门表面**：`package.json` 增 `"check:delivery": "node scripts/ci/check-delivery-baseline.js"`
+1. **门表面**：`package.json` 增 `"check:delivery": "node core/scripts/ci/check-delivery-baseline.js"`
 2. **登记表**：`RULES-REGISTRY.json` 补条目（`ssot` = 本文档、
    `exec.script` = 上述路径）；同步 `meta.ruleCount`
 3. **真源标记**：本文档头部加 `<!-- RULES-REGISTRY: <新规则ID> -->`；
    `AGENTS.md` 第 3 行 marker 补 ID 并补规则正文
 4. **规则卡**：`npm run docs:rules-cards` 重生成（**禁止手改卡片**）
-5. **发布门阶段表**：`scripts/release/lib/releaseGateStages.js` **追加阶段**，
+5. **发布门阶段表**：`core/scripts/release/lib/releaseGateStages.js` **追加阶段**，
    D1 阶段 `tier='must'`
 
 > ⚠ 依据项目记忆：阶段表匹配是 `text.includes(<执行器 basename>)` 且取全文，
@@ -598,16 +598,16 @@ git status --porcelain | cut -c1-2 | sort | uniq -c | sort -rn  # 194 M / 149 ??
 ls apps/ai-frontend/src/views/admin/ | wc -l          # 27（未跟踪的真实缺件）
 
 # D4 失败须阻断
-grep -rn "|| echo\|continue-on-error" .github/workflows scripts/release | grep -iE "sign|verify|checksum|audit"
+grep -rn "|| echo\|continue-on-error" .github/workflows core/scripts/release | grep -iE "sign|verify|checksum|audit"
 
 # D6 SBOM 被消费
 grep -n -A6 -B4 "sbom" .github/workflows/dual-channel-release.yml
 
 # D7 债务棘轮
-node scripts/ci/check-zcode-baseline.js              # managed 498/0 ‖ legacy 3037/566
+node core/scripts/ci/check-zcode-baseline.js              # managed 498/0 ‖ legacy 3037/566
 
 # 记分板自述（恒不阻断）
-grep -n "恒返回 0\|ALWAYS exits 0" scripts/ci/check-zcode-baseline.js scripts/release/source-hygiene-scan.js
+grep -n "恒返回 0\|ALWAYS exits 0" core/scripts/ci/check-zcode-baseline.js core/scripts/release/source-hygiene-scan.js
 ```
 
 ## 附录 B 外部对标来源
@@ -617,7 +617,7 @@ grep -n "恒返回 0\|ALWAYS exits 0" scripts/ci/check-zcode-baseline.js scripts
 | `github.com/zai-org/ZCode` README + 文件列表 | 多形态同源、`bundle:desktop`/`build:zcode`、`ZCODE_DIST_BASE_URL` + `latest.json` + `install.sh`、`sha256.txt`、`architecture-policy.yaml` + `.architecture-baseline.json`、`managed/legacy`、mise/nvmrc/npmrc 四重锁定、`THIRD-PARTY-NOTICES.md` |
 | `opencode.ai/v2/docs` | v2 版本号 **2.0.6**、`/v2/install` 一行脚本、7+ 包管理器、**每平台独立二进制**（darwin/win/linux × arm64/x64 × glibc/musl × baseline）、`postinstall` 选原生二进制、Desktop 五格式、`opencode pair`、Docker 版本化 tag、安装目录优先级链、**"Windows package managers are not supported"** |
 | `github.com/sst/opencode` | Oxlint（type-aware）/ Prettier / **Gitleaks** / Husky / Conventional Commits、`sync release versions` 统一同步、`SECURITY.md` 拒绝 AI 生成安全报告、18+ 语言 README |
-| `scripts/ci/check-zcode-baseline.js`（仓内） | 阈值来源说明（对齐 ZCode `architecture-policy.yaml` `global`）、`managedOnly` 语义、S1 自述 |
+| `core/scripts/ci/check-zcode-baseline.js`（仓内） | 阈值来源说明（对齐 ZCode `architecture-policy.yaml` `global`）、`managedOnly` 语义、S1 自述 |
 
 ---
 

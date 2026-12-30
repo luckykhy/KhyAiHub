@@ -607,10 +607,10 @@ npm run check:reliability
 
 ### 12.3 实施工具
 
-- `scripts/ci/check-agent-rules.js` - 代理规则检查
-- `scripts/ci/check-change-safety.js` - 变更安全检查
-- `scripts/ci/validate-protocol-contracts.js` - 协议契约验证
-- `scripts/ci/validate-reliability.js` - 可靠性验证
+- `core/scripts/ci/check-agent-rules.js` - 代理规则检查
+- `core/scripts/ci/check-change-safety.js` - 变更安全检查
+- `core/scripts/ci/validate-protocol-contracts.js` - 协议契约验证
+- `core/scripts/ci/validate-reliability.js` - 可靠性验证
 
 ---
 

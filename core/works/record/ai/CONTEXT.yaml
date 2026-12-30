@@ -1,0 +1,1008 @@
+# CONTEXT — Khyaihub 契约与符号 (khy 自动生成种子文档)
+# 机器可读。stack/entry_points/build 来自 manifest；symbols 来自轻量正则。
+generated:
+  mode: auto                # auto = 机器自有，可被 refresh 覆盖；改为 manual 则人工接管
+  tool: "khy-metadata/4"
+  fingerprint: 004c2c6a6ab186c3
+project: Khyaihub
+stack: [node, monorepo, python, docker, "docker-compose"]
+entry_points:
+  - { path: runtime/substrate/platform/packages/shared/src/index.js, kind: "node-main", hint: "workspace:@khy/shared#main" }
+  - { path: runtime/substrate/platform/packages/core/src/contracts/index.js, kind: "node-main", hint: "workspace:@khy/core#main" }
+  - { path: "runtime/substrate/platform/packages/ui-shared/src/index.js", kind: "node-main", hint: "workspace:@khy/ui-shared#main" }
+  - { path: "runtime/substrate/platform/packages/plugin-sdk/index.js", kind: "node-main", hint: "workspace:@khy/plugin-sdk#main" }
+  - { path: runtime/node/backend/server.js, kind: "node-main", hint: "workspace:khy-os-backend#main" }
+  - { path: runtime/node/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khyquant" }
+  - { path: runtime/node/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khy-os" }
+  - { path: runtime/node/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khy" }
+  - { path: "runtime/node/ai-backend/server.js", kind: "node-main", hint: "workspace:khy-ai-backend#main" }
+  - { path: "delivery/channel/web/provider-hub/dist/main/index.js", kind: "node-main", hint: "workspace:khy-provider-hub#main" }
+  - { path: "delivery/extension/tools/khy-markdown/khyos-md-bridge.js", kind: "node-main", hint: "workspace:khyos-markdown#main" }
+  - { path: "delivery/extension/tools/khy-markdown/khyos-md-bridge.js", kind: "cli-bin", hint: "workspace:khyos-markdown bin:khyos-markdown" }
+build:
+  install: [npm install, "pip install -e ."]
+  build:   []
+  run:     []
+  test:    ["npm test --workspaces --if-present", pytest]
+deps:
+  primary: [bcryptjs, dotenv, "express-rate-limit", redis, jsonwebtoken, pg, zod, "@aws/codewhisperer-streaming-client", "@babel/parser", "@khy/core", "@khy/shared", "@simplewebauthn/server", axios, chalk, cors, express, "js-yaml", "@element-plus/icons-vue", "@khy/ui-shared", "@vue-flow/background", "@vue-flow/controls", "@vue-flow/core", "@vue-flow/minimap", "@capacitor/android", "@capacitor/core", "@capacitor/splash-screen", "@capacitor/status-bar"]
+config_files:
+  - .env.example
+  - "docker-compose.yml"
+  - fly.staging.toml
+  - "pnpm-lock.yaml"
+  - "pnpm-workspace.yaml"
+  - pyproject.toml
+  - "apps/khyos-desktop/electron.vite.config.ts"
+  - "apps/khyos-desktop/vite.config.js"
+  - "apps/khyos-desktop/vite.host.config.ts"
+  - "apps/khyos-desktop/vite.scheduler.config.ts"
+  - runtime/node/.env
+  - "scripts/ci/file-ratchet.config.json"
+  - "scripts/quality-gate/c8.config.json"
+  - core/works/ship/.env
+  - "apps/khyos-desktop/dist-ts/electron.vite.config.d.ts"
+  - "apps/khyos-desktop/dist-ts/electron.vite.config.d.ts.map"
+  - "apps/khyos-desktop/dist-ts/electron.vite.config.js"
+  - delivery/channel/khyquant/pyproject.toml
+  - "entries/electron/dist-electron/builder-debug.yml"
+  - "entries/tools/deepseek-eyes/.env.example"
+  - "entries/tools/deepseek-eyes/pyproject.toml"
+  - runtime/node/backend/.env
+  - "runtime/node/backend/.env.bak-20260914-codexpin"
+  - "runtime/node/backend/.env.bak-20261009-fix"
+  - "runtime/node/backend/.env.bak-20261010"
+  - "runtime/node/backend/.env.bak-cleanup"
+  - runtime/node/backend/.env.example
+  - runtime/node/backend/babel.config.json
+  - runtime/node/backend/esbuild.config.js
+  - runtime/node/backend/eslint.config.js
+symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
+  khy.sh:
+    lang: shell
+    decls: []
+  "portable-setup.sh":
+    lang: shell
+    decls: []
+  entries/launch.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: fail }
+      - { kind: fn, name: printUsage }
+      - { kind: fn, name: translate }
+      - { kind: fn, name: main }
+  "scripts/amoo-agentbus-openai.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: randomHex }
+      - { kind: fn, name: encodeFrame }
+      - { kind: class, name: AgentBusClient }
+      - { kind: fn, name: connectAgentBus }
+      - { kind: fn, name: messageText }
+      - { kind: fn, name: buildAmooPrompt }
+      - { kind: fn, name: chatWithAmoo }
+      - { kind: fn, name: readJsonBody }
+      - { kind: fn, name: sendJson }
+      - { kind: fn, name: createAmooOpenAiServer }
+      - { kind: fn, name: ensureAgentBusForward }
+  "scripts/amoo-mitm.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: parseArgs }
+      - { kind: fn, name: runAdbReverse }
+      - { kind: fn, name: main }
+      - { kind: const, name: shutdown }
+  scripts/check_builtin_keys.py:
+    lang: python
+    decls:
+      - { kind: def, name: array_bytes }
+      - { kind: def, name: decode_arrays }
+      - { kind: def, name: iter_source_files }
+      - { kind: def, name: changed_paths }
+      - { kind: def, name: find_apks }
+      - { kind: def, name: scan_blob }
+      - { kind: def, name: main }
+  "scripts/configure-zcode-amoo-provider.cjs":
+    lang: javascript
+    decls: []
+  scripts/findIgnored.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: findStandaloneTestFiles }
+  scripts/gen_keys.py:
+    lang: python
+    decls:
+      - { kind: def, name: keys_file }
+      - { kind: def, name: load_keys }
+      - { kind: def, name: encode }
+      - { kind: def, name: decode }
+      - { kind: def, name: dart_arrays }
+      - { kind: def, name: load_endpoints }
+      - { kind: def, name: camel }
+      - { kind: def, name: _emit }
+      - { kind: def, name: render }
+      - { kind: def, name: check }
+  "scripts/install-hooks.sh":
+    lang: shell
+    decls: []
+  "scripts/openclaw-token-proxy.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: resolveToken }
+      - { kind: fn, name: createProxyServer }
+  "scripts/test-replace.js":
+    lang: javascript
+    decls: []
+  "scripts/upstream-watchdog.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: resolveRepoRoot }
+      - { kind: fn, name: resolveStateDir }
+      - { kind: fn, name: writeJsonAtomic }
+      - { kind: fn, name: readJson }
+      - { kind: fn, name: probeHttp }
+      - { kind: fn, name: isPidAlive }
+      - { kind: fn, name: killTree }
+      - { kind: fn, name: createWatchdog }
+      - { kind: fn, name: snapshot }
+      - { kind: fn, name: persist }
+      - { kind: fn, name: reset }
+      - { kind: fn, name: fail }
+      - { kind: fn, name: canRecover }
+      - { kind: fn, name: markAttempt }
+      - { kind: fn, name: ensureWebBackend }
+      - { kind: fn, name: recover }
+      - { kind: fn, name: tick }
+      - { kind: fn, name: start }
+      - { kind: fn, name: stop }
+      - { kind: fn, name: main }
+  "scripts/xiaoyue-openai-proxy.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: parseAdbDevices }
+      - { kind: fn, name: selectAdbSerial }
+      - { kind: fn, name: resolveAdbPath }
+      - { kind: fn, name: runAdb }
+      - { kind: const, name: finish }
+      - { kind: fn, name: ensureGatewayForward }
+      - { kind: fn, name: removeGatewayForward }
+      - { kind: fn, name: runtimePaths }
+      - { kind: fn, name: writeJsonAtomic }
+      - { kind: fn, name: readRuntime }
+      - { kind: fn, name: removeRuntime }
+      - { kind: fn, name: loadToken }
+      - { kind: fn, name: loadIdentity }
+      - { kind: fn, name: loadWebSocket }
+      - { kind: class, name: GatewaySession }
+      - { kind: fn, name: connectGateway }
+      - { kind: fn, name: messageText }
+      - { kind: fn, name: buildPrompt }
+      - { kind: fn, name: mapModelToAgent }
+      - { kind: fn, name: extractAgentText }
+      - { kind: fn, name: isTerminalAgentPayload }
+      - { kind: fn, name: runAgent }
+      - { kind: fn, name: json }
+      - { kind: fn, name: upstreamErrorCode }
+      - { kind: fn, name: openAiError }
+      - { kind: fn, name: authorized }
+      - { kind: fn, name: readBody }
+      - { kind: fn, name: createProxyServer }
+      - { kind: const, name: writeChunk }
+      - { kind: fn, name: requestJson }
+  "apps/khyos-desktop/.build_run.cjs":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/.launch_verify.cjs":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/electron.vite.config.ts":
+    lang: typescript
+    decls: []
+  "apps/khyos-desktop/vite.config.js":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/vite.host.config.ts":
+    lang: typescript
+    decls: []
+  "apps/khyos-desktop/vite.scheduler.config.ts":
+    lang: typescript
+    decls: []
+  "entries/research/archer-geo.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: creased }
+      - { kind: const, name: v3 }
+      - { kind: fn, name: hull }
+      - { kind: fn, name: cbox }
+      - { kind: fn, name: superPts }
+      - { kind: const, name: f }
+      - { kind: const, name: cyl }
+      - { kind: const, name: cylZ }
+      - { kind: const, name: cylX }
+      - { kind: const, name: ring }
+      - { kind: const, name: ball }
+      - { kind: fn, name: ribs }
+      - { kind: fn, name: extrude }
+      - { kind: fn, name: crSample }
+      - { kind: fn, name: tube }
+      - { kind: const, name: fr }
+      - { kind: fn, name: orientTri }
+      - { kind: const, name: mx }
+      - { kind: fn, name: patch }
+      - { kind: const, name: uvAt }
+      - { kind: const, name: P }
+      - { kind: const, name: rOf }
+      - { kind: const, name: uvOf }
+      - { kind: const, name: top }
+      - { kind: const, name: tri }
+      - { kind: const, name: G }
+      - { kind: const, name: k2 }
+      - { kind: const, name: ti }
+      - { kind: fn, name: solid }
+      - { kind: const, name: p }
+  entries/research/engine.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: fsMat }
+      - { kind: class, name: Engine }
+      - { kind: const, name: blur }
+  entries/research/glsl.js:
+    lang: javascript
+    decls: []
+  "entries/research/lev-anim.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: of }
+      - { kind: fn, name: vecCurve }
+      - { kind: fn, name: layCurve }
+      - { kind: const, name: get }
+      - { kind: const, name: f }
+      - { kind: fn, name: atDist }
+      - { kind: const, name: mid }
+      - { kind: const, name: f }
+      - { kind: fn, name: layBody }
+      - { kind: const, name: brP }
+      - { kind: const, name: fk }
+      - { kind: fn, name: flipFall }
+      - { kind: fn, name: stageFleet }
+      - { kind: fn, name: hideAll }
+      - { kind: fn, name: animate }
+      - { kind: const, name: y }
+      - { kind: const, name: run }
+      - { kind: const, name: surge }
+      - { kind: const, name: x }
+      - { kind: const, name: spin }
+      - { kind: const, name: u }
+      - { kind: const, name: u }
+  "entries/research/lev-body.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: ss }
+      - { kind: const, name: gauss }
+      - { kind: fn, name: curve }
+      - { kind: fn, name: section }
+      - { kind: fn, name: scuteH }
+      - { kind: fn, name: sculpt }
+      - { kind: const, name: bellyOf }
+      - { kind: fn, name: loftBody }
+      - { kind: const, name: place }
+      - { kind: const, name: addV }
+      - { kind: const, name: arcLen }
+      - { kind: fn, name: addSpike }
+      - { kind: fn, name: addEye }
+      - { kind: const, name: a }
+      - { kind: const, name: b }
+      - { kind: const, name: lipW }
+      - { kind: fn, name: jawWeight }
+      - { kind: const, name: back }
+      - { kind: fn, name: buildMonsterGeometry }
+      - { kind: const, name: secF }
+      - { kind: const, name: lipX }
+      - { kind: const, name: a }
+      - { kind: const, name: a }
+      - { kind: const, name: lipPts }
+      - { kind: const, name: gr }
+      - { kind: const, name: tooth }
+      - { kind: const, name: topY }
+      - { kind: const, name: h }
+      - { kind: const, name: lenB }
+      - { kind: const, name: h }
+  "entries/research/lev-mat.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: VS }
+      - { kind: fn, name: hideMaterial }
+      - { kind: class, name: Geo }
+      - { kind: fn, name: addTube }
+      - { kind: const, name: th }
+  "entries/research/lev-spine.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: spineGLSL }
+      - { kind: class, name: Spine }
+      - { kind: const, name: baseQuat }
+      - { kind: class, name: ArcPath }
+  entries/research/main.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: dept }
+      - { kind: const, name: num3 }
+      - { kind: fn, name: stateFor }
+      - { kind: fn, name: renderState }
+  entries/research/materials.js:
+    lang: javascript
+    decls:
+      - { kind: const, name: base }
+      - { kind: fn, name: mat }
+      - { kind: fn, name: celMaterial }
+      - { kind: fn, name: overlayMaterial }
+  "entries/research/passes-env.js":
+    lang: javascript
+    decls: []
+  entries/research/render.mjs:
+    lang: javascript
+    decls:
+      - { kind: const, name: stamp }
+      - { kind: fn, name: log }
+      - { kind: fn, name: logOnly }
+      - { kind: const, name: fmtT }
+      - { kind: const, name: pad5 }
+      - { kind: fn, name: sourceHash }
+      - { kind: const, name: walk }
+      - { kind: fn, name: reapOrphan }
+      - { kind: fn, name: noteErrors }
+      - { kind: const, name: n }
+      - { kind: fn, name: startBrowser }
+      - { kind: const, name: prof }
+      - { kind: fn, name: openPage }
+      - { kind: fn, name: planSegments }
+      - { kind: const, name: encodeKey }
+      - { kind: fn, name: segStatus }
+      - { kind: fn, name: ffprobeFrames }
+      - { kind: fn, name: x264Args }
+      - { kind: fn, name: tick }
+      - { kind: fn, name: renderSegment }
+      - { kind: const, name: sec }
+      - { kind: fn, name: worker }
+      - { kind: fn, name: concatSegments }
+      - { kind: const, name: vdur }
+      - { kind: fn, name: cleanupAndExit }
+      - { kind: const, name: done }
+  entries/research/util.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: mulberry32 }
+      - { kind: class, name: Rng }
+      - { kind: const, name: clamp }
+      - { kind: const, name: lerp }
+      - { kind: const, name: invLerp }
+      - { kind: const, name: smooth }
+      - { kind: const, name: smoother }
+      - { kind: const, name: easeIn }
+      - { kind: const, name: easeOut }
+      - { kind: const, name: easeInOut }
+      - { kind: const, name: deg }
+      - { kind: const, name: onTwos }
+      - { kind: const, name: onThrees }
+      - { kind: fn, name: track }
+      - { kind: const, name: u }
+      - { kind: fn, name: noise1 }
+      - { kind: const, name: h }
+      - { kind: fn, name: hexToRgb }
+  "scripts/acceptance/amoo-token-pairing.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: adb }
+      - { kind: fn, name: request }
+      - { kind: fn, name: saveEvidence }
+      - { kind: fn, name: sanitizeCert }
+      - { kind: fn, name: sanitizeDescribe }
+      - { kind: fn, name: makeCredential }
+      - { kind: fn, name: scenarioValid }
+      - { kind: fn, name: scenarioInvalid }
+      - { kind: fn, name: scenarioUnavailable }
+      - { kind: fn, name: scenarioAutoRenew }
+      - { kind: fn, name: scenarioLeakScan }
+  "scripts/acceptance/mock-openclaw-upstream.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: readBody }
+  "scripts/acceptance/pc-cert-renew-acceptance.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: adb }
+      - { kind: fn, name: request }
+      - { kind: fn, name: sanitizeCert }
+      - { kind: fn, name: sanitizeDescribe }
+      - { kind: fn, name: saveEvidence }
+      - { kind: fn, name: ensureForward }
+      - { kind: fn, name: readPairCode }
+      - { kind: fn, name: makeCredential }
+      - { kind: fn, name: signedPost }
+      - { kind: fn, name: directSignedPost }
+      - { kind: fn, name: scenarioPair }
+      - { kind: fn, name: scenarioStatus }
+      - { kind: fn, name: deviceIdentity }
+      - { kind: fn, name: scenarioAutoRenew }
+      - { kind: fn, name: scenarioBadSig }
+      - { kind: const, name: before }
+      - { kind: fn, name: scenarioRateLimit }
+      - { kind: fn, name: scenarioOverlap }
+      - { kind: fn, name: scenarioLeakScan }
+  "scripts/admin/_check-credentials.js":
+    lang: javascript
+    decls: []
+  "scripts/admin/_create-admin.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: main }
+  "scripts/admin/_del-creds.js":
+    lang: javascript
+    decls: []
+  "core/works/brand/khy-brand-geometry.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: f }
+      - { kind: fn, name: polar }
+      - { kind: const, name: a }
+      - { kind: fn, name: orient }
+      - { kind: fn, name: toPath }
+      - { kind: fn, name: ringBladePaths }
+      - { kind: fn, name: kSlotPaths }
+      - { kind: fn, name: corePath }
+      - { kind: fn, name: markParts }
+  "core/works/brand/khy-brand-wordmark.js":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/dist-ts/electron.vite.config.d.ts":
+    lang: typescript
+    decls: []
+  "apps/khyos-desktop/dist-ts/electron.vite.config.js":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/docs/extract_asar.py":
+    lang: python
+    decls:
+      - { kind: def, name: extract_dir }
+  "apps/khyos-desktop/docs/parse_asar.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_all_js.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_complete.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_context.cjs":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/docs/search_css.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_detailed.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_detailed2.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_final.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_intl.py":
+    lang: python
+    decls: []
+  delivery/channel/akshare_scripts/akshare_data.py:
+    lang: python
+    decls:
+      - { kind: def, name: setup_session }
+      - { kind: def, name: patched_get }
+      - { kind: def, name: patched_post }
+      - { kind: def, name: get_stock_realtime }
+      - { kind: def, name: get_stock_kline }
+      - { kind: def, name: get_index_realtime }
+  delivery/channel/khyquant/setup.py:
+    lang: python
+    decls:
+      - { kind: class, name: BuildWithBundle }
+      - { kind: def, name: run }
+      - { kind: def, name: _prune }
+  "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] 应用内自绘选择-真渲染器验证-2026-09-17.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: check }
+      - { kind: fn, name: section }
+      - { kind: fn, name: assertOk }
+      - { kind: fn, name: assertEq }
+      - { kind: fn, name: getInkNamespace }
+      - { kind: fn, name: makeFakeStdout }
+      - { kind: fn, name: renderSection }
+      - { kind: fn, name: renderOnce }
+  "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] 应用内自绘选择-端到端验证-2026-09-17.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: check }
+      - { kind: fn, name: section }
+      - { kind: const, name: pressAt }
+      - { kind: const, name: dragTo }
+      - { kind: const, name: releaseAt }
+      - { kind: fn, name: makeHarness }
+      - { kind: const, name: onSelectEvent }
+  "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] 鼠标拖选修复前后对照-2026-09-17.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: makeRoot }
+      - { kind: fn, name: run }
+      - { kind: const, name: fmt }
+  "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] 鼠标拖选修复验收-2026-09-17.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: check }
+      - { kind: fn, name: makeDispatcher }
+      - { kind: fn, name: fakeRoot }
+  "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] 鼠标拖选根因探针-2026-09-17.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: check }
+  "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-119] 鼠标拖选端到端接线验证-2026-09-17.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: check }
+      - { kind: fn, name: makeRoot }
+      - { kind: fn, name: appUseInput }
+  "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-004] build-root-demo.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: withOutputs }
+      - { kind: fn, name: runScenario }
+      - { kind: fn, name: main }
+  "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] family-probe.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: familiesIn }
+  "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] layout-probe.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: scan }
+      - { kind: fn, name: walk }
+  "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] move-cost.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: readFileSafe }
+      - { kind: fn, name: relRequires }
+      - { kind: fn, name: buildInboundIndex }
+      - { kind: const, name: walk }
+      - { kind: fn, name: resolvesAt }
+      - { kind: const, name: isFile }
+      - { kind: const, name: isDir }
+      - { kind: fn, name: classifyEdges }
+      - { kind: fn, name: analyze }
+      - { kind: const, name: inbound }
+  "docs/19_资产/site/docs-site.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: ensureCtx }
+      - { kind: fn, name: tone }
+      - { kind: fn, name: seq }
+      - { kind: fn, name: initSoundToggle }
+      - { kind: fn, name: sync }
+      - { kind: fn, name: refreshSoundToggleIcon }
+      - { kind: fn, name: initCalmToggle }
+      - { kind: fn, name: applyCalm }
+      - { kind: fn, name: sync }
+      - { kind: fn, name: initGetStarted }
+      - { kind: fn, name: copyText }
+      - { kind: fn, name: fallback }
+      - { kind: fn, name: cmdRow }
+      - { kind: fn, name: linkRow }
+      - { kind: fn, name: setOpen }
+      - { kind: fn, name: toggle }
+      - { kind: fn, name: initMermaid }
+      - { kind: fn, name: initReveal }
+      - { kind: fn, name: buildNav }
+      - { kind: fn, name: initSidebar }
+      - { kind: fn, name: initQuiz }
+      - { kind: fn, name: reveal }
+      - { kind: fn, name: initFlip }
+      - { kind: fn, name: flip }
+      - { kind: fn, name: initPopover }
+      - { kind: fn, name: ping }
+      - { kind: fn, name: initTocSpy }
+      - { kind: fn, name: ready }
+  "docs/19_资产/site/nav-data.js":
+    lang: javascript
+    decls: []
+  "entries/apk-unpack/tools/analyze.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: top }
+  "entries/apk-unpack/tools/androidpkgs.js":
+    lang: javascript
+    decls: []
+  "entries/apk-unpack/tools/arsc-dump-all.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: u16 }
+      - { kind: const, name: u32 }
+      - { kind: fn, name: readPool }
+      - { kind: const, name: isUtf8 }
+      - { kind: const, name: readLen }
+      - { kind: const, name: rid }
+      - { kind: const, name: isComplex }
+  "entries/apk-unpack/tools/arsc-string-codepoints.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: u16 }
+      - { kind: const, name: u32 }
+      - { kind: fn, name: readPool }
+      - { kind: const, name: isUtf8 }
+      - { kind: const, name: rv }
+  "entries/apk-unpack/tools/arsc.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: u16 }
+      - { kind: const, name: u32 }
+      - { kind: fn, name: readPool }
+      - { kind: const, name: isUtf8 }
+      - { kind: const, name: readLen }
+      - { kind: const, name: rid }
+      - { kind: const, name: isComplex }
+  runtime/boot/kernel/tools_gen_blob.sh:
+    lang: shell
+    decls: []
+  "runtime/node/ai-backend/server.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: _mountConfigSync }
+      - { kind: fn, name: start }
+      - { kind: fn, name: scheduleDbReconnect }
+      - { kind: fn, name: tryListen }
+      - { kind: fn, name: shutdown }
+  runtime/node/akshare_scripts_data/akshare_data.py:
+    lang: python
+    decls:
+      - { kind: def, name: setup_session }
+      - { kind: def, name: patched_get }
+      - { kind: def, name: patched_post }
+      - { kind: def, name: get_stock_realtime }
+      - { kind: def, name: get_stock_kline }
+      - { kind: def, name: get_index_realtime }
+  "runtime/node/backend/check-env.js":
+    lang: javascript
+    decls: []
+  "runtime/node/backend/create-test-users.js":
+    lang: javascript
+    decls: []
+  "runtime/node/backend/docker-entrypoint.js":
+    lang: javascript
+    decls:
+      - { kind: const, name: jwtSecret }
+  runtime/node/backend/esbuild.config.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: build }
+      - { kind: const, name: sizeKB }
+  runtime/node/backend/eslint.config.js:
+    lang: javascript
+    decls: []
+  runtime/node/backend/inference_server.py:
+    lang: python
+    decls:
+      - { kind: def, name: get_model }
+      - { kind: class, name: InferenceHandler }
+      - { kind: def, name: log_message }
+      - { kind: def, name: _send_json }
+      - { kind: def, name: do_GET }
+      - { kind: def, name: do_POST }
+      - { kind: def, name: _timeout_handler }
+      - { kind: def, name: main }
+  runtime/node/backend/jest.config.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: findNodeTestFiles }
+      - { kind: fn, name: findStandaloneTestFiles }
+      - { kind: const, name: escapeRegExp }
+  runtime/node/backend/make_proxy.py:
+    lang: python
+    decls:
+      - { kind: def, name: od }
+  runtime/node/backend/proxy.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: sj }
+      - { kind: fn, name: se }
+      - { kind: fn, name: ct }
+      - { kind: fn, name: at2o }
+  "runtime/node/backend/reset-database.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: main }
+  runtime/node/backend/server.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: _buildDefaultCorsOrigins }
+      - { kind: fn, name: _discoverPgPaths }
+      - { kind: fn, name: mountOptional }
+      - { kind: fn, name: reportSkippedMounts }
+      - { kind: fn, name: createAiProxy }
+      - { kind: const, name: healthHandler }
+      - { kind: fn, name: _runDeferredInstrumentSync }
+      - { kind: fn, name: getActiveWsClientCount }
+      - { kind: fn, name: resetIdleShutdown }
+      - { kind: fn, name: startIdleShutdownIfEmpty }
+      - { kind: fn, name: startWsProtocolHeartbeat }
+      - { kind: fn, name: stopWsProtocolHeartbeat }
+      - { kind: fn, name: wsRateLimitCheck }
+      - { kind: fn, name: autoStartPostgreSQL }
+      - { kind: fn, name: listenWithAutoPort }
+      - { kind: const, name: tryListen }
+      - { kind: const, name: onError }
+      - { kind: const, name: onListening }
+      - { kind: fn, name: startServer }
+      - { kind: fn, name: gracefulShutdown }
+  runtime/node/backend/setup.js:
+    lang: javascript
+    decls:
+      - { kind: const, name: ok }
+      - { kind: const, name: fail }
+      - { kind: const, name: warn }
+      - { kind: const, name: info }
+      - { kind: const, name: step }
+      - { kind: fn, name: getPlatform }
+      - { kind: fn, name: cnMirrorOptIn }
+      - { kind: fn, name: runSilent }
+      - { kind: fn, name: runVisible }
+      - { kind: fn, name: createPrompt }
+      - { kind: const, name: ask }
+      - { kind: const, name: confirm }
+      - { kind: const, name: select }
+      - { kind: const, name: close }
+      - { kind: fn, name: checkNode }
+      - { kind: fn, name: checkPython }
+      - { kind: fn, name: checkPip }
+      - { kind: fn, name: checkGit }
+      - { kind: fn, name: checkPythonPackage }
+      - { kind: fn, name: generateJwtSecret }
+      - { kind: fn, name: generateEnv }
+      - { kind: fn, name: main }
+      - { kind: fn, name: generateEnvInteractive }
+  runtime/node/backend/smoke_serve.tmp.js:
+    lang: javascript
+    decls: []
+  "runtime/node/backend/start-daemon.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: main }
+  "runtime/node/backend/start-with-db.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: findPostgreSQLPath }
+      - { kind: fn, name: checkPostgreSQLStatus }
+      - { kind: fn, name: startPostgreSQL }
+      - { kind: fn, name: startBackend }
+      - { kind: fn, name: main }
+  core/works/ship/installer/build_installer.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: getVersion }
+      - { kind: fn, name: findKhyExecutable }
+      - { kind: fn, name: buildPayload }
+      - { kind: const, name: zipSize }
+      - { kind: fn, name: checkNsis }
+      - { kind: fn, name: compileNsi }
+      - { kind: fn, name: main }
+      - { kind: const, name: size }
+  delivery/channel/khyquant/config/database.js:
+    lang: javascript
+    decls: []
+  delivery/channel/khyquant/config/referencePrices.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: getMarketDataService }
+      - { kind: fn, name: getKlineDataService }
+      - { kind: fn, name: getReferencePrice }
+  delivery/channel/khyquant/constants/models.js:
+    lang: javascript
+    decls: []
+  delivery/channel/khyquant/controllers/comprehensiveDataController.js:
+    lang: javascript
+    decls:
+      - { kind: class, name: ComprehensiveDataController }
+      - { kind: const, name: day }
+      - { kind: const, name: change }
+      - { kind: const, name: change }
+  delivery/channel/khyquant/controllers/instrumentController.js:
+    lang: javascript
+    decls:
+      - { kind: class, name: InstrumentController }
+  delivery/channel/khyquant/controllers/marketController.js:
+    lang: javascript
+    decls:
+      - { kind: class, name: MarketController }
+      - { kind: const, name: changePercent }
+      - { kind: const, name: changePercent }
+      - { kind: const, name: changePercent }
+  delivery/channel/khyquant/frontend/capacitor.config.ts:
+    lang: typescript
+    decls: []
+  delivery/channel/khyquant/frontend/eslint.config.js:
+    lang: javascript
+    decls: []
+  "delivery/channel/khyquant/frontend/generate-logos.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: renderPng }
+      - { kind: const, name: kb }
+  delivery/channel/khyquant/frontend/vite.config.js:
+    lang: javascript
+    decls: []
+  delivery/channel/khyquant/frontend/vitest.config.js:
+    lang: javascript
+    decls: []
+  delivery/channel/khyquant/handlers/bootstrap.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: findBackendCli }
+  delivery/channel/khyquant/handlers/data.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: handleQuote }
+      - { kind: fn, name: handleDataFetch }
+      - { kind: fn, name: handleDataList }
+      - { kind: fn, name: handleCacheClear }
+  delivery/channel/khyquant/handlers/formatters.js:
+    lang: javascript
+    decls:
+      - { kind: fn, name: findFormatters }
+  delivery/channel/khyquant/khy_quant/__init__.py:
+    lang: python
+    decls: []
+  delivery/channel/khyquant/khy_quant/_bootstrap.py:
+    lang: python
+    decls:
+      - { kind: def, name: _subprocess_kwargs }
+      - { kind: def, name: _write_marker }
+      - { kind: def, name: _path_exists_safe }
+      - { kind: def, name: _pkg_has_content }
+      - { kind: def, name: _node_env }
+      - { kind: def, name: ensure_bootstrapped }
+      - { kind: def, name: _ensure_npm_install }
+      - { kind: def, name: _ensure_env_file }
+      - { kind: def, name: _ensure_db_init }
+      - { kind: def, name: _register_app }
+  "core/works/brand/khyos-desktop/scripts/assemble.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: run }
+      - { kind: fn, name: readScenes }
+      - { kind: fn, name: listFrames }
+      - { kind: fn, name: wavDurationSec }
+      - { kind: fn, name: stageClip }
+      - { kind: const, name: offset }
+  "core/works/brand/khyos-desktop/scripts/build.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: integrationPlugin }
+      - { kind: const, name: inject }
+  "core/works/brand/khyos-desktop/scripts/capture.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: parseArgs }
+      - { kind: fn, name: readScenes }
+      - { kind: fn, name: framePath }
+      - { kind: fn, name: gpuArgs }
+      - { kind: fn, name: executablePath }
+      - { kind: fn, name: lumaStddev }
+      - { kind: fn, name: decode }
+      - { kind: fn, name: openPage }
+      - { kind: fn, name: selftest }
+      - { kind: fn, name: main }
+  "core/works/brand/khyos-desktop/scripts/contact.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: fillRect }
+      - { kind: const, name: o }
+      - { kind: fn, name: drawText }
+      - { kind: fn, name: timecode }
+      - { kind: const, name: p }
+      - { kind: fn, name: readSceneIds }
+      - { kind: fn, name: scalePng }
+      - { kind: const, name: so }
+      - { kind: const, name: to }
+  "core/works/brand/khyos-desktop/scripts/extract-check.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: readSceneIds }
+      - { kind: fn, name: listPng }
+      - { kind: fn, name: luma }
+      - { kind: fn, name: meanAbsDiff }
+      - { kind: fn, name: chromaHalf }
+      - { kind: const, name: o }
+      - { kind: fn, name: chromaStats }
+  "core/works/brand/khyos-desktop/scripts/jumpcut.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: readScenes }
+      - { kind: fn, name: blockDelta }
+      - { kind: const, name: o }
+      - { kind: fn, name: blockDeltaAt }
+      - { kind: const, name: ra }
+      - { kind: const, name: rb }
+      - { kind: const, name: oa }
+      - { kind: const, name: ob }
+      - { kind: fn, name: blockMeans }
+      - { kind: const, name: o }
+      - { kind: const, name: idx }
+      - { kind: fn, name: meanDist }
+      - { kind: fn, name: hasNearbyMatch }
+      - { kind: fn, name: recursNearby }
+      - { kind: const, name: by }
+      - { kind: fn, name: patchCandidates }
+      - { kind: const, name: by }
+      - { kind: const, name: by }
+      - { kind: const, name: row }
+      - { kind: const, name: record }
+      - { kind: const, name: resolvePending }
+      - { kind: const, name: o }
+  "core/works/brand/khyos-desktop/scripts/render-audio.mjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: executablePath }
+      - { kind: fn, name: gpuArgs }
+      - { kind: fn, name: newestSrcMtime }
+      - { kind: fn, name: stripDataUrl }
+      - { kind: fn, name: readWavInfo }
+      - { kind: fn, name: openPage }
+      - { kind: fn, name: main }
+  "core/works/brand/khyos-desktop/src/audio.js":
+    lang: javascript
+    decls: []
+  "core/works/brand/khyos-desktop/src/director.js":
+    lang: javascript
+    decls: []
+  "core/works/brand/khyos-desktop/src/main.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: report }
+      - { kind: fn, name: fail }
+      - { kind: const, name: sceneTitle }
+      - { kind: const, name: slotSec }
+      - { kind: const, name: midT }
+      - { kind: fn, name: resize }
+      - { kind: fn, name: renderAt }
+      - { kind: fn, name: renderSceneAt }
+      - { kind: fn, name: captureDataURL }
+      - { kind: fn, name: captureTransitionDataURL }
+      - { kind: fn, name: renderScoreWav }
+      - { kind: fn, name: anchorAudioClock }
+      - { kind: fn, name: ensureAudio }
+      - { kind: fn, name: clockNow }
+      - { kind: fn, name: toggleMute }
+      - { kind: fn, name: startScore }
+      - { kind: const, name: play }
+      - { kind: fn, name: on }
+      - { kind: fn, name: updateHud }
+      - { kind: fn, name: buildDock }
+      - { kind: fn, name: updateDock }
+      - { kind: fn, name: toggleHud }
+      - { kind: fn, name: toggleFullscreen }
+      - { kind: fn, name: markActive }
+      - { kind: fn, name: applyParallax }
+      - { kind: fn, name: beginScene }
+      - { kind: fn, name: nextSceneId }
+      - { kind: fn, name: applyScene }
+      - { kind: fn, name: nextScene }
+      - { kind: const, name: loop }
+  "core/works/brand/khyos-desktop/src/models.js":
+    lang: javascript
+    decls: []
+  "core/works/brand/khyos-desktop/src/pipeline.js":
+    lang: javascript
+    decls: []
+  "core/works/ship/modules/entries/khy-ai-entry.js":
+    lang: javascript
+    decls:
+      - { kind: fn, name: bootstrap }
+      - { kind: fn, name: main }
+  "core/works/ship/modules/entries/khy-full-entry.js":
+    lang: javascript
+    decls: []

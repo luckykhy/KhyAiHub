@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-146] TUI 卡片点击交互-选项命中与展开方案.md -->
 <title>[DESIGN-ARCH-146] TUI 卡片点击交互：选项命中与展开方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -233,7 +234,7 @@ orderOptions →   allow , allowAlways , deny        （highRisk 两种取值下
 <p>渲染输出与改前<strong>逐字节相等</strong>（<code>FORCE_COLOR=3</code> 且<strong>在 ink 加载前</strong>注入）。</p>
 <ol><li><strong>不破拖选</strong>：卡片上按下→拖选→释放，<strong>只复制文字、不触发选中</strong>。</li><li><strong>两挂载点一致</strong>：宽屏（<code>overlayNodes</code>）与 legacy 树<strong>行为一致</strong>。</li><li><strong><code>PermissionsPrompt</code> 下标正确</strong>：L2（<code>orderOptions</code> 重排）下点第 1 行 ⇒ 得到<strong>视觉第 1 行</strong>的语义，</li></ol>
 <p><strong>不是</strong>原始顺序第 1 项。</p>
-<ol><li>既有 TUI 测试全绿：<code>node scripts/run-ink-tui-tests.js</code>（⚠ <strong>不是</strong> <code>npx jest</code>，后者路径已断；</li></ol>
+<ol><li>既有 TUI 测试全绿：<code>node core/scripts/run-ink-tui-tests.js</code>（⚠ <strong>不是</strong> <code>npx jest</code>，后者路径已断；</li></ol>
 <p>缺 <code>--experimental-vm-modules</code> 会<strong>静默 skip 像绿</strong>）。</p>
 <hr>
 <h2 id="9-落地清单-runtime-009-删除先报部位">9. 落地清单（<code>RUNTIME-009</code> 删除先报部位）<a class="anchor" href="#9-落地清单-runtime-009-删除先报部位" aria-label="锚点">#</a></h2>
@@ -317,7 +318,7 @@ PASS tests/tui/cardLayout.test.js                     ← splitFooter 折行真�
 <table><thead><tr><th>文件</th><th>内容</th></tr></thead><tbody><tr><td><code>card-click-probe.cjs</code> / <code>repro-before.txt</code></td><td>缺陷复现（6/8 PASS，2 FAIL 即缺陷本身）</td></tr><tr><td><code>verify-safety-probe.cjs</code> / <code>verify-safety-before.txt</code></td><td>拖选安全（9/9，含 <code>consumed</code> 反向对照）</td></tr><tr><td><code>prototype-applicability.cjs</code> / <code>.txt</code></td><td>可实施性（8/8：锚点唯一 / 回退逐字节）</td></tr><tr><td><code>probe-box-vs-text-click.cjs</code> / <code>.txt</code></td><td><strong>地基修正实证</strong>（5/5：Box 透传 vs Text 白名单）</td></tr><tr><td><code>probe-real-cards-hittest.cjs</code> / <code>.txt</code></td><td><strong>端到端命中</strong>（8/8：真渲染 + 真 <code>collectLayout</code> + 门控反向对照）</td></tr><tr><td><code>probe-guard-order.cjs</code> / <code>.txt</code></td><td><strong>守卫前移</strong>（3/3：typing 态吞序列 + 反证输入态在工作）</td></tr><tr><td><code>probe-twostep.cjs</code> / <code>.txt</code></td><td><strong>两段式行为</strong>（9/9：L2 选中→Enter / L1 直选回归对照）</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-145] 用户DIY空间分层与安全边界统一方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-145] 用户 DIY 空间分层与安全边界统一方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-147] 好设计十诫的工程映射与设计判据落地方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-147] 好设计十诫的工程映射与设计判据落地方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

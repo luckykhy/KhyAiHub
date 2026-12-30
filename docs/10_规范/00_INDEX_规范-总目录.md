@@ -32,7 +32,7 @@
 |放新文件 / 建新目录 / 挪文件跨层|LAY-002|未登记顶层目录不得承载代码或文档；跨层依赖必须经 workspace 包，禁深层相对路径|在产|
 |新建目录 / 新增 `npm run` 入口|LAY-005|顶层归属 L0–L6 之一；任务入口按 `<域>:<动作>[:<变体>]` 命名|在产|
 |清存量杂物 / 每日巡检 / 隔离临时物|LAY-003|只整理生成物·临时物·产物三类；git 已跟踪文件一律不动；**只隔离不删除**；`.html` 孪生不得当孤儿清理|存档|
-|产出构建物 / 加 `.gitignore` 条目|LAY-004|一切可再生产物落 `entries/<producer>[/<variant>]`（2026-09-18 由 `_build/` 迁入）；须在 `BUILD-OUTPUTS.json` 登记|在产|
+|产出构建物 / 加 `.gitignore` 条目|LAY-004|一切可再生产物落 `core/entries/<producer>[/<variant>]`（2026-09-18 由 `_build/` 迁入）；须在 `BUILD-OUTPUTS.json` 登记|在产|
 |写 JS/Python/SQL/CSS|NAM-001 · COM-001 · COMP-001|命名按语言轴；TODO 须带归属；圈复杂度与函数长度超阈即拆|在产|
 |修后端 `services/` 内部分层|LAY-001|层内单向依赖，不得反向 require|在产|
 
@@ -90,7 +90,7 @@
 |写 AI 指令文件|DOC-002（AI 指令标准）|落在读取器会扫到的位置；不超 tier 字符预算；同一事实只允许一处真源|在产|
 |部署 / 环境配置|DEPLOY-001 · ENV-001|部署自动化、可重复、可回滚；敏感信息不进版本控制|在产|
 |加依赖|DEP-001|只加必需依赖；定期安全审计|在产|
-|写测试 / 提 PR|TEST-001 · REVIEW-001|测试独立、可重复；审查 24h 内响应；改守卫必同步 `scripts/tests/` 用例|在产|
+|写测试 / 提 PR|TEST-001 · REVIEW-001|测试独立、可重复；审查 24h 内响应；改守卫必同步 `core/scripts/tests/` 用例|在产|
 |CI/CD 流程|CICD-001|门禁脚本即情景表各「看」列脚本，改动须同仓登记|在产|
 |服务优雅关闭|OPS-002|SIGTERM → 停止监听 → drain → 持久化 → 关 DB → exit(0)|在产|
 |事件响应|IR-001|分级响应（P0 ≤15min / P1 ≤1h）+ Escalation Matrix + Postmortem|在产|
@@ -154,7 +154,7 @@
 |`[DESIGN-LAY-001] 后端分层架构规范.md`|L2 services 内部代码分层|在产|
 |`[DESIGN-LAY-002] 目录层级与文件归类规范.md`|可见性轴 PUB/INT/PRV、分层命名映射、扩展名归类矩阵（规则 `LAYOUT-001`）|在产|
 |`[DESIGN-LAY-003] 仓库整理与巡检规范.md`|HK-1–HK-8 红线、L1–L3 风险分级、**只隔离不删除**（规则 `LAYOUT-004`）|在产|
-|`[DESIGN-LAY-004] 构建产物单一根规范.md`|唯一产物根 `entries/`（2026-09-18 由 `_build/` 迁入）、三条不变量、`BUILD-OUTPUTS.json` 一份真源（规则 `LAYOUT-005`）|派生|
+|`[DESIGN-LAY-004] 构建产物单一根规范.md`|唯一产物根 `core/entries/`（2026-09-18 由 `_build/` 迁入）、三条不变量、`BUILD-OUTPUTS.json` 一份真源（规则 `LAYOUT-005`）|派生|
 |`[DESIGN-LAY-005] 仓库层级板块规范.md`|**代码侧层级单一真源**：L0–L6 定位、依赖方向白名单、`docs/` 编号轴、任务入口命名（规则 `LAYOUT-003`）|在产|
 |`[DESIGN-LAY-006] 仓库层级可发现性规范.md`|**层内容量单一真源**：可发现性预算四档、前缀家族拆分、整族迁移代价模型、真编组索引判据（规则 `LAYOUT-006`）|在产|
 |`[DESIGN-TOOL-001] 工具与扩展升级废弃规范.md`|GOV-TOOL-003 契约冻结（lifecycle 块·版本策略·最小权限）|存档|

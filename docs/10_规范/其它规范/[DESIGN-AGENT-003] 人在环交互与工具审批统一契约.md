@@ -79,8 +79,8 @@
 
 跨端统一使用 `@khy/core` 的 `collaboration` 契约：
 
-- `runtime/substrate/platform/packages/core/src/contracts/collaboration/schema.js`
-- `runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json`
+- `core/runtime/substrate/platform/packages/core/src/contracts/collaboration/schema.js`
+- `core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json`
 
 本节只说明语义；字段校验、legacy codec 与黄金向量以机器真源为准。
 
@@ -215,9 +215,9 @@ v1 继续作为线上兼容 wire 格式；后端内部与新端使用 v2 判别�
 - 旧客户端响应由 `upgradeResponseToV2` 补齐请求侧 digest、默认 allow action 与 deny reasonCode 后再做严格校验；不得信任客户端自报 binding。
 
 机器真源：
-- `runtime/substrate/platform/packages/core/src/contracts/collaboration/schema.js`
-- `runtime/substrate/platform/packages/core/src/contracts/collaboration/ledger.schema.js`
-- `runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json`
+- `core/runtime/substrate/platform/packages/core/src/contracts/collaboration/schema.js`
+- `core/runtime/substrate/platform/packages/core/src/contracts/collaboration/ledger.schema.js`
+- `core/runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json`
 
 ### 4.7 JSONL 权威事件账本
 
@@ -252,7 +252,7 @@ HTTP（需认证）：
 - `POST /api/ai/collaboration/genesis/import`（body `{confirm:true}`）
 - `POST /api/ai/collaboration/grants/:grantId/revoke`（body `{confirm:true}`，校验 owner）
 
-CLI：`node runtime/node/backend/bin/collaboration-ledger.js <verify|rebuild|genesis-dry-run|genesis-import|timeline|grants|revoke>`。撤销只阻止后续复用，不回滚已开始的副作用。
+CLI：`node terminal/bin/collaboration-ledger.js <verify|rebuild|genesis-dry-run|genesis-import|timeline|grants|revoke>`。撤销只阻止后续复用，不回滚已开始的副作用。
 
 ---
 
@@ -548,7 +548,7 @@ preflight 与最终裁决不一致时，以最终裁决为准，并显示“情�
 - Web 控制面保留服务端 binding，v2 请求/响应直通，WS 以 clientResponseId 等待 ack；Desktop 以 requestId Map 去重并等待 accepted/duplicate；TUI 在 `KHY_COLLABORATION_CONTROL_V2=1` 下启用 typed v2，关闭回 legacy。
 - 新增账本 HTTP 与 `bin/collaboration-ledger.js`：timeline/grants/verify/rebuild/genesis dry-run/import/revoke。普通用户时间线须限定 session/task，grant 按 userId 过滤，撤销校验 owner。
 - 验证：core 全量 316/316；后端非 E2E 协作联合回归 74/74、新增共置模块测试 7/7；真实 loop E2E 2/2；Web collaboration 13/13；Desktop 定向 53/53；TUI 模型 11/11、typed Ink smoke 与 TUI gates 237/242 通过；账本 CLI 隔离数据家 smoke 通过。
-- 门禁：agent-rules 28/28 文件通过；change-safety 按后端 19 + 前端 9 分批通过但均触发文件数 warning，若单批 28 文件会被 changed-count-error 拦截；style-refs 0 error；gov-rules 通过。repo-layout 仍被既有 `delivery/.khy` 影子目录与其余 30 处 entry-buffer 缺件（含上一阶段协作文件及其他会话改动）阻断。
+- 门禁：agent-rules 28/28 文件通过；change-safety 按后端 19 + 前端 9 分批通过但均触发文件数 warning，若单批 28 文件会被 changed-count-error 拦截；style-refs 0 error；gov-rules 通过。repo-layout 仍被既有 `core/delivery/.khy` 影子目录与其余 30 处 entry-buffer 缺件（含上一阶段协作文件及其他会话改动）阻断。
 - 未归因失败：完整 TUI 套件 16 项帧高/文案断言失败，完整 Web 套件 3 项失败；当前工作树无法做干净 HEAD 基线复跑，因此不宣称它们是存量或本次引入。
 - 尚未接入：计划进度 UI、always/grant 撤销 UI、Desktop ledger main/preload UI 桥接。后端 API、Desktop host typed API 与 CLI 已就绪。
 - 移动端本轮零修改，继续等待 ARCH-232 文件释放后再接 v2/ledger。默认 `KHY_HUMAN_AGENT_STAGE=observe` 与 S1/S2 权限地板不变。

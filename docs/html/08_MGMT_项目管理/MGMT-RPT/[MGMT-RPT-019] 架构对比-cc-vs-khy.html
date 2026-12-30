@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-RPT-019] 架构对比-cc-vs-khy.md -->
 <title>Claude Code vs KHY OS：架构深度对比 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -34,9 +35,9 @@
 <p>VirtualScreen 已移除**（下表「UI 框架」一行的 khy 侧描述已过期）。</p>
 <ol><li><strong>queryEngine 的 V2 状态机已删除</strong>（<code>queryEngine.js:14-21</code>）；当前是 legacy loop + 可选 agentic</li></ol>
 <p>harness 双路，底层统一委托 <code>toolUseLoop.js</code>。<code>KHY_QUERY_ENGINE_V2</code> 已废弃无效。</p>
-<ol><li><strong>全仓仅一个 <code>KHY_DEFER_TOOLS</code> defer 门</strong>（<code>tools/index.js:38</code>），不存在复数 defer 门族。</li><li><strong>后台任务已落地</strong>：<code>khy tasks run</code>（每任务一个分离子进程 <code>scripts/task-runner.js</code>，关掉 REPL 也存活），</li></ol>
+<ol><li><strong>全仓仅一个 <code>KHY_DEFER_TOOLS</code> defer 门</strong>（<code>tools/index.js:38</code>），不存在复数 defer 门族。</li><li><strong>后台任务已落地</strong>：<code>khy tasks run</code>（每任务一个分离子进程 <code>core/scripts/task-runner.js</code>，关掉 REPL 也存活），</li></ol>
 <p>见 <code>backgroundTaskSpec.js</code>/<code>backgroundTaskLauncher.js</code>。</p>
-<ol><li><strong>执行治理守卫是 7 个</strong> <code>scripts/check-*.js</code>（leaf-contract / agent-rules / change-safety /</li></ol>
+<ol><li><strong>执行治理守卫是 7 个</strong> <code>core/scripts/check-*.js</code>（leaf-contract / agent-rules / change-safety /</li></ol>
 <p>flag-registry / lifecycle-policy / model-hardcoding / tool-contract），不止「三守卫」。</p>
 <ol><li><strong>工具面按角色裁剪</strong> <code>toolProfile</code> 的 profile 为 <code>minimal/coding/analysis/verification</code>；&quot;Explore&quot; 是</li></ol>
 <p><strong>Agent 角色名</strong>（映射到 minimal profile），非独立 profile。</p>
@@ -295,7 +296,7 @@ hooks/useReplBridge.tsx (113K) — 将 query 循环桥接到 React 状态</code>
 <p>两者都是生产级系统。CC 更<strong>精致、可维护</strong>；KHY 更<strong>能力强、韧性高</strong>。KHY 的理想演进方向是吸收 CC 的人机工程学模式（hooks、skills、类型化工具），同时保持自身独有优势（供应商无关、高韧性、平台灵活性）。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-018] 项目矛盾审计-2026-05-21.html"><div class="dir">← 上一篇</div><div class="ttl">KHY OS 项目矛盾审计与修复报告</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-020] 项目痛点诊断报告-2026-06-13.html"><div class="dir">下一篇 →</div><div class="ttl">项目痛点诊断报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

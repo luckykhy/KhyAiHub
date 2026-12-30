@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-057] ARCH-119-提交完成与崩溃恢复报告-2026-09-18.md -->
 <title>[DESIGN-ARCH-119] 提交收口 + 并发会话崩溃恢复报告 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -48,7 +49,7 @@
 <ul><li><strong>A 推送：已完成</strong>。ghfast.top 代理拒绝匿名写，绕过代理直连 github.com（GCM 存有凭据）推送成功：<code>d917a35a..2313e753 main</code> + tag <code>119-plumbing-20260918</code>；直连 ls-remote 复核远端 main/tag 均 = <code>2313e753</code>。共 10 个提交（119×7 + rules/ruleguard-gate/Shizuku 3 个先前未推提交）。已固化 <code>khy-mirror</code> 的 push URL 为直连地址（fetch 仍走代理）。</li><li><strong>B 重组残局：按住不动（建议修正）</strong>。取证显示并发重组会话仍活（脏项 3387→3391→3074 跳动，最新写入距探测 2 分钟），stash/提交/丢弃都会打断它，保持原样交还原主。</li><li><strong>C 119 文档恢复：按住不动</strong>。重组正大面积翻 docs/，此刻恢复必撞车；两份文档恢复路径不变（验收标准.md@f1763c2d，主文档@07d31a22 或物理备份），写入停后一条 checkout 即得。</li><li><strong>新环境坑</strong>：ghfast 代理缓存陈旧 + autopull.js 周期 fetch，把 <code>khy-mirror/main</code> 跟踪引用反复拖回旧值 <code>8e15cdb3</code>（update-ref 后被毫秒级打回，实测两次）。不跟定时任务抢引用——GitHub 真实状态以直连 ls-remote 为准（<code>2313e753</code>），代理缓存刷新后自愈，纯记账无数据影响。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-056] 文档精简与结构化整理落地记录.html"><div class="dir">← 上一篇</div><div class="ttl">[IMPL-RPT-056] 文档精简与结构化整理落地记录（[MGMT-PLAN-009] B1–B8）</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-058] ARCH-119-逐hunk拆分提交-进度-2026-09-18.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-119] 逐 hunk 拆分提交 — 进度与阻塞</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

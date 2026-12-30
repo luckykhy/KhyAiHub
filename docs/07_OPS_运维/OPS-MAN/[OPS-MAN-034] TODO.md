@@ -11,7 +11,7 @@
 当前已确认状态:
 - `npm run check:version-sync` 通过，版本同步为 `0.1.80`
 - v0.1.80 新增: TUI 工作叙事协议 + 交互选择覆盖层 + 表格渲染修复 + 默认 admin05 登录
-- `node scripts/check-agent-rules.js --changed` 当前通过，无规则告警；`claudeAdapter.js` 的 3 个固定超时告警已改为 activity-based kill escalation
+- `node core/scripts/check-agent-rules.js --changed` 当前通过，无规则告警；`claudeAdapter.js` 的 3 个固定超时告警已改为 activity-based kill escalation
 - `npm --prefix backend test -- --runInBand backend/tests/initDoctor.codingAgentSmoke.test.js backend/tests/services/traceAuditService.requestId.test.js` 通过
 - `khy doctor` 当前结果为 `20 通过 · 5 警告 · 0 失败`
 - `Codex` 运行时诊断已持久化到 `~/.khy/gateway/codex_runtime_diagnostics.json`
@@ -65,7 +65,7 @@
 - 已完成 `khy_os-0.1.78/` 删除归因:
   - `git log --diff-filter=AD --all -- '*khy_os-*'` 仅显示 `df9589f` 新增 `khy_os-0.1.74/` 与 `2e3a0d6` 新增 `khy_os-0.1.78/`，不存在既定的历史清理链路
   - 顶层当前仍保留 `khy_os-0.1.74/`（约 `158M`，`1472` 个 tracked files），而 `khy_os-0.1.78/` 处于不对称整包删除态（`1480` 个删除）
-  - 根目录 `setup.py` 仅打包当前源码树生成的 `khy_os/bundled/**/*`；CI/release 也只消费根目录 `pyproject.toml`、`setup.py`、`scripts/*`
+  - 根目录 `setup.py` 仅打包当前源码树生成的 `khy_os/bundled/**/*`；CI/release 也只消费根目录 `pyproject.toml`、`setup.py`、`core/scripts/*`
   - 结论: `khy_os-0.1.78/` 不是运行时/构建时硬依赖，但当前删除形态更像误删或半途清理，不应混入本轮协议/审计修复提交
   - 处理建议: 本轮继续不触碰该目录内容；若要治理版本快照，单独发起对称清理或迁移，并补仓库层策略说明
 - 已把 `Codex CLI (mindflow)` 的语言约束前置到请求入口:
@@ -322,6 +322,6 @@
 npm --prefix backend test -- --runInBand backend/tests/initDoctor.codingAgentSmoke.test.js backend/tests/services/traceAuditService.requestId.test.js
 node backend/bin/khy.js doctor
 node backend/bin/khy.js gateway trace 8fa6d06702483153eb4d178d1413764d
-node scripts/check-agent-rules.js --changed
+node core/scripts/check-agent-rules.js --changed
 npm run check:version-sync
 ```

@@ -1,7 +1,7 @@
 # [OPS-MAN-108] 还原归档形制可提取性对账
 
-> 本文件由 `scripts/restore-check-archive.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/archiveExtractCompat.js`，再重新生成。
+> 本文件由 `core/scripts/restore-check-archive.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/archiveExtractCompat.js`，再重新生成。
 
 ## 这一层闭合什么：plaintextFormat / layout 是死字段
 
@@ -35,10 +35,10 @@
 位置恰在「信封看得懂(105)」之后、「解包完整(095)」之前。
 
 ```bash
-node scripts/restore-check-format.js  ./Khy-OS --json   # ① 信封格式：本机看得懂吗？（105）
-node scripts/restore-check-archive.js ./Khy-OS --json   # ② 内层归档：本机解包器解得开吗？（本层 108）
+node core/scripts/restore-check-format.js  ./Khy-OS --json   # ① 信封格式：本机看得懂吗？（105）
+node core/scripts/restore-check-archive.js ./Khy-OS --json   # ② 内层归档：本机解包器解得开吗？（本层 108）
 khy restore ./Khy-OS                                    # ③ 两门都过才敢解密解包还原
-node scripts/restore-verify-complete.js ./Khy-OS --json # ④ 再对账数量：真完整吗？（095）
+node core/scripts/restore-verify-complete.js ./Khy-OS --json # ④ 再对账数量：真完整吗？（095）
 ```
 
 ## 判定档：解包能力门（最保守优先）

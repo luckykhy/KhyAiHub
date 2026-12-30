@@ -15,7 +15,7 @@
 | 支柱 | 是什么 | 没了会怎样 | 在哪 |
 | --- | --- | --- | --- |
 | **pip 生命线** | 唯一的下载与发布渠道（打成 wheel 上传 PyPI） | 无法分发，等于消失 | `setup.py` / `pyproject.toml` |
-| **守卫免疫系统** | 提交时自动拦截「越改越差」的机器门禁 | 弱模型/手滑会慢慢腐蚀代码 | `scripts/check-*.js` + pre-commit |
+| **守卫免疫系统** | 提交时自动拦截「越改越差」的机器门禁 | 弱模型/手滑会慢慢腐蚀代码 | `core/scripts/check-*.js` + pre-commit |
 | **`.ai/` 种子文档** | 机器可读的项目地图与红线，给人和 AI 看 | 新人/新 AI 看不懂结构 | `.ai/MAP.md` `.ai/GUARDS.md` |
 | **`maintenance/` 双击启动器 + `khy maintain`** | 不懂命令行也能维护的图形入口 | 非技术维护者无从下手 | `maintenance/*.command` `.bat` |
 

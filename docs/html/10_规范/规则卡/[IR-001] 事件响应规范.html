@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IR-001] 事件响应规范.md -->
 <title>[IR-001] 事件响应规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -32,7 +33,7 @@
 <h1 id="ir-001-事件响应规范">[IR-001] 事件响应规范<a class="anchor" href="#ir-001-事件响应规范" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: IR-001 -->
 <blockquote><p><strong>规则卡</strong> · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。</p>
-<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-IR-001] 事件响应规范.md。</p></blockquote>
+<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node core/scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-IR-001] 事件响应规范.md。</p></blockquote>
 <h2 id="约束">约束<a class="anchor" href="#约束" aria-label="锚点">#</a></h2>
 <p>分级：P0 紧急（服务完全不可用或数据泄露，响应 ≤15 分钟，30 分钟无人升级）；P1 高危（核心功能降级，响应 ≤1 小时，2 小时无人升级）；P2 中危（非核心功能故障，响应 ≤4 小时，8 小时无人升级）；P3 低危（信息性，响应 ≤24 小时，不升级）。分流人员必须在 15 分钟内完成：确认事件真实性（排除误报）、定级、指派 Incident Commander、建立事件频道。每个 P0/P1 事件必须在 5 个工作日内完成 Postmortem。升级路径：P0 On-call → 15min 无响应 → IC → 30min 无响应 → 维护者（全部）；P1 为 2h/4h；P2 为 8h 到 IC；P3 不升级。升级触发条件：超时未响应、当前 On-call 确认无法处理、影响面超出预期（P2 → P1）、发现数据泄露（任何 → P0）。</p>
 <h2 id="授予权力">授予权力<a class="anchor" href="#授予权力" aria-label="锚点">#</a></h2>
@@ -49,7 +50,7 @@
 <ul><li>1.0.0 (2026-09-16) 初版 / 迁移自 无</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/规则卡/[GW-002] AI 模型降级与熔断规范.html"><div class="dir">← 上一篇</div><div class="ttl">[GW-002] AI 模型降级与熔断规范</div></a><a class="next" href="../../../../docs/html/10_规范/规则卡/[LAYOUT-001] 目录层级与文件归类.html"><div class="dir">下一篇 →</div><div class="ttl">[LAYOUT-001] 目录层级与文件归类</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

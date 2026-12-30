@@ -3,7 +3,7 @@ name: 终端无滚动区
 id: RUNTIME-004
 domain: RUNTIME
 nature: 约束为主，兼福利
-scope: "与回滚输出共存的 CLI 内联 UI：REPL、交互式 prompt、状态行渲染（runtime/node/backend/src/cli/**）"
+scope: "与回滚输出共存的 CLI 内联 UI：REPL、交互式 prompt、状态行渲染（terminal/src/cli/**）"
 priority: P1
 trigger: 向 stdout 写 ANSI 转义序列或实现内联状态行时
 constraint: "禁止使用 ANSI 滚动区 DECSTBM（DECSTBM 行范围序列）——它会丢弃越界滚出内容而非加入回滚缓冲；必须用保存/恢复光标（DECSC / DECRC）+ 绝对定位（CUP）+ 清行（EL）。"
@@ -24,7 +24,7 @@ owner: backend-team
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：AGENTS.md#工程规则-规则4 / docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-015] 修复记录时间线.md。
 
 ## 约束
@@ -45,7 +45,7 @@ owner: backend-team
 
 ## 校验方式
 
-`node scripts/ci/check-agent-rules.js --changed`（scroll-region 检查 DECSTBM）
+`node core/scripts/ci/check-agent-rules.js --changed`（scroll-region 检查 DECSTBM）
 
 ## 例外
 

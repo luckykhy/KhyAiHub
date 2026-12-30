@@ -8,6 +8,14 @@
 
 当域名过期或暂不可用时，你仍然可以仅凭服务器的公网 IP 地址部署 KHY-OS。本指南覆盖完整的手动流程，不依赖 `khy deploy`。
 
+### 你解决的是什么业务问题
+
+与有域名版完全一致的业务目标——把 Khy-OS 变成团队可访问的服务。差别只在对外入口：没域名就用 IP + HTTP（可自选 self-signed HTTPS 加密流量，浏览器会警告但数据是加密的），其余功能一模一样。
+
+### 部署成什么形态
+
+nginx（IP 站点，`server_name _`）→ backend（:3000）+ ai-backend（:9090）+ bridge（:9222，手机远程控制）。
+
 目标环境：Ubuntu 20.04+ / Debian 12+ / CentOS 8+，且具备公网 IP。
 
 ---
@@ -71,6 +79,18 @@
 | 磁盘 | 10 GB | 20 GB 及以上 |
 | 网络 | 公网 IP | 公网 IP |
 
+### 软件要求
+
+- **操作系统**：Ubuntu 20.04+、Debian 12+、CentOS 8+，或任意基于 systemd 的 Linux
+- **Node.js**：>= 20.18.1（后端 engines 约束；缺失时启动器自动下载便携版 Node 22.12.0）
+- **Python**：>= 3.8（pip 安装门槛，`pyproject.toml` 的 `requires-python`）
+- **pip**：>= 21.0
+
+> **Docker Compose 部署**（`docker-compose.yml`）的镜像基于 `python:3.12-slim` + Node.js 22，
+> 构建时须传 `--build-arg KHY_OS_VERSION=<版本>`（不传则构建失败）。端口对照：
+> backend 容器内 3000（宿主默认 13000）/ ai-backend 9090（宿主 19090）/ web 80（宿主 8080）。
+> 生产部署务必覆盖 `JWT_SECRET`。
+
 ### 确认你的公网 IP
 
 ```bash
@@ -92,28 +112,30 @@ ssh user@YOUR_IP
 
 ## 3. 安装 Node.js 与 Python
 
-### Node.js（>= 18.x）
+### Node.js（>= 20.18.1）
 
 ```bash
 # Ubuntu/Debian
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # CentOS/RHEL
-curl -fsSL https://rpm.nodesource.com/setup_18.x | sudo bash -
+curl -fsSL https://rpm.nodesource.com/setup_22.x | sudo bash -
 sudo yum install -y nodejs
 
 # Verify
-node -v   # v18.x or higher
+node -v   # v22.x or higher (engines 约束 >= 20.18.1)
 npm -v    # 9.x or higher
 ```
 
-### Python（>= 3.10）
+> 缺失 Node ��� `khy` 启动器会自动下载便携版 Node 22.12.0（`KHY_AUTO_INSTALL_NODE=0` 可禁用）。
 
-大多数现代发行版已预装 Python 3.10+：
+### Python（>= 3.8）
+
+大多数现代发行版已预装 Python 3.8+：
 
 ```bash
-python3 --version   # Should be 3.10+
+python3 --version   # Should be 3.8+
 
 # If not:
 # Ubuntu/Debian

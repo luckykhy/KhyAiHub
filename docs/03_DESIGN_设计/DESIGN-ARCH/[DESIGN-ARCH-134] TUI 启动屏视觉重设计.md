@@ -40,9 +40,9 @@
 | `tests/cli/startupBeats.test.js` | `# tests 17 / pass 17 / fail 0` | 本设计必须保持全绿 |
 | `tests/cli/tui/startupBeatsWiring.test.js` | `# tests 8 / pass 8 / fail 0` | 同上 |
 | `tests/tui/liveFrameGeometry.test.js` | `# tests 1 / pass 0 / fail 1` | **改动前就已红**（他人未提交的新文件 `??`，用 jest 全局 `describe/test` 写在 `tests/tui/` 下，被 `test:node` 的 glob 扫到） |
-| `npm run check:tui-gates` | `FAIL — 242 unique KHY_* tokens (limit 237)` | **改动前就已红**；`scripts/ci/check-tui-gates.js` `MAX_GATES = 237`，注释写明「only moves DOWN」 |
+| `npm run check:tui-gates` | `FAIL — 242 unique KHY_* tokens (limit 237)` | **改动前就已红**；`core/scripts/ci/check-tui-gates.js` `MAX_GATES = 237`，注释写明「only moves DOWN」 |
 | CI 测试选择范围 | `services/backend/package.json:59` `test:node = node --test tests/**/*.test.js`，被 `.github/workflows/pr-gate.yml` 调用 | ⇒ **新增测试必须落地即绿**，本设计不采纳「先落一条红探针」 |
-| ink 真帧套件 | `services/backend/scripts/run-ink-tui-tests.js` 存在（`test:tui` = jest `tests/tui`）；其 `:15` 声称「Used by …the CI 'Ink TUI' job」，但 `.github/workflows/` 内**不存在该 job** | ink TUI 套件当前**零 CI 覆盖**；见 §8 |
+| ink 真帧套件 | `services/backend/core/scripts/run-ink-tui-tests.js` 存在（`test:tui` = jest `tests/tui`）；其 `:15` 声称「Used by …the CI 'Ink TUI' job」，但 `.github/workflows/` 内**不存在该 job** | ink TUI 套件当前**零 CI 覆盖**；见 §8 |
 
 ### 1.3 与并行会话的冲突面（动工前必看）
 
@@ -76,7 +76,7 @@
 5. **借鉴方式**：不适用。若要归类，形态是**仓内复用（canonical 扩展）**：把 `WelcomeBanner` 私有的四叶草提成共享资产、把 `ProgressBar` 提成启动屏的进度源，**不新增并行实现**。
 6. **落点与现有实现对比**：
    - a. **落点**：`services/backend/src/cli/tui/logoArt.js`（新增，共享品牌资产）· `services/backend/src/cli/tui/bootLayout.js`（新增，纯叶子阶梯）· `cli/tui/ink-components/BootScreen.js`（改造）· `cli/tui/ink-components/WelcomeBanner.js`（改为 require 共享资产）。
-   - b. **现有同类实现**：已搜过的词与目录 —— 在 `services/backend/src/cli/tui/` 下搜 `BootScreen` / `WelcomeBanner` / `ProgressBar` / `CcLogo` / `logo`（`Glob **/*Logo*` 命中 `CcLogo.js` 唯一），在 `apps/khyos-desktop/` 下搜 `*{logo,Logo}*.{svg,png,ico,tsx,ts}`（无命中，仅 `public/icon.ico` 等二进制）。结论：**TUI 侧无居中版品牌组件可复用**（`CcLogo.js:24` 的 `alignItems:'center'` 是唯一既有居中实现，但它绑 CC 主题与 CC 品牌字符串，见 B3 裁决），故本次是**提取既有资产**而非新增第二份。
+   - b. **现有同类实现**：已搜过的词与目录 —— 在 `services/backend/src/cli/tui/` 下搜 `BootScreen` / `WelcomeBanner` / `ProgressBar` / `CcLogo` / `logo`（`Glob **/*Logo*` 命中 `CcLogo.js` 唯一），在 `desktop/` 下搜 `*{logo,Logo}*.{svg,png,ico,tsx,ts}`（无命中，仅 `public/icon.ico` 等二进制）。结论：**TUI 侧无居中版品牌组件可复用**（`CcLogo.js:24` 的 `alignItems:'center'` 是唯一既有居中实现，但它绑 CC 主题与 CC 品牌字符串，见 B3 裁决），故本次是**提取既有资产**而非新增第二份。
 7. **验收方式**：见 §7；一条命令是 `node --test services/backend/tests/cli/tui/bootLayout.test.js`。
 
 ### 2.6 与 `[DESIGN-ARCH-115]` §5.4 S4 的冲突与处置
@@ -262,8 +262,8 @@ frameH = 13 + brandRows + tailRows          （tail ∈ {0,1}：阻断/降级汇
 | 1 | 阶梯纯函数：给定 `rows` ∈ {10,15,16,17,25,26,30} 与 `rows=undefined`，返回的 `frameH ≤ rows − 1`（`undefined` ⇒ J 档）；且降级顺序为 F→G→H→I→J | `node --test services/backend/tests/cli/tui/bootLayout.test.js` |
 | 2 | 零回归：`startupBeats` 两条既有套件仍 17 + 8 全绿 | `node --test services/backend/tests/cli/startupBeats.test.js services/backend/tests/cli/tui/startupBeatsWiring.test.js` |
 | 3 | 源码断言（扩 `startupBeatsWiring.test.js`）：BootScreen 根 Box 含 `alignItems` 且值为 `'center'`；全文**不含** `'─'.repeat(`；全文**不含** `khy-os`（字面量）；`require` 了 `logoArt` | 同 #2 |
-| 4 | 零新增门控：token 计数**仍为 226**（不得上升） | `node scripts/ci/check-tui-gates.js` |
-| 5 | 两个新文件满足纯叶子契约 | `node scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/logoArt.js services/backend/src/cli/tui/bootLayout.js` |
+| 4 | 零新增门控：token 计数**仍为 226**（不得上升） | `node core/scripts/ci/check-tui-gates.js` |
+| 5 | 两个新文件满足纯叶子契约 | `node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/logoArt.js services/backend/src/cli/tui/bootLayout.js` |
 | 6 | 共享资产唯一：全仓 `CLOVER_ART` 定义只出现 1 处 | `node --test services/backend/tests/cli/tui/logoArtSingleSource.test.js`（新，源码扫描） |
 
 ### 7.2 真字节几何（本地跑，CI 不跑）

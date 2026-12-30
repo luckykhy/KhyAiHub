@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DEPLOY-MAN-013] pypi-发布手册-0.1.17-0.1.18.md -->
 <title>PyPI 发布手册（0.1.17 补丁 + 0.1.18 多平台） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -39,7 +40,7 @@
 <h3 id="2-2-根因">2.2 根因<a class="anchor" href="#2-2-根因" aria-label="锚点">#</a></h3>
 <ol><li>Linux wheel 的标签与 PyPI 不兼容。</li><li>Windows wheel 已在本地构建，但尚未上传。</li><li>在某些环境中，pip 命令的用法混用了仅源码安装与未预装 wheel 依赖。</li></ol>
 <h3 id="2-3-已采取的修复">2.3 已采取的修复<a class="anchor" href="#2-3-已采取的修复" aria-label="锚点">#</a></h3>
-<ol><li>更新了 <code>setup.py</code> 中的 wheel 平台标签映射：<ul><li><code>linux_x86_64</code> -&gt; <code>manylinux2014_x86_64</code></li><li><code>linux_aarch64</code> / <code>linux_arm64</code> -&gt; <code>manylinux2014_aarch64</code></li></ul></li><li><code>MANIFEST.in</code> 已包含 <code>scripts/release</code>，以保证源码分发构建的一致性。</li><li>发布脚本现在同时支持 Windows 上的 <code>py</code> 和 <code>python</code> 启动器。</li></ol>
+<ol><li>更新了 <code>setup.py</code> 中的 wheel 平台标签映射：<ul><li><code>linux_x86_64</code> -&gt; <code>manylinux2014_x86_64</code></li><li><code>linux_aarch64</code> / <code>linux_arm64</code> -&gt; <code>manylinux2014_aarch64</code></li></ul></li><li><code>MANIFEST.in</code> 已包含 <code>core/scripts/release</code>，以保证源码分发构建的一致性。</li><li>发布脚本现在同时支持 Windows 上的 <code>py</code> 和 <code>python</code> 启动器。</li></ol>
 <h2 id="3-0-1-17-当前构件状态">3. 0.1.17 当前构件状态<a class="anchor" href="#3-0-1-17-当前构件状态" aria-label="锚点">#</a></h2>
 <p>已发布到 PyPI：</p>
 <ol><li><code>khy_os-0.1.17.tar.gz</code></li><li><code>khy_os-0.1.17-py3-none-manylinux2014_x86_64.whl</code></li></ol>
@@ -110,7 +111,7 @@ khy gateway status</code></pre>
 <ol><li>通过 PyPI JSON API 检查目标版本的文件列表。</li><li>在干净的 Windows 与 Linux 环境中安装。</li><li>验证 <code>khy --version</code> 和 <code>khy gateway status</code>。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-012] pip发布后-github发布手册.html"><div class="dir">← 上一篇</div><div class="ttl">pip 发布后:外网机 pip install → 还原真实源码 → 推送 GitHub</div></a><a class="next" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-014] 发布说明-0.1.27.html"><div class="dir">下一篇 →</div><div class="ttl">KHY OS v0.1.27 发布说明</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

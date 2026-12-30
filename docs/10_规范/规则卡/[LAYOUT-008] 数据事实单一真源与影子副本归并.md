@@ -8,7 +8,7 @@ priority: P1
 trigger: "新增或修改任何被多处共用的数据事实、或新增授权镜像时；或运行 npm run check:ssot-data 时"
 constraint: "同一事实只允许有一个真源，其余位置必须从真源取值；物理上无法 import 的跨包镜像必须登记在 DATA-SSOT.json 的 mirrors 里并写明理由，且必须与真源锁步；真源文件、真值指针、镜像登记任一失效时报红；登记表中不得另存一份值。"
 grants: "授权在 S1 阶段据候选清单人工判断是否归并；授权把跨包镜像登记为授权镜像而不强行跨包重构；授权对同名不同义的事实用 detect.paths 划定作用域而不改代码。"
-benefit: "把「单一真源」从纪律变成可判定的不变式：实测首轮命中 10 处同包影子副本（全在 runtime/node/backend 内，能 import 却各自写死）与 1 处真源自相矛盾（规则登记表 meta.ruleCount 声明 96 而实有 99），归并后影子副本归零；6 个跨包授权镜像全部锁步，仓内无登记表的逐字节副本。"
+benefit: "把「单一真源」从纪律变成可判定的不变式：实测首轮命中 10 处同包影子副本（全在 core/runtime/node/backend 内，能 import 却各自写死）与 1 处真源自相矛盾（规则登记表 meta.ruleCount 声明 96 而实有 99），归并后影子副本归零；6 个跨包授权镜像全部锁步，仓内无登记表的逐字节副本。"
 exception: "测试目录与测试文件不判（测试固定规范值是防护，不是第二真源）；文档里的数值主张由 DOCS-006/DOCS-007 负责；无标识符锚点的字面量兜底判不出；同名不同义的事实（如协作桥端口与手机桥端口）以 detect.paths 划界而非全局判定；S1 阶段只记录不阻断。"
 version: "1.0.0 (2026-10-30)"
 status: active
@@ -24,7 +24,7 @@ owner: architecture-team
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/10_规范/DESIGN-LAY/[DESIGN-LAY-009] 数据单一真源与影子副本归并规范.md。
 
 ## 约束
@@ -37,7 +37,7 @@ owner: architecture-team
 
 ## 提供福利
 
-把「单一真源」从纪律变成可判定的不变式：实测首轮命中 10 处同包影子副本（全在 runtime/node/backend 内，能 import 却各自写死）与 1 处真源自相矛盾（规则登记表 meta.ruleCount 声明 96 而实有 99），归并后影子副本归零；6 个跨包授权镜像全部锁步，仓内无登记表的逐字节副本。
+把「单一真源」从纪律变成可判定的不变式：实测首轮命中 10 处同包影子副本（全在 core/runtime/node/backend 内，能 import 却各自写死）与 1 处真源自相矛盾（规则登记表 meta.ruleCount 声明 96 而实有 99），归并后影子副本归零；6 个跨包授权镜像全部锁步，仓内无登记表的逐字节副本。
 
 ## 反例
 

@@ -69,7 +69,7 @@ khy publish pip-dir-bundle --pip-root /path/to/site-packages
 
 ### 方式 C：还原 origin code 项目结构（用于二次开发/归档）
 
-从 pip 安装目录反向还原接近原仓库的目录结构（`backend/frontend/docs/alpine/scripts/packages/shared/khy_platform`）：
+从 pip 安装目录反向还原接近原仓库的目录结构（`backend/frontend/docs/alpine/core/scripts/packages/shared/khy_platform`）：
 
 ```bash
 khy publish origin-code
@@ -219,7 +219,7 @@ khy publish self-testpypi --skip-fix --yes --dry-run
 ## 6. 关键说明
 
 - 默认数据库为 SQLite，数据保存在 Docker 卷 `backend_data`。
-- 首次启动会先执行 `node scripts/seed.js` 再启动服务。
+- 首次启动会先执行 `node core/scripts/seed.js` 再启动服务。
 - 生产环境务必在 `.env` 中修改 `JWT_SECRET`。
 - `git-push` 默认不会自动提交改动；如需自动提交请显式加 `--auto-commit`。
 - `self-pypi`/`self-testpypi` 依赖你本机已有 PyPI/TestPyPI 凭据（token 或 `.pypirc`）。

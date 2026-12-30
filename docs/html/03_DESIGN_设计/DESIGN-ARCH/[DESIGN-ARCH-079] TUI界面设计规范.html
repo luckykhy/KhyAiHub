@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-079] TUI界面设计规范.md -->
 <title>[DESIGN-ARCH-079] khy-os TUI 界面设计规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -105,7 +106,7 @@
 │  ⋯ 上方还有 N 行（输入已折叠，内容未丢失）             │  ← 折叠标记 (超过 maxRows 时)
 ├───────────────────────────────────────────────────────┤  ← 底边框 (同顶边框色)</code></pre>
 <p><strong>尺寸计算</strong>：</p>
-<ul><li><strong>宽度</strong>：<code>cols - 1</code>（留 1 列 slack 防止 pending-wrap 导致行数不一致）</li><li><strong>最小高度</strong>：4 rows</li><li><strong>最大高度</strong>：<code>vrows - 10</code>（vrows = <code>process.stdout.rows || 24</code>）</li><li><strong>可用文本宽度</strong>：<code>cols - MARKER_W(2) - 2</code>（标记 2 列 + 光标 + margin）</li><li><strong>折叠触发</strong>：wrapped 行数 &gt; maxRows 时，以光标为中心窗口化显示</li></ul>
+<ul><li><strong>宽度</strong>：<code>cols - 1</code>（留 1 列 slack 防止 pending-wrap 导致行数不一致）</li><li><strong>最小高度</strong>：4 rows</li><li><strong>最大高度</strong>：<code>vrows - 10</code>（vrows = <code>process.stdout.rows || 24</code>）</li><li><strong>可用文本宽度</strong>：<code>cols - MARKER_W(2) - 2</code>（标记 2 列 + 光标 + margin）</li><li><strong>输入行整行宽度预算</strong>：首行 = 标记 2 + 内联 MIC 5（仅非无边框路径）+ 文本显示宽 + 行尾光标格 1（光标在文末时追加，行中光标复用原字符格）+ 右侧提示条宽 + gap（≥1），总宽必须 ≤ <code>cols - 1</code>。<code>_hintSuffixNode</code> 与 <code>layoutPromptRows</code> 共用同一 1 列 slack；漏计行尾光标格会让整行超宽，Yoga 会压缩输入文本并裁掉最后一个字符（BUG-028，2026-12-22）</li><li><strong>折叠触发</strong>：wrapped 行数 &gt; maxRows 时，以光标为中心窗口化显示</li></ul>
 <p><strong>边框行为</strong>：</p>
 <ul><li>空闲态：cyan 色边框</li><li>忙碌态：dim 色边框</li><li>覆盖层激活时：整个 PromptFrame 隐藏</li></ul>
 <p><strong>MIC 按钮</strong>（语音输入）：</p>
@@ -685,21 +686,21 @@ node -e <span class="hljs-string">&quot;const g = require(&#x27;./cli/ghostBorde
 <span class="hljs-comment"># 4. 全量回归</span>
 node services/backend/src/cli/tui/vim/test-vim-mode.js
 node services/backend/src/cli/tui/test-cli-keys.js
-python scripts/hq_check.py</code></pre>
+python core/scripts/hq_check.py</code></pre>
 <hr>
 <h3 id="验收标准">验收标准<a class="anchor" href="#验收标准" aria-label="锚点">#</a></h3>
 <ul><li>[ ] <code>KHY_SOFT_WRAP=1</code> 时，流式输出不插入硬换行符</li><li>[ ] <code>KHY_SOFT_WRAP=1</code> 时，复制长文本不包含 <code>\n</code>（对齐 opencode）</li><li>[ ] <code>KHY_GHOST_BORDER=1</code> 时，边框通过光标定位绘制，不占字符流</li><li>[ ] <code>KHY_GHOST_BORDER=1</code> 时，复制内容不包含边框字符</li><li>[ ] <code>KHY_SOFT_WRAP</code> 未设置时，所有行为与改动前完全一致（向后兼容）</li><li>[ ] <code>KHY_GHOST_BORDER</code> 未设置时，所有行为与改动前完全一致（向后兼容）</li><li>[ ] <code>hq_check.py</code> 全绿</li></ul>
 <hr>
 <h3 id="工程铁律">工程铁律<a class="anchor" href="#工程铁律" aria-label="锚点">#</a></h3>
-<ol><li><strong>零盘符硬编码</strong></li><li><strong>向后兼容</strong>：<code>KHY_SOFT_WRAP</code> 和 <code>KHY_GHOST_BORDER</code> 默认 off</li><li><strong>JS 风格</strong>：2 空格缩进、单引号、分号、CommonJS</li><li><strong>不改 <code>platform/khy_platform/__init__.py</code></strong></li><li><strong>改完必跑</strong> <code>python scripts/hq_check.py</code></li><li><strong>软换行只用于全宽文本块</strong>：表格、边框等需要精确布局的组件仍使用硬换行</li></ol>
+<ol><li><strong>零盘符硬编码</strong></li><li><strong>向后兼容</strong>：<code>KHY_SOFT_WRAP</code> 和 <code>KHY_GHOST_BORDER</code> 默认 off</li><li><strong>JS 风格</strong>：2 空格缩进、单引号、分号、CommonJS</li><li><strong>不改 <code>platform/khy_platform/__init__.py</code></strong></li><li><strong>改完必跑</strong> <code>python core/scripts/hq_check.py</code></li><li><strong>软换行只用于全宽文本块</strong>：表格、边框等需要精确布局的组件仍使用硬换行</li></ol>
 <hr>
 <h3 id="回填">回填<a class="anchor" href="#回填" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">python scripts/update_status.py task T-XXX <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;软换行 + Ghost Border 基础设施，对齐 opencode 复制行为&quot;</span></code></pre>
+<pre><code class="language-bash">python core/scripts/update_status.py task T-XXX <span class="hljs-keyword">done</span> --note <span class="hljs-string">&quot;软换行 + Ghost Border 基础设施，对齐 opencode 复制行为&quot;</span></code></pre>
 <hr>
 <p><em>最后更新：2026-09-08</em><br><em>单一真源：<code>services/backend/src/cli/tui/</code> 目录下的实际代码</em><br><em>GitHub 调研：vadimdemedes/ink#883, anthropics/claude-code#13378, ghostty-org/ghostty, rivo/tview, charmbracelet/bubbletea</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-078] khyos桌面端与CLI-TUI互联共享方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-078] khyos桌面端与CLI-TUI互联共享方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-079] TUI组件实现提示词.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-079] TUI 组件实现提示词</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

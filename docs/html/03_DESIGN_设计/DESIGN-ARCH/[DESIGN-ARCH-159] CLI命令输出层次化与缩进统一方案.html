@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-159] CLI命令输出层次化与缩进统一方案.md -->
 <title>《khy-os CLI 命令输出层次化与缩进统一方案》 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -104,7 +105,7 @@
 <h2 id="7-验收方式-可复现命令-实测基线">7. 验收方式（可复现命令 + 实测基线）<a class="anchor" href="#7-验收方式-可复现命令-实测基线" aria-label="锚点">#</a></h2>
 <h3 id="7-1-期1">7.1 期1<a class="anchor" href="#7-1-期1" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash"><span class="hljs-string">&quot;&lt;node&gt;&quot;</span> --<span class="hljs-built_in">test</span> services/backend/tests/cli/outputBlock.test.js   <span class="hljs-comment"># 全绿（计数以落地实测为准）</span>
-<span class="hljs-string">&quot;&lt;node&gt;&quot;</span> scripts/ci/check-leaf-contract.js services/backend/src/cli/outputBlock.js
+<span class="hljs-string">&quot;&lt;node&gt;&quot;</span> core/scripts/ci/check-leaf-contract.js services/backend/src/cli/outputBlock.js
 &lt;!-- IMPL-STATUS: todo --&gt;
 &lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
 &gt; **标记依据**：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。
@@ -125,7 +126,7 @@
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-26</td><td>初版提案（取证 → 编号 159 → 落盘，同日完成）</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-158] TUI默认承载路径工具条目投影缺失修复方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-158] TUI 默认承载路径工具条目投影缺失修复方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-160] 惯性执行机制设计方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-160] 惯性执行机制设计方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

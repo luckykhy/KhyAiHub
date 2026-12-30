@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-100] 模型列表真值校验与过滤规范.md -->
 <title>[DESIGN-ARCH-100] 模型列表真值校验与过滤规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -120,8 +121,8 @@ npx jest tests/gatewayModelListTruth.wiring.test.js --runInBand
 npx jest tests/gatewayModelSelection.strictProbe.test.js --runInBand
 
 <span class="hljs-comment"># 工程守卫</span>
-node scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/modelListTruth.js
-node scripts/ci/check-flag-registry.js
+node core/scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/modelListTruth.js
+node core/scripts/ci/check-flag-registry.js
 npm run check:model-list-truth        <span class="hljs-comment"># 绕开咽喉点的直连 / 未打标的静态目录</span></code></pre>
 <p>手工验证（有 IDE 登录态 token 的机器）：</p>
 <pre><code class="language-bash">khy gateway model          <span class="hljs-comment"># 列表里不应再出现 claude-3.5-sonnet / kimi2.6 / 句子片段</span>
@@ -138,7 +139,7 @@ KHY_MODEL_LIST_TRUTH=off khy gateway model   <span class="hljs-comment"># 应与
 <table><thead><tr><th>既有真源</th><th>关系</th></tr></thead><tbody><tr><td><code>docs/10_规范/DESIGN-LAY/[DESIGN-LAY-005] 仓库层级板块规范.md</code></td><td>本文档落在 <code>docs/03_DESIGN_设计/</code>（L2 横切 <code>docs/</code> 层）,符合两轴命名</td></tr><tr><td><code>services/backend/src/constants/models.js</code></td><td>管模型<strong>名</strong>的单一真源;本文管模型<strong>存在性</strong>,不复制其数组</td></tr><tr><td><code>services/backend/src/services/gateway/modelCuration.js</code></td><td>管用户对展示列表的<strong>增删改</strong>意图(<code>model_overrides.json</code>);真值律在其<strong>之前</strong>执行,过滤结果再进 curation</td></tr><tr><td><code>services/backend/src/services/gateway/modelExistenceEvidence.js</code></td><td>管 <strong>错误显示层</strong>的纠偏注解;本文管<strong>列表构建层</strong>的准入,两者互不替代</td></tr><tr><td><code>docs/10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md</code></td><td>本文属 MOD（模块）/ API 契约条款的补充,新增门控已按治理要求注册</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-099] 提示词架构横向调研与khy-os对齐方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-099] 提示词架构横向调研与 khy-os 对齐方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-101] 代理模式统一Agent模型管理与协议桥接方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-101] 代理模式统一 Agent 模型管理与协议桥接方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

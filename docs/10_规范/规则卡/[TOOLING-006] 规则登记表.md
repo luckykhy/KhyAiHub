@@ -15,7 +15,7 @@ status: active
 ssot: "docs/10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md"
 formerly: GOV-TOOL-006
 owner: governance-team
-enforcement: "docs/10_规范/registry/RULES-REGISTRY.json / scripts/ci/check-gov-rules.js checkRulesRegistry"
+enforcement: "docs/10_规范/registry/RULES-REGISTRY.json / core/scripts/ci/check-gov-rules.js checkRulesRegistry"
 ---
 
 # [TOOLING-006] 规则登记表
@@ -25,7 +25,7 @@ enforcement: "docs/10_规范/registry/RULES-REGISTRY.json / scripts/ci/check-gov
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md。
 
 ## 约束
@@ -46,7 +46,7 @@ enforcement: "docs/10_规范/registry/RULES-REGISTRY.json / scripts/ci/check-gov
 
 ## 校验方式
 
-`node scripts/ci/check-gov-rules.js` 的 `checkRulesRegistry`（元规则 `[MGMT-STD-008]` §1/§3/§5.8）
+`node core/scripts/ci/check-gov-rules.js` 的 `checkRulesRegistry`（元规则 `[MGMT-STD-008]` §1/§3/§5.8）
 
 ## 例外
 

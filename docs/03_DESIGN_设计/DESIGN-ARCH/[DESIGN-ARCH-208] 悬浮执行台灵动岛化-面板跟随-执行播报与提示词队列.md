@@ -7,7 +7,7 @@
 > **状态**：**提案已批准 · 期 1 / 期 2 / 期 3 已实施（2026-11-10）**；**期 4（G5 真机探针）维持冻结**——本机 adb 设备 offline、无 AVD，规格已在 `[DESIGN-ARCH-207] §10` 备好，见 §11.2。期 0 零代码 diff；期 1/2 记录见 §10，期 3 记录见 §12。全部真机项一律「待验证」。
 > **范围**：用户在「收尾」里一次性提出的 5 个诉求，按性质拆开裁定；落点是**手机端 Android 悬浮框**，不是桌面端，也不是 Mika 的 VirtualDisplay 后台屏。
 > **上游依赖**：`wangzan101/Mika@v0.1.38`（**已由 [DESIGN-ARCH-207] 登记为 `idea`**，本提案继承钉子、不重复登记）；「类灵动岛」交互范式（Apple Dynamic Island，**闭源、无版本/commit 可钉、无源码可取**）。
-> **调研指针**：`[DESIGN-ARCH-200]`（G5 后台屏裁决真源）、`[DESIGN-ARCH-207]`（Mika / Shizuku 归入裁定与 G5 重估）、`[DESIGN-ARCH-056]`（桌面操控闸门）、`[DESIGN-MEM-009] §6`（不做设备能力面）、`[DESIGN-SOURCING-001]`（借鉴规则真源）、`delivery/mobile/khy-os-client-app/DESIGN-UI.md §6.7`（悬浮气泡视觉规范，已生效）。
+> **调研指针**：`[DESIGN-ARCH-200]`（G5 后台屏裁决真源）、`[DESIGN-ARCH-207]`（Mika / Shizuku 归入裁定与 G5 重估）、`[DESIGN-ARCH-056]`（桌面操控闸门）、`[DESIGN-MEM-009] §6`（不做设备能力面）、`[DESIGN-SOURCING-001]`（借鉴规则真源）、`core/delivery/mobile/khy-os-client-app/DESIGN-UI.md §6.7`（悬浮气泡视觉规范，已生效）。
 > **模板合规**：借鉴类设计，按 B-P2 填 **7 个编号字段**（规则卡名「六字段」，`PROPOSAL-ARTIFACT-INDEX.json` 的 `countDiscrepancy.modeledAs=7` 显式建模，`check-proposal-index.js:52-71` 按 7 项断言）。只写结论与签名级结构，不贴上游源码（B-P4）。
 > **证据时效**：全部取证于 2026-11-09。仓内 `file:line` 为本轮 Read / Grep / node 探针实测。⚠ 手机端 Android 源码大量为**工作区未提交态**（`[DESIGN-ARCH-200] §0.1` 已声明），`git status --porcelain` 本轮实测 73 条，其中 `[DESIGN-ARCH-206]` 与两份登记表处于并行车道改动中 —— 本文不触碰这些文件。
 
@@ -74,10 +74,10 @@
 
 | 步 | 检索词 | 检索范围 | 结论 |
 |---|---|---|---|
-| 1 别名 | `悬浮球` `悬浮窗` `floating ball` `overlay` `灵动岛` `island` `播报` `queue` `队列` `后台屏` `独立屏` | `apps/khyos-desktop/src`、`delivery/mobile/khy-os-client-app`、`docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 桌面端**无**悬浮球；手机端命中 `BridgeOverlayService.java` / `MainActivity.kt` / `DESIGN-UI.md`；`FEATURE-OWNERSHIP.json` 现有 18 个 capability **无**悬浮窗 / 执行播报 / prompt 队列域 ⇒ **新能力域登记缺口** |
-| 2 符号 | `BridgeOverlayService` `AmooLoop` `setLaunchDisplayId` `VirtualDisplay` `EditText` `FLAG_NOT_FOCUSABLE` `amoo_ask` `PENDING_FILE` | `delivery/mobile/khy-os-client-app/android/app/src/main` | 大量命中既有实现（§1.1/§1.2）；`setLaunchDisplayId` / `ActivityOptions` / `launchDisplayId` **零命中** ⇒ G5 后台屏确未落地 |
+| 1 别名 | `悬浮球` `悬浮窗` `floating ball` `overlay` `灵动岛` `island` `播报` `queue` `队列` `后台屏` `独立屏` | `desktop/src`、`core/delivery/mobile/khy-os-client-app`、`docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 桌面端**无**悬浮球；手机端命中 `BridgeOverlayService.java` / `MainActivity.kt` / `DESIGN-UI.md`；`FEATURE-OWNERSHIP.json` 现有 18 个 capability **无**悬浮窗 / 执行播报 / prompt 队列域 ⇒ **新能力域登记缺口** |
+| 2 符号 | `BridgeOverlayService` `AmooLoop` `setLaunchDisplayId` `VirtualDisplay` `EditText` `FLAG_NOT_FOCUSABLE` `amoo_ask` `PENDING_FILE` | `core/delivery/mobile/khy-os-client-app/android/app/src/main` | 大量命中既有实现（§1.1/§1.2）；`setLaunchDisplayId` / `ActivityOptions` / `launchDisplayId` **零命中** ⇒ G5 后台屏确未落地 |
 | 3 模式 | `adaptation` / `strategy` / `observer` 等既有模式名 | `docs/16_设计模式/registry/模式注册表.json` | 本提案**不新增模式名**（B-U4 第 3 条）；若期 1 登记能力域，`pattern` 取既有值 |
-| 4 层级 | 落点全在既有 `delivery/mobile` 内 | `[DESIGN-LAY-005]` | 扩展既有 canonical，**不新建并行实现**（B-U5） |
+| 4 层级 | 落点全在既有 `core/delivery/mobile` 内 | `[DESIGN-LAY-005]` | 扩展既有 canonical，**不新建并行实现**（B-U5） |
 
 ### 1.4 三个「同名不同物」排除项（本轮实证，写进反模式）
 
@@ -123,13 +123,13 @@
 
 6. **落点与现有实现对比**：
    a. **落点**：**本轮不改任何代码**。实施期落点 =
-      - `delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayService.java`（L1 折叠态绘制、L2 面板几何、L4 输入入口）；
+      - `core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayService.java`（L1 折叠态绘制、L2 面板几何、L4 输入入口）；
       - `.../bridge/AmooLoop.java`（L3 新增「要做什么」零 IO 读、L4 队列真源消费处）。
       两者都是**既有 canonical 上的扩展**；不新建第二个悬浮窗 Service、不新建第二套队列真源。若期 3 采纳「独立输入 Activity」方案需新增文件，按 `[DESIGN-LAY-005]` 走新增登记。
-   b. **现有同类实现**：四步检索结论见 §1.3。搜索词 `BridgeOverlayService` / `AmooLoop` / `overlayShow` / `floating` / `灵动岛` / `播报` / `queue` / `EditText` / `setLaunchDisplayId` / `VirtualDisplay` / `PENDING_FILE` 在 `apps/khyos-desktop/src`、`delivery/mobile/khy-os-client-app`、`docs/03_DESIGN_设计/DESIGN-ARCH`、`docs/10_规范/registry/FEATURE-OWNERSHIP.json` 检索。结论：桌面端无悬浮球；手机端命中**唯一** canonical `BridgeOverlayService.java` + 事件源 `AmooLoop.java`；`[DESIGN-ARCH-200]:300` 已做过 VirtualDisplay 全树检索（9 命中全在 `ScreenCaptureService.kt`、`setLaunchDisplayId` 零命中），本轮复测一致。**⇒ 这是「扩展既有 canonical」，不是新增并行实现**；三个同名不同物排除项见 §1.4。
+   b. **现有同类实现**：四步检索结论见 §1.3。搜索词 `BridgeOverlayService` / `AmooLoop` / `overlayShow` / `floating` / `灵动岛` / `播报` / `queue` / `EditText` / `setLaunchDisplayId` / `VirtualDisplay` / `PENDING_FILE` 在 `desktop/src`、`core/delivery/mobile/khy-os-client-app`、`docs/03_DESIGN_设计/DESIGN-ARCH`、`docs/10_规范/registry/FEATURE-OWNERSHIP.json` 检索。结论：桌面端无悬浮球；手机端命中**唯一** canonical `BridgeOverlayService.java` + 事件源 `AmooLoop.java`；`[DESIGN-ARCH-200]:300` 已做过 VirtualDisplay 全树检索（9 命中全在 `ScreenCaptureService.kt`、`setLaunchDisplayId` 零命中），本轮复测一致。**⇒ 这是「扩展既有 canonical」，不是新增并行实现**；三个同名不同物排除项见 §1.4。
 
 7. **验收方式**：
-   - **静态（本轮可跑）**：`node scripts/ci/check-proposal-index.js`、`check-provenance.js`、`check-doc-numbers.js`、`check-repo-layout.js` **不新增红**（208 需已收录 `00_INDEX_DESIGN-ARCH-总目录.md` 就近索引）；结构自检 `grep` 七字段齐全。
+   - **静态（本轮可跑）**：`node core/scripts/ci/check-proposal-index.js`、`check-provenance.js`、`check-doc-numbers.js`、`check-repo-layout.js` **不新增红**（208 需已收录 `00_INDEX_DESIGN-ARCH-总目录.md` 就近索引）；结构自检 `grep` 七字段齐全。
    - **分期可观察判据**（真机，未执行）：
      - L2：把气泡拖到右侧吸边后展开，面板左边缘与气泡 x 满足 §3 L2 约束且不越出屏幕；展开期间继续拖球，面板同步跟随。
      - L1：气泡在「空闲 / 执行中 / 异常」三态显示**不同内容**（而非只有颜色），且折叠态 44dp 尺寸不变。
@@ -225,7 +225,7 @@ panelY = clamp(bubbleLP.y - dp(8),      dp(0), screenH - panelH_est)
 3. **不写「已验证」**。a11y 跨显示可达性是平台行为、读码读不出来（`[DESIGN-ARCH-200]:321`），全部真机探针待执行（`:330`）。
 4. **不改 `DESIGN-UI.md §6.7` / §7.4 原文**。它的「不动业务逻辑与原生机制」是那份**视觉规范**的边界，不是本仓永久禁令；本提案另立 ARCH 文档追加式声明边界（B-L3 只追加不改写）。
 5. **不动 `amoo_composer.dart` / `independent_screen.dart` / `PENDING_FILE`**（§1.4 三个同名不同物）。
-6. **不动桌面端**。本轮已确认桌面 `apps/khyos-desktop/src` 无悬浮球；桌面 CUA 的过程可观测由 `[DESIGN-ARCH-207] §11` 判定「不新增代码」，本文不重开该裁定。
+6. **不动桌面端**。本轮已确认桌面 `desktop/src` 无悬浮球；桌面 CUA 的过程可观测由 `[DESIGN-ARCH-207] §11` 判定「不新增代码」，本文不重开该裁定。
 7. **不新建第二个真源**：执行态只认 `AmooLoop`，队列只认一处，工作区根只认既有 canonical。
 8. **不改 `FEATURE-OWNERSHIP.json` / `SOURCING-PROVENANCE.json` 的并行车道改动**。本轮 `git status` 实测这两份已被别的会话改动中（73 条 porcelain），期 1 落登记表前须重新比对。
 
@@ -255,10 +255,10 @@ panelY = clamp(bubbleLP.y - dp(8),      dp(0), screenH - panelH_est)
 
 | 检查 | 期望 | 说明 |
 |---|---|---|
-| `node scripts/ci/check-proposal-index.js` | 不新增红 | 该守卫只校验索引 JSON 自身 + 它登记的 `primary` 工件，**不自动扫描新建的 208**。七字段齐全靠 §2 人工逐条核对（诚实限制，同 `[DESIGN-ARCH-207] §7`） |
-| `node scripts/ci/check-provenance.js` | 不新增红 | 本提案**未新增** ledger 行（Mika 已由 207 登记），故零影响 |
-| `node scripts/ci/check-doc-numbers.js` | `exit=0` | 编号 208 不撞号（本轮枚举 max=207，200–207 全占用） |
-| `node scripts/ci/check-repo-layout.js` | `docs-index-complete` 不新增红 | 208 已补登 `00_INDEX_DESIGN-ARCH-总目录.md` 就近索引 |
+| `node core/scripts/ci/check-proposal-index.js` | 不新增红 | 该守卫只校验索引 JSON 自身 + 它登记的 `primary` 工件，**不自动扫描新建的 208**。七字段齐全靠 §2 人工逐条核对（诚实限制，同 `[DESIGN-ARCH-207] §7`） |
+| `node core/scripts/ci/check-provenance.js` | 不新增红 | 本提案**未新增** ledger 行（Mika 已由 207 登记），故零影响 |
+| `node core/scripts/ci/check-doc-numbers.js` | `exit=0` | 编号 208 不撞号（本轮枚举 max=207，200–207 全占用） |
+| `node core/scripts/ci/check-repo-layout.js` | `docs-index-complete` 不新增红 | 208 已补登 `00_INDEX_DESIGN-ARCH-总目录.md` 就近索引 |
 | 结构自检 | 七字段 / 病灶表 / 反模式 / 分期 / 待核实项齐全 | 落盘后 grep 校验 |
 
 ⚠ **准确口径是「不新增红 + 存量红归因」，不是「全绿」**（沿用 `[DESIGN-ARCH-207] §7 / §12.5`：`check-license-tiers` 存量 2 error / 17 warning 来自 `T4-transient` 缓存的 GPL 全文，`check-proposal-index` 存量 8 warning 来自 `[DESIGN-ARCH-105]` 行号漂移，均与本提案无关）。
@@ -395,7 +395,7 @@ panelY = clamp(bubbleLP.y - dp(8),      dp(0), screenH - panelH_est)
 
 ### 10.6 验证边界与反模式
 
-- ⚠ **未跑 Android build、未做真机验证**：本机只有静态自检（括号、标识符、diff stat）。`scripts/ci/check-code-standards.js` 只处理 `.js/.mjs/.cjs/.ts`，**不覆盖 `.java`**，别把「守卫绿」读成「Java 编译通过」。§2 第 7 字段的 L1/L2/L3 可观察判据（拖球后面板是否越界、三态内容是否可读、「接下来」是否真显示）**全部仍待真机目视确认**。
+- ⚠ **未跑 Android build、未做真机验证**：本机只有静态自检（括号、标识符、diff stat）。`core/scripts/ci/check-code-standards.js` 只处理 `.js/.mjs/.cjs/.ts`，**不覆盖 `.java`**，别把「守卫绿」读成「Java 编译通过」。§2 第 7 字段的 L1/L2/L3 可观察判据（拖球后面板是否越界、三态内容是否可读、「接下来」是否真显示）**全部仍待真机目视确认**。
 - ❌ **别把「期 1/2 已落地」读成「五个诉求都做完」**：用户第 5 个诉求（输入提示词 / 队列 / 立即发送）是 L4，整期未动，被 Q4/Q5 阻断。
 - ❌ **别因为守卫绿就先写 L4 后补拍板**：F5/F6/F7 三个硬约束要求界面跳转方案先定，B-P2.1 不许先写后补。
 - ❌ **别改 `DESIGN-UI.md` 去「对齐」代码**：B-L3 只追加，边界已在 §1.5 声明。
@@ -405,8 +405,8 @@ panelY = clamp(bubbleLP.y - dp(8),      dp(0), screenH - panelH_est)
 
 | 文件 | 性质 |
 |---|---|
-| `delivery/mobile/.../bridge/BridgeOverlayService.java` | M · L2 面板跟随 + L1 三态 + L3 播报文案 |
-| `delivery/mobile/.../bridge/AmooLoop.java` | M · `plannedGoal` / `upcoming()` / `markPlan()` 零 IO 事件源 |
+| `core/delivery/mobile/.../bridge/BridgeOverlayService.java` | M · L2 面板跟随 + L1 三态 + L3 播报文案 |
+| `core/delivery/mobile/.../bridge/AmooLoop.java` | M · `plannedGoal` / `upcoming()` / `markPlan()` 零 IO 事件源 |
 | `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | M · 第 19 域 `mobile-floating-execution-console` |
 | `docs/03_DESIGN_设计/DESIGN-ARCH/00_INDEX_DESIGN-ARCH-总目录.md` | M · 208 行状态由「待批准」改为「期 1/2 已落地」 |
 | `.workbuddy/memory/2026-11-10.md` | A · 当日工作日志 |
@@ -527,10 +527,10 @@ panelY = clamp(bubbleLP.y - dp(8),      dp(0), screenH - panelH_est)
 
 | 文件 | 性质 |
 |---|---|
-| `delivery/mobile/.../bridge/PromptInputActivity.java` | A · 独立输入页（方案 B） |
-| `delivery/mobile/.../android/app/src/main/AndroidManifest.xml` | M · 注册 Activity |
-| `delivery/mobile/.../bridge/AmooLoop.java` | M · 内存队列真源 + 唯一消费出口 + volatile 镜像 |
-| `delivery/mobile/.../bridge/BridgeOverlayService.java` | M · 第二行按钮 + 输入页跳转 + 待发播报 |
+| `core/delivery/mobile/.../bridge/PromptInputActivity.java` | A · 独立输入页（方案 B） |
+| `core/delivery/mobile/.../android/app/src/main/AndroidManifest.xml` | M · 注册 Activity |
+| `core/delivery/mobile/.../bridge/AmooLoop.java` | M · 内存队列真源 + 唯一消费出口 + volatile 镜像 |
+| `core/delivery/mobile/.../bridge/BridgeOverlayService.java` | M · 第二行按钮 + 输入页跳转 + 待发播报 |
 
 （208 提案本文、就近索引、治理台账、工作日志的回写不计入上表。）
 

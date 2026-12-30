@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-074] khyos 账号体系收口-用户名唯一键 alias 软冲突 密码必填 局域网登录.md -->
 <title>[DESIGN-ARCH-074] khy-os 账号体系收口 — 用户名为唯一键 + alias 软冲突 + 密码必填 + 局域网登录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -125,10 +126,10 @@ displayName DataTypes.STRING(80)  nullable  comment: &#x27;昵称，仅展示用
 [ ] 防火墙未放行时 curl 返回 timeout（符合预期；需走 LAN-FIREWALL.md）
 [ ] 防火墙放行后 curl http://&lt;本机IP&gt;:9090/api/auth/login  → 401 (wrong password) 而非 403/超时</code></pre>
 <h3 id="6-4-体检脚本">6.4 体检脚本<a class="anchor" href="#6-4-体检脚本" aria-label="锚点">#</a></h3>
-<pre><code class="language-text">[ ] node scripts/ci/check-agent-rules.js  全绿
-[ ] node scripts/ci/check-version-sync.js  全绿
-[ ] node scripts/ci/check-gov-rules.js     全绿
-[ ] node scripts/ci/check-repo-layout.js   全绿
+<pre><code class="language-text">[ ] node core/scripts/ci/check-agent-rules.js  全绿
+[ ] node core/scripts/ci/check-version-sync.js  全绿
+[ ] node core/scripts/ci/check-gov-rules.js     全绿
+[ ] node core/scripts/ci/check-repo-layout.js   全绿
 [ ] node --check 改过的所有 .js / .ts      零错</code></pre>
 <h3 id="6-5-文档同步">6.5 文档同步<a class="anchor" href="#6-5-文档同步" aria-label="锚点">#</a></h3>
 <pre><code class="language-text">[ ] docs/00_INDEX 或 docs/03_DESIGN_设计/00_INDEX_设计-分类索引.md 加 ARCH-074 索引
@@ -142,7 +143,7 @@ displayName DataTypes.STRING(80)  nullable  comment: &#x27;昵称，仅展示用
 <ul><li>横幅修复：[IMPL-RPT-NNN] khyos 启动横幅与登录账号对齐（待创建）</li><li>实施记录：[IMPL-RPT-NNN] khyos 账号体系收口（待创建）</li><li>启服入口：<code>services/ai-backend/server.js</code></li><li>鉴权路由：<code>services/ai-backend/src/routes/auth.js</code></li><li>本机鉴权：<code>services/backend/src/services/cliAuthService.js</code></li><li>User 模型：<code>platform/packages/shared/src/models/User.js</code></li><li>防火墙：<code>docs/06_DEPLOY_部署/LAN-FIREWALL.md</code>（待创建）</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-073] 规范快速参考卡.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-073] 规范快速参考卡</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-075] opencode高含金量功能教学与khy-os差距补齐路线.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-067] opencode 高含金量功能教学与 khy-os 差距补齐路线</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -9,14 +9,14 @@
 用户诉求（逐字）：**「第一，把所有重复的函数提取成公共库，统一维护。第二，在 CI 里加了
 重复代码检测，超过三行相同就报警。」**
 
-OCR 网关测试族（`runtime/node/backend/tests/gateway/` 下 20 个 `.test.js`）在过去十几轮送别礼
+OCR 网关测试族（`core/runtime/node/backend/tests/gateway/` 下 20 个 `.test.js`）在过去十几轮送别礼
 里反复复制粘贴同一套测试脚手架（`_wireGateway` / `_makeRecordingAdapter` /
 `_makeRejectAdapter` / `_realExtractImageOcrDetails` / `_haveTesseract` / `_findPython` /
 PIL 渲图 / env 存还原）。人肉盯梢挡不住复制粘贴；本次把它一次性抽成公共库并加机器门。
 
 ## 两件事
 
-### 1) 公共测试脚手架 `runtime/node/backend/tests/gateway/_ocrGatewayHarness.js`
+### 1) 公共测试脚手架 `core/runtime/node/backend/tests/gateway/_ocrGatewayHarness.js`
 
 **参数化工厂**，一处实现吸收 20 个文件的差异（最终 content 串、单/级联适配器形态、
 是否捕获图、describe 分支、prompt 文案、env key 列表、渲染文字），与各文件原地 harness
@@ -34,14 +34,14 @@ imageService），头注释**不作**「纯叶子/零 IO」声明（否则 `chec
 （`let _finalPrompt` → `const rec = makeRecordingAdapter(...); rec.finalPrompt`），
 测试体/断言/describe-test 名/env key/content 串/特性注释**全部保持不变**。
 
-### 2) 自研重复代码检测 `scripts/check-duplication.js` + `scripts/lib/duplicationGuard.js`
+### 2) 自研重复代码检测 `core/scripts/check-duplication.js` + `core/scripts/lib/duplicationGuard.js`
 
 仿本仓 `check-leaf-contract` / `check-agent-rules` 的「薄 CLI + 纯 guard 核心」分层。
 
-- `scripts/lib/duplicationGuard.js`：纯叶子判定核心（只用 `crypto`/`path`，零 IO、确定性、
+- `core/scripts/lib/duplicationGuard.js`：纯叶子判定核心（只用 `crypto`/`path`，零 IO、确定性、
   fail-soft）。主闸 `KHY_DUPLICATION_GUARD`（显式 `0/false/off/no` 关）。集合级
   `assess({files,baseline,mode,minBlock,env}) → {findings,classes}`。
-- `scripts/check-duplication.js`：一切 IO（递归 walk / 读文件 / 读写基线 / git diff）。
+- `core/scripts/check-duplication.js`：一切 IO（递归 walk / 读文件 / 读写基线 / git diff）。
 - `.duplication-baseline.json`（仓库根）：存量重复白名单，指纹 = 归一化窗口内容 hash
   （非 file+line，抗位移；抽公共库删掉重复副本后其 hash 自动从语料消失）。
 
@@ -59,7 +59,7 @@ imageService），头注释**不作**「纯叶子/零 IO」声明（否则 `chec
 ## 命令
 
 ```
-npm run check:duplication            # warn 扫默认 scope（runtime/node/backend/tests/gateway）
+npm run check:duplication            # warn 扫默认 scope（core/runtime/node/backend/tests/gateway）
 npm run check:duplication:strict     # 有 warning 即 exit 1
 npm run check:duplication:gate       # 硬门:∉基线 → error
 npm run check:duplication:baseline   # 生成/刷新 .duplication-baseline.json
@@ -69,14 +69,14 @@ npm run test:maintainer:duplication  # 两支测试(guard 核心 in-process + CL
 ## verify（会亮红灯 = 未完成）
 
 ```
-node --check scripts/lib/duplicationGuard.js scripts/check-duplication.js
-node --test scripts/tests/duplicationGuard.test.js scripts/tests/check-duplication.test.js
+node --check core/scripts/lib/duplicationGuard.js core/scripts/check-duplication.js
+node --test core/scripts/tests/duplicationGuard.test.js core/scripts/tests/check-duplication.test.js
 npm run check:duplication            # warn:存量重复只告警不红
 ```
 
 ## HOW-TO-EXTEND
 
-- 扩大扫描范围：`scripts/check-duplication.js` 顶部 `DEFAULT_SCOPE`（或跑时传 positional 目录）。
+- 扩大扫描范围：`core/scripts/check-duplication.js` 顶部 `DEFAULT_SCOPE`（或跑时传 positional 目录）。
 - 调整「几行算重复」：`duplicationGuard.js` 的 `DEFAULT_MIN_BLOCK`（当前 4 = 超过三行）。
 - 加跳过类别（如导入行）：`duplicationGuard.js` 的 `COMMENT_LINE_RE` / `PUNCT_ONLY_RE` / `isSignificant`。
 - 翻转硬门：见上「阶段二」，改 `DEFAULT_MODE` + 重写基线 + 并入聚合，一处 diff。

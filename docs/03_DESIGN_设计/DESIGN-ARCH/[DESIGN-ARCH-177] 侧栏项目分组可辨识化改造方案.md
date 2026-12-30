@@ -2,7 +2,7 @@
 # [DESIGN-ARCH-177] 侧栏项目分组可辨识化改造方案（项目名脱离路径末段 + 身份标识 + 层级感知）
 
 > **状态**：**已落地**（2026-10-03，三期全实施并重建产物；实施记录见 §10）
-> **范围**：`apps/khyos-desktop/src/renderer/components/layout/WorkspaceSidebar.tsx`（项目 tab 的文件夹视图）
+> **范围**：`desktop/src/renderer/components/layout/WorkspaceSidebar.tsx`（项目 tab 的文件夹视图）
 > **上游依赖**：无（不借鉴任何外部项目）
 > **调研指针**：用户 2026-10-03 提供的两张截图 —— 图1 = khyos 侧栏实况（项目名 `Portable` / `khy-durable-transcript-OotVEc` / `khy-os` 混列）；图2 = WorkBuddy「新建工作区」弹窗（源文件夹 + 名称 + 图标 + 颜色 四段式）
 > **模板合规**：B-P2 七字段据实声明「不适用 + 依据」（见 §2，零借鉴 ⇒ 第 1 字段本就不触发）
@@ -53,7 +53,7 @@
 
 ### 1.2 `khy-durable-transcript-*` 不是本仓产生的目录
 
-- Grep `durable-transcript` / `durableTranscript`：`apps/khyos-desktop/src` **零命中**；`services/backend/src`（限定 `--glob *.js`）**零命中**。
+- Grep `durable-transcript` / `durableTranscript`：`desktop/src` **零命中**；`services/backend/src`（限定 `--glob *.js`）**零命中**。
 - ⇒ 这些目录由**仓外**流程（会话落盘/转录临时目录）产生，会话的 `workspacePath` 恰好指向它们，于是被 `:342` 的自动分桶当成「项目」。
 - 它们与真项目在数据结构上**完全同形**（都只是 `Task.workspacePath` 的一串值）⇒ 渲染层没有任何依据把它们摘出来。**这不是渲染 bug，是缺一层「什么才算项目」的判定。**
 
@@ -229,13 +229,13 @@ desktopProjects: [
 ```powershell
 # 1) 判定层单测（第一期新增，必须用 node:test —— services/backend/tests 下的
 #    jest 风格文件会被 node --test 扫走并炸在 describe 未定义）
-& "<node>" --test "apps/khyos-desktop/tests/sidebarProjectClassify.test.cjs"
+& "<node>" --test "desktop/tests/sidebarProjectClassify.test.cjs"
 
 # 2) 桌面端 UI 契约（新增 IPC 两侧一致性，D6）
-& "<node>" --test "apps/khyos-desktop/tests/desktopUiContract.test.cjs"
+& "<node>" --test "desktop/tests/desktopUiContract.test.cjs"
 
 # 3) 禁硬编码色值
-& "<node>" scripts/ci/check-frontend-design-tokens.js
+& "<node>" core/scripts/ci/check-frontend-design-tokens.js
 ```
 
 **目视验收（第二/三期后）**：侧栏项目 tab 展开后，图1 的 4 个 `khy-durable-transcript-*` 应收敛进「未归属」分组；`Portable` 若已登记为父容器则显示其登记名，否则带「推测」弱化样式 + 路径副行；已登记项目显示图标 + 色条。
@@ -388,7 +388,7 @@ desktopProjects: [
 | 桌面端 `tests/*.test.cjs` 全量 | **84/84 绿** |
 | `npm run typecheck`（基线比对） | 既有 18 条 / 实际 18 条，**无新增** |
 | `check-agent-rules` / `check-agent-feedback` | 全绿（0 violation / 0 error 0 warning） |
-| `check-frontend-design-tokens` | `exit=0`，66 findings 全在 `delivery/web/ai-frontend`，khyos-desktop 零新增 |
+| `check-frontend-design-tokens` | `exit=0`，66 findings 全在 `core/delivery/web/ai-frontend`，khyos-desktop 零新增 |
 
 **真实会话数据验证**（`works/data/khy/T1-domains/sessions/sessions/**`，取最近 50 条，
 与 `AppLayout listSessions(50)` 同口径；探针脚本用完即删）：

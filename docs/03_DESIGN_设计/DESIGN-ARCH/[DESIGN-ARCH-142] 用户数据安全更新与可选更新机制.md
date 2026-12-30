@@ -113,7 +113,7 @@
 
 | 期 | 内容 | 落点 | 回滚方式 |
 |----|------|------|----------|
-| P1a | MIGRATIONS 条目补 `touches` 字段 + `check-migration-touches.js` 检查器接线 PR 门 | migrations.js、scripts/ci/ | 撤检查器接线一个文件 |
+| P1a | MIGRATIONS 条目补 `touches` 字段 + `check-migration-touches.js` 检查器接线 PR 门 | migrations.js、core/scripts/ci/ | 撤检查器接线一个文件 |
 | P1b | `applyUpdate` 第 0 步快照 + 失败路径「先复数据、再回程序」 | updateCoordinator.js | 可选参数 `opts.snapshot` 缺省时保持现行为（逐字节），调用方一处接线 |
 | P2 | `runMigrations` 入口降级守卫警告 | migrations.js | 删守卫块即回到现状 |
 | P3 | `khy update off/on` + prefetch 尊重 | updateCoordinator.js、prefetch.js、routerDispatchOps.js | 撤 CLI 分支与 prefetch 一处判断 |
@@ -155,7 +155,7 @@
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。
 # P1a：迁移 touches 检查器
-node scripts/ci/check-migration-touches.js   # 存量 4 条补声明后 0 error
+node core/scripts/ci/check-migration-touches.js   # 存量 4 条补声明后 0 error
 
 # P1b：快照与回滚顺序（node:test，落地即绿）
 node --test services/backend/tests/update/dataSnapshot.test.js

@@ -3,7 +3,7 @@ name: 网关首选通道不得硬钉
 id: RUNTIME-006
 domain: RUNTIME
 nature: 约束为主，兼福利
-scope: "仓库内生效的 .env 配置文件（runtime/node/**, works/ship/**, runtime/substrate/platform/**）；备份文件降级为告警"
+scope: "仓库内生效的 .env 配置文件（core/runtime/node/**, core/works/ship/**, core/runtime/substrate/platform/**）；备份文件降级为告警"
 priority: P1
 trigger: "新增或修改 .env 中的 GATEWAY_PREFERRED_ADAPTER / GATEWAY_PREFERRED_STRICT 时"
 constraint: "生效配置里 GATEWAY_PREFERRED_ADAPTER 必须为空或 auto；确需固定通道时必须同时写 GATEWAY_PREFERRED_STRICT=false，并经 `khy provider use <key>` 写入，禁止手改 .env 值。STRICT 语义为「未显式 false 即 strict」（与 routeFact.isStrictPinned 逐字一致），缺省等同钉死，不得因未写而放过。注释与值不得背离：注释声明了解钉（=auto /=false）而实际赋值不是，即判背离。"
@@ -12,10 +12,10 @@ benefit: "把「钉选残留 → 所有 AI 通道均不可用」这一 2026-09-1
 exception: "备份文件（*.env.bak*）不生效，降级为 warning 不阻塞（直接恢复备份会把钉选带回，故仍告警）；.khyos/ 本机态与其下 housekeeping/ 隔离区不扫描。"
 version: "1.0.0 (2026-09-17)"
 status: active
-ssot: "scripts/ci/check-env-gateway-pin.js"
+ssot: "core/scripts/ci/check-env-gateway-pin.js"
 formerly: 无
 owner: backend-team
-enforcement: "scripts/ci/check-env-gateway-pin.js"
+enforcement: "core/scripts/ci/check-env-gateway-pin.js"
 ---
 
 # [RUNTIME-006] 网关首选通道不得硬钉
@@ -25,8 +25,8 @@ enforcement: "scripts/ci/check-env-gateway-pin.js"
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：scripts/ci/check-env-gateway-pin.js。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 正文原文在 `ssot` 指向的位置：core/scripts/ci/check-env-gateway-pin.js。
 
 ## 约束
 

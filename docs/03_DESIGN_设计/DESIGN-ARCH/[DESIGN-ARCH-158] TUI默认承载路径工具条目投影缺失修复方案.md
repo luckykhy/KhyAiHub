@@ -32,7 +32,7 @@
 | 既有件 | 它管什么 | 本方案做什么 | 边界 |
 |---|---|---|---|
 | `[DESIGN-ARCH-155]` | 一次工具调用**写成哪一行**（行语法契约，四端统一） | 这些行**有没有**被投影出来 | 本方案不动行内文案、动词、图标语义；行内容变更一律归 155 |
-| `[DESIGN-ARCH-152]` | **桌面端**（`apps/khyos-desktop`）工具卡片的**数据通路** | **TUI** 侧承载路径的投影接线 | 152 的范围不含 `services/backend/src/cli/tui/**` |
+| `[DESIGN-ARCH-152]` | **桌面端**（`desktop`）工具卡片的**数据通路** | **TUI** 侧承载路径的投影接线 | 152 的范围不含 `services/backend/src/cli/tui/**` |
 | `[DESIGN-ARCH-102]` | TUI 布局 / 行高 / 键位 / 门控数量 | 条目形状归一 | 不新增门控、不改行高与键位 |
 | `[DESIGN-ARCH-146]` | 卡片点击命中与展开（挂点决定粒度） | — | 只借用其「判定面常是白名单清单」的教训（见 §1.3） |
 
@@ -232,7 +232,7 @@ function _timelineLines(timeline, ctx) {
 **本轮未做什么（防止被误读为已落地）**
 
 - **未改任何源码**——本文件是提案。
-- **未跑全站建站**（`node scripts/docs/build_docs_site.js`）：它会重写 700+ 已跟踪 `.html` 并卷入他人 WIP，
+- **未跑全站建站**（`node core/scripts/docs/build_docs_site.js`）：它会重写 700+ 已跟踪 `.html` 并卷入他人 WIP，
   ⇒ 本文件的 `.html` 孪生件**待生成**。`docs:verify` 未接线到任何门档（仅 `package.json:165` 一个别名），故不阻断。
 - **未回写既有漏收录**：`00_INDEX_DESIGN-ARCH-总目录.md` 原称「收录 128 篇」，实际 153 个 `.md`，
   且 147–157 未收录——**只报告，不擅自替他人补**。
@@ -281,8 +281,8 @@ node .khyos/diag/tool-card-projection-probe.js; echo "EXIT=$?"
 cd services/backend && node --test tests/cli/tui/transcriptLines.test.js
 
 # 3) 改动后必跑
-node scripts/ci/check-tui-gates.js          # token 数应不变（现查 232；HEAD 上本就超限，勿拿它当回归信号）
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-tui-gates.js          # token 数应不变（现查 232；HEAD 上本就超限，勿拿它当回归信号）
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 ---

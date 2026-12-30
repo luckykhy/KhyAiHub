@@ -313,19 +313,19 @@ W7（旁白去重兜底）─→ 依赖 W5
 ```bash
 node --check <改动文件>                     # 语法
 node --test <该波次新增/改动的测试文件>      # 红→绿
-node scripts/ci/check-change-safety.js --changed
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-repo-layout.js
-node scripts/ci/check-copyright-readiness.js
-npm run arch:god --workspace runtime/node/backend
+node core/scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-copyright-readiness.js
+npm run arch:god --workspace core/runtime/node/backend
 khy doctor
 ```
 
 **新增测试建议落点**（沿用仓内既有位置）：
-- `runtime/node/backend/tests/services/repeatedPromptRounds.test.js`（扩 R1 用例）
-- `runtime/node/backend/tests/honestFailureReason.test.js`（扩 R2/R3 用例）
-- `runtime/node/backend/tests/cli/handlers/aiGatewayGenerateHelpersLeaf.test.js`（墙格式）
-- `runtime/node/backend/tests/cli/toolPrefaceVoice.*.test.js`（R4/R7 用例）
+- `core/runtime/node/backend/tests/services/repeatedPromptRounds.test.js`（扩 R1 用例）
+- `core/runtime/node/backend/tests/honestFailureReason.test.js`（扩 R2/R3 用例）
+- `core/runtime/node/backend/tests/cli/handlers/aiGatewayGenerateHelpersLeaf.test.js`（墙格式）
+- `core/runtime/node/backend/tests/cli/toolPrefaceVoice.*.test.js`（R4/R7 用例）
 - 新增 TUI 失败首屏的**端到端**断言（禁只测叶子）
 
 ### 4.10 本计划**不做**的事（明确划界，防范围蔓延）

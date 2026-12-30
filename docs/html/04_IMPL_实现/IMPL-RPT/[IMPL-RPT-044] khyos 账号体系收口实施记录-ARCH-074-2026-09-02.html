@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-044] khyos 账号体系收口实施记录-ARCH-074-2026-09-02.md -->
 <title>[IMPL-RPT-044] khyos 账号体系收口实施记录 — ARCH-074 落地 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -81,10 +82,10 @@ comparePassword(明文) → true  → ok:true, updated:false
 <hr>
 <h2 id="2-验收记录">2. 验收记录<a class="anchor" href="#2-验收记录" aria-label="锚点">#</a></h2>
 <h3 id="2-1-ci-全绿">2.1 CI 全绿<a class="anchor" href="#2-1-ci-全绿" aria-label="锚点">#</a></h3>
-<pre><code class="language-text">[✓] node scripts/ci/check-agent-rules.js    8 文件零违规
-[✓] node scripts/ci/check-version-sync.js   4+2 版本轨道一致
-[✓] node scripts/ci/check-gov-rules.js      GOV-MOD-004 / GOV-TOOL-004 / 005 通过
-[✓] node scripts/ci/check-repo-layout.js    无结构发现（074 + LAN-FIREWALL 索引齐全）
+<pre><code class="language-text">[✓] node core/scripts/ci/check-agent-rules.js    8 文件零违规
+[✓] node core/scripts/ci/check-version-sync.js   4+2 版本轨道一致
+[✓] node core/scripts/ci/check-gov-rules.js      GOV-MOD-004 / GOV-TOOL-004 / 005 通过
+[✓] node core/scripts/ci/check-repo-layout.js    无结构发现（074 + LAN-FIREWALL 索引齐全）
 [✓] node --check &lt;8 个代码文件&gt;             零语法错误</code></pre>
 <h3 id="2-2-模块加载">2.2 模块加载<a class="anchor" href="#2-2-模块加载" aria-label="锚点">#</a></h3>
 <pre><code class="language-text">[✓] cliAuthService.js      loaded; exports 16 个公开 API
@@ -136,7 +137,7 @@ netstat <span class="hljs-literal">-ano</span> | <span class="hljs-built_in">Sel
 <ul><li>设计：[DESIGN-ARCH-074]</li><li>横幅修复：[IMPL-RPT-043] 任务列表截断修复（无关）→ 后续会加 [IMPL-RPT-NNN] khyos 启动横幅与登录账号对齐（本次上一轮独立修复）</li><li>配套部署文档：[LAN-FIREWALL.md]</li><li>单一真源：<ul><li>鉴权路由：<code>services/ai-backend/src/routes/auth.js</code></li><li>本机鉴权：<code>services/backend/src/services/cliAuthService.js</code></li><li>User 模型：<code>platform/packages/shared/src/models/User.js</code></li><li>默认账号密码：<code>services/backend/src/services/credentialGenerator.js</code></li><li>服务启服：<code>services/ai-backend/server.js</code></li><li>服务默认值：<code>services/backend/src/constants/serviceDefaults.js</code></li></ul></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-043] 输出截断根治与无感接续-max_tokens元数据缺失与锚点续写-2026-08-07.html"><div class="dir">← 上一篇</div><div class="ttl">[IMPL-RPT-043] 输出截断根治与无感接续：maxtokens 元数据缺失与锚点续写</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-045] TUI按钮点击调研与鼠标历史回溯设计决策-2026-09-05.html"><div class="dir">下一篇 →</div><div class="ttl">TUI 按钮点击调研与鼠标/历史回溯设计决策</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

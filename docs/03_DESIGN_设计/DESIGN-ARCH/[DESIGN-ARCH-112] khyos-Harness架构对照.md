@@ -401,7 +401,7 @@ khyos 的 Harness **不是缺零件，是缺接线和配置**。这与计划 JSO
 | --- | --- | --- | --- | --- | --- |
 | 1 | 技能语义触发信号被截断（预算饥荒 + 触发短语在句尾） | 第 3 章 | ① 48 个技能补 `when_to_use` ② 预算治理：抬高上限 / 分层注入 / 去 `Math.max(20,…)` 硬底 ③ 收敛匹配真源 | 中 | **已做①② 部分**：MCP 30% 浪费已修、overhead 计算已修、15 个技能已补 hint；上限抬高与匹配收敛待第 3 章 |
 | 2 | 0/48 技能声明 `allowed-tools`，闸门代码就绪 | 第 3 章 | 给高危技能补白名单 | 中 | **发现前置条件不成立**：闸门仅对 handler 技能生效（§3.2.3），prompt 技能加白名单是空操作。需先定义「prompt 技能激活窗口」 |
-| 3 | Hooks 零挂载 | 第 5 章 | 写 `.khy/hooks.json`，把 `scripts/ci/check-*.js` 挂为 command 型 hook | 高 | 待第 5 章（高风险，需 dry-run + 一键关闭） |
+| 3 | Hooks 零挂载 | 第 5 章 | 写 `.khy/hooks.json`，把 `core/scripts/ci/check-*.js` 挂为 command 型 hook | 高 | 待第 5 章（高风险，需 dry-run + 一键关闭） |
 | 4 | 用户级子智能体定义目录为空 | 第 4 章 | 先验证现有内置 agent 委派链路，再定是否开放 `.khy/agents/` 定义格式 | 高 | 待第 4 章 |
 | 5 | 无对外 Agent SDK | 第 8 章 | 决定路线 A（库化 `toolUseLoopCore`）还是 B（另起 SDK） | 中 | 待第 8 章 |
 | 6 | 无 plugin.json 清单 | 第 9 章 | 设计清单格式，复用现成 `ccSkillBridge` 发现通道 | 中 | 待第 9 章 |

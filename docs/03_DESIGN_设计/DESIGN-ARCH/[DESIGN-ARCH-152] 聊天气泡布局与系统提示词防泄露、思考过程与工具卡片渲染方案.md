@@ -1,7 +1,7 @@
 # [DESIGN-ARCH-152] 聊天气泡布局与系统提示词防泄露、思考过程与工具卡片渲染方案
 
 > **状态**：提案（待确认后实施）
-> **范围**：`apps/khyos-desktop/src/renderer/App.tsx`、`src/renderer/components/message/MessageBubble.tsx`、`src/renderer/state/messageSlice.ts`、`src/host/index.ts`（仅展示过滤一处）
+> **范围**：`desktop/src/renderer/App.tsx`、`src/renderer/components/message/MessageBubble.tsx`、`src/renderer/state/messageSlice.ts`、`src/host/index.ts`（仅展示过滤一处）
 > **上游依赖**：无新增 IPC 通道（thinking/工具事件均在既有 `ai.chunk` / `ai:toolCall` / `ai:toolResult` 流内）
 > **调研指针**：DESIGN-ARCH-151（TUI 思维链折叠，同族问题在 TUI 侧）、DESIGN-ARCH-133（桌面端接入智能体工具循环）
 > **模板合规**：非借鉴类，B-P2 据实填「不适用」，见 §2
@@ -29,7 +29,7 @@
 
 ```
 services/backend sessionPersistence.js:754   restoreSession 全链返回，system 条目原样
-→ apps/khyos-desktop src/host/index.ts:618   role === 'system' 显式保留
+→ desktop src/host/index.ts:618   role === 'system' 显式保留
 → src/renderer/App.tsx:202                    role === 'system' 再次保留 → setMessages 入 store
 → MessageBubble.tsx:252                        role === 'system' ? 'assistant' → 当助手全文渲染
 ```
@@ -150,13 +150,13 @@ P2/P3 共享「消息挂载到 streaming 消息」的取值方式，可并行。
 > **标记依据**：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。
 # 类型：改前基线 20 条（2026-09-24 实测，全在 src/host/index.ts，含本次将改的 :617 附近——
 # 实施后必须仍为 20、零新增；host 过滤处为纯数组操作，不应引入新错误）
-"<node>" apps/khyos-desktop/node_modules/typescript/bin/tsc -p apps/khyos-desktop/tsconfig.json --noEmit
+"<node>" desktop/node_modules/typescript/bin/tsc -p desktop/tsconfig.json --noEmit
 
 # 桌面 UI 契约（本提案零新增/修改 IPC 通道，必须原样绿）
-"<node>" --test apps/khyos-desktop/tests/desktopUiContract.test.cjs
+"<node>" --test desktop/tests/desktopUiContract.test.cjs
 
 # 设计令牌：零新增 finding
-"<node>" scripts/ci/check-frontend-design-tokens.js
+"<node>" core/scripts/ci/check-frontend-design-tokens.js
 ```
 
 手工验收（重建 out/ 后）：

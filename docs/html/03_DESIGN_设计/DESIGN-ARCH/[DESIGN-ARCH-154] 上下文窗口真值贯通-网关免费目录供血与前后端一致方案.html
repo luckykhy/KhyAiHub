@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-154] 上下文窗口真值贯通-网关免费目录供血与前后端一致方案.md -->
 <title>[DESIGN-ARCH-154] 上下文窗口真值贯通——网关免费目录供血与前后端一致方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -49,7 +50,7 @@
 <h2 id="2-借鉴提案-b-p2-七字段">2. 借鉴提案（B-P2 七字段）<a class="anchor" href="#2-借鉴提案-b-p2-七字段" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>字段</th><th>内容</th></tr></thead><tbody><tr><td>1. 借鉴对象</td><td>不适用</td></tr><tr><td>2. 借鉴内容</td><td>不适用</td></tr><tr><td>3. 解决的问题</td><td>本提案为<strong>本仓自有缺陷修复</strong>（真值供血断线），零外部借鉴：不引入任何外部代码/结构/测试，仅复用仓内既有模块</td></tr><tr><td>4. 许可证与代码性质</td><td>不适用</td></tr><tr><td>5. 借鉴方式</td><td>不适用</td></tr><tr><td>6. 落点与现有实现对比</td><td>全部落既有文件：网关合流点为 <code>_refreshModelsBackground</code> / <code>_resolveContextWindowAsync</code>（既有 canonical 填充路径），数据源为既有 <code>dynamicFreeModelService.listFreeModels()</code>。搜索过 `contextWindow</td></tr><tr><td>7. 验收方式</td><td>见 §7</td></tr></tbody></table>
 <p><strong>依据</strong>：<code>[DESIGN-SOURCING-001]</code> §3 B-P2 管辖「借鉴外部」；本提案第 1 字段（借鉴对象）为空 ⇒ B-P2 本就不触发。按先例 <code>[DESIGN-ARCH-149]</code> §2 据实逐字段声明，不硬造借鉴关系。</p>
-<p><strong>零新增 env</strong>：本提案不新增任何 <code>KHY_*</code> 键（回滚能力用可选参数与代码回撤承担），不触 <code>scripts/ci/check-tui-gates.js:32</code> 的 MAX_GATES=220 棘轮。</p>
+<p><strong>零新增 env</strong>：本提案不新增任何 <code>KHY_*</code> 键（回滚能力用可选参数与代码回撤承担），不触 <code>core/scripts/ci/check-tui-gates.js:32</code> 的 MAX_GATES=220 棘轮。</p>
 <hr>
 <h2 id="3-目标形态">3. 目标形态<a class="anchor" href="#3-目标形态" aria-label="锚点">#</a></h2>
 <h3 id="3-1-供血优先级-单一真源内部的方向">3.1 供血优先级（单一真源内部的方向）<a class="anchor" href="#3-1-供血优先级-单一真源内部的方向" aria-label="锚点">#</a></h3>
@@ -93,8 +94,8 @@ node --<span class="hljs-built_in">test</span> tests/constants/contextWindowDefa
 node --<span class="hljs-built_in">test</span> tests/services/freeModelChannels.test.js               <span class="hljs-comment"># 基线 13 pass</span>
 <span class="hljs-comment"># 门禁</span>
 npm run check:changed
-node scripts/ci/check-leaf-contract.js &lt;被改叶子文件&gt;               <span class="hljs-comment"># 二期 Cc 组件若改动</span>
-node scripts/ci/check-tui-gates.js                                 <span class="hljs-comment"># counts 对比：零漂移（零新增 env 门）</span></code></pre>
+node core/scripts/ci/check-leaf-contract.js &lt;被改叶子文件&gt;               <span class="hljs-comment"># 二期 Cc 组件若改动</span>
+node core/scripts/ci/check-tui-gates.js                                 <span class="hljs-comment"># counts 对比：零漂移（零新增 env 门）</span></code></pre>
 <p><strong>实机验收（用户执行，前后端一致性判定）</strong>：</p>
 <ol><li>TUI 选 <code>api:opencode-zen:mimo-v2.6-flash-free</code> → 底栏 ctx 段显示 <code>x% ctx (…/200</code>（而非 <code>/128</code>）。</li><li><code>/context</code> → 「已使用: … / 200k 令牌」，详情行上限来源不再是「env 回退」。</li><li>CtxInspect → <code>limit=200000, limitSource=adapter|catalog</code>（不再恒 critical/percentUsed=100）。</li><li>Web 端 AIChat 指示器 → 与 TUI 同一分母（同源缓存，无需改前端代码）。</li><li>拔网线/目录拉取失败 → 全部回到今天的 128000 兜底，无报错（fail-soft 可用）。</li></ol>
 <p><strong>关联门禁</strong>：<code>check:changed</code>、<code>check-leaf-contract</code>、<code>check-tui-gates</code>、<code>check-agent-rules</code>（零硬编码：无新字面量窗口值）、<code>check-proposal-index</code>（本文档非借鉴类，不登记 <code>PROPOSAL-ARTIFACT-INDEX.json</code>，该检查器不要求）。</p>
@@ -145,7 +146,7 @@ node scripts/ci/check-tui-gates.js                                 <span class="
 <p><strong>测试教训</strong>：两次凭记忆编造上游报文形态（单数 <code>maximum context length is N tokens</code>、漏 <code>resulted in</code> 短语）被 <code>parseContextOverflowTokens</code> 的双数要求（<code>errorClassifier.js:671</code>，limit+prompt 两数缺一即 null）打回 —— 测试期望必须抄<strong>真实报文形态</strong>（先读 pattern 定义 <code>errorClassifier.js:631-643</code>），不能凭印象复述。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-153] khy 自知面对齐规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-153] khy 自知面对齐规范</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-155] 工具调用短显示规范-TUI与桌面统一.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-155] 工具调用短显示规范——TUI 与桌面统一</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

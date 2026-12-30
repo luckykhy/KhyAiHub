@@ -1,7 +1,7 @@
 <!-- 文档分类: OPS-MAN-037 | 阶段: 运维 | 主题: pip 安装后完整还原与全功能开启 -->
 # [OPS-MAN-037] pip 安装后：完整还原项目 · 开启全部功能
 
-> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
+> **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `core/scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
 
 > 适用对象：通过 `pip install khy-os` 安装的用户（Windows / macOS / Linux）。
 >
@@ -9,16 +9,8 @@
 > 一条线讲清楚。与 [OPS-MAN-023] 互补：023 是功能清单速查，本文是**端到端的还原与启用流程**，
 > 并已纳入 Windows 内核构建的最新行为（见 [OPS-MAN-036]）。
 
-> **pip 安装后，先读哪篇？**
->
-> | 你的目的 | 看这篇 |
-> | --- | --- |
-> | 第一次装完，想最快跑起来 | [OPS-MAN-027] 快速开始 |
-> | 想按成长阶梯一步步进阶 | [OPS-MAN-043] 从 0 到高手 |
-> | 想知道装完到底能干什么 | [OPS-MAN-023] 完整功能清单 |
-> | 想按需开启某个具体功能 | [OPS-MAN-024] 按需配置体验 |
-> | 安装与运行的软硬件门槛 | [OPS-MAN-028] 环境要求 |
-> | **本文** | 还原源码树 / 自研内核 ISO 全功能 |
+> **入口在 README「快速开始（一页通）」**——本文是「还原源码树 / 自研内核 ISO 全功能」
+> 的端到端流程，与 [OPS-MAN-023] 互补：023 是功能清单速查，本文是逐层还原步骤。
 
 ---
 
@@ -30,11 +22,11 @@
 pip wheel
 ├── khy_platform/      Python 启动器（PATH 上的 khy / khy.exe 指向它）
 └── khy_os/bundled/    完整项目本体（随 wheel 携带，按设计不带运行时产物）
-    ├── runtime/node/backend/     Node.js 后端（核心，需 npm install）
-    ├── apps/ai-frontend/      Vue 管理前端（Web 对话 / 网关管理页）
-    ├── kernel/               自研 C 内核【源码】（不带 ISO，需本地构建还原）
-    ├── moonbit/ userland/    多语言工作坊（MoonBit / WASM）
-    └── khyos-manifest.json   内核 ISO 下载清单（当前为空 = 按需下载不可用）
+    ├── core/runtime/node/backend/     Node.js 后端（核心，需 npm install）
+    ├── web/ai-frontend/               Vue 管理前端（Web 对话 / 网关管理页）
+    ├── core/runtime/boot/kernel/      自研 C 内核【源码】（不带 ISO，需本地构建还原）
+    ├── moonbit/ userland/             多语言工作坊（MoonBit / WASM）
+    └── khyos-manifest.json           内核 ISO 下载清单（当前为空 = 按需下载不可用）
 ```
 
 所以「完整还原项目」= 在启动器之上,把**三类运行时依赖**补齐:

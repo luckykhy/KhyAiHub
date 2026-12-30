@@ -81,13 +81,13 @@
 
 1. **建目录**：管理 REST/SSE/WS/兼容 API 端点清点进 §7 表（含认证方式与现行错误形状）；
 2. **信封落地**：新端点直接用 §2/§3 形态；存量端点逐端点改写，旧响应体兼容一个发布周期；
-3. **守卫**：目录表 + 信封校验做成 `scripts/ci/` 守卫并入 `check:structure` 与 PR gate（GOV-TOOL-005），同步 `scripts/tests/` 用例（070 §7 条款）。
+3. **守卫**：目录表 + 信封校验做成 `core/scripts/ci/` 守卫并入 `check:structure` 与 PR gate（GOV-TOOL-005），同步 `core/scripts/tests/` 用例（070 §7 条款）。
 
 ## 7. API 目录（占位表，迁移第 1 步填实）
 
 | 面 | 端点/通道 | 认证 | 现行错误形状 | 目标 |
 |---|---|---|---|---|
-| 管理 REST | `runtime/node/backend` Express 路由 | JWT | 分裂（逐路由自带） | §2 信封 |
+| 管理 REST | `core/runtime/node/backend` Express 路由 | JWT | 分裂（逐路由自带） | §2 信封 |
 | 社区 REST | `/api/community/resources` | Bearer，可选认证用于公开读取 | `apiResponse` 信封；含 `VALIDATION_ERROR` / `PERMISSION_DENIED` / `NOT_FOUND` | §2 信封；补机器码登记与 live 验收 |
 | 网关 SSE | 流式完成通道 | session | 分裂（v1 `stop` 语义） | §3 四终态 |
 | 网关 WS | 实时共享（9222 bridge 等） | session | 失败被吞 | §3 四终态 |

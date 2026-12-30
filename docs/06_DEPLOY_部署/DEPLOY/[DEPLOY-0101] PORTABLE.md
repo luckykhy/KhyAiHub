@@ -1,10 +1,14 @@
 # Khy-OS 便携化使用指南
 
+## 便携解决的是什么业务问题
+
+把 Khy-OS 装进 U 盘或压缩包，到任何一台机器上**双击就能用**——不污染目标机器的系统环境（不改 PATH、不写注册表、不装系统级依赖），拔掉就走。对比 `pip install` 装到系统 site-packages 的方式，便携版适合：演示环境、受限机器、临时借用别人的电脑、以及不想在每台机器上都跑一遍环境配置的场景。
+
 Khy-OS 有两条不同的便携路径，请按用途选择：
 
 ## 直接压缩源码文件夹（原样源码包）
 
-如果只是要把当前开发环境整体传给另一台机器，直接在 Windows 资源管理器中对整个 `khy-os` 文件夹右键，选择“压缩为 ZIP 文件”即可。这个操作不需要先运行 npm 命令，也不需要执行 `打包便携版.bat`。
+如果只是要把当前开发环境整体传给另一台机器，直接在 Windows 资源管理器中对整个 `khy-os` 文件夹右键，选择“压缩为 ZIP 文件”即可。这个操作不需要先运行 npm 命令。
 
 解压时保留最外层 `khy-os` 目录和全部子目录。无需注册全局命令时，可直接从解压后的目录启动：
 
@@ -45,7 +49,6 @@ cd <解压后的 khy-os>
 
 需要生成经过裁剪、清单记录、SHA-256 校验并带内置运行时的发布 ZIP 时，使用发布打包入口：
 
-- Windows 双击 `打包便携版.bat`
 - `npm run portable:package`
 - `npm run portable:package:runtime`
 - `npm run portable:package:dev`
@@ -115,11 +118,11 @@ npm run portable:package:dev
 
 ```text
 portable-runtime-<version>-<platform>/
-├── services/backend/     后端运行代码
+├── core/runtime/node/backend/  后端运行代码
 ├── platform/             共享平台包
 ├── software/khyquant/    量化后端运行代码
 ├── node_modules/         已安装运行依赖
-├── runtime/node/         同平台 Node.js 运行时
+├── core/runtime/node/         同平台 Node.js 运行时
 ├── runtime/python/       同平台 Python 运行时
 ├── web/ai/               AI 前端构建产物
 ├── web/quant/            量化前端构建产物
@@ -153,7 +156,7 @@ portable-runtime-<version>-<platform>/
 ```text
 portable-dev-<version>-<platform>/
 ├── source/               完整 workspace、源码和依赖
-├── runtime/node/         同平台 Node.js 22.12.0
+├── core/runtime/node/         同平台 Node.js 22.12.0
 ├── runtime/python/       同平台嵌入式 Python
 ├── caches/npm/           npm 离线缓存
 ├── caches/pip/           pip 离线缓存或 wheels
@@ -243,7 +246,7 @@ npm run portable:plan:dev -- \
 构建完成后，先校验目录产物：
 
 ```sh
-node extensions/scripts/khy-portable/portable-health-check.js --artifact dist/portable/ARTIFACT_DIR
+node extensions/core/scripts/khy-portable/portable-health-check.js --artifact dist/portable/ARTIFACT_DIR
 ```
 
 校验内容包括：
@@ -257,19 +260,19 @@ node extensions/scripts/khy-portable/portable-health-check.js --artifact dist/po
 只有通过校验的 artifact 才能压缩：
 
 ```sh
-node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR
+node extensions/core/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR
 ```
 
 预览而不生成压缩包：
 
 ```sh
-node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --dry-run
+node extensions/core/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --dry-run
 ```
 
 自定义压缩包输出目录：
 
 ```sh
-node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --out dist/releases
+node extensions/core/scripts/khy-portable/pack-portable.js --artifact dist/portable/ARTIFACT_DIR --out dist/releases
 ```
 
 打包器在压缩前重新验证 manifest，检测到文件缺失、篡改或额外摘要条目时立即终止。
@@ -305,9 +308,9 @@ node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/A
 
 ## 与源码启动的区别
 
-仓库根目录的 `khy.bat`、`khy.sh`、`extensions/scripts/khy-portable/run.ps1` 和旧同步脚本仍服务于源码开发、自举或兼容流程。它们不是可发布 artifact 的替代品，也不构成“目标机无预装运行时、离线启动”的交付证明。
+仓库根目录的 `khy.bat`、`khy.sh`、`extensions/core/scripts/khy-portable/run.ps1` 和旧同步脚本仍服务于源码开发、自举或兼容流程。它们不是可发布 artifact 的替代品，也不构成“目标机无预装运行时、离线启动”的交付证明。
 
-发布和验收只以 `extensions/scripts/khy-portable/build-portable-artifact.js` 生成、带完整 manifest 且通过 `portable-health-check.js --artifact` 的目录为准。
+发布和验收只以 `extensions/core/scripts/khy-portable/build-portable-artifact.js` 生成、带完整 manifest 且通过 `portable-health-check.js --artifact` 的目录为准。
 
 ### 源码目录下的三种启动档位
 
@@ -341,7 +344,7 @@ node extensions/scripts/khy-portable/pack-portable.js --artifact dist/portable/A
 
 ### 启动器找不到嵌入式 runtime
 
-确认解压工具保留了完整目录层级；Linux/macOS 上确认 `launch.sh` 与 `runtime/node/bin/node` 具有执行权限。随后再次运行 health check。
+确认解压工具保留了完整目录层级；Linux/macOS 上确认 `launch.sh` 与 `core/runtime/node/bin/node` 具有执行权限。随后再次运行 health check。
 
 ### portable-dev 离线安装缺包
 

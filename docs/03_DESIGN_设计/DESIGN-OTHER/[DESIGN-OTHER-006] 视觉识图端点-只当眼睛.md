@@ -160,10 +160,10 @@ Slice A 的 `visionEndpointStore.js` 同理：`apiKeyPool` 与 `configGuard` 都
 |---|---|
 | `node --test`（6 个相关套件） | 84 pass / 0 fail |
 | `npx jest tests/cli/config.vision.test.js config.handler.test.js gatewayConfigEditorLeaf.test.js` | 45 pass / 0 fail |
-| `node scripts/archDebtScan.js` | ✓ 无超出基线的新增架构债 |
-| `node scripts/ci/check-agent-rules.js <13 个改动文件>` | passed |
-| `node scripts/ci/check-change-safety.js <同上>` | 2 条非致命 warning（本机无 Python → 内置密钥明文检查跑不了；改动文件数 9 超过低开销扫描阈值 8） |
-| `node scripts/ci/check-gov-rules.js` | passed |
+| `node core/scripts/archDebtScan.js` | ✓ 无超出基线的新增架构债 |
+| `node core/scripts/ci/check-agent-rules.js <13 个改动文件>` | passed |
+| `node core/scripts/ci/check-change-safety.js <同上>` | 2 条非致命 warning（本机无 Python → 内置密钥明文检查跑不了；改动文件数 9 超过低开销扫描阈值 8） |
+| `node core/scripts/ci/check-gov-rules.js` | passed |
 
 **顺带修掉的两条存量红测**：`tests/cli/config.handler.test.js` 的 `list prints model config table` / `show behaves as list alias` 自 2026-10-04（`bc43302f`）起就钉着英文 `Config file:`，而产品输出按 CLAUDE.md §五 一直是中文 `配置文件：`。改断言不改产品行为。
 

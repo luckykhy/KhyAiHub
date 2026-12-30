@@ -66,7 +66,7 @@
 ## 自查清单
 
 - [ ] 本地已跑过对应模块的 lint 与测试（见「验证方法」）
-- [ ] **版本号一致性**：若改了任一版本号，已确认 `pyproject.toml`、`packaging/npm/package.json`、`services/backend/package.json`、`packaging/modules/modules.json` 四处同步（`node scripts/ci/check-version-sync.js`）
+- [ ] **版本号一致性**：若改了任一版本号，已确认 `pyproject.toml`、`packaging/npm/package.json`、`services/backend/package.json`、`packaging/modules/modules.json` 四处同步（`node core/scripts/ci/check-version-sync.js`）
 - [ ] **CHANGELOG**：若是面向用户的变更，已在 CHANGELOG 中登记
 - [ ] **无凭据泄露**：没有提交 API Key、token、`.env`、真实账号或内网地址
 - [ ] **无生成物误提交**：没有把构建产物、`node_modules`、缓存或 vendor 生成文件加入版本控制

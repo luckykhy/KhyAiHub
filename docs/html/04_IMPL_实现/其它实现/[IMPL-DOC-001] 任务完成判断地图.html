@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-DOC-001] 任务完成判断地图.md -->
 <title>任务完成判断地图 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -351,7 +352,7 @@ runToolUseLoop 进入循环
 <ol><li><strong>信号词表是启发式的</strong>: <code>_FINAL_SIGNAL_RE</code> / <code>_PERFECTIVE_DONE_RE</code> 等正则基于自然语言模式匹配,无法覆盖所有表述。新增完成表述时需同步更新信号词表。</li><li><strong>证据门只看回复文本</strong>: <code>hasConcreteEvidence</code> 检查回复里是否有证据形状的文字(```<code>、数字/数字、PASS 等),不验证证据是否真实。验证行为门(</code>verificationCommandRan`)补充了「是否真的跑过验证命令」的检查。</li><li><strong>契约门依赖用户声明</strong>: <code>parseCompletionContract</code> 只在目标文本含「完成标准」段或反引号命令时生效。用户未声明标准时,契约门不介入。</li><li><strong>跨轮预算由 goalCore 管理</strong>: <code>goalStopGate</code> 只管单轮内再驱动;跨轮的无限循环由 <code>goalCore</code> 的轮次预算(<code>KHY_GOAL_MAX_TURNS</code>)结构性兜底。本文档不覆盖 goalCore 的具体实现。</li><li><strong>后台任务 FSM 不感知 AI 回复</strong>: <code>largeTaskRuntimeStore</code> 的状态机只跟踪任务生命周期(queued→running→succeeded),不参与 AI 回复的内容判定。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/00_INDEX_实现-分类索引.html"><div class="dir">← 上一篇</div><div class="ttl">00INDEX 实现分类索引</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/其它实现/[IMPL-DOC-002] README 内容规范落地记录.html"><div class="dir">下一篇 →</div><div class="ttl">[IMPL-DOC-002] README 内容规范落地记录</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -1,7 +1,7 @@
 # [OPS-MAN-070] 首启依赖 hydration 自检清单
 
-> 本文件由 `extensions/scripts/khy-diagnostics/hydration-doctor.js --gen-doc` 确定性生成，请勿手改；
-> 规则改在 `runtime/node/backend/src/services/domain/backup/restore/hydrationHealth.js` 的 `_RULES` / `CRITICAL_PACKAGES`，再重新生成。
+> 本文件由 `extensions/core/scripts/khy-diagnostics/hydration-doctor.js --gen-doc` 确定性生成，请勿手改；
+> 规则改在 `core/runtime/node/backend/src/services/domain/backup/restore/hydrationHealth.js` 的 `_RULES` / `CRITICAL_PACKAGES`，再重新生成。
 
 ## 这份清单是干什么的
 
@@ -11,7 +11,7 @@ khyos 两条离机渠道的包都**不打包 `node_modules`**——后端 44 个
 workspace 软链断裂，都会让「装好了包却起不来」。本 doctor 专查这一步。
 
 ```bash
-npm run doctor:hydration             # 或直跑 node extensions/scripts/khy-diagnostics/hydration-doctor.js
+npm run doctor:hydration             # 或直跑 node extensions/core/scripts/khy-diagnostics/hydration-doctor.js
 ```
 
 ## 与其他自检的分工（三层各管一段）
@@ -78,7 +78,7 @@ marker 也不会重写，**永不自愈**。
 
 1. 跑自检，看它报哪几条拦路项：
    ```bash
-   node scripts/hydration-doctor.js
+   node core/scripts/hydration-doctor.js
    ```
 2. 最常见——依赖没装齐或裂脑，联网后重跑首启：
    ```bash

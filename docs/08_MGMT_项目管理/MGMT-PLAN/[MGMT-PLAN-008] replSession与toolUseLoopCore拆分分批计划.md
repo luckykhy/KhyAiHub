@@ -24,8 +24,8 @@ node -e "require('./src/cli/replSession.js')"                     # 模块加载
 npx eslint <新文件> --max-warnings 0                              # 新文件必须零告警
 npx eslint src/cli/replSession.js | diff - <批次前基线>           # 不新增问题（存量债不在本任务范围）
 npx jest --silent --json --outputFile=after.json                  # 全量对比: suites/tests/passed/failed 四数不劣化
-node scripts/ci/check-agent-rules.js --changed                    # 工程红线（khy-os 根目录跑）
-node services/backend/scripts/archDebtScan.js                     # R2b 必须显示负增长（拆后必变小）
+node core/scripts/ci/check-agent-rules.js --changed                    # 工程红线（khy-os 根目录跑）
+node services/backend/core/scripts/archDebtScan.js                     # R2b 必须显示负增长（拆后必变小）
 ```
 
 已知 flaky 白名单（负载下偶发，单独重跑即绿，不计入回归）：

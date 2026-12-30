@@ -1,7 +1,7 @@
 # 规范代码 Enforcement 指南
 
 > **用途**：将 P0/P1/P2 规范从"文档约束"落实到"代码门禁"。
-> 本目录下的 `scripts/ci/check-*-standards.js` 脚本是可机械判定的守卫，
+> 本目录下的 `core/scripts/ci/check-*-standards.js` 脚本是可机械判定的守卫，
 > 在 CI 和 `npm run check:all-standards` 中自动执行。
 
 ---
@@ -11,11 +11,11 @@
 ```
 docs/10_规范/           ← 规范文档（人类可读的契约）
         ↓ 实现
-scripts/ci/           ← 代码守卫脚本（机械判定的执行层）
+core/scripts/ci/           ← 代码守卫脚本（机械判定的执行层）
         ↓ 注册
 package.json          ← npm scripts（check:*）
         ↓ 编排
-scripts/quality-gate/ ← 质量门禁编排（pr / release 模式）
+core/scripts/quality-gate/ ← 质量门禁编排（pr / release 模式）
         ↓ 执行
 CI / 本地开发         ← 每次提交 / PR / 发版前自动检查
 ```
@@ -108,9 +108,9 @@ npm run check:changed
 ## 5. 新增标准守卫流程
 
 1. 在 `docs/10_规范/` 创建规范文档（含 定位+红线+反例+守卫）
-2. 在 `scripts/ci/` 创建 `check-<domain>.js`
+2. 在 `core/scripts/ci/` 创建 `check-<domain>.js`
 3. 在 `package.json` 注册 `check:<domain>` script
-4. 在 `scripts/quality-gate/lib/qualityGateStages.js` 添加到对应 mode
+4. 在 `core/scripts/quality-gate/lib/qualityGateStages.js` 添加到对应 mode
 5. 更新本文件
 
 ---

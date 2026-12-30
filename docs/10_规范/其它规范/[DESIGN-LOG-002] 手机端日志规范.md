@@ -1,9 +1,9 @@
 <!-- IMPL-STATUS: done -->
 <!-- IMPL-DRIFT-AUDIT: 2026-10-23 · 手机端日志 v3 已落地：按天分文件 + 错误投影 + 崩溃捕获 + 单测覆盖 -->
-> **标记依据**：本文所述机制已实现于 `delivery/mobile/khy-os-client-app/lib/core/services/log_store.dart`
+> **标记依据**：本文所述机制已实现于 `core/delivery/mobile/khy-os-client-app/lib/core/services/log_store.dart`
 > （存储层）、`app_logger.dart`（日志门面）、`lib/main.dart`（崩溃捕获）、
 > `lib/ui/screens/log_viewer_screen.dart`（按天界面），判据由
-> `delivery/mobile/khy-os-client-app/test/log_store_test.dart` 覆盖。
+> `core/delivery/mobile/khy-os-client-app/test/log_store_test.dart` 覆盖。
 # [DESIGN-LOG-002] 手机端日志规范
 
 > **定位**：规定 khy-os 手机端 APK（Flutter 客户端）的日志形态与查阅方式。
@@ -127,11 +127,11 @@
 
 | 判据 | 载体 |
 |------|------|
-| 条目 JSON 往返、错误判定、错误码映射 | `delivery/mobile/khy-os-client-app/test/log_store_test.dart` |
+| 条目 JSON 往返、错误判定、错误码映射 | `core/delivery/mobile/khy-os-client-app/test/log_store_test.dart` |
 | 按天写入与读取、错误投影、留存清理、分析包内容 | 同上 |
 | 界面契约与文案 | 人工评审 |
 
-跑法：在 `delivery/mobile/khy-os-client-app` 下执行 `flutter test`。
+跑法：在 `core/delivery/mobile/khy-os-client-app` 下执行 `flutter test`。
 
 **刻意不做**：不为本条新建仓库级 CI 门禁。一份规范不值得新增一个阻断机制，
 判据由已有测试承载即可（见 `[DESIGN-PROCESS-002]` 新机制四阶段）。

@@ -13,13 +13,13 @@
 
 ## 0. 本轮交付的工具增强（只读分析，零业务改动）
 
-为支撑本设计，给自研分析器 `runtime/node/backend/scripts/archDebtScan.js` 增了两条**纯只读**能力，
+为支撑本设计，给自研分析器 `core/scripts/archDebtScan.js` 增了两条**纯只读**能力，
 默认 `npm run arch:debt` 的行为与退码语义**完全不变**，新能力走独立子命令：
 
 | 子命令 | 能力 | 性质 |
 |---|---|---|
-| `node scripts/archDebtScan.js --scc` | **巨型环切点杠杆**：逐条 `services→cli` 反向边「移除→重算 SCC→量化巨型分量缩小量」，再贪心给出批量破环顺序 | 纯内存图算法，增删边即时还原，零写盘 |
-| `node scripts/archDebtScan.js --drift` | **R4 抽取漂移**：检出「re-export 助手模块符号、却仍内部调本地同名旧副本」的半截抽取（三证据齐备才报，零误报） | 纯文本词法分析（`_blankNonCode` 剥注释/字符串），零依赖 |
+| `node core/scripts/archDebtScan.js --scc` | **巨型环切点杠杆**：逐条 `services→cli` 反向边「移除→重算 SCC→量化巨型分量缩小量」，再贪心给出批量破环顺序 | 纯内存图算法，增删边即时还原，零写盘 |
+| `node core/scripts/archDebtScan.js --drift` | **R4 抽取漂移**：检出「re-export 助手模块符号、却仍内部调本地同名旧副本」的半截抽取（三证据齐备才报，零误报） | 纯文本词法分析（`_blankNonCode` 剥注释/字符串），零依赖 |
 
 - 两者均加 `--json`；退码恒 0（只读，不参与 CI 门禁）。
 - 合成 fixture 测试 +10 用例（R4 正例 2 / 反例 4 + `_blankNonCode` + SCC 杠杆/无环/findCycles 零回归），

@@ -4,7 +4,7 @@
 > **状态**：提案（待评审，未落码）
 > **定位**：本文件管「一次工具调用在界面上**写成哪一行**」，是 TUI / 经典 REPL / 桌面端 / 网页端四端的显示契约单一真源。
 > 布局、行高、键位、门控数量仍以 `[DESIGN-ARCH-102]`（TUI 统一规则手册）为准；外部 agent 向底座上报的三类提示以 `[DESIGN-ARCH-016]` §2 为准（边界见 §0.2）。
-> **范围**：`services/backend/src/cli/toolResultSummary.js`、新增 `services/backend/src/cli/toolDisplayLine.js`、`services/backend/src/cli/tui/ink-components/{ToolLines,ProcessGroup}.js`、`services/backend/src/cli/repl/displayFormatters.js`、`services/backend/src/services/aiManagementChatHttp.js`、`apps/khyos-desktop/src/{host,renderer}/**`、`apps/ai-frontend/src/views/**`
+> **范围**：`services/backend/src/cli/toolResultSummary.js`、新增 `services/backend/src/cli/toolDisplayLine.js`、`services/backend/src/cli/tui/ink-components/{ToolLines,ProcessGroup}.js`、`services/backend/src/cli/repl/displayFormatters.js`、`services/backend/src/services/aiManagementChatHttp.js`、`desktop/src/{host,renderer}/**`、`apps/ai-frontend/src/views/**`
 > **上游依赖**：零新增依赖、零新增 env 门控；复用既有单一真源（`toolResultSummary` / `renderTheme` / `toolParamPath` / `toolHeaderCap` / `agentStatLine`）
 > **调研指针**：`[DESIGN-ARCH-152]`（桌面端工具卡片接线：本规范定其**显示形态**，152 定其**数据通路**）、`[DESIGN-ARCH-151]`（TUI 思维链折叠，同为「减负」族）、`[DESIGN-ARCH-102]`（H7 门控预算）
 > **模板合规**：非借鉴类改动，B-P2 七字段按体例「不适用」——依据：全文只复用本仓既有模块（`toolResultSummary` / `renderTheme` / `statusLiveActivity` / `toolParamPath` / `toolHeaderCap`）与既有事件协议，无外部项目、代码或设计稿借鉴。
@@ -188,7 +188,7 @@ node --test services/backend/tests/cli/toolResultSummary.test.js
 # 3) 跨端一致性（新）：同一入参下，TUI 头行字符串 == 事件 display.line 字符串
 node --test services/backend/tests/services/toolEventDisplayPayload.test.js
 # 4) 规则体检（状态透明 / 硬编码 / 超时）
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 **肉眼验收（TUI）**：`npm run cli` 后触发 read / grep / edit / bash 各一次，期望每个工具 1 行、结果量在行内、耗时在行尾、除「有正文」外不出现第二行 `⎿`。

@@ -220,7 +220,7 @@ P0 是硬阻塞：没有源码，测试改什么都是徒劳。
 - 回归：khyquant 前端 32 文件 / 381 全绿（语句覆盖 17.05% → 17.28%）；
   ai-frontend 531 全绿；Python 187 全绿；`check-agent-rules.js` 2 个新增文件零违规；
   `khy doctor` 36 通过 / 5 警告（均为预存环境项）。
-- **test:scripts 2 个失败为预存债务，非本轮引入**（本轮未改 scripts/tests/ 任何文件）：
+- **test:scripts 2 个失败为预存债务，非本轮引入**（本轮未改 core/scripts/tests/ 任何文件）：
   - `coverage-gate.test.js:15`：期望 threshold=60，实际 `undefined`（coverage-gate 配置 fixture 漂移）；
   - `provider-contract.test.js:14`：期望 18 个 generate exporter，实际发现 19 个（fixture 漂移）。
 - 后端 jest 全量仍 OOM（预存），本轮未触及 §一 465 桶；80% 总目标未达成，
@@ -255,7 +255,7 @@ P0 是硬阻塞：没有源码，测试改什么都是徒劳。
 - 回归：khyquant 前端 37 文件 / 438 全绿（语句覆盖 17.28% → **18.52%**，分支 81.64%）；
   ai-frontend 43 文件 / 544 全绿；Python 187 全绿；`check-agent-rules.js` 5 个新增文件零违规；
   `khy doctor` 36 通过 / 5 警告（均为预存环境项）。
-- **test:scripts 3 个失败为预存债务，非本轮引入**（本轮未改 scripts/tests/ 任何文件）：
+- **test:scripts 3 个失败为预存债务，非本轮引入**（本轮未改 core/scripts/tests/ 任何文件）：
   - `coverage-gate.test.js:15` 与 `provider-contract.test.js:14`：09-16 已登记的 fixture 漂移；
   - `externalRules.test.js:139`（**新增登记**）：断言 `ARCH-068 是已知的外部规则` 失败——
     09-16 该用例通过，09-16→09-18 间工作树大规模 churn（3500+ 文件修改）改了外部规则表

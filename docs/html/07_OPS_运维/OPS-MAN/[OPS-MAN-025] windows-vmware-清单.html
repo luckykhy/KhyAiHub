@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-025] windows-vmware-清单.md -->
 <title>KHY OS Windows 构建 + VMware 交付指南 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -84,9 +85,9 @@ khy ai status</code></pre>
 <h3 id="3-1-前置条件">3.1 前置条件<a class="anchor" href="#3-1-前置条件" aria-label="锚点">#</a></h3>
 <ol><li>一个克隆的 KHY 源码树</li><li>通过 <code>sudo</code> 获得的 root 权限</li><li><code>parted</code>、<code>losetup</code>、<code>rsync</code>、<code>grub-install</code>、<code>mkfs.vfat</code>、<code>mkfs.ext4</code></li><li>可选：如需 <code>.vmdk</code>，则需 <code>qemu-img</code></li></ol>
 <p>快速环境参考：</p>
-<pre><code class="language-bash">bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan</code></pre>
+<pre><code class="language-bash">bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh --mode vmware-plan</code></pre>
 <h3 id="3-2-查看镜像方案">3.2 查看镜像方案<a class="anchor" href="#3-2-查看镜像方案" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh \
+<pre><code class="language-bash">bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh \
   --mode vmware-plan \
   --image-path dist/khy-os-vmware.raw \
   --image-size-gib 32 \
@@ -94,7 +95,7 @@ khy ai status</code></pre>
   --convert-vmdk</code></pre>
 <p>这会在任何破坏性或特权构建步骤运行前，打印计划中的布局。</p>
 <h3 id="3-3-构建-raw-镜像及可选的-vmdk">3.3 构建 raw 镜像及可选的 VMDK<a class="anchor" href="#3-3-构建-raw-镜像及可选的-vmdk" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash"><span class="hljs-built_in">sudo</span> bash extensions/scripts/khy-portable/khytogo/make-khytogo.sh \
+<pre><code class="language-bash"><span class="hljs-built_in">sudo</span> bash extensions/core/scripts/khy-portable/khytogo/make-khytogo.sh \
   --mode vmware-create \
   --image-path dist/khy-os-vmware.raw \
   --image-size-gib 32 \
@@ -103,7 +104,7 @@ khy ai status</code></pre>
   --confirm-image dist/khy-os-vmware.raw \
   --convert-vmdk</code></pre>
 <p>替代封装脚本：</p>
-<pre><code class="language-bash"><span class="hljs-built_in">sudo</span> bash extensions/scripts/khy-installer/install-khy.sh \
+<pre><code class="language-bash"><span class="hljs-built_in">sudo</span> bash extensions/core/scripts/khy-installer/install-khy.sh \
   --as system \
   --system-mode vmware-create \
   --image-path dist/khy-os-vmware.raw \
@@ -121,7 +122,7 @@ khy ai status</code></pre>
 <ol><li><code>Docker daemon is not running</code></li></ol>
 <p>启动 Docker Desktop 后重试</p>
 <ol><li><code>ISO build script not found in this installation</code></li></ol>
-<p>重新安装 <code>khy-os</code>，以确保捆绑的 <code>scripts/alpine</code> 载荷存在</p>
+<p>重新安装 <code>khy-os</code>，以确保捆绑的 <code>core/scripts/alpine</code> 载荷存在</p>
 <ol><li>VMware 启动后黑屏</li></ol>
 <p>改用 <code>KHY OS (safe graphics)</code> 重试，或切换虚拟机固件模式</p>
 <h3 id="linux-raw-vmdk-路径">Linux raw/VMDK 路径<a class="anchor" href="#linux-raw-vmdk-路径" aria-label="锚点">#</a></h3>
@@ -136,7 +137,7 @@ khy ai status</code></pre>
 <ol><li>校验 SHA256</li><li>保持 BIOS 模式与你的机器一致</li><li>如果未签名内核策略阻止启动，请禁用 Secure Boot</li><li>保留一个备用 USB，内含此前已知可用的 ISO</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-024] pip安装后-按需配置体验.html"><div class="dir">← 上一篇</div><div class="ttl">pip 安装后 — 按需配置体验</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-026] 会话恢复-按id.html"><div class="dir">下一篇 →</div><div class="ttl">按 ID 恢复会话</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

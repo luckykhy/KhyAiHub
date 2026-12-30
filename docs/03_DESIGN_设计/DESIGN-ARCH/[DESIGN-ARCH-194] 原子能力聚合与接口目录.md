@@ -3,7 +3,7 @@
 
 > **需求来源**：用户原话——「khyos 的原子能力不清晰，需要你把原子能力聚合在一起列出接口，这样二级能力，三级能力直接复用即可就没有必要再重复造轮子，让项目变得巨大」。
 > **定位**：把 khy-os 的**原子能力（L1）**聚合成**一张可机检的清单**，并规定二级能力、三级能力如何复用它。本文是原子能力目录的**方案真源**。
-> **状态**：已落地。机读注册表 `docs/10_规范/registry/ATOMIC-CAPABILITIES.json` + 守卫 `scripts/ci/check-atomic-capabilities.js` 均已生效。
+> **状态**：已落地。机读注册表 `docs/10_规范/registry/ATOMIC-CAPABILITIES.json` + 守卫 `core/scripts/ci/check-atomic-capabilities.js` 均已生效。
 > **不改**：不改任何既有工具的**功能**；不改 `FEATURE-OWNERSHIP.json`（那是 L2/L3 能力域登记表，与本文的 L1 原子能力目录**分工不同**，见 §2.3）；不改 `PROCESS-014` 棘轮（本文不新增规则 ID，只新增注册表与守卫）。
 > **例外（v1.2）**：**改了 `amooBridgePolicy` 的参数契约与校验**——收敛 §3.7 的 5 组真跨端冲突时，
 > 读原生实现挖出 3 个参数名 bug（`write.text` / `volume.value` / `start_app` 漏参），
@@ -23,12 +23,12 @@
 
 | # | 暴露面 | 真源 | 暴露名数 |
 |---|---|---|---|
-| 1 | 后端工具注册表 | `runtime/node/backend/src/tools/index.js` | 192 |
-| 2 | PC 侧手机桥目录 | `runtime/node/backend/src/services/domain/network/phone/phoneBridgeCatalog.js` | 39 |
-| 3 | Android 原生 | `delivery/mobile/.../bridge/Tools.java` | 39 |
-| 4 | 手机端 Dart | `delivery/mobile/.../core/tools/builtin_tools.dart` | 32 |
-| 5 | amoon bridge 契约 | `delivery/extension/bridges/khy-amoon-bridge/lib/contracts.js` | 12 |
-| 6 | amoo 桥策略 | `runtime/node/backend/src/services/domain/network/amoo/amooBridgePolicy.js` | 22 |
+| 1 | 后端工具注册表 | `core/runtime/node/backend/src/tools/index.js` | 192 |
+| 2 | PC 侧手机桥目录 | `core/runtime/node/backend/src/services/domain/network/phone/phoneBridgeCatalog.js` | 39 |
+| 3 | Android 原生 | `core/delivery/mobile/.../bridge/Tools.java` | 39 |
+| 4 | 手机端 Dart | `core/delivery/mobile/.../core/tools/builtin_tools.dart` | 32 |
+| 5 | amoon bridge 契约 | `core/delivery/extension/bridges/khy-amoon-bridge/lib/contracts.js` | 12 |
+| 6 | amoo 桥策略 | `core/runtime/node/backend/src/services/domain/network/amoo/amooBridgePolicy.js` | 22 |
 | | | **合计** | **337** |
 
 337 个暴露名，**零处说明它们之间的关系**。后果直接命中用户诉求：
@@ -51,20 +51,20 @@
 
 | 部分 | 谁维护 | 为什么 |
 |---|---|---|
-| **能力语义**（哪几个工具名其实是同一个原子能力） | 人工，写在 `scripts/lib/atomicCapabilityRegistry.js` 的 `ATOMIC_GROUPS` | 这是需要人拍板的判断，机器猜不了 |
+| **能力语义**（哪几个工具名其实是同一个原子能力） | 人工，写在 `core/scripts/lib/atomicCapabilityRegistry.js` 的 `ATOMIC_GROUPS` | 这是需要人拍板的判断，机器猜不了 |
 | **已登记的重复与分歧** | 人工，同文件的 `DUPLICATE_GROUPS` / `DIVERGENT_GROUPS` | 「允许不一致」是治理决定，不是技术判断 |
 | **能力清单本体**（工具名、canonical、参数契约） | 生成，从 6 个暴露面**实时实测** | 工具的进出是高频事件，人工跟不动 |
 
 三件套：
 
 ```
-scripts/lib/atomicCapabilitySurfaces.js   ← 抽取器：从 6 个面读出真实工具名 + 参数契约
-scripts/lib/resolveCanonical.js           ← 解析器：工具名 → 仓内真实定义文件
-scripts/lib/atomicCapabilityRegistry.js   ← 语义层：人工维护的能力分组 + 已登记重复/分歧
+core/scripts/lib/atomicCapabilitySurfaces.js   ← 抽取器：从 6 个面读出真实工具名 + 参数契约
+core/scripts/lib/resolveCanonical.js           ← 解析器：工具名 → 仓内真实定义文件
+core/scripts/lib/atomicCapabilityRegistry.js   ← 语义层：人工维护的能力分组 + 已登记重复/分歧
         ↓
-scripts/ci/gen-atomic-capabilities.js     ← 生成器 → ATOMIC-CAPABILITIES.json
+core/scripts/ci/gen-atomic-capabilities.js     ← 生成器 → ATOMIC-CAPABILITIES.json
         ↓
-scripts/ci/check-atomic-capabilities.js   ← 守卫：漂移即红
+core/scripts/ci/check-atomic-capabilities.js   ← 守卫：漂移即红
 ```
 
 ### 2.2 守卫拦什么
@@ -316,15 +316,15 @@ amoo-policy 侧漏了。现已补齐（`arg_unknown`），两侧一致。
 
 | # | 命令 / 检查 | 输出（摘要） | 结论 |
 |---|---|---|---|
-| E1 | `node -e "require('./src/tools').getAll()"`（`runtime/node/backend`） | `backend tools: 192`；分类分布 `system:56 / analysis:24 / filesystem:26 / data:18 / execution:16 / git:14 / coordinator:13 / ai:7 / multimodal:6 / mcp:5 / optimization:3 / storage:2 / realtime:1 / training:1` | 后端面 **192** 项 |
+| E1 | `node -e "require('./src/tools').getAll()"`（`core/runtime/node/backend`） | `backend tools: 192`；分类分布 `system:56 / analysis:24 / filesystem:26 / data:18 / execution:16 / git:14 / coordinator:13 / ai:7 / multimodal:6 / mcp:5 / optimization:3 / storage:2 / realtime:1 / training:1` | 后端面 **192** 项 |
 | E2 | 同上，逐个取 `Read`/`readFile`/`Write`/`writeFile`/`WebSearch`/`webSearch`/`bash`/`shellCommand`/`powershell`/`PowerShell`/`Glob`/`glob`/`Grep`/`grep` 的 `name`/`category`/`risk`/`description` | `Read`(filesystem,low) vs `readFile`(filesystem,low)；`PowerShell`(high) vs `powershell`(critical)；`WebSearch`(data,low) vs `webSearch`(data,low) | **成对重复，且参数契约不同** |
 | E3 | `node -e` 比较 `amooBridgePolicy.BRIDGE_TOOLS` 与 `phoneBridgeCatalog.BRIDGE_TOOLS` | `amoo policy: 22` / `phone catalog bridgeNames: 28`；`phone-only: loop_start loop_stop loop_status amoo_ask amoo_result amoo_memory`；`amoo-only:（空）` | **amoo-policy ⊂ phone-bridge**，真子集 |
 | E4 | `node -e` 抽取 `phoneBridgeCatalog` 的 `BRIDGE_TOOLS`/`UI_TOOLS`/`listKhyToolDefinitions()` | 桥 28 + UI 11 = **39**；`listKhyToolDefinitions()` 返回 28（只含桥，不含 UI） | 手机桥面 **39** 项 |
 | E5 | `Select-String` 读 `Tools.java` 的 `String[] NAMES` | 39 项字面量：22 基础 + `loop_start/stop/status` + `amoo_ask/result/memory` + `ui_dump`…`shot_b64` | 原生面 **39** 项 |
 | E6 | `Select-String` 抽 `builtin_tools.dart` 的 `ToolDef(name: '…')` | **32** 项 | Dart 面 **32** 项 |
 | E7 | `node -e "require('./lib/contracts').listToolNames().length"`（bridge 目录） | `contract tools: 12` | amoon 桥面 **12** 项 |
-| E8 | `node scripts/ci/gen-atomic-capabilities.js` | `原子能力 124 个 · 暴露名 337 个 · 孤儿 0 个` | 生成器可用 |
-| E9 | `node scripts/ci/check-atomic-capabilities.js` | `暴露面 6 个 · 暴露名 337 个 · 原子能力 124 个` / `Summary: 0 error(s), 17 warning(s).` | 守卫全绿 |
+| E8 | `node core/scripts/ci/gen-atomic-capabilities.js` | `原子能力 124 个 · 暴露名 337 个 · 孤儿 0 个` | 生成器可用 |
+| E9 | `node core/scripts/ci/check-atomic-capabilities.js` | `暴露面 6 个 · 暴露名 337 个 · 原子能力 124 个` / `Summary: 0 error(s), 17 warning(s).` | 守卫全绿 |
 | E10 | **对抗验证**：新建 `src/tools/zzzNewTool.js`（`defineTool`，`name: 'zzzNewTool'`）后重跑守卫 | `[ERROR] atomic-orphan-exposure` + `[ERROR] atomic-registry-stale`；`Summary: 2 error(s)` → 退出码 1 | **未归组的新工具被拦住** |
 | E11 | 清理探针（`rm --` 走 trusted launcher）后重跑守卫 | `Summary: 0 error(s)` 档；探针文件已不存在 | 清理后复归绿 |
 | E12 | `node -e` 校验全部 canonical 路径是否存在 | 首轮 **30 个不存在**（人工猜路径错）→ 改为 `resolveCanonical.js` 实测反查 | 修正后 **0 个失效**（全部能力均解析到磁盘上真实存在的文件） |
@@ -355,13 +355,13 @@ amoo-policy 侧漏了。现已补齐（`arg_unknown`），两侧一致。
 | 文件 | 作用 | 维护方式 |
 |---|---|---|
 | `docs/10_规范/registry/ATOMIC-CAPABILITIES.json` | **机读总清单**：124 个原子能力 × 6 个暴露面 × 337 个暴露名 × 726 个参数条目 | **生成物**，勿手改 |
-| `scripts/lib/atomicCapabilitySurfaces.js` | 抽取器：从 6 个面读出当前真实工具名**与参数契约** | 手写 |
-| `scripts/lib/resolveCanonical.js` | 解析器：工具名 → 仓内真实定义文件 | 手写 |
-| `scripts/lib/atomicCapabilityRegistry.js` | 语义层：人工维护的能力分组 `ATOMIC_GROUPS` + 已登记的 `DUPLICATE_GROUPS` / `DIVERGENT_GROUPS` | **人工维护点** |
-| `scripts/ci/gen-atomic-capabilities.js` | 生成器（`--check` 校验是否最新） | 手写 |
-| `scripts/ci/check-atomic-capabilities.js` | 守卫 | 手写 |
+| `core/scripts/lib/atomicCapabilitySurfaces.js` | 抽取器：从 6 个面读出当前真实工具名**与参数契约** | 手写 |
+| `core/scripts/lib/resolveCanonical.js` | 解析器：工具名 → 仓内真实定义文件 | 手写 |
+| `core/scripts/lib/atomicCapabilityRegistry.js` | 语义层：人工维护的能力分组 `ATOMIC_GROUPS` + 已登记的 `DUPLICATE_GROUPS` / `DIVERGENT_GROUPS` | **人工维护点** |
+| `core/scripts/ci/gen-atomic-capabilities.js` | 生成器（`--check` 校验是否最新） | 手写 |
+| `core/scripts/ci/check-atomic-capabilities.js` | 守卫 | 手写 |
 
-**日常流程**：新增工具 → 在 `ATOMIC_GROUPS` 里归组（或新建原子能力）→ 跑 `node scripts/ci/gen-atomic-capabilities.js` → 跑 `node scripts/ci/check-atomic-capabilities.js`。
+**日常流程**：新增工具 → 在 `ATOMIC_GROUPS` 里归组（或新建原子能力）→ 跑 `node core/scripts/ci/gen-atomic-capabilities.js` → 跑 `node core/scripts/ci/check-atomic-capabilities.js`。
 参数契约若在某个面之间不一致，要么统一，要么在 `DIVERGENT_GROUPS` 登记并写明理由。
 
 ---

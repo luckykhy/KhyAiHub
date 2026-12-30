@@ -63,8 +63,8 @@ khy verify docker
 ### 6) GGUF 导出脚本硬编码的 Unix 二进制位置
 
 - 文件：
-  - `backend/scripts/uncensor_model.py`
-  - `khy_os/bundled/backend/scripts/uncensor_model.py`
+  - `backend/core/scripts/uncensor_model.py`
+  - `khy_os/bundled/backend/core/scripts/uncensor_model.py`
 - 问题：字面量 `/usr/local/bin/convert_hf_to_gguf.py`。
 - 修复：改用 `os.path.join(os.sep, ...)`。
 

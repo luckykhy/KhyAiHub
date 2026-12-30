@@ -4,9 +4,9 @@
 # [DESIGN-ARCH-130] 任务叙事-热奈特话语层
 
 > 状态：已实现（2026-10-15）
-> 实现：`runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/`
+> 实现：`core/runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/`
 > 入口：`khy recap narrative [sessionId] [--mode process|result|both] [--focus task|reasoning] [--polish] [--out file]`
-> 测试：`node --test runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/trajectoryNarrative.test.js`（12 例）
+> 测试：`node --test core/runtime/node/backend/src/services/domain/trajectory/trajectoryNarrative/trajectoryNarrative.test.js`（12 例）
 
 ## 1. 需求五问（RUNTIME-008）
 

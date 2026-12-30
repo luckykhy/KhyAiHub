@@ -16,7 +16,7 @@
 
 | # | 判断 | 一句话依据 |
 |---|---|---|
-| C1 | **两端消费的是同一份事件流，但投影方式完全不同** | 桌面端走 host IPC `ai.chunk/ai.toolCall/ai.toolResult`（`apps/khyos-desktop/src/host/index.ts:6-54`）；终端走 `useQueryBridge` 的 `status/compaction/statusDetail/streaming`（`runtime/node/backend/src/cli/tui/hooks/useQueryBridge.js:514-534`）。两者最终都源自 `runToolUseLoop` 的同一组回调 |
+| C1 | **两端消费的是同一份事件流，但投影方式完全不同** | 桌面端走 host IPC `ai.chunk/ai.toolCall/ai.toolResult`（`desktop/src/host/index.ts:6-54`）；终端走 `useQueryBridge` 的 `status/compaction/statusDetail/streaming`（`terminal/src/cli/tui/hooks/useQueryBridge.js:514-534`）。两者最终都源自 `runToolUseLoop` 的同一组回调 |
 | C2 | **真正共享的过程显示代码只有一处** | 红绿 diff 行模型 `writeDiffRows.js` 的 `buildWriteDiffRows`，桌面端运行时 require（`src/host/index.ts:804-819`，注释自陈"四端看到的是同一份『改了什么』"） |
 | C3 | **终端有显式阶段机，桌面端没有** | 终端 `turnPhaseTracker.js:26-42,244-254` 定义 15 个 phase code + trail；桌面端 host 协议里**没有任何 phase/stage/percent 字段**，过程显示只能靠 chunk 与 toolCall/toolResult 反推 |
 | C4 | **两端都拒绝给走马灯挂假百分比，且桌面端的确定进度车道已接上消费方** | 终端 `progressiveProgress.js:59-63` 明写"走马灯不是进度条，挂百分比等于编造分母"；桌面端 `ToolExecutionPanel.tsx:129-130` 同样明写"不编假百分比"。桌面端 `ProgressBar` 一度零消费方（G2），**2026-11-23 第二轮已接上**队列任务的 `progressPct`（见 §10.5） |
@@ -34,10 +34,10 @@
 
 | 端 | 代码位置 | 渲染路径 |
 |---|---|---|
-| 桌面端 | `apps/khyos-desktop` | Electron 四进程（main/host/scheduler/preload）+ React renderer，DOM 卡片 |
-| 终端 | `runtime/node/backend/src/cli` | A. Ink TUI（`KHY_FULL_TUI` 默认开）B. 经典 readline REPL C. one-shot / 非 TTY / 管道 / CI D. CC 模式（`KHY_CC_TUI=1`） |
+| 桌面端 | `desktop` | Electron 四进程（main/host/scheduler/preload）+ React renderer，DOM 卡片 |
+| 终端 | `terminal/src/cli` | A. Ink TUI（`KHY_FULL_TUI` 默认开）B. 经典 readline REPL C. one-shot / 非 TTY / 管道 / CI D. CC 模式（`KHY_CC_TUI=1`） |
 
-**不在范围**：khyquant；`delivery/channel/web`（Web 前端）只在对拍时作为第三方参照——它是 pacedProgress 三份实现中的一个源头，不参与 Agent 过程显示的设计。
+**不在范围**：khyquant；`web`（Web 前端）只在对拍时作为第三方参照——它是 pacedProgress 三份实现中的一个源头，不参与 Agent 过程显示的设计。
 
 
 ---
@@ -54,7 +54,7 @@
 | 等待卡 | `MessageBubble.tsx:296-324` | Spinner + 「等待模型响应」+ 已等秒数 + 不定长条 + ≥60s 提示 | `message.timestamp` + `useTicker(true,1000)`（`ui/useTicker.ts:10-21`，纯 UI 计时，不 kill 任务） |
 | 在途细条 + 停止 | `src/renderer/components/composer/Composer.tsx:1337-1349`；停止按钮 `:1423-1435` | `animate-pulse` + Spinner + 「已等待 Ns」+ ≥60s 停止提示；`__KHYOS__.aiAbort()` | `inFlight` + `elapsedSec` |
 | 本轮改动汇总 | `src/renderer/App.tsx:725-736,891-902` → `components/message/DiffViewer.tsx:134` | DiffSummary 面板（lazy） | `state.toolExecution.affectedFiles` + `executions[].diff` |
-| 任务监控 | `src/renderer/components/layout/TaskMonitorDialog.tsx:240-343` | 1s 轮询只读快照；计数行、RunRow（elapsedMs/idleMs/toolCount）、TaskRow（`progressPct` **纯文本** `:213`） | `taskMonitor.snapshot`（`src/host/index.ts:1945-1952`）→ 后端 `runtime/node/backend/src/services/taskMonitorService.js:196-248` |
+| 任务监控 | `src/renderer/components/layout/TaskMonitorDialog.tsx:240-343` | 1s 轮询只读快照；计数行、RunRow（elapsedMs/idleMs/toolCount）、TaskRow（`progressPct` **纯文本** `:213`） | `taskMonitor.snapshot`（`src/host/index.ts:1945-1952`）→ 后端 `core/runtime/node/backend/src/services/taskMonitorService.js:196-248` |
 | 人在环 | `src/renderer/App.tsx:139-167` → `components/message/ElicitationPanel.tsx:17` | 三态卡：允许本次 / 始终允许 / 拒绝 | `ai.controlRequest`（`src/host/index.ts:1102-1113`）；**5 分钟未响应显式 deny** |
 | 手机车道 | `components/amoon/AgentbusSection.tsx:111-121`；`AmooSecretaryPane.tsx:305-312` | ProgressLine：「已等 Xs / 上限 Ys」，**没有进度条**；hub 静默等待零广播，靠 1s 轮询兜底（`:252-271`） | `AgentbusLaneState` 9 态 + `AgentEvent{type:'phase'\|'state'}`（`src/main/agentbus/index.ts:26-39`）；`agentbusRound.ts:34` RoundPhase 4 态 |
 | 环境安装 | `components/environments/EnvironmentsPage.tsx:474-476` | `progressLine` **自由文本字符串** | `env.progress {jobId, progress, items?}`（`src/host/index.ts:52-53`） |
@@ -99,9 +99,9 @@
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| diff 行模型 | **真共享** | `src/host/index.ts:804-819` 运行时 require 后端 `runtime/node/backend/src/cli/writeDiffRows.js` 的 `buildWriteDiffRows` |
+| diff 行模型 | **真共享** | `src/host/index.ts:804-819` 运行时 require 后端 `terminal/src/cli/writeDiffRows.js` 的 `buildWriteDiffRows` |
 | 压缩阶段标签 | 端内共享，桌面端不参与 | `cli/compactionDisplay.js:4-19` 明列两个消费端（TUI `CompactionProgress.js:44`、REPL `replSession.js:1886/10753/11735/12239`） |
-| pacedProgress | **三份重复实现，无对拍守卫** | 桌面 `ui/pacedProgress.ts:22-27`（自陈"改动请三处一起改"，且只有确定进度一条车道）；浏览器 `runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js:32-33`（含 CAP=96/TAIL_STEP_MS=4000/TAIL_CAP=99 尾巴档 `:36-38,108-111`）；后端 `runtime/node/backend/src/services/progressiveProgress.js:91-113` |
+| pacedProgress | **三份重复实现，无对拍守卫** | 桌面 `ui/pacedProgress.ts:22-27`（自陈"改动请三处一起改"，且只有确定进度一条车道）；浏览器 `core/runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js:32-33`（含 CAP=96/TAIL_STEP_MS=4000/TAIL_CAP=99 尾巴档 `:36-38,108-111`）；后端 `core/runtime/node/backend/src/services/progressiveProgress.js:91-113` |
 | 工具 family 归一化 | **手抄** | `ToolExecutionPanel.tsx:23-27` 注释"口径照后端 `cli/renderTheme.js` 的 normalizeToolKind"，别名表 `:29-62` |
 | `@khy/core` | 声明未用 | `package.json:25-26` 有依赖，但只用于定位核心 node（`src/host/index.ts:152-180`），无任何过程显示逻辑；`ui-shared` 根本不是桌面端依赖 |
 
@@ -184,10 +184,10 @@
 
 | 取证项 | 结论 | 证据 |
 |---|---|---|
-| 阶段信息的**生产者**是否已存在 | **已存在且已在逐事件触发** | `runtime/node/backend/src/services/tool/toolUseLoopCore.js:852` 的 `onPhase` 钩子，文档注释原文「每次循环 FSM 转移的阶段通知（turnPhaseTracker 消费）」；由 `_setupLoopObservability`（`:910`）接线 |
-| 阶段**词表**是否已存在 | **已存在，16 个冻结态 + 中文标签** | `runtime/node/backend/src/services/domain/state/stateMachine/turnPhaseTracker.js:29-46`（`waiting_input / input_received / reasoning / responding / tool_executing / tool_result / completion_check / awaiting_choice / vision_delegating / recovering / handling_error / verifying / finalizing / done / interrupted / unknown`） |
+| 阶段信息的**生产者**是否已存在 | **已存在且已在逐事件触发** | `core/runtime/node/backend/src/services/tool/toolUseLoopCore.js:852` 的 `onPhase` 钩子，文档注释原文「每次循环 FSM 转移的阶段通知（turnPhaseTracker 消费）」；由 `_setupLoopObservability`（`:910`）接线 |
+| 阶段**词表**是否已存在 | **已存在，16 个冻结态 + 中文标签** | `core/runtime/node/backend/src/services/domain/state/stateMachine/turnPhaseTracker.js:29-46`（`waiting_input / input_received / reasoning / responding / tool_executing / tool_result / completion_check / awaiting_choice / vision_delegating / recovering / handling_error / verifying / finalizing / done / interrupted / unknown`） |
 | 该模块能否被桌面端复用 | **能，且是纯叶子零依赖** | 同文件 `:3-5` 自述「一次 AI 回合的阶段划分单一真源（纯叶子，零依赖）」；`:19-21` 设计原则明写「**不发明新状态机，消费既有的影子 FSM + shell 状态**」；`snapshot()` 无变化时返回同一对象引用（`:23-25`） |
-| 桌面端加载后端模块的现成机制 | **有，正是 diff 行模型那条** | `apps/khyos-desktop/src/host/index.ts:814-827` `loadDiffRows()`：`nodeRequire(path.join(resolveKhyOsDir(), 'runtime','node','backend','src','cli','writeDiffRows.js'))`，加载失败返回 null 不抛 |
+| 桌面端加载后端模块的现成机制 | **有，正是 diff 行模型那条** | `desktop/src/host/index.ts:814-827` `loadDiffRows()`：`nodeRequire(path.join(resolveKhyOsDir(), 'runtime','node','backend','src','cli','writeDiffRows.js'))`，加载失败返回 null 不抛 |
 | 当前消费端 | **只有 TUI** | 全文检索 `turnPhaseTracker` 的 require 方仅：`cli/tui/hooks/useQueryBridge.js`、`cli/tui/ink-components/appHostHelpers.js`、`services/stateMachine/index.js`（再导出）、`toolUseLoopCore.js`（文档引用）。经典 REPL 与桌面端均未接 |
 
 **据此确认 (a) 的成本边界：零后端改动、零新状态机、零新词表。** 具体为三项加法——
@@ -198,7 +198,7 @@
 不统一两端 UI（Q2 维持"统一契约不统一 UI"）；不新增 `KHY_*` 门控。
 
 **遗留风险**：裁决时（2026-11-23 13:30）仓库内有并发代理在改 `src/cli/tui/` 与 `tests/tui/`（ARCH-224 的 decisionLine 一线）。
-S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只读**引用，不重叠；动手前需再探一次最近修改。
+S1 的落点全在 `desktop/` 与对 `turnPhaseTracker.js` 的**只读**引用，不重叠；动手前需再探一次最近修改。
 
 
 ---
@@ -209,8 +209,8 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 2. `ai.turn` 广播落地后，桌面端与终端的阶段词汇在同一张表里可逐项对齐（L1）。
 3. ~~pacedProgress 对拍守卫存在，三处常量任一漂移即 CI 红（L3）~~ **已满足（§10.6）**。
 4. ~~死字段五项全部有明确归属（接了或删了）~~ **已满足（§10.7）：五项全删。**
-5. 不新增 `KHY_*` 门控；若必须新增，先跑 `node scripts/ci/check-tui-gates.js` 报数。
-6. `node scripts/ci/check-repo-layout.js` 的 `docs-index-complete` 不因本文上升（基线 0）；其余 finding 与既有基线逐项比对，不用 exit code 判断。
+5. 不新增 `KHY_*` 门控；若必须新增，先跑 `node core/scripts/ci/check-tui-gates.js` 报数。
+6. `node core/scripts/ci/check-repo-layout.js` 的 `docs-index-complete` 不因本文上升（基线 0）；其余 finding 与既有基线逐项比对，不用 exit code 判断。
 
 
 ---
@@ -219,7 +219,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 - `[DESIGN-ARCH-223] 终端形态唯一化方案`：本文不参与"留哪种终端界面"的裁决，只提供过程显示这一维度的实测输入。223 若走向"只留 Ink TUI"，本文 §2.2 的 A 路径就是唯一需要继续维护的终端路径。
 - `[DESIGN-ARCH-224] 实体卡片与渐进式披露输出系统`：与本文的"渐进式披露"是同一原则在不同层的两次落地——224 管 CLI 卡片，本文管桌面端/终端的中间态披露。
-- `apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档`：桌面端过程显示的外观真源；本文只谈与终端的契约关系，不改 092 的任何视觉决定。
+- `desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档`：桌面端过程显示的外观真源；本文只谈与终端的契约关系，不改 092 的任何视觉决定。
 
 ---
 
@@ -231,11 +231,11 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 | 层 | 文件 | 改动 |
 |---|---|---|
-| host | `apps/khyos-desktop/src/host/index.ts` | 协议表登记 `ai.turn`；新增 `loadTurnPhaseTracker()`（与 `loadDiffRows()` 同款 `resolveKhyOsDir()+nodeRequire`，失败返回 null 静默降级）；`runToolUseLoop` 选项传入 `onPhase`；`onToolCall`/`onToolResult` 各补 `noteToolStart()`/`noteToolResult()`；回合开头 `reset()+noteShellPhase('input_active')`；`catch` 里按 `controller.signal.aborted` 收口到 `interrupted`/`error_handling`；`finally` 兜底再发一次 |
-| main | `apps/khyos-desktop/src/main/index.ts` | `HOST_EVENT_TO_RENDERER_CHANNEL` 加 `'ai.turn'→'ai:turn'`；中继条件加 `m.type === 'ai.turn'` |
-| preload | `apps/khyos-desktop/src/preload/index.ts` | 新增 `onAiTurn`，监听 `ai:turn`，返回退订函数 |
-| 状态 | `apps/khyos-desktop/src/renderer/state/messageSlice.ts` | 新增 `TurnPhase` 接口与 `turnPhase` 字段、`setTurnPhase`/`clearTurnPhase`；`clearMessages`/`setMessages` 一并复位 |
-| 装配 | `apps/khyos-desktop/src/renderer/App.tsx` | 在同一 effect 内订阅 `onAiTurn` 并 dispatch `setTurnPhase`；缺 `onAiTurn` 时降级为 no-op，不影响其它通道；cleanup 退订 |
+| host | `desktop/src/host/index.ts` | 协议表登记 `ai.turn`；新增 `loadTurnPhaseTracker()`（与 `loadDiffRows()` 同款 `resolveKhyOsDir()+nodeRequire`，失败返回 null 静默降级）；`runToolUseLoop` 选项传入 `onPhase`；`onToolCall`/`onToolResult` 各补 `noteToolStart()`/`noteToolResult()`；回合开头 `reset()+noteShellPhase('input_active')`；`catch` 里按 `controller.signal.aborted` 收口到 `interrupted`/`error_handling`；`finally` 兜底再发一次 |
+| main | `desktop/src/main/index.ts` | `HOST_EVENT_TO_RENDERER_CHANNEL` 加 `'ai.turn'→'ai:turn'`；中继条件加 `m.type === 'ai.turn'` |
+| preload | `desktop/src/preload/index.ts` | 新增 `onAiTurn`，监听 `ai:turn`，返回退订函数 |
+| 状态 | `desktop/src/renderer/state/messageSlice.ts` | 新增 `TurnPhase` 接口与 `turnPhase` 字段、`setTurnPhase`/`clearTurnPhase`；`clearMessages`/`setMessages` 一并复位 |
+| 装配 | `desktop/src/renderer/App.tsx` | 在同一 effect 内订阅 `onAiTurn` 并 dispatch `setTurnPhase`；缺 `onAiTurn` 时降级为 no-op，不影响其它通道；cleanup 退订 |
 | UI | `MessageBubble.tsx` / `Composer.tsx` / `ToolExecutionPanel.tsx` | 三处原本写死的阶段文案改读 `turnPhase.label`，旧文案降级为「label 为空时的兜底」 |
 
 ### 10.2 范围修正：六处里只有三处是 AI 回合
@@ -265,7 +265,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 | 读到我改过的文件的契约测试 | `toolExecutionTurn` / `desktopUiContract` / `envUiContract` / `amooUiContract` / `taskMonitorUiContract` / `thinkingBlockState` 合计 **76/76 通过** |
 | `npm run typecheck`（src/host + src/renderer） | exit 0，既有 4 条 / 实际 4 条，无新增 |
 | `npm run typecheck:node`（src/main + src/preload） | exit 0，既有 6 条 / 实际 6 条，无新增 |
-| `scripts/ci/check-repo-layout.js` | `docs-index-complete: 0`（与基线持平），无 finding 点到 225 |
+| `core/scripts/ci/check-repo-layout.js` | `docs-index-complete: 0`（与基线持平），无 finding 点到 225 |
 
 **基线行号推移（错误本身没变）**：在 `src/main/index.ts` 插入 3 行使既有两条类型错误 617→619 / 675→678，
 `tsconfig.node-baseline.json` 的 `known` 行号已同步更新，并按该文件既有惯例在 `_comment` 追加了一条推移记录
@@ -279,7 +279,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 - **S5**（G5 死字段接或删）：**已做，见 §10.7**，G5 关闭。
 - **G6**（webRemoteHub 的 `tool_result` 丢字段）：未做。
 - **G7**（跨进程汇总）：未做。
-- 并发风险：落地期间（13:16–13:40）仓库内有另一代理在改 `src/cli/tui/` 与 `tests/tui/`（ARCH-224 decisionLine 一线），与本次落点无重叠；`runtime/node/backend/` 根目录另有三个 bash 重定向事故垃圾文件（`0)`、`console.log(JSON.stringify(l`、`l.slice(4))…`）未处理。
+- 并发风险：落地期间（13:16–13:40）仓库内有另一代理在改 `src/cli/tui/` 与 `tests/tui/`（ARCH-224 decisionLine 一线），与本次落点无重叠；`core/runtime/node/backend/` 根目录另有三个 bash 重定向事故垃圾文件（`0)`、`console.log(JSON.stringify(l`、`l.slice(4))…`）未处理。
 - 按 R1 **未提交**，全部改动留在工作树。
 
 
@@ -311,7 +311,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 - `[DESIGN-ARCH-223] 终端形态唯一化方案`：本文不参与"留哪种终端界面"的裁决，只提供过程显示这一维度的实测输入。223 若走向"只留 Ink TUI"，本文 §2.2 的 A 路径就是唯一需要继续维护的终端路径。
 - `[DESIGN-ARCH-224] 实体卡片与渐进式披露输出系统`：与本文的"渐进式披露"是同一原则在不同层的两次落地——224 管 CLI 卡片，本文管桌面端/终端的中间态披露。
-- `apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档`：桌面端过程显示的外观真源；本文只谈与终端的契约关系，不改 092 的任何视觉决定。
+- `desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档`：桌面端过程显示的外观真源；本文只谈与终端的契约关系，不改 092 的任何视觉决定。
 
 
 ---
@@ -324,8 +324,8 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 对拍加在**已登记**的 `tests/pacedProgress.test.mjs` 里（不新增文件，因此不必碰
 `package.json` 的 test 脚本 —— 那一行正被并发代理改动，见 §10.4）。两段：
 
-1. **常量逐值对拍**：把后端 `runtime/node/backend/src/services/progressiveProgress.js` 与
-   浏览器 `runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js`
+1. **常量逐值对拍**：把后端 `core/runtime/node/backend/src/services/progressiveProgress.js` 与
+   浏览器 `core/runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js`
    真的 import 进来，七项（`STEP_MS / EASE_AFTER / SLOW_STEP_MS / CAP / TAIL_STEP_MS /
    TAIL_CAP / RENDER_MS`）必须全同；桌面端 `pacedProgress.ts` 与后端在共有四项上必须全同。
    桌面端按设计没有 `CAP` / 尾巴档（它只有确定进度一条车道），这是**既定的范围差，不是漂移**。
@@ -388,9 +388,9 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 | 侧 | 文件 | 改动 |
 |---|---|---|
-| 桌面 | `apps/khyos-desktop/src/main/remote/index.ts` | `tool_result` 帧补 `elapsed` 与有界 `preview`；新增模块级 `remoteResultPreview()` |
-| 手机 | `runtime/node/backend/src/webRemoteControl/mobilePage.js` | `tool_result` 分支改用 `ok` 区分成败（红字 + 左边界同色），渲染 `elapsed` 与 `preview`；补 `.msg.tool.fail` 与 `.msg.tool small` 两条 CSS |
-| 测试 | `apps/khyos-desktop/tests/webRemoteHub.test.mjs` | 该用例补 `ai.toolResult` 消费，断言帧带 `tool/ok/elapsed/preview`、预览有界、**不下发** diff/input/affectedFiles、失败如实送达、缺省字段不崩 |
+| 桌面 | `desktop/src/main/remote/index.ts` | `tool_result` 帧补 `elapsed` 与有界 `preview`；新增模块级 `remoteResultPreview()` |
+| 手机 | `core/runtime/node/backend/src/webRemoteControl/mobilePage.js` | `tool_result` 分支改用 `ok` 区分成败（红字 + 左边界同色），渲染 `elapsed` 与 `preview`；补 `.msg.tool.fail` 与 `.msg.tool small` 两条 CSS |
+| 测试 | `desktop/tests/webRemoteHub.test.mjs` | 该用例补 `ai.toolResult` 消费，断言帧带 `tool/ok/elapsed/preview`、预览有界、**不下发** diff/input/affectedFiles、失败如实送达、缺省字段不崩 |
 
 **`broadcastStream` 是纯透传**（`server.js:524` 直接 `send(browser, {type, seq, event})`），
 所以桌面端加字段不需要动后端协议。

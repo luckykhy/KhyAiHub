@@ -3,7 +3,7 @@
 > **状态**：生效中
 > **作者**：协议与工程规范整改（2026-09-15）
 > **前置**：[DESIGN-QUAL-001] 门禁基线与债务台账规范、[DESIGN-NAM-002] A2A 与 ACP 命名及术语规范
-> **配套守卫**：`scripts/ci/check-protocol-conformance.js`（自审一致性矩阵）、`scripts/ci/conformance-runner.mjs`（官方套件编排，降级安全）
+> **配套守卫**：`core/scripts/ci/check-protocol-conformance.js`（自审一致性矩阵）、`core/scripts/ci/conformance-runner.mjs`（官方套件编排，降级安全）
 
 ---
 
@@ -111,7 +111,7 @@ npx @modelcontextprotocol/conformance server \
 
 ### 步骤 D — 登记已知失败基线（只缩不扩）
 
-- MCP：`--expected-failures` 指向一份 YAML，列出**当前确实不支持**的场景（如尚未实现的 2025-06-18 sampling/elicitation）。门禁规则：**基线只缩不扩**——新增一条 known-failure 必须带 owner/dueBy/plan，登记进 `scripts/ci/debt-ledger.json`。
+- MCP：`--expected-failures` 指向一份 YAML，列出**当前确实不支持**的场景（如尚未实现的 2025-06-18 sampling/elicitation）。门禁规则：**基线只缩不扩**——新增一条 known-failure 必须带 owner/dueBy/plan，登记进 `core/scripts/ci/debt-ledger.json`。
 - A2A：首轮 `must` 级运行会暴露尚未实现的任务方法。把它们的失败固化进 TCK 的 expected-failures（或债务台账），并设定归零期限。
 
 ---
@@ -125,7 +125,7 @@ npx @modelcontextprotocol/conformance server \
 | A2A | `reports/compatibility.json` | JSON（逐需求/运输） | CI artifact | `must` 级任一 FAIL 且未登记 → 红 |
 | A2A | `reports/compatibility.html` | HTML | 人工复核 | 人工看板 |
 | A2A | `reports/junitreport.xml` | JUnit XML | 接入现有 JUnit 汇总 | 标准 xunit 门禁 |
-| 两者 | 版本/环境快照 | YAML/JSON | `scripts/ci/conformance-meta.json` | 版本漂移告警 |
+| 两者 | 版本/环境快照 | YAML/JSON | `core/scripts/ci/conformance-meta.json` | 版本漂移告警 |
 
 **判定口径**：不要说「全部 MCP 行为通过」——若只跑了 `active`、单场景、单传输，结论只能覆盖那部分。报告里必须标注实际运行的 suite/scenario/transport/level 选择器。
 
@@ -135,14 +135,14 @@ npx @modelcontextprotocol/conformance server \
 
 - MCP 套件用 `npm install --save-exact`，A2A 用 `uv` + 锁定 commit；升级套件是**受审变更**，不是 `latest` 自动副作用。
 - `--spec-version` 显式传入；khy 升级协议版本时，门禁版本**同步升级**（见 §8 路线）。
-- `scripts/ci/conformance-meta.json` 记录每次运行的：套件版本、协议版本、khy commit、端点传输、fixture 修订、OS/Node。
+- `core/scripts/ci/conformance-meta.json` 记录每次运行的：套件版本、协议版本、khy commit、端点传输、fixture 修订、OS/Node。
 
 ---
 
 ## 7. CI 接线
 
 - **不**把官方套件塞进每次 PR 的 `check:all-standards`（会引入网络依赖、拖慢 PR、且目前必红）。
-- 新增独立 release 门禁 `conform:all`（`npm run conform:mcp && npm run conform:a2a`），由 `scripts/ci/conformance-runner.mjs` 编排；**仅在 release 流水线 / 手动 `workflow_dispatch` 触发**，产物作为 artifact 留存。
+- 新增独立 release 门禁 `conform:all`（`npm run conform:mcp && npm run conform:a2a`），由 `core/scripts/ci/conformance-runner.mjs` 编排；**仅在 release 流水线 / 手动 `workflow_dispatch` 触发**，产物作为 artifact 留存。
 - 本地 `npm run conform:all` 在套件未安装时**降级为 SKIPPED**（写 `conformance-report.json` 标注 `available:false`），不阻塞开发机；CI 中通过 `required:true` 标志强制必须产出真实报告。
 
 ```yaml

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-NAM-002] A2A 与 ACP 命名及术语规范.md -->
 <title>[DESIGN-NAM-002] A2A 与 ACP 命名及术语规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -31,12 +32,12 @@
 <h1 id="design-nam-002-a2a-与-acp-命名及术语规范">[DESIGN-NAM-002] A2A 与 ACP 命名及术语规范<a class="anchor" href="#design-nam-002-a2a-与-acp-命名及术语规范" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: NAM-002 -->
 <p>&lt;!-- naming-guard: exempt 本文是本规则的规范真源，必须引用错误命名才能定义「什么算违规」 --&gt;</p>
-<blockquote><p><strong>状态</strong>：生效中<br><strong>适用范围</strong>：全仓（代码 / 文档 / 环境变量 / 任务入口命名）<br><strong>解决的问题</strong>：仓库里有两个都被称为「A2A」的东西 —— 标准 Agent2Agent 协议，<br>与 khy-os 自有的<strong>进程内 ACP 方言</strong>。文档把后者逐字写成了「A2A 协议规范」，<br>连方法名都是实现中<strong>根本不存在</strong>的虚构集合，外部读者据此对接必然失败。<br><strong>强制手段</strong>：<code>npm run check:protocol-naming</code>（<code>scripts/ci/check-protocol-naming.js</code>）<br><strong>相关文档</strong>：<code>[DESIGN-A2A-001]</code>（私有方言，更名中）、<code>[DESIGN-A2A-002]</code>（标准 A2A 适配）、<br><code>[DESIGN-COMM-001]</code> 通信协议规范、<code>[DESIGN-NAM-001]</code> 统一命名规范</p></blockquote>
+<blockquote><p><strong>状态</strong>：生效中<br><strong>适用范围</strong>：全仓（代码 / 文档 / 环境变量 / 任务入口命名）<br><strong>解决的问题</strong>：仓库里有两个都被称为「A2A」的东西 —— 标准 Agent2Agent 协议，<br>与 khy-os 自有的<strong>进程内 ACP 方言</strong>。文档把后者逐字写成了「A2A 协议规范」，<br>连方法名都是实现中<strong>根本不存在</strong>的虚构集合，外部读者据此对接必然失败。<br><strong>强制手段</strong>：<code>npm run check:protocol-naming</code>（<code>core/scripts/ci/check-protocol-naming.js</code>）<br><strong>相关文档</strong>：<code>[DESIGN-A2A-001]</code>（私有方言，更名中）、<code>[DESIGN-A2A-002]</code>（标准 A2A 适配）、<br><code>[DESIGN-COMM-001]</code> 通信协议规范、<code>[DESIGN-NAM-001]</code> 统一命名规范</p></blockquote>
 <hr>
 <h2 id="1-术语表-唯一真源">1. 术语表（唯一真源）<a class="anchor" href="#1-术语表-唯一真源" aria-label="锚点">#</a></h2>
 <p>本表是全仓<strong>唯一</strong>允许用来称呼这两套协议的词汇。任何文档/注释/提交信息使用其它<br>说法（尤其是裸用「A2A」指代私有方言）都视为违规。</p>
 <table><thead><tr><th>规范术语</th><th>定义</th><th>协议版本</th><th>传输</th><th>作用域</th></tr></thead><tbody><tr><td><strong>标准 A2A</strong>&lt;br&gt;（Standard A2A / Agent2Agent）</td><td>Linux Foundation 的 Agent2Agent Protocol，代表实现为 <code>services/a2a/**</code></td><td><code>0.3.0</code>&lt;br&gt;（<code>agentCardSpec.A2A_PROTOCOL_VERSION</code>）</td><td>JSON-RPC 2.0 over HTTP + <strong>SSE</strong>（REST 绑定路径 <code>/v1/message:send</code> 等）</td><td><strong>跨厂商、跨网络</strong></td></tr><tr><td><strong>私有 ACP</strong>&lt;br&gt;（Private ACP dialect）</td><td>khy-os 自有的进程内 agent 编排方言，代表实现为 <code>acpTransport.js</code> + <code>a2a*</code> 模块群</td><td><code>1.0</code>&lt;br&gt;（<code>ACP_PROTOCOL_VERSION</code>）</td><td>进程内 / 自建 ipc·ws·http</td><td><strong>单进程内</strong></td></tr><tr><td><strong>编辑器 ACP</strong>&lt;br&gt;（Agent Client Protocol）</td><td>Zed 发起的编辑器↔智能体标准协议，代表实现为 <code>services/domain/messaging/agentclient/**</code></td><td><code>v1</code>（整数 1）</td><td>NDJSON over <strong>stdio</strong></td><td><strong>编辑器 ↔ 智能体子进程</strong></td></tr></tbody></table>
-<blockquote><p><strong>三协议互斥</strong>（2026-10-07 [DESIGN-ARCH-184] 增补第三行）：文档与代码提及编辑器标准协议<br>一律写「编辑器 ACP」或全称 &quot;Agent Client Protocol&quot;，禁止裸写「ACP」——裸写在本仓默认指<br>私有 ACP。环境变量前缀：标准 A2A = <code>KHY_A2A_*</code>、私有 ACP = <code>KHY_ACP_*</code>（P2 保留）、<br>编辑器 ACP = <code>KHY_ACPCLIENT_*</code>（见 <code>scripts/ci/protocol-naming.json</code>）。</p></blockquote>
+<blockquote><p><strong>三协议互斥</strong>（2026-10-07 [DESIGN-ARCH-184] 增补第三行）：文档与代码提及编辑器标准协议<br>一律写「编辑器 ACP」或全称 &quot;Agent Client Protocol&quot;，禁止裸写「ACP」——裸写在本仓默认指<br>私有 ACP。环境变量前缀：标准 A2A = <code>KHY_A2A_*</code>、私有 ACP = <code>KHY_ACP_*</code>（P2 保留）、<br>编辑器 ACP = <code>KHY_ACPCLIENT_*</code>（见 <code>core/scripts/ci/protocol-naming.json</code>）。</p></blockquote>
 <h3 id="1-1-关键区分点-对外解释时用这张表">1.1 关键区分点（对外解释时用这张表）<a class="anchor" href="#1-1-关键区分点-对外解释时用这张表" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>维度</th><th>标准 A2A</th><th>私有 ACP</th></tr></thead><tbody><tr><td>方法名</td><td><code>message/send</code>、<code>message/stream</code>、<code>tasks/get</code>、<code>tasks/cancel</code>、<code>tasks/pushNotificationConfig/*</code></td><td><code>agent.spawn</code>、<code>agent.kill</code>、<code>agent.status</code>、<code>task.submit</code>、<code>task.result</code>、<code>task.progress</code>、<code>context.share</code>、<code>tool.invoke</code>、<code>tool.result</code>、<code>message.send</code>、<code>message.broadcast</code>、<code>heartbeat</code></td></tr><tr><td>方法名形状</td><td>斜杠分隔（<code>域/动作</code>）</td><td>点号分隔（<code>域.动作</code>）</td></tr><tr><td>任务状态集</td><td><code>submitted</code> / <code>working</code> / <code>input-required</code> / <code>completed</code> / <code>canceled</code> / <code>failed</code> / <code>rejected</code> / <code>auth-required</code> / <code>unknown</code>（封闭枚举）</td><td><code>pending</code> / <code>spawning</code> / <code>running</code> / <code>waiting</code> / <code>completing</code> / <code>completed</code> / <code>failed</code> / <code>killing</code> / <code>killed</code> / <code>timed_out</code>（私有）</td></tr><tr><td>发现机制</td><td><code>GET /.well-known/agent-card.json</code>（公开）</td><td>自建内存注册表（<code>a2aRegistry</code>），无对外端点</td></tr><tr><td>流式</td><td>SSE（<code>message/stream</code>）</td><td>无</td></tr><tr><td>持久化</td><td>任务需可持久（<code>tasks/get</code> 跨请求）</td><td>全内存，进程重启即清零</td></tr></tbody></table>
 <blockquote><p><strong>方法名的权威真源</strong>：标准 A2A 见 <code>contracts/a2a/*.schema.json</code>；私有 ACP 见<br><code>contracts/acp/acp-message.schema.json</code> 的 <code>method</code> enum 与 <code>acpTransport.ACP_METHODS</code>。<br><strong>两处必须一致</strong>，由 <code>check-protocol-conformance.js</code> 与本节守卫共同锁定。</p></blockquote>
@@ -49,7 +50,7 @@
 <pre><code class="language-html"><span class="hljs-comment">&lt;!-- naming-guard: exempt 理由（≤60 字） --&gt;</span></code></pre>
 <p>豁免标记必须带<strong>理由</strong>，且只允许用于「记录历史错误命名」的场合 ——<br>不允许用它来继续描述一套不存在的 API。</p>
 <h3 id="nam-a2a-2-环境变量前缀">NAM-A2A-2 —— 环境变量前缀<a class="anchor" href="#nam-a2a-2-环境变量前缀" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>前缀</th><th>归属</th><th>规则</th></tr></thead><tbody><tr><td><code>KHY_A2A_*</code></td><td><strong>标准 A2A</strong></td><td>新增需登记进 <code>scripts/ci/protocol-naming.json</code> 的 <code>a2aEnvAllowlist</code>。当前白名单：<code>KHY_A2A_ENABLED</code>、<code>KHY_A2A_PUBLIC_URL</code>、<code>KHY_A2A_API_KEY</code>、<code>KHY_A2A_AGENT_VERSION</code>、<code>KHY_A2A_TIMEOUT_MS</code>、<code>KHY_A2A_LEGACY_AGENT_JSON</code></td></tr><tr><td><code>KHY_ACP_*</code></td><td><strong>私有 ACP</strong></td><td>私有方言的<strong>新增</strong>环境变量一律用此前缀</td></tr></tbody></table>
+<table><thead><tr><th>前缀</th><th>归属</th><th>规则</th></tr></thead><tbody><tr><td><code>KHY_A2A_*</code></td><td><strong>标准 A2A</strong></td><td>新增需登记进 <code>core/scripts/ci/protocol-naming.json</code> 的 <code>a2aEnvAllowlist</code>。当前白名单：<code>KHY_A2A_ENABLED</code>、<code>KHY_A2A_PUBLIC_URL</code>、<code>KHY_A2A_API_KEY</code>、<code>KHY_A2A_AGENT_VERSION</code>、<code>KHY_A2A_TIMEOUT_MS</code>、<code>KHY_A2A_LEGACY_AGENT_JSON</code>、<code>KHY_A2A_STRICT_TASK_STATE</code>、<code>KHY_A2A_EXECUTOR</code>、<code>KHY_A2A_MAX_ITERATIONS</code></td></tr><tr><td><code>KHY_ACP_*</code></td><td><strong>私有 ACP</strong></td><td>私有方言的<strong>新增</strong>环境变量一律用此前缀</td></tr></tbody></table>
 <p><strong>已知遗留冲突（登记在案，P2 修复）</strong>：<code>KHY_A2A_ENABLED</code> 目前被<strong>两个子系统</strong><br>同时读取 —— <code>agentCardSpec.isPublishEnabled()</code>（标准 A2A 发现端点）<br>与 <code>a2aConfig.isEnabled()</code>（私有 ACP 总闸）。二者默认均为 <code>on</code>，故当前无行为差异；<br>但关掉这一个变量会<strong>同时</strong>关掉两个子系统，语义含糊。修复随 P2 重命名一并完成<br>（私有侧改为 <code>KHY_ACP_ENABLED</code>，过渡期回退读 <code>KHY_A2A_ENABLED</code>）。</p>
 <h3 id="nam-a2a-3-文档标题与首段">NAM-A2A-3 —— 文档标题与首段<a class="anchor" href="#nam-a2a-3-文档标题与首段" aria-label="锚点">#</a></h3>
 <p>描述私有 ACP 的文档，其标题与首段<strong>必须</strong>至少出现一次「私有」或「进程内」限定词。</p>
@@ -75,7 +76,7 @@
 <hr>
 <h2 id="5-守卫">5. 守卫<a class="anchor" href="#5-守卫" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">npm run check:protocol-naming            <span class="hljs-comment"># 全仓</span>
-node scripts/ci/check-protocol-naming.js --json</code></pre>
+node core/scripts/ci/check-protocol-naming.js --json</code></pre>
 <p>守卫检查项：</p>
 <table><thead><tr><th>规则</th><th>检查</th><th>严重度</th></tr></thead><tbody><tr><td>NAM-A2A-1</td><td><code>a2a.&lt;域&gt;.&lt;动作&gt;</code> 方法名出现在无豁免标记的文件中</td><td>error</td></tr><tr><td>NAM-A2A-2</td><td>出现 <code>a2aEnvAllowlist</code> 之外的新 <code>KHY_A2A_*</code> 环境变量</td><td>error</td></tr><tr><td>NAM-A2A-5</td><td><code>contracts/a2a/**</code> 中出现私有 ACP 方法名或私有状态名</td><td>error</td></tr><tr><td>NAM-A2A-3</td><td>描述私有方言的文档标题/首段缺「私有」「进程内」限定词</td><td>warning</td></tr><tr><td>一致性</td><td><code>acpTransport.ACP_METHODS</code> 与 <code>contracts/acp/acp-message.schema.json</code> 的 enum 不一致</td><td>error</td></tr></tbody></table>
 <p><strong>豁免标记格式</strong>（必须带理由）：</p>
@@ -85,7 +86,7 @@ node scripts/ci/check-protocol-naming.js --json</code></pre>
 <table><thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>1.0.0</td><td>2026-09-15</td><td>首版：术语表、五条命名规则、重命名映射表与三步过渡策略、文档纠正清单、守卫</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-NAM-001] 统一命名规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-NAM-001] 统一命名规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-NOTIFY-001] 通知与邮件规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-NOTIFY-001] 通知与邮件规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

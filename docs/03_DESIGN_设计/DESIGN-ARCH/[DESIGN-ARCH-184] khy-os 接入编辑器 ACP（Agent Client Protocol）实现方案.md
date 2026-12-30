@@ -4,7 +4,7 @@
 # [DESIGN-ARCH-184] khy-os 接入编辑器 ACP（Agent Client Protocol）实现方案
 
 > **状态**：草案（待评审）
-> **适用范围**：`runtime/node/backend/`（Node 后端；文档中 `services/backend/src/...` 为旧载体名，均指此处）
+> **适用范围**：`core/runtime/node/backend/`（Node 后端；文档中 `services/backend/src/...` 为旧载体名，均指此处）
 > **解决的问题**：编辑器生态（Zed / JetBrains / Neovim 等）正在用 **Agent Client Protocol**（编辑器↔智能体标准协议）打通智能体接入。khy-os 网关的多供应商容错、工具循环、权限闸门与用量审计目前**只在自家 REPL 可达**——编辑器用户触达不了；同时外部 ACP 智能体（claude-code-acp、gemini-cli 等）也不能进统一通道获得一致的计费/审计/状态透明。本方案定义 khy-os **双向接入编辑器 ACP** 的架构与落地路线。
 > **强制手段**：本方案落地后由 `check-protocol-naming.js`（扩充编辑器 ACP 前缀）+ schema/transport 单测执行；文档命名与放置遵循 `[DESIGN-LAY-005]`。
 > **相关文档**：`[DESIGN-NAM-002]`（三协议术语唯一真源）、`[DESIGN-ACP-001]`（私有 ACP 契约——**勿混**）、`[DESIGN-A2A-002]`（标准 A2A 适配）、`[DESIGN-ARCH-071]`（通道选择）、`[DESIGN-AGENT-002]`（工具授权矩阵）、`[DESIGN-QUAL-002]`（官方一致性套件先例）、`[DESIGN-DELIV-002]`（棘轮阈值）
@@ -149,7 +149,7 @@
 ## 6. 目录与文件（`DESIGN-LAY-005`）
 
 ```
-runtime/node/backend/src/
+core/runtime/node/backend/src/
 ├── services/domain/messaging/agentclient/     ← 共享内核 + 面 A（仿 mcp/ 目录形态）
 │   ├── jsonrpcStdio.js                        ← NDJSON 双向帧（分片/粘包/非法行容错）
 │   ├── acpTypes.js                            ← v1 方法/变体/枚举常量（依规范自实现）

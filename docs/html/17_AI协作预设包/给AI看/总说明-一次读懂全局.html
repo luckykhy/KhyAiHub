@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 总说明-一次读懂全局.md -->
 <title>一次读懂全局 · 发给 AI 的全局速成 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -68,7 +69,7 @@ R3 门控：用一个 KHY_XXX 环境变量门控，默认开；登记 services/b
 R4 逐字节回退：KHY_XXX 关闭时行为和改动前逐字节相同；接线处 try/catch，叶子异常 fail-soft 回退旧行为。
 R5 严格超集：只在旧路径漏做/做错处补正，绝不改变既有正确路径输出；安全向只多封锁/多清理，不放宽。
 R6 真接线：必须能从 executeTool(toolCalling.js)/toolUseLoop.js/aiManagementServer.js 之一被 require 到才算&quot;在产&quot;；隔离单测全绿≠在产。
-R7 守卫绿：改完跑相关单测；提交前守卫 scripts/check-*.js（git 钩子自动触发）必须全绿；绝不用 git --no-verify 跳过。
+R7 守卫绿：改完跑相关单测；提交前守卫 core/scripts/check-*.js（git 钩子自动触发）必须全绿；绝不用 git --no-verify 跳过。
 R8 不建上帝组件：单文件不超 2500 行；拆分把内聚分节抽成纯叶子，原文件同名别名 re-export 保契约。
 R9 诚实收尾：如实说测了什么/几个绿/跳过了什么/哪些没做；不把&quot;跑了工具但没交付结论&quot;当做完。
 
@@ -129,7 +130,7 @@ E 类(环境)：Node≥20；改源码没重打包 pip 用户拿不到；版本�
 <ul><li>开场白分档（强/普通/小模型）+ 场景补丁块：<code>项目情况说明-开场白.md</code></li><li>铁律速查卡 + 代码范式展开：<code>协作铁律.md</code></li><li>错误自查手册全条目（P/W/B/G/E）：<code>错误自查手册.md</code></li><li>可直接当需求的任务卡（T1–T6 / M1–M5 / F1–F4）：<code>任务派发卡.md</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/17_AI协作预设包/给AI看/整改治理提示词.html"><div class="dir">← 上一篇</div><div class="ttl">整改治理提示词 · 派活 / 验收 / 降级</div></a><a class="next" href="../../../../docs/html/17_AI协作预设包/skills/00_INDEX_技能包-总目录.html"><div class="dir">下一篇 →</div><div class="ttl">Khy 指导 Skill 集合 · 总说明</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

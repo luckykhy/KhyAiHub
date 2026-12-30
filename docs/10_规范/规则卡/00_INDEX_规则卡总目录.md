@@ -4,7 +4,7 @@
 >
 > 逐条规则卡，格式依据 [MGMT-STD-008] §1。共 104 张，覆盖 §3.1 十大域。
 >
-> **本目录全部文件由 `node scripts/docs/gen-rules-cards.js` 生成，禁止手改。**
+> **本目录全部文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，禁止手改。**
 > 字段真源是 `docs/10_规范/registry/RULES-REGISTRY.json`；正文原文在各卡 `ssot` 指向的位置。
 
 ## 一、分类内容边界

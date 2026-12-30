@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-058] 细粒度权限策略与记忆主动化引擎.md -->
 <title>DESIGN-ARCH-058 细粒度权限策略中间件 + 记忆主动化引擎 + 记忆定期蒸馏 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -156,7 +157,7 @@ $ jest tools/ permission syscallGateway toolCalling → 201 passed（零回归�
 <ul><li><strong>解耦</strong>：两模块均为独立子系统，主循环仅在单点接入（<code>requestPermission</code> / 系统提示词装配）。</li><li><strong>只增不减保护</strong>：权限层只能 deny / 强制 confirm，绝不放松 <code>criticalGate</code>。</li><li><strong>零硬编码</strong>：所有阈值/开关均 env 可调。</li><li><strong>状态透明</strong>：<code>/permissions</code> 显式呈现当前策略；<code>[PROACTIVE_MEMORY]</code> 块明示记忆来源与「可能过时需核对」。</li><li><strong>失败安全</strong>：策略读失败 fail-closed；记忆失败 fail-soft，绝不阻断主流程。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-056] khyos桌面操控-眼耳嘴与模拟操作.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-056] Khyos 桌面操控 —— 眼、耳、嘴与模拟操作</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-059] 能力即代码.html"><div class="dir">下一篇 →</div><div class="ttl">DESIGN-ARCH-059 能力即代码（capability-as-code）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

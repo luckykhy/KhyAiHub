@@ -11,7 +11,7 @@
 > **上游依赖**：`authSessionService` 与 `AuthSession` 模型、`managementRegistry`（MCR 单漏斗）、`apiResponse` 信封与既有 `CODES`、`serviceDefaults` + `backendRuntime` 端口解析、`[DESIGN-PROCESS-002]` 四阶段。
 > **调研指针**：证据逐条见「## 证据口径与本次实跑」与「本轮读过的关键行」，全部 `[读]` / `[实查]` 可复核。
 > **模板合规**：非借鉴类设计（无外部项目实现移植），`[DESIGN-SOURCING-001]` B 系列模板豁免；与既有机制的衔接声明见 §7。
-> **路径时效**：文中路径与实测读数记录于 2026-10-22（E1–E7）；`runtime/node/backend/src/...` 为现行层。
+> **路径时效**：文中路径与实测读数记录于 2026-10-22（E1–E7）；`core/runtime/node/backend/src/...` 为现行层。
 
 ---
 
@@ -25,15 +25,15 @@
 
 | # | 命令 | 输出 |
 |---|---|---|
-| E1 | `node scripts/ci/check-delivery-baseline.js --json`（过滤棘轮行） | `routerCommands=248/245 · aliasEntries=591/591 · handlerFiles=161/155 · ruleCount=99/94`，并判「任务面棘轮被突破（只降不升）」⇒ **棘轮今天已超，不能当门** |
-| E2 | `node scripts/ci/check-agent-rules.js delivery/mobile/khy-os-client-app/lib` | `No target files found. Use --changed or pass file/directory paths.` ⇒ **该判据今天既没扫到东西也不是 exit 0** |
-| E3 | `node scripts/ci/check-agent-rules.js delivery/mobile/khy-os-client-app` | `Summary: 49 error(s), 0 warning(s) across 49 file(s) scanned.`；70 行命中含 `dart_tool` ⇒ 全部来自生成树（与上版一致） |
-| E4 | `node scripts/ci/check-delivery-baseline.js --json`（棘轮以外） | 本次只取了棘轮行；**D1–D10 明细未逐条复跑** |
-| E5 | `git grep -n "KHY_ACCESS_TOKEN"` / `git grep -rn "Set-Cookie" -- runtime/node/backend` | 前者零命中；后者仅 `tests/utils/toolResultSanitizer.test.js:43` ⇒ 后端无 cookie 写入 |
+| E1 | `node core/scripts/ci/check-delivery-baseline.js --json`（过滤棘轮行） | `routerCommands=248/245 · aliasEntries=591/591 · handlerFiles=161/155 · ruleCount=99/94`，并判「任务面棘轮被突破（只降不升）」⇒ **棘轮今天已超，不能当门** |
+| E2 | `node core/scripts/ci/check-agent-rules.js core/delivery/mobile/khy-os-client-app/lib` | `No target files found. Use --changed or pass file/directory paths.` ⇒ **该判据今天既没扫到东西也不是 exit 0** |
+| E3 | `node core/scripts/ci/check-agent-rules.js core/delivery/mobile/khy-os-client-app` | `Summary: 49 error(s), 0 warning(s) across 49 file(s) scanned.`；70 行命中含 `dart_tool` ⇒ 全部来自生成树（与上版一致） |
+| E4 | `node core/scripts/ci/check-delivery-baseline.js --json`（棘轮以外） | 本次只取了棘轮行；**D1–D10 明细未逐条复跑** |
+| E5 | `git grep -n "KHY_ACCESS_TOKEN"` / `git grep -rn "Set-Cookie" -- core/runtime/node/backend` | 前者零命中；后者仅 `tests/utils/toolResultSanitizer.test.js:43` ⇒ 后端无 cookie 写入 |
 | E6 | `node -e` 列 MCR 资源目录与 `index.js` | 资源：`users` / `apiKeys` / `dependencies` / `customProviders` / `modelOverrides` / `modelConfig` / `cron`；模块依赖只有 `gatewayEnvFile`/`dataHome`/`apiKeyPool`/`models`/`maskSecret` ⇒ **backend 进程可承载，无需 daemon** |
-| E7 | `grep /api/manage runtime/node/backend/server.js` | **零命中** ⇒ MCR 的 Web 适配层只存在于 daemon（9090），dev 代理由「非 daemon 命名空间」默认打到 backend ⇒ `/api/manage` 今天 404 |
+| E7 | `grep /api/manage core/runtime/node/backend/server.js` | **零命中** ⇒ MCR 的 Web 适配层只存在于 daemon（9090），dev 代理由「非 daemon 命名空间」默认打到 backend ⇒ `/api/manage` 今天 404 |
 
-**本轮读过的关键行**：`src/services/domain/project/management/managementRegistry.js:1-20`（自陈 `invoke()` 是 CLI 与 Web 共同且唯一入口）；`src/cli/handlers/manage.js:1-14`（`khy manage` 是 MCR CLI 适配层）；`src/services/aiManagementGatewayAdmin.js:1875-1941`（`handleManageList`/`handleManageResource`/`handleManageInvoke`，**函数内无逐 op 鉴权**）；`src/services/aiManagementServer.js:2532-2547`（`/api/manage`、`POST /api/manage/:resource/:op`、`GET /api/manage/:resource`）；`docker-compose.yml:47-50、85-86`（backend 与 ai-backend **同 `JWT_SECRET`**）、`:99`（nginx 反代 9090）、`:112-115`（web 依赖 ai-backend）；`delivery/web/ai-frontend/nginx.conf:1-41`（单一 upstream `ai-backend:9090`；只有 `/`、`/api`、`/ws`）；`server.js:276`（`app.set('trust proxy',1)` 无条件）、`:331`（`PORT_AUTO_RETRY||20`）、`:853`（`listenWithAutoPort(…,'0.0.0.0')`）、`:1402`、`:1417-1418`、`:1428-1430`（**全文无 `module.exports`，require 即启动**）；`src/services/authSessionService.js:222-232`、`:341-355`（legacy 分支）、`:445-457`、`:477-491`；`src/middleware/auth.js:135-173`（401 只有 `{success:false,message}`）；`src/cli/handlers/channels.js:1-12`（只有 `status` / `order` / `order set` / `order reset` / `reset <adapter>`）；`src/cli/routerDispatchTail.js:1000-1026`（`khy login` 是交互账密）；`src/views/Login.vue:175-181`（`?redirect=` 经 `safeRedirectPath`）；`vite.config.js:129-157`（proxy 键：daemon 命名空间、`/api`、`/ws/cross-platform`、`/ws`，**无 `/.well-known`**）；`src/services/aiFrontendLocator.js:272-295`（`discoverKhyFrontend({host='127.0.0.1'})`）。
+**本轮读过的关键行**：`src/services/domain/project/management/managementRegistry.js:1-20`（自陈 `invoke()` 是 CLI 与 Web 共同且唯一入口）；`src/cli/handlers/manage.js:1-14`（`khy manage` 是 MCR CLI 适配层）；`src/services/aiManagementGatewayAdmin.js:1875-1941`（`handleManageList`/`handleManageResource`/`handleManageInvoke`，**函数内无逐 op 鉴权**）；`src/services/aiManagementServer.js:2532-2547`（`/api/manage`、`POST /api/manage/:resource/:op`、`GET /api/manage/:resource`）；`docker-compose.yml:47-50、85-86`（backend 与 ai-backend **同 `JWT_SECRET`**）、`:99`（nginx 反代 9090）、`:112-115`（web 依赖 ai-backend）；`core/delivery/web/ai-frontend/nginx.conf:1-41`（单一 upstream `ai-backend:9090`；只有 `/`、`/api`、`/ws`）；`server.js:276`（`app.set('trust proxy',1)` 无条件）、`:331`（`PORT_AUTO_RETRY||20`）、`:853`（`listenWithAutoPort(…,'0.0.0.0')`）、`:1402`、`:1417-1418`、`:1428-1430`（**全文无 `module.exports`，require 即启动**）；`src/services/authSessionService.js:222-232`、`:341-355`（legacy 分支）、`:445-457`、`:477-491`；`src/middleware/auth.js:135-173`（401 只有 `{success:false,message}`）；`src/cli/handlers/channels.js:1-12`（只有 `status` / `order` / `order set` / `order reset` / `reset <adapter>`）；`src/cli/routerDispatchTail.js:1000-1026`（`khy login` 是交互账密）；`src/views/Login.vue:175-181`（`?redirect=` 经 `safeRedirectPath`）；`vite.config.js:129-157`（proxy 键：daemon 命名空间、`/api`、`/ws/cross-platform`、`/ws`，**无 `/.well-known`**）；`src/services/aiFrontendLocator.js:272-295`（`discoverKhyFrontend({host='127.0.0.1'})`）。
 
 **未执行**：所有验收命令均指向尚不存在的代码，本次**未跑**，不得记为已通过。
 
@@ -94,19 +94,19 @@
 
 | # | 判据 | 命令 | 期望 | 阶段/前置 |
 |---|---|---|---|---|
-| 1 | 四端各完成一次**服务端**登录后列出四条会话 | `node -e "const p=require('path'),fs=require('fs');const rd=require('./runtime/node/backend/src/utils/backendRuntime').readBackendRuntime();const d=require('./runtime/node/backend/src/constants/serviceDefaults');const port=(rd&&rd.apiPort)||d.BACKEND_PORT;const {getAppHome}=require('./runtime/node/backend/src/utils/dataHome');const f=p.join(getAppHome(),'session.json');if(!fs.existsSync(f)){console.log('NO_LOCAL_SESSION：先运行 khy login --device');process.exit(1)}const s=JSON.parse(fs.readFileSync(f,'utf8'));if(!s.serverToken){console.log('LOCAL_ONLY_SESSION：离线兜底会话，不产生服务端令牌，不算判据失败');process.exit(0)}fetch(`http://127.0.0.1:${port}/api/auth/sessions`,{headers:{Authorization:'Bearer '+s.serverToken}}).then(r=>r.json()).then(j=>console.log(j.data.sessions.map(x=>x.clientId).sort().join(',')))"` | `cli,desktop,mobile,web` | **S1 末**（`clientId` 列落地）；前置：`khy login --device` 走 AS。端口取运行时值（`[读]` `server.js:331/:853` 会顺延）；会话形状据 `[读]` `auth.js:614-618` |
+| 1 | 四端各完成一次**服务端**登录后列出四条会话 | `node -e "const p=require('path'),fs=require('fs');const rd=require('./core/runtime/node/backend/src/utils/backendRuntime').readBackendRuntime();const d=require('./core/runtime/node/backend/src/constants/serviceDefaults');const port=(rd&&rd.apiPort)||d.BACKEND_PORT;const {getAppHome}=require('./core/runtime/node/backend/src/utils/dataHome');const f=p.join(getAppHome(),'session.json');if(!fs.existsSync(f)){console.log('NO_LOCAL_SESSION：先运行 khy login --device');process.exit(1)}const s=JSON.parse(fs.readFileSync(f,'utf8'));if(!s.serverToken){console.log('LOCAL_ONLY_SESSION：离线兜底会话，不产生服务端令牌，不算判据失败');process.exit(0)}fetch(`http://127.0.0.1:${port}/api/auth/sessions`,{headers:{Authorization:'Bearer '+s.serverToken}}).then(r=>r.json()).then(j=>console.log(j.data.sessions.map(x=>x.clientId).sort().join(',')))"` | `cli,desktop,mobile,web` | **S1 末**（`clientId` 列落地）；前置：`khy login --device` 走 AS。端口取运行时值（`[读]` `server.js:331/:853` 会顺延）；会话形状据 `[读]` `auth.js:614-618` |
 | 1b | 「本机会话」可归因 | 用无 `serverToken` 的会话调 `GET /api/manage` + 看 `khy status` | **S3**：401 `AUTH_REQUIRED`，hint 明说「本机会话，需 `khy login`」；CLI 文案同样区分 | S3 |
 | 2 | 能力发现只从单一真源出；issuer 按消费者给候选 | `node -e` 取 `/api/auth/capabilities` | `oauthServer.issuers` 含 `{kind:'loopback'}` 与（LAN 可达时）`{kind:'lan'}`；未配 GitHub/Gitee 时 `oauthProviders: []`；`grants` 恰三项；`pkce:['S256']` | S1 |
 | 3 | 管理面未登录可归因 | 无凭据 `GET /api/manage` | **S3**：401 且**响应体含 `error.code='AUTH_REQUIRED'`**（S1 先把 `sendAuthFailure` 统一成该形状）；S1 对新增端点仅记录；S2 加 `X-Khy-Scope-Warning` | S1（形状）/S3（强制） |
-| 4 | 端点登记表无漂移 | `node scripts/ci/audit-endpoint-registry.js`；`GET /api/manage/endpoint-registry` | S1：`devDiff` 可非 0，只记录，exit 0；S2：`devDiff=0`；**S3：`drift.length===0` 且 `devDiff===0`** | 见左 |
-| 5 | 新克隆可编译 | `git check-ignore -v …/AndroidManifest.xml`；`(git ls-files --others --exclude-standard delivery/mobile/khy-os-client-app \| Measure-Object).Count` | exit 1 无输出；`0` | S0 |
-| 6 | 重放/未认证被拒；activate 往返 | `node --test runtime/node/backend/tests/services/oauth/` | `code`/`request_id`/`user_code` 重放→400；无 `khy_as` 的 `device_verify`→401；`plain`→400；**无登录访问 `/api/oauth/activate?user_code=X` → 302 `/login?redirect=…activate…`，登录后回跳并批准** | S1 |
+| 4 | 端点登记表无漂移 | `node core/scripts/ci/audit-endpoint-registry.js`；`GET /api/manage/endpoint-registry` | S1：`devDiff` 可非 0，只记录，exit 0；S2：`devDiff=0`；**S3：`drift.length===0` 且 `devDiff===0`** | 见左 |
+| 5 | 新克隆可编译 | `git check-ignore -v …/AndroidManifest.xml`；`(git ls-files --others --exclude-standard core/delivery/mobile/khy-os-client-app \| Measure-Object).Count` | exit 1 无输出；`0` | S0 |
+| 6 | 重放/未认证被拒；activate 往返 | `node --test core/runtime/node/backend/tests/services/oauth/` | `code`/`request_id`/`user_code` 重放→400；无 `khy_as` 的 `device_verify`→401；`plain`→400；**无登录访问 `/api/oauth/activate?user_code=X` → 302 `/login?redirect=…activate…`，登录后回跳并批准** | S1 |
 | 7 | cookie Path 不变量 | `node --test …/cookiePathInvariant.test.js` | `khy_as`/`khy_ap` Path=`/api`；`khy_rt` Path=`/api/oauth`；每个 Path 是其读取端点路径的公共前缀 | S1 |
 | 8 | 挂载顺序（两段） | (a) `node --test …/oauthMount.test.js`（注入临时 dist 到工厂）；(b) 启动后 `GET /api/oauth/activate` | (a) dist 存在时 activate 仍 HTML、token 不被 404 吃；(b) 200 + `text/html` | S0 工厂前置后 / S1 冒烟 |
 | 9 | RFC 8414 元数据经代理可达且是 JSON | `curl -sI <browserFacingOrigin>/.well-known/oauth-authorization-server` | 200 且 `content-type: application/json`（**不是** `text/html`——不能被 SPA fallback 吃掉） | S1 |
 | 10 | 设备页登录往返 | 无 `khy_as` 访问 `/api/oauth/activate?user_code=X` | 302 到 `/login?redirect=%2Fapi%2Foauth%2Factivate%3Fuser_code%3DX`；`safeRedirectPath` 放行（同源相对路径） | S1 |
-| 11 | 棘轮不恶化 | `node scripts/ci/check-delivery-baseline.js --json` | `routerCommands<=248`、`aliasEntries<=591`、`handlerFiles<=161`、`ruleCount<=99`（**开工快照**，非 245/155/94） | S0 记录 / S2 复核 |
-| 12 | Dart 扫描真的扫到文件 | `node scripts/ci/check-agent-rules.js delivery/mobile/khy-os-client-app/lib --include-dart` | `Summary: 0 error(s) … across N file(s) scanned` 且 **N>0** | S3 |
+| 11 | 棘轮不恶化 | `node core/scripts/ci/check-delivery-baseline.js --json` | `routerCommands<=248`、`aliasEntries<=591`、`handlerFiles<=161`、`ruleCount<=99`（**开工快照**，非 245/155/94） | S0 记录 / S2 复核 |
+| 12 | Dart 扫描真的扫到文件 | `node core/scripts/ci/check-agent-rules.js core/delivery/mobile/khy-os-client-app/lib --include-dart` | `Summary: 0 error(s) … across N file(s) scanned` 且 **N>0** | S3 |
 | 13 | 设备码限流不依赖 `req.ip` | 单测：轮换 `X-Forwarded-For` 仍计数 | 第 6 次尝试仍 `RATE_LIMITED` | S1 |
 
 ### Q5 不做会怎样？
@@ -533,7 +533,7 @@ $ khy login --device
 | 本机生效端点 | `serviceDefaults` + 运行时 JSON（`backend_runtime` / `ai_manage_runtime` / `ai_frontend_runtime`） | 运行时进程 |
 | AI 路由 | `failoverOrderStore` / `routing-modes.json` / env / key 池 | **只能** `managementRegistry.invoke()` |
 
-**接线（回应复核 #5（上轮））**：S1 `vite.config.js` 读登记表只打印 `devDiff`、行为仍用硬编码；S2 `devDiff=0`；S3 删除 `DAEMON_ONLY_NAMESPACES` 字面量、改由登记表生成，并把 nginx 改 include `entries/endpoint-registry/nginx-endpoints.conf`（`LAYOUT-005` 登记 `path`+`rebuild`）。
+**接线（回应复核 #5（上轮））**：S1 `vite.config.js` 读登记表只打印 `devDiff`、行为仍用硬编码；S2 `devDiff=0`；S3 删除 `DAEMON_ONLY_NAMESPACES` 字面量、改由登记表生成，并把 nginx 改 include `core/entries/endpoint-registry/nginx-endpoints.conf`（`LAYOUT-005` 登记 `path`+`rebuild`）。
 
 **`drift` 三项可判定定义**：`registryVsGenerated`（片段哈希 ≠ 当前 JSON 生成结果）、`declaredVsProbed`（owner 与探活矛盾）、`consumedVsDeclared`（消费者调用了未登记前缀）。
 
@@ -587,7 +587,7 @@ $ khy login --device
 | `/api/manage*` | **已在**（既有端点，非本设计新增） | 不新增 REST 端点，仅新增资源/op |
 | `/api/oauth/*`、`/.well-known/oauth-authorization-server`、`/api/oauth/activate` | 本期不进，`gaps` 记一条 | 第一方协议面，非「第三方 SDK 可调」；khyquant 接入时触发五要素登记 |
 | 错误码 | **不新增** | 复用 `CODES`（`AUTH_REQUIRED`/`AUTH_INVALID`/`PERMISSION_DENIED`/`INVALID_ARGUMENT`/`RATE_LIMITED`/`INTERNAL`）；协议面用 RFC 原词 |
-| 审计依赖 | — | **新增独立执行器 `scripts/ci/audit-endpoint-registry.js`**（S1 只记录、exit 0），**不复用拦截型门 `check-api-contracts.js`**（回应复核 #17（上轮）） |
+| 审计依赖 | — | **新增独立执行器 `core/scripts/ci/audit-endpoint-registry.js`**（S1 只记录、exit 0），**不复用拦截型门 `check-api-contracts.js`**（回应复核 #17（上轮）） |
 
 ---
 
@@ -610,7 +610,7 @@ $ khy login --device
 | `[DESIGN-PROCESS-002]` | 四阶段 | scope 强制、登记表审计 S1 起步 | 见 §8 |
 | `PROCESS-013` | 官方源 | 零新依赖（Express `res.cookie`、内置 crypto、`safeStorage`、既有 `flutter_secure_storage`） | 需要新库只能官方源 |
 | `PROCESS-014` | 棘轮 | 不新增命令/规则；`khy login --device` 只是 flag | **棘轮已超（`[实查 E1]`），本次只保证不恶化** |
-| `LAYOUT-005` | 产物落点 | nginx 片段落 `entries/endpoint-registry/` 并登记 | 不手写第二份 ignore |
+| `LAYOUT-005` | 产物落点 | nginx 片段落 `core/entries/endpoint-registry/` 并登记 | 不手写第二份 ignore |
 | RUNTIME-001 | 零硬编码 | 浏览器地址只从 `browserFacingOrigin(consumer)` 来；内部地址从运行时文件来 | 铁律 10 + 豁免注释 |
 
 ---
@@ -642,18 +642,18 @@ $ khy login --device
 - **`sendAuthFailure` 输出 `error.code`**（单独提交，影响面 = 全部受保护端点，现有测试全绿 + 契约测试）；
 - **`KHY_TRUST_PROXY`** 开关（默认关；compose/nginx 显式设 1）；`user_code` 限流改用 socket 地址；
 - 四端接通登录；管理面只读；`vite.config.js` 只打印 `devDiff`；手机配对补 `authBaseUrl` + 鉴权提示；
-- 独立审计器 `scripts/ci/audit-endpoint-registry.js`（恒 exit 0）。
+- 独立审计器 `core/scripts/ci/audit-endpoint-registry.js`（恒 exit 0）。
 
 **验收（未跑）**
 
 ```bash
 node -e "…/api/auth/capabilities…"                              # Q4#2
-node --test runtime/node/backend/tests/services/oauth/            # Q4#6/#10/#13
-node --test runtime/node/backend/tests/oauth/cookiePathInvariant.test.js   # Q4#7
-node --test runtime/node/backend/tests/routes/oauthMount.test.js  # Q4#8(a)
-node scripts/ci/audit-endpoint-registry.js                        # Q4#4，exit 0
+node --test core/runtime/node/backend/tests/services/oauth/            # Q4#6/#10/#13
+node --test core/runtime/node/backend/tests/oauth/cookiePathInvariant.test.js   # Q4#7
+node --test core/runtime/node/backend/tests/routes/oauthMount.test.js  # Q4#8(a)
+node core/scripts/ci/audit-endpoint-registry.js                        # Q4#4，exit 0
 wc -l <dataHome>/oauth/events.jsonl                               # ≥200，0 条解释不了
-node scripts/ci/check-rollout-stage.js                            # 0 error
+node core/scripts/ci/check-rollout-stage.js                            # 0 error
 ```
 
 **回退**：unset `KHY_OAUTH_AS`；删审计器调用；`vite.config.js` 删 diff 打印；nginx 恢复原 conf；factory 模块不被调用即无行为。
@@ -681,9 +681,9 @@ node scripts/ci/check-rollout-stage.js                            # 0 error
 **验收（未跑）**
 
 ```bash
-node scripts/ci/check-agent-rules.js delivery/mobile/khy-os-client-app/lib --include-dart  # 0 error 且 N>0
-node scripts/ci/audit-endpoint-registry.js --strict    # devDiff=0、drift=0
-node scripts/release/gen-nginx-endpoints-conf.js --check
+node core/scripts/ci/check-agent-rules.js core/delivery/mobile/khy-os-client-app/lib --include-dart  # 0 error 且 N>0
+node core/scripts/ci/audit-endpoint-registry.js --strict    # devDiff=0、drift=0
+node core/scripts/release/gen-nginx-endpoints-conf.js --check
 node -e "…/api/manage…"                                 # 401 + error.code
 # blocked ≥20，豁免率 <20%
 ```

@@ -38,7 +38,7 @@ CC 侧继续「发现/安装」，khyos 侧「运行/校验」。
 | 入口 | `platform/packages/plugin-sdk/index.js` | 零依赖、require 时零副作用 |
 | 测试 | `services/backend/tests/plugin-sdk.test.js`（26 条全绿） | 标准本体 |
 | wire | `services/backend/src/plugin-loader/index.js` | `require('@khy/plugin-sdk')` 成功即用，缺包回退内置校验器（逐字节一致） |
-| 版本轨道 | `scripts/ci/check-version-sync.js` G2 组 9 源→10 源 | 加 `platform/packages/plugin-sdk/package.json` |
+| 版本轨道 | `core/scripts/ci/check-version-sync.js` G2 组 9 源→10 源 | 加 `platform/packages/plugin-sdk/package.json` |
 | workspace | `pnpm-workspace.yaml` | packages + `khy-os-backend>@khy/plugin-sdk: workspace:*` override |
 
 ## 3. SDK 导出（契约真源）
@@ -118,8 +118,8 @@ khyos 因此同时具备：
 ## 6. 校验
 
 - `node services/backend/node_modules/jest/bin/jest.js tests/plugin-sdk.test.js` — 26 条全绿
-- `node scripts/ci/check-version-sync.js` — G2 10 源全绿（EXIT=0）
-- `node scripts/ci/check-agent-rules.js --changed` — EXIT=0
+- `node core/scripts/ci/check-version-sync.js` — G2 10 源全绿（EXIT=0）
+- `node core/scripts/ci/check-agent-rules.js --changed` — EXIT=0
 - 8 个 plugin 相关套件（plugin-sdk / plugin-system / pluginContribResolver /
   pluginInvoker / pluginToolBridge / cli-plugins / pluginChain / pluginDoctorPort）全绿
 
@@ -182,9 +182,9 @@ Hooks 配置真源是 `services/backend/src/services/domain/extensions/hooks/hoo
 {
   "version": 1,
   "hooks": [
-    { "event": "PreToolUse", "command": "node \"scripts/security/guardDangerousCommand.js\"",
+    { "event": "PreToolUse", "command": "node \"core/scripts/security/guardDangerousCommand.js\"",
       "timeout": 5000, "priority": 10, "source": "khy:DangerousCommandGuard" },
-    { "event": "PreToolUse", "command": "node \"scripts/security/detectFileLeak.js\"",
+    { "event": "PreToolUse", "command": "node \"core/scripts/security/detectFileLeak.js\"",
       "timeout": 5000, "priority": 20, "source": "khy:SecretLeakGuard" }
   ],
   "disabled": []
@@ -212,4 +212,4 @@ params }`），自身崩溃时 fail-open（`exit 0`），绝不因守卫自身�
 - `node services/backend/node_modules/jest/bin/jest.js tests/hooksConfig.test.js` — 17 条全绿
 - 6 个 hooks 相关套件（hooksConfig / hook-lifecycle / hookContribSeams /
   hookApprovableMetadata / hookFaultIsolation / hookTelemetry）全绿（63 条）
-- `node scripts/ci/check-agent-rules.js --changed` — EXIT=0
+- `node core/scripts/ci/check-agent-rules.js --changed` — EXIT=0

@@ -123,7 +123,7 @@ try { ents = fs.readdirSync(path.join(ROOT, dir)); } catch (e) { ents = []; }
 const files = ents.filter((f) => f.endsWith('.js') && f.startsWith(prefix) && /^[a-z]/.test(f));
 
 console.log(`扫描 ${dir} 下 ${prefix}* 家族：${files.length} 个文件\n`);
-console.log('入边索引构建中（只扫 services/ 与 scripts/）…');
+console.log('入边索引构建中（只扫 services/ 与 core/scripts/）…');
 const index = buildInboundIndex(['services', 'scripts', 'apps', 'software', 'platform']);
 console.log('索引完成\n');
 

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-059] 上下状态显示一致-修复方案-2026-09-17.md -->
 <title>上下状态显示不一致：根因分析与修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -157,7 +158,7 @@ GATEWAY_PREFERRED_STRICT=true      # 保持</code></pre>
 <table><thead><tr><th>证据</th><th>位置</th></tr></thead><tbody><tr><td>页脚模型来源</td><td><code>App.js:697-745</code> <code>refreshFooter()</code></td></tr><tr><td>页脚通道来源</td><td><code>App.js:737</code></td></tr><tr><td>页脚渲染</td><td><code>FooterBar.js:236-247</code></td></tr><tr><td>选路 Tier 1/2</td><td><code>aiGatewayModelMethods.js:430-530</code></td></tr><tr><td>strict 硬失败</td><td><code>aiGatewayGenerateMethod.js:4026-4055</code></td></tr><tr><td>失败原因拼接</td><td><code>aiGateway.js:216-291</code> <code>_buildFailureReasonSection</code></td></tr><tr><td>会话记录</td><td><code>.khy/sessions/D-Portable/6ff1a791-*.json</code> → <code>model: agnes-3.0-flash</code></td></tr><tr><td>上次成功模型</td><td><code>.khy/last_verified_model.json</code></td></tr><tr><td>配置现场</td><td><code>services/backend/.env:3-23</code></td></tr><tr><td>relay 404 痕迹</td><td><code>.khy/gateway/relay_api_runtime_diagnostics.json</code></td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-058] ARCH-119-逐hunk拆分提交-进度-2026-09-18.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-119] 逐 hunk 拆分提交 — 进度与阻塞</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-060] KhyOS规范落地自查报告-2026-09-21.html"><div class="dir">下一篇 →</div><div class="ttl">Khy OS 规范落地自查报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

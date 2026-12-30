@@ -70,7 +70,7 @@
 | **OCR 兜底族**（`[OPS-MAN-104]`/`109`/`111`/`112`/`115`/`116`/`118`/`120`/`122`/`124`/`126`/`127`/`132`/`138`/`140`/`142`/`144`，约 17 篇） | 17 | **3** | `124`/`126`/`127`/`132`/`140` 五篇全是「OCR 成功路径如何告知用户」的同一个告知义务的不同接线点 |
 
 > **判据（何时算「一簇」）**：同目录 + 同前缀 + 标题前 6 字相同 + 互相有链接或同被一篇引用。
-> 判据可机器计算（`scripts/docs/check-doc-clusters.js`，见 §4.3）。
+> 判据可机器计算（`core/scripts/docs/check-doc-clusters.js`，见 §4.3）。
 
 ### 1.2 同类散落：同一件事的「有域名版 / 无域名版」
 
@@ -134,14 +134,14 @@
 ### 1.6 硬约束：文档编号被代码当路径用（**移动前必读**）
 
 `07_OPS_运维/` 的手册**不是可以随意挪走的文档**——它们的编号是**代码里的路径常量**。
-实测（2026-09-17，扫描 `scripts/` `extensions/` `services/` `packages/` `packaging/`）：
+实测（2026-09-17，扫描 `core/scripts/` `extensions/` `services/` `packages/` `packaging/`）：
 
 | 指标 | 实测值 |
 | --- | ---: |
 | 被代码硬编码引用的 `[OPS-MAN-NNN]` 编号 | **67 个** |
 | 涉及代码文件 | **116 个** |
-| 硬编码目录常量 `'07_OPS_运维'` | 20 处（`scripts/restore/*.js` 19 + `gen-evolution-prompts.js` 1） |
-| 另有 `extensions/scripts/khy-diagnostics/triage.js:19` 同款常量 | 1 处 |
+| 硬编码目录常量 `'07_OPS_运维'` | 20 处（`core/scripts/restore/*.js` 19 + `gen-evolution-prompts.js` 1） |
+| 另有 `extensions/core/scripts/khy-diagnostics/triage.js:19` 同款常量 | 1 处 |
 
 三类引用的**性质完全不同**，必须区别对待：
 
@@ -193,7 +193,7 @@
 
 **禁止**：直接删除。三个理由——
 ① `维护映射表.json` 有 119 个 docs 指针指向 `07_OPS_运维/`，删一篇会让 `check:maintainer:safety` 变红；
-② `scripts/restore/*.js` 有 7 处硬编码 `[OPS-MAN-0xx]` 路径常量（如 `restore-apply.js:37`）；
+② `core/scripts/restore/*.js` 有 7 处硬编码 `[OPS-MAN-0xx]` 路径常量（如 `restore-apply.js:37`）；
 ③ 按 `[DESIGN-LAY-003]` HK-3，整理**只隔离不删除**。
 
 **收益**：三簇 67 篇 → 14 篇可读入口，其余 53 篇退为「实现记录」不再需要维护。
@@ -252,10 +252,10 @@
 
 | 档 | 判据 | 可移动性 |
 | --- | --- | --- |
-| **源码耦合手册** | 被 `scripts/` / `extensions/` 的路径常量引用 | **不可移动**；只能原地加「隶属」头 |
+| **源码耦合手册** | 被 `core/scripts/` / `extensions/` 的路径常量引用 | **不可移动**；只能原地加「隶属」头 |
 | **人读手册** | 无代码引用 | 可合并、可移动，走常规流程 |
 
-查某篇属哪档：`grep -rn "[OPS-MAN-075]" scripts/ extensions/`
+查某篇属哪档：`grep -rn "[OPS-MAN-075]" core/scripts/ extensions/`
 
 > 这五层不是新规则，是把 `[DESIGN-LAY-005]` §3.1 与 `[MGMT-STD-007]` §3 的判定树**显式化**，
 > 让「这篇该放哪」不再需要读两篇文档再自己合成。
@@ -269,11 +269,11 @@
 
 | # | 执行器 | 查什么 | 门档 | 强度 |
 | --- | --- | --- | --- | --- |
-| 1 | `scripts/docs/check-doc-clusters.js` | 同目录同前缀标题前 6 字相同的文档 ≥ 4 篇且未声明总纲 → 报 | commit | warning（基线只降） |
-| 2 | `scripts/ci/check-doc-inbound.js` | `10_规范/` 下**在产**态文档零入站 → 报 | pr | warning（基线 138 → 目标 90） |
-| 3 | `scripts/docs/check-doc-status.js` | `00_INDEX_*` 清单第三列缺状态 / 存档态文档出现在「在产」引用链 → 报 | pr | **error** |
-| 4 | `scripts/docs/check-doc-twin-drift.js` | `.md` 与同名 `.html` 的 mtime 差 > 7 天 → 报（`docs:verify` 只查存在性） | commit | warning |
-| 5 | `scripts/ci/check-doc-path-refs.js` | 代码里引用的 `[<STAGE>-<TYPE>-NNN]` 编号在磁盘上不存在（悬空）／文档被移动但代码引用未同步 → 报 | pr | **error** |
+| 1 | `core/scripts/docs/check-doc-clusters.js` | 同目录同前缀标题前 6 字相同的文档 ≥ 4 篇且未声明总纲 → 报 | commit | warning（基线只降） |
+| 2 | `core/scripts/ci/check-doc-inbound.js` | `10_规范/` 下**在产**态文档零入站 → 报 | pr | warning（基线 138 → 目标 90） |
+| 3 | `core/scripts/docs/check-doc-status.js` | `00_INDEX_*` 清单第三列缺状态 / 存档态文档出现在「在产」引用链 → 报 | pr | **error** |
+| 4 | `core/scripts/docs/check-doc-twin-drift.js` | `.md` 与同名 `.html` 的 mtime 差 > 7 天 → 报（`docs:verify` 只查存在性） | commit | warning |
+| 5 | `core/scripts/ci/check-doc-path-refs.js` | 代码里引用的 `[<STAGE>-<TYPE>-NNN]` 编号在磁盘上不存在（悬空）／文档被移动但代码引用未同步 → 报 | pr | **error** |
 
 > **执行器 5 是 §1.6 的守卫**：它把「67 个编号被 116 个代码文件当路径用」这件事
 > 从「靠人记得 grep」变成「机器拦得住」。它查两个方向：
@@ -284,7 +284,7 @@
 按 `[DESIGN-ARCH-111]` §「门成员资格从登记表派生」写入 `RULES-REGISTRY.json`，
 **不得**改 `qualityGateStages.js` 或 `package.json` 的 `&&` 链来硬接线。
 
-**ratchet**：`10_规范/` 零入站数、大簇数、非在产文档数三项进 `scripts/ci/repo-layout-baseline.json`，
+**ratchet**：`10_规范/` 零入站数、大簇数、非在产文档数三项进 `core/scripts/ci/repo-layout-baseline.json`，
 **只降不升**；每完成一批用 `npm run check:layout -- --update-baseline` 下调。
 
 ---
@@ -299,7 +299,7 @@
 | **B2** | 三态标注 | 19 个目录的 `00_INDEX_*` 清单补状态列；230 篇中约 180 篇标 `存档` | 新增执行器 3 | 待做 |
 | **B3** | TUI 簇（20 → 5） | 一篇 TUI 总纲 + 15 篇加隶属头 | 执行器 1 | 待做（**零代码耦合**） |
 | **B4a** | 还原簇·**只加隶属头** | 一篇还原总纲（**新编号**）+ 30 篇原地加「隶属」头，**不动任何路径** | `check:maintainer:safety` 必须绿 | 待做（✓ 安全） |
-| **B4b** | 文档路径常量收敛（**代码重构**） | 建 `scripts/lib/docsPaths.js` 单一常量源，替换 20 处 `'07_OPS_运维'` + 约 40 处输出串 | `restore:check` 系列 + `test:scripts` | 待做（⚠ 独立批次、走 pr 门） |
+| **B4b** | 文档路径常量收敛（**代码重构**） | 建 `core/scripts/lib/docsPaths.js` 单一常量源，替换 20 处 `'07_OPS_运维'` + 约 40 处输出串 | `restore:check` 系列 + `test:scripts` | 待做（⚠ 独立批次、走 pr 门） |
 | **B5** | OCR 族（17 → 3） | 一篇 OCR 兜底总纲 + 保留接线记录 | 执行器 1 | 待做（先查 §1.6） |
 | **B6** | 散落形态（6 组） | 6 篇合并 + 6 篇变体速查 | `check:layout` | 待做（低风险） |
 | **B7** | 长文档拆分 | `[DESIGN-ARCH-081]` 2,930 行、`[DESIGN-FE-002]` 1,490 行按 `[DESIGN-DOC-001]` §12（≤150 行）拆 | 执行器 1 | 待做（低风险） |
@@ -360,10 +360,10 @@
 | DR1 | 禁止删除任何 `.md`；整理一律走「隔离 → `.khyos/housekeeping/<日期>/` + manifest」 | `[DESIGN-LAY-003]` HK-3 |
 | DR2 | 禁止手改 `.html` 孪生件；只改 `.md` 后重跑 `npm run docs:build` | `check:build-artifacts` |
 | DR3 | 禁止手改 `docs/10_规范/规则卡/` 下 72 张卡 | `check:rules`（TOOLING-008） |
-| DR4 | 移动/重命名文档前，必须先 `grep` 全仓入站引用（含 `scripts/`、`extensions/`、`.ai/`、`维护映射表.json`） | 人工 + `docs:verify` 死链 |
+| DR4 | 移动/重命名文档前，必须先 `grep` 全仓入站引用（含 `core/scripts/`、`extensions/`、`.ai/`、`维护映射表.json`） | 人工 + `docs:verify` 死链 |
 | DR5 | 禁止用「非阻塞」把零入站/大簇降级为永久忽略 | `check:debt-ledger` 棘轮 |
 | DR6 | 每批完成必须同步两级索引（就近 `00_INDEX_*` + 主索引） | `check:layout` 的 `docs-index-complete` |
-| **DR7** | **被代码路径常量引用的手册（§1.6 的 67 个编号）禁止移动/重命名**；只能原地加「隶属」头。要移动必须先做 `docsPaths.js` 收敛（B4b） | `grep -rn "[OPS-MAN-NNN]" scripts/ extensions/` 非空即禁动 |
+| **DR7** | **被代码路径常量引用的手册（§1.6 的 67 个编号）禁止移动/重命名**；只能原地加「隶属」头。要移动必须先做 `docsPaths.js` 收敛（B4b） | `grep -rn "[OPS-MAN-NNN]" core/scripts/ extensions/` 非空即禁动 |
 | **DR8** | 改动生成器写回的文档前，必须先跑一次生成器确认幂等（`--gen-doc` 重跑后 `git diff` 应为空） | 8 个 `khy-diagnostics` / `khy-installer` 脚本 |
 
 ---
@@ -377,13 +377,13 @@
 grep -L . $(...)  # 找出没被引用的 → rm
 ```
 → 后果：`维护映射表.json` 的 119 个 docs 指针悬空，`check:maintainer:safety` 红；
-`scripts/restore/*.js` 7 处路径常量指向空气，`restore:check` 系列静默失败。
+`core/scripts/restore/*.js` 7 处路径常量指向空气，`restore:check` 系列静默失败。
 
 **正例 1：先隔离，再决定**
 
 ```bash
 # ✓ 按 [DESIGN-LAY-003] HK-3 隔离并留痕
-node scripts/maintenance/organize.py --report        # 只看，不动
+node core/scripts/maintenance/organize.py --report        # 只看，不动
 # 人工确认后进 .khyos/housekeeping/2026-09-17/manifest.json
 ```
 
@@ -443,7 +443,7 @@ npm run check:maintainer:safety # 维护映射表 + 元数据一致（B4 必跑�
 | 1.8.0 | 2026-09-18 | **B7 执行（长文档处置，先判适用性再动手）**：实测全仓 779 篇 md 中 **388 篇（49.8%）超 150 行**，批量拆分不现实；且复核 `[DESIGN-DOC-001]` §12 原文——其标题即「规范骨架（**新写规范必遵**…**存量不追溯**）」，正文又明写「存量规范**修订时逐步靠拢**，**不强制整篇重写**」，故 ≤150 行**不是对存量文档的强制预算**。据此分两路处置：① `[DESIGN-FE-002] 前端组件库规范`（1,490 行，`10_规范/` 真规范、手写、无代码引用、入站链接 5 处且无锚点依赖）→ **真拆**：主篇降为 **103 行**（§0 子篇索引 + §1 概述 + 版本历史），细则拆为 `FE-005`~`FE-011` **7 个子篇**（103–263 行），原文按 HK-3 留痕至隔离区未删除；② `[DESIGN-ARCH-081]`（2,931 行）→ **改判不适用**：它是「6 Phase 实施计划」而非规范，拆散会破坏阶段依赖与回滚边界，改为脚本生成「阅读导航」表（20 个 `##` 章节，锚点算法与 `build_docs_site.js` 的 `makeSlugger` 同构），裁决同时登记入 `[DESIGN-ARCH-122]`。守卫：`docs:verify` 1056/1057/12587 全通过；`check:layout` docs-index-complete=0。 |
 | 1.7.0 | 2026-09-18 | **B6 执行（散落形态收敛，先证伪再处置）**：实测证伪 §1.2 的两处前提——① 部署对 `016`/`017` **并非**「结构同构、只差 7 行」（行级重合 23.5%、章节骨架重合 6.4%、差异约 700 行，实为「一键域名部署」与「手动 IP-only」两条路径），故**不合并**，改为两篇首部互加「姊妹篇边界」块分流；② 供应商接入族原列 6 篇中 `002`/`003`（管理页 UI/登录）主题不符已剔出，补入 `096`，真实成员 **4 篇**，新建 `[OPS-MAN-209] AI 供应商接入族总纲` 并为 3 篇手写成员（`032`/`172`/`205`）加隶属头（`096` 属 `--gen-doc` 生成层，禁手改故不加）；③ 用户指南对 `014`/`015` 重合仅 27.4%，同样改为互指边界块；④ pip 对 `023`/`037` **核销**（`037` 已自证「023 是清单速查、本文是端到端流程」，且 `037` 属 `[OPS-MAN-207]` 还原子系统手写层）。**组数由原写 6 组订正为 4 组**。守卫：`docs:verify` 1048/1049/12499 全通过；`check:layout` docs-index-complete=0、dangling-task 87、cross-layer-require 39。 |
 | 1.6.0 | 2026-09-18 | **B5 执行（OCR 兜底族 17 → 一总纲 + 三功能组）**：新建 `[OPS-MAN-208] OCR 兜底族总纲`，把 104/109/111/112/115/116/118/120/124/126/127/132/138/140/142/144/148 十七篇按功能分为三组（兜底能力与质量边界 8 / 告知与透明度 4 / 纠正与降噪 5），并为 17 篇**全部**加「隶属」头（脚本 `_b5_add_membership.py`，added=17；该族 17 篇经核实**全为手写**，无 `--gen-doc` 生成层，故可全量加头）。**不物理合并**：DR1 禁删、DR7 禁移（实测代码耦合 127/138/140/148→`flagRegistry.js`、132/142/144/148→`aiGatewayGenerateMethod.js`、126→`debt-ledger.json`）。208 已登记主索引与 `07_OPS_运维/00_INDEX_运维-分类索引.md`。守卫：`docs:verify` 1047/1048/12488 全通过；`check:layout` docs-index-complete=0、dangling-task 87（≤基线 88）、cross-layer-require 39（与基线持平）。 |
-| 1.5.0 | 2026-09-18 | **B4a + B4b 执行**：B4a 新建 `[OPS-MAN-207] 还原子系统总纲`（23 篇 / 5 组唯一入口，含生成层 18 篇 ↔ `scripts/restore/*.js` 映射表与「生成层不可手改」边界），只为 **5 篇手写**还原文档（037/078/117/119/130）加隶属头——另 18 篇带「请勿手改」banner 属 `--gen-doc` 产物，手改会被覆盖，导航注入须改生成器（已列入 followup）。B4b 新建 `scripts/lib/docsPaths.js` 作 `docs/07_OPS_运维` 路径常量单一真源，替换 `scripts/` + `extensions/scripts/` 内 20 处 `path.join(ROOT,'docs','07_OPS_运维',…)` 与输出串；**刻意不碰 `services/backend/**`**（跨层 require 会撞 `[DESIGN-LAY-005]`、cross-layer-require 基线 39）。验收：82 文件 `node --check` 0 语法错、18 个 `--gen-doc` 生成器 ok=18、15 个还原测试 **276/276 通过**、行为等价性已证（`opsDocPath/opsDocRelPath` 与旧式路径逐字节相同）。 |
+| 1.5.0 | 2026-09-18 | **B4a + B4b 执行**：B4a 新建 `[OPS-MAN-207] 还原子系统总纲`（23 篇 / 5 组唯一入口，含生成层 18 篇 ↔ `core/scripts/restore/*.js` 映射表与「生成层不可手改」边界），只为 **5 篇手写**还原文档（037/078/117/119/130）加隶属头——另 18 篇带「请勿手改」banner 属 `--gen-doc` 产物，手改会被覆盖，导航注入须改生成器（已列入 followup）。B4b 新建 `core/scripts/lib/docsPaths.js` 作 `docs/07_OPS_运维` 路径常量单一真源，替换 `core/scripts/` + `extensions/core/scripts/` 内 20 处 `path.join(ROOT,'docs','07_OPS_运维',…)` 与输出串；**刻意不碰 `services/backend/**`**（跨层 require 会撞 `[DESIGN-LAY-005]`、cross-layer-require 基线 39）。验收：82 文件 `node --check` 0 语法错、18 个 `--gen-doc` 生成器 ok=18、15 个还原测试 **276/276 通过**、行为等价性已证（`opsDocPath/opsDocRelPath` 与旧式路径逐字节相同）。 |
 | 1.4.0 | 2026-09-18 | **B3 执行（TUI 设计族 20 编号 / 21 文件 → 1 总纲 + 21 篇隶属头）**：新建 `[DESIGN-ARCH-122] TUI 设计族总纲`（五组全景 + scope 裁决 + 邻接文档），为 21 个文件原地加「隶属」头（脚本 `_b3_add_membership.py`，零路径改动、不改编号）；122 登记入主索引与 `03_DESIGN_设计/00_INDEX_设计-分类索引.md`。**顺带修两处孤儿漏链**（非 B3 引入、另一会话新增未登记）：`[DESIGN-ARCH-124] CC 模式剪贴板复制能力补齐提案`、`[MGMT-RPT-031] GitHub调研-终端渲染TUI-2026-09-17` 补登主索引 + 就近索引，使 `docs-index-complete` 由 2 回到 0。全守卫绿：`docs:verify` 1048/1049/12497、`check:layout` docs-index-complete=0、`check-rules-registry`/`check-agent-docs`/`check-gov-rules` 全 PASS。⚠ 遗留：根目录存在 `_chk.txt`/`_h.txt`/`_hb.txt` 三个临时残留，违反 `[MGMT-STD-001]` CP-1（root-whitelist），非 B3 范围，待专项清理。 |
 | 1.2.0 | 2026-09-17 | **B1 执行完成**（§5 补完成记录）：`10_规范/` 三重索引收敛为一处（48 条情景速查 + 状态列），原 `[DESIGN-INDEX-001]` 按 HK-3 隔离；落地 5 组 scope 边界块（排版 / 文档族 / LAY 族 / 记忆族 / 前端）；**订正两处引用错误**——B7 的 ≤150 行真源从 `[MGMT-STD-007]` R7 改为 `[DESIGN-DOC-001]` §12，记忆族 7 篇由「拟合并为 2 篇」改为「按角色分层」（实测属同源异构）。**发现并修复系统性缺陷**：`docs:build`/`docs:verify` 均遍历 HK-3 隔离区，致隔离失效与误报 |
 | 1.1.0 | 2026-09-17 | 补 §1.6「硬约束：文档编号被代码当路径用」（实测 67 编号 / 116 文件 / 20 处目录常量），据此把 B4 拆为 B4a（只加隶属头，安全）+ B4b（路径常量收敛，代码重构），新增 DR7/DR8 两条红线与第 5 个执行器 ；五层骨架为手册层补「源码耦合 / 人读」两档 |

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-163] 图文混合输入识别增强方案.md -->
 <title>[DESIGN-ARCH-163] 图文混合输入识别增强方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -214,7 +215,7 @@
 <p>删除 <code>.khy/images/</code> 中对应文件后重试 → 降级 OCR 摘要 + 一行如实提示，不崩。</p>
 <ul><li><strong>A4（登记）</strong>：对 <code>.khyos/vision_capability.json</code> 中有 <code>verdict:vision-ok</code> 记录的 adapter，</li></ul>
 <p><code>adapterVisionCapability</code> 返回 true；无记录者维持保守 false。</p>
-<ul><li><strong>A5（回归）</strong>：<code>node scripts/ci/check-agent-rules.js --changed</code> 零 error；</li></ul>
+<ul><li><strong>A5（回归）</strong>：<code>node core/scripts/ci/check-agent-rules.js --changed</code> 零 error；</li></ul>
 <p>既有 <code>tests/</code> 图片相关套件全绿且新增用例断言输入图片数 &gt;0（防空转）。</p>
 <h2 id="8-非目标与不支持清单">8. 非目标与不支持清单<a class="anchor" href="#8-非目标与不支持清单" aria-label="锚点">#</a></h2>
 <ul><li><strong>不</strong>新建图像依赖（sharp/jimp 等）——预处理继续走平台外部工具，缺工具即 fail-soft。</li><li><strong>不</strong>新增顶层 CLI 命令/别名（<code>PROCESS-014</code> 棘轮）；一切入口挂既有 <code>image</code>/<code>paste</code>/TUI 附件。</li><li><strong>不</strong>做自训 OCR/超分模型；放大（waifu2x/Real-ESRGAN 类）超出本仓边界，指南该节按</li></ul>
@@ -225,7 +226,7 @@
 <p>回滚命令（规则 7 <code>rollback.txt</code> 兑现）：各开关显式置 <code>0</code>/<code>off</code> 即逐字节回到旧行为；<br>代码级回滚 <code>git revert &lt;本方案提交&gt;</code>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-162] Auto模式模型粒度健康路由方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-164] 用户需求理解管线-意图裁决澄清问询与需求固化方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-164] 用户需求理解管线——意图裁决、澄清问询与需求固化</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

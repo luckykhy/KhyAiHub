@@ -1,0 +1,20 @@
+  • electron-builder  version=26.15.3 os=10.0.26300
+  • loaded configuration  file=package.json ("build" field)
+  • author is missed in the package.json  appPackageFile=D:\Portable\1-code\Khyaihub\desktop\package.json
+  • detected workspace root for project using packageManager field  pm=pnpm config=pnpm@10.18.0 resolved=D:\Portable\1-code\Khyaihub projectDir=D:\Portable\1-code\Khyaihub\desktop
+  • executing @electron/rebuild  electronVersion=44.2.0 arch=x64 buildFromSource=false workspaceRoot=D:\Portable\1-code\Khyaihub projectDir=./ appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=44.2.0 appOutDir=dist\win-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=D:\Portable\1-code\Khyaihub\desktop\dist\win-unpacked
+  • searching for node modules  pm=pnpm searchDir=D:\Portable\1-code\Khyaihub\desktop
+  • no node modules found in collection, trying next search directory  searchDir=D:\Portable\1-code\Khyaihub\desktop attempt=0
+  • searching for node modules  pm=pnpm searchDir=D:\Portable\1-code\Khyaihub
+  • searching for node modules  pm=traversal searchDir=D:\Portable\1-code\Khyaihub\desktop
+  • using manual traversal of node_modules to build dependency tree
+  • missing optional dependencies  dependencies=["@lydell/node-pty-darwin-arm64@1.2.0-beta.15","@lydell/node-pty-darwin-x64@1.2.0-beta.15","@lydell/node-pty-linux-arm64@1.2.0-beta.15","@lydell/node-pty-linux-x64@1.2.0-beta.15","@lydell/node-pty-win32-arm64@1.2.0-beta.15"]
+  • updating asar integrity executable resource  executablePath=dist\win-unpacked\KhyOS Desktop.exe
+  • signing with signtool.exe  path=dist\win-unpacked\KhyOS Desktop.exe
+  • signing with signtool.exe  path=dist\win-unpacked\resources\app.asar.unpacked\node_modules\@lydell\node-pty-win32-x64\prebuilds\win32-x64\conpty\OpenConsole.exe
+EXIT=0 

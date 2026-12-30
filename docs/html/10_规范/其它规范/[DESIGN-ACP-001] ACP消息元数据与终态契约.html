@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ACP-001] ACP消息元数据与终态契约.md -->
 <title>[DESIGN-ACP-001] ACP 消息元数据与终态契约 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -46,11 +47,11 @@
 <h2 id="4-兼容策略">4. 兼容策略<a class="anchor" href="#4-兼容策略" aria-label="锚点">#</a></h2>
 <ul><li>并存期：发送方可带 <code>meta</code>（旧接收方忽略未知字段，<code>additionalProperties</code> 需对 <code>meta</code> 一个键放开）；接收方按 <code>version</code> 判别；</li><li><code>version</code> 缺省按 <code>1</code>；v2 接收方对 v1 消息<strong>降级</strong>处理（无 <code>callId</code> 时回退按 <code>tool</code> 名回配 + 日志一行告警），不得报错丢弃。</li></ul>
 <h2 id="5-落地排期-登记-不阻塞冻结">5. 落地排期（登记，不阻塞冻结）<a class="anchor" href="#5-落地排期-登记-不阻塞冻结" aria-label="锚点">#</a></h2>
-<ol><li>schema v2：<code>acp-message.schema.json</code> 按 §1/§2 改写（<code>$id</code> 加版本后缀），<code>validate-json-schemas.js</code> 同步；</li><li><code>acpTransport.js</code>：response 发送去 <code>method</code>、补 <code>meta</code> 透传、§3 四码接线；</li><li>测试：ACP transport 测试 + JSON schema 检查双守卫，同步 <code>scripts/tests/</code> 用例（070 §7 条款）。</li></ol>
+<ol><li>schema v2：<code>acp-message.schema.json</code> 按 §1/§2 改写（<code>$id</code> 加版本后缀），<code>validate-json-schemas.js</code> 同步；</li><li><code>acpTransport.js</code>：response 发送去 <code>method</code>、补 <code>meta</code> 透传、§3 四码接线；</li><li>测试：ACP transport 测试 + JSON schema 检查双守卫，同步 <code>core/scripts/tests/</code> 用例（070 §7 条款）。</li></ol>
 <p>落地后 070 §4 的 GOV-ACP 校验方式列改指本文 + 上述守卫，UC-004 关闭。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-A2A-002] A2A 标准协议适配规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-A2A-002] A2A 标准协议适配规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-AGENT-001] 子智能体交接契约.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-AGENT-001] 子智能体交接契约</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

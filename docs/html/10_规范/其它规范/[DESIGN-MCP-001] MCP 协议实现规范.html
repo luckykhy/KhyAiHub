@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-MCP-001] MCP 协议实现规范.md -->
 <title>[DESIGN-MCP-001] MCP 协议实现规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -102,7 +103,7 @@ mcpStdioServer.js   mcpHttpServer.js   传输层：薄 IO（读写 stdin/stdout/
 <hr>
 <h2 id="7-如何扩展-sop">7. 如何扩展（SOP）<a class="anchor" href="#7-如何扩展-sop" aria-label="锚点">#</a></h2>
 <h3 id="7-1-要支持一个新协议修订">7.1 要支持一个新协议修订<a class="anchor" href="#7-1-要支持一个新协议修订" aria-label="锚点">#</a></h3>
-<ol><li>在 <code>PROTOCOL_CONFORMANCE</code> 中为该修订补<strong>全部</strong>必需特性行，<code>required: true</code>。</li><li>实现它们，逐条把 <code>implemented</code> 改成 <code>true</code>，并在 <code>evidence</code> 里写清代码落点。</li><li>把该修订加入 <code>SUPPORTED_PROTOCOL_VERSIONS</code>。</li><li>在 <code>scripts/ci/check-protocol-conformance.js</code> 的 <code>mcpProbes()</code> 里为<strong>每个</strong></li></ol>
+<ol><li>在 <code>PROTOCOL_CONFORMANCE</code> 中为该修订补<strong>全部</strong>必需特性行，<code>required: true</code>。</li><li>实现它们，逐条把 <code>implemented</code> 改成 <code>true</code>，并在 <code>evidence</code> 里写清代码落点。</li><li>把该修订加入 <code>SUPPORTED_PROTOCOL_VERSIONS</code>。</li><li>在 <code>core/scripts/ci/check-protocol-conformance.js</code> 的 <code>mcpProbes()</code> 里为<strong>每个</strong></li></ol>
 <p><code>implemented: true</code> 的特性补一条探针（<code>behavior</code> 优先，其次 <code>source</code> / <code>file</code>）。</p>
 <ol><li>跑 <code>npm run check:protocol-conformance</code>，必须全绿。</li></ol>
 <p><strong>没有探针的 <code>implemented: true</code> 会被守卫判为红灯</strong> —— 这是刻意的：不可验证的声明<br>等于空声明。</p>
@@ -112,7 +113,7 @@ mcpStdioServer.js   mcpHttpServer.js   传输层：薄 IO（读写 stdin/stdout/
 <hr>
 <h2 id="8-验证">8. 验证<a class="anchor" href="#8-验证" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">npm run check:protocol-conformance          <span class="hljs-comment"># MCP + A2A 全量</span>
-node scripts/ci/check-protocol-conformance.js --mcp --json
+node core/scripts/ci/check-protocol-conformance.js --mcp --json
 npm run check:leaf-contract -- services/backend/src/services/domain/messaging/mcp/mcpServerProtocol.js</code></pre>
 <p>端到端互操作验证（需真实起 server，不在 CI 内）：</p>
 <pre><code class="language-bash">npx @modelcontextprotocol/inspector node services/backend/src/services/domain/messaging/mcp/mcpStdioServer.js</code></pre>
@@ -124,7 +125,7 @@ npm run check:leaf-contract -- services/backend/src/services/domain/messaging/mc
 <table><thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>1.0.0</td><td>2026-09-15</td><td>首版：分层契约、修订声明恒等式、一致性矩阵与守卫、传输/工具/信封要求、扩展 SOP</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-LOG-002] 手机端日志规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-LOG-002] 手机端日志规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-MIG-001] 数据迁移规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-MIG-001] 数据迁移规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

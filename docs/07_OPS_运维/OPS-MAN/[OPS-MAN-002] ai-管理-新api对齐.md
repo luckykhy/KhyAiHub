@@ -175,7 +175,7 @@
 ```bash
 node --check services/ai-backend/src/routes/aiGatewayAdmin.js
 npm --prefix apps/ai-frontend run build
-node scripts/check-agent-rules.js services/ai-backend/src/routes/aiGatewayAdmin.js apps/ai-frontend/src/views/AIGateway.vue apps/ai-frontend/src/views/AIChat.vue apps/ai-frontend/src/views/AIMonitor.vue apps/ai-frontend/src/styles/newapi-theme.css
+node core/scripts/check-agent-rules.js services/ai-backend/src/routes/aiGatewayAdmin.js apps/ai-frontend/src/views/AIGateway.vue apps/ai-frontend/src/views/AIChat.vue apps/ai-frontend/src/views/AIMonitor.vue apps/ai-frontend/src/styles/newapi-theme.css
 ```
 
 结果：

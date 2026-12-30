@@ -8,6 +8,14 @@
 
 在 Linux 服务器上部署 KHY-OS 全栈服务的生产环境部署指南。
 
+### 你解决的是什么业务问题
+
+把 Khy-OS 从「本机个人工具」变成「团队可访问的服务」：让办公室里其他人通过浏览器或手机访问你的 AI 网关，用量统一记账、密钥统一管理，而不是每人各自买订阅、各装各的客户端。
+
+### 部署成什么形态
+
+一台服务器上跑三件套：**nginx**（对外入口，HTTPS + 域名）→ **backend**（产品本体：HTTP API + WebSocket + 内置前端托管）→ **ai-backend**（AI 管理面板与网关 API）。你只需要维护一个域名和一条 DNS 记录。
+
 适用环境：Ubuntu 20.04+ / Debian 12+ / CentOS 8+，域名 `ai.khyquant.top`。
 
 ---
@@ -87,9 +95,14 @@
 ### 软件要求
 
 - **操作系统**：Ubuntu 20.04+、Debian 11+、CentOS 8+，或任意基于 systemd 的 Linux
-- **Node.js**：>= 18.x
-- **Python**：>= 3.10（用于 pip 安装）
+- **Node.js**：>= 20.18.1（`core/runtime/node/backend/package.json` 的 engines 约束；缺失时启动器自动下载便携版 Node 22.12.0）
+- **Python**：>= 3.8（`pyproject.toml` 的 `requires-python`，pip 安装门槛）
 - **pip**：>= 21.0
+
+> **Docker Compose 部署**（`docker-compose.yml`）的镜像基于 `python:3.12-slim` + Node.js 22，
+> 构建时须传 `--build-arg KHY_OS_VERSION=<版本>`（不传则构建失败）。端口对照：
+> backend 容器内 3000（宿主默认 13000）/ ai-backend 9090（宿主 19090）/ web 80（宿主 8080）。
+> 生产部署务必覆盖 `JWT_SECRET`。
 
 ### DNS 配置
 

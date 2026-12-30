@@ -71,7 +71,7 @@
 
 已登记的 PRV 实体（列举供比对，不是白名单）：
 
-- `services/backend/vendor/shared/` —— 构建期镜像，仅经 npm `file:` 解析；开发期由 `scripts/install/link-shared-dev.js` 软链到工作区真源，`prepack.js` 打包时替换为真实副本。
+- `services/backend/vendor/shared/` —— 构建期镜像，仅经 npm `file:` 解析；开发期由 `core/scripts/install/link-shared-dev.js` 软链到工作区真源，`prepack.js` 打包时替换为真实副本。
 - `services/backend/src/services/_llmDecomposer.js` —— 807 个条目里唯一的下划线私有文件。
 - `platform/khy_platform/_bootstrap.py`、`_ui.py`、`_resources/` —— Python 包内私有。
 - `kernel/moonbit/_build/` —— 工具生成输出，非源码。
@@ -106,21 +106,21 @@
 
 | 类别 | 判据 | 落点 |
 |---|---|---|
-| **交付物**：报告、能力矩阵（`*.xlsx`）、方案（`*.docx`）、启动脚本 | 有人会**打开它**读内容 | `docs/NN_中文/` 编号目录（登记双索引）；软著/存证材料 → `works/record/evidence/` |
-| **过程态工具**：探针、扫描脚本、诊断脚本、未接线原型 | 有人会**跑它**复现结论 | `works/data/khy/T4-transient/tmp/<task>/`；长期检查器入 `scripts/ci/` 并接线 `check:wiring` |
+| **交付物**：报告、能力矩阵（`*.xlsx`）、方案（`*.docx`）、启动脚本 | 有人会**打开它**读内容 | `docs/NN_中文/` 编号目录（登记双索引）；软著/存证材料 → `core/works/record/evidence/` |
+| **过程态工具**：探针、扫描脚本、诊断脚本、未接线原型 | 有人会**跑它**复现结论 | `works/data/khy/T4-transient/tmp/<task>/`；长期检查器入 `core/scripts/ci/` 并接线 `check:wiring` |
 
 > **落点订正（2026-11-18）**：上表原写 `_产物/` 与 `.khyos/`。`_产物/` 已于 2026-09-27 溶解；
 > 根级 `.khyos/` 是 `CLAUDE.md` §B8 的影子数据家（`root-shadow-dir` 判 error），不得作为落点。
-> 四桶口径与工具家点目录规则见 `[DESIGN-LAY-011]` §二 / 附录二；本节其余判据（草稿不得进 `docs/` 正文、未接线原型不进 `scripts/ci/`）不变。
+> 四桶口径与工具家点目录规则见 `[DESIGN-LAY-011]` §二 / 附录二；本节其余判据（草稿不得进 `docs/` 正文、未接线原型不进 `core/scripts/ci/`）不变。
 
 本表只管**可执行的过程态工具**；纯文本草稿（`_probe*.txt` 等）的裁定见上表，不变。
 
 两个桶**都不入仓** ⇒ 文档里引用它们时**必须写明复现命令**，否则新克隆的检出里没有该文件，
 会被读成「漏提交」。
 
-> ⚠ **未接线的原型绝不能放 `scripts/ci/`**：`check-wiring.js` 对「零接线检查器」判 **error**，
-> 放进去当场把仓库变红。原型阶段落 `works/data/khy/T4-transient/tmp/`（原 `.khyos/diag/` 已废止）；接线时判定逻辑入 `scripts/lib/<x>Guard.js`
-> （纯叶子：零 IO、确定性、绝不抛、可单测），走盘 / 打印入 `scripts/ci/`，并在 `package.json` 加别名。
+> ⚠ **未接线的原型绝不能放 `core/scripts/ci/`**：`check-wiring.js` 对「零接线检查器」判 **error**，
+> 放进去当场把仓库变红。原型阶段落 `works/data/khy/T4-transient/tmp/`（原 `.khyos/diag/` 已废止）；接线时判定逻辑入 `core/scripts/lib/<x>Guard.js`
+> （纯叶子：零 IO、确定性、绝不抛、可单测），走盘 / 打印入 `core/scripts/ci/`，并在 `package.json` 加别名。
 
 ---
 
@@ -138,7 +138,7 @@
 | L4 | `software/khyquant` | Python + Vue | `snake_case`（Py） | `snake_case`（Py） |
 | L5 | `extensions/<分类>/<id>` | 混合 | `kebab-case` 分类 + id | 随包语言 |
 | L6 | `tools/` | 混合 | `kebab-case` | 随包语言 |
-| 横切 | `scripts/`、`packaging/` | JS | `kebab-case` | `kebab-case` |
+| 横切 | `core/scripts/`、`packaging/` | JS | `kebab-case` | `kebab-case` |
 
 两条补充口径：
 
@@ -164,9 +164,9 @@
 | `.mbt` | MoonBit | L0、L1 插件 SDK | 生态桥接 |
 | `.md` + `.html` | 文档 + 孪生 | `docs/`、各层 README | 孪生必成对，见 LAY-5 |
 | `.json` | 配置 / 契约 | 全部层 | 放被其约束的目录内 |
-| `.bat` / `.sh` / `.ps1` | 启动与运维脚本 | 根（PATH 入口）、`scripts/`、L5 | 三档放置见下 |
+| `.bat` / `.sh` / `.ps1` | 启动与运维脚本 | 根（PATH 入口）、`core/scripts/`、L5 | 三档放置见下 |
 
-启动器三档放置：① 需进系统 `PATH` 的 CLI 入口留仓库根（`khy.bat`、`khy.sh`）；② 便携/安装型脚本入 `extensions/scripts/<id>/`；③ 工程任务脚本入 `scripts/`，共享逻辑写 `scripts/lib/`，脚本主体保持薄壳。同一脚本的 `.bat` 与 `.sh` 应成对同目录，便于跨平台切换。
+启动器三档放置：① 需进系统 `PATH` 的 CLI 入口留仓库根（`khy.bat`、`khy.sh`）；② 便携/安装型脚本入 `extensions/core/scripts/<id>/`；③ 工程任务脚本入 `core/scripts/`，共享逻辑写 `core/scripts/lib/`，脚本主体保持薄壳。同一脚本的 `.bat` 与 `.sh` 应成对同目录，便于跨平台切换。
 
 产物与源码分界：`build/`、`dist/`、`dist-electron/`、`*.egg-info/` 属构建工具生成目录，由守卫的封闭集合排除，必须保持被忽略状态。层内的运行期输出（如 `apps/*/out/`、`dist-ts/`）不得与源码同级存放。
 
@@ -190,7 +190,7 @@ khy-os/
 │   ├── packages/shared/             # PUB   @khy/shared 1.6.5（跨层唯一入口）
 │   ├── packages/ui-shared/          # PUB   @khy/ui-shared 0.1.0（前端共用）
 │   ├── packages/moonbit-plugin-sdk/ # INT   MoonBit 插件 SDK
-│   └── delivery/                    # INT   交付编排（adapters、orchestrator、tasks）
+│   └── core/delivery/                    # INT   交付编排（adapters、orchestrator、tasks）
 ├── services/                        # L2 · INT  Node 运行时，全部业务逻辑
 │   ├── backend/                     #      khy-os-backend（CJS，807 个 services 条目）
 │   │   ├── src/cli/                 # INT   命令层：router、aliases、handlers、tui、repl
@@ -216,11 +216,11 @@ khy-os/
 │       └── frontend/                # INT   Vue 交易 UI
 ├── extensions/                      # L5 · INT  内置拓展（契约见 ARCH-069）
 │   ├── tools/                       #      khy-markdown、khy-notebook、khy-dsh-compat
-│   ├── scripts/                     #      便携/安装/诊断类可执行拓展（6 个）
+│   ├── core/scripts/                     #      便携/安装/诊断类可执行拓展（6 个）
 │   └── bridges/                     #      外部 IDE 桥接（khy-trae-bridge）
 ├── tools/                           # L6 · INT  独立开发者工具（叶子，仅被 scripts 触达）
 │   └── deepseek-eyes/               #      独立 Python 工具包
-├── scripts/                         # 横切 · INT 工程任务脚本
+├── core/scripts/                         # 横切 · INT 工程任务脚本
 │   ├── ci/                          #      64 个 check-*.js 守卫（含 layout / gov-rules）
 │   ├── lib/                         # INT   脚本共享逻辑，主体保持薄壳
 │   ├── tests/                       # PRV   与 lib/ 一一对应的守卫用例
@@ -256,7 +256,7 @@ khy-os/
 | 在 L2 新建 `api-service.js` | 违反层语言轴（LAY-7） | 改 `apiService.js` |
 | 在 `docs/07_OPS_运维/` 放 `_probe1.txt` 草稿 | `_` 被误用为草稿标记 | 草稿移 `_产物/`，正式文档走 docs 轴 |
 | 新增 `.md` 后直接提交 | 缺 `.html` 孪生，LAY-5 红灯 | 先跑 `npm run docs:build` 再提交 |
-| 在 `services/backend/src/` 放 `deploy.py` | Python 越层进 L2 | 移 `scripts/` 或 `platform/` |
+| 在 `services/backend/src/` 放 `deploy.py` | Python 越层进 L2 | 移 `core/scripts/` 或 `platform/` |
 | 在 `docs/` 顶层新建 `_新目录/` | `_` 表「跨阶段」的含义已废止；且与 PRV/草稿的 `_` 撞车 | 改用 `NN_中文/`，编号接 `10`–`19` 段续编（ARCH-068 §3.1） |
 | 给 `docs/` 新增一个 `10_`–`19_` 之外的编号段（如 `20_`） | 段位意义是硬约定：`≤09` 阶段、`≥10` 跨阶段 | 复用 `10`–`19` 续编；确需扩段须先改 ARCH-068 §3.1 与守卫 |
 
@@ -285,16 +285,16 @@ ARCH-068 第 1.2 节将 `_source/` 登记为横切层，守卫 `CROSSCUTTING` �
 
 | **红线** | **覆盖者** | **级别** |
 |---|---|---|
-| LAY-1 | `scripts/ci/check-repo-layout.js` → `layer-registry` | error |
+| LAY-1 | `core/scripts/ci/check-repo-layout.js` → `layer-registry` | error |
 | LAY-2 | 同上 → `cross-layer-require`、`unresolved-require` | warning + 基线 |
 | LAY-3 | 无守卫 → 人工评审（对照第 2.3 节 PUB 清单） | 人工 |
-| LAY-4 | `scripts/ci/check-build-artifacts.js` | error |
-| LAY-5 | `scripts/docs/verify_docs_site.js` | 硬门非零退出 |
+| LAY-4 | `core/scripts/ci/check-build-artifacts.js` | error |
+| LAY-5 | `core/scripts/docs/verify_docs_site.js` | 硬门非零退出 |
 | LAY-6 | `check-repo-layout.js` → `root-whitelist`、`root-junk` | error |
 | LAY-7 | 无守卫 → 人工评审（对照第 4 节映射表） | 人工 |
 | LAY-8 | 无守卫 → 人工评审（对照第 3 节裁定） | 人工 |
 
-运行方式：`npm run check:layout`（含 LAY-1/2/6）、`npm run docs:verify`（含 LAY-5）、`npm run check:structure`（全链）。基线文件 `scripts/ci/repo-layout-baseline.json` 当前各 warning 计数为 0，本文不得使其升高。
+运行方式：`npm run check:layout`（含 LAY-1/2/6）、`npm run docs:verify`（含 LAY-5）、`npm run check:structure`（全链）。基线文件 `core/scripts/ci/repo-layout-baseline.json` 当前各 warning 计数为 0，本文不得使其升高。
 
 ---
 

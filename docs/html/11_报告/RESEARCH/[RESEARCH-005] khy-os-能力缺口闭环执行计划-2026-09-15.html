@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RESEARCH-005] khy-os-能力缺口闭环执行计划-2026-09-15.md -->
 <title>khy-os 能力缺口闭环执行计划（2026-09-15） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -42,7 +43,7 @@
 <h3 id="1-3-依赖关系">1.3 依赖关系<a class="anchor" href="#1-3-依赖关系" aria-label="锚点">#</a></h3>
 <ul><li>入：既有 <code>a2a/index.js</code>（客户端）、<code>routes/wellKnown.js</code>（Agent Card 发现）、<code>taskStateSpec</code>（<code>toA2aState</code> / <code>canTransition</code>）。</li><li>出：<code>server.js</code> 在 <code>/v1</code> 挂载 <code>routes/a2a</code>；与 <code>wellKnown</code> 并列，无冲突。</li><li><strong>显式未做（诚实留白）</strong>：<code>executor</code> 当前为 <code>defaultExecutor</code>（如实回声 message，不做假 LLM）。将 14 个 builtin agent 运行时接入 <code>serverMethods</code> 的 <code>executor</code> 是一独立大任务，<strong>超出 S3 范围</strong>，作为后续项单列（见 §5.2）。</li></ul>
 <h3 id="1-4-落地文件">1.4 落地文件<a class="anchor" href="#1-4-落地文件" aria-label="锚点">#</a></h3>
-<ul><li><code>services/backend/src/services/a2a/taskStore.js</code>（新）</li><li><code>services/backend/src/services/a2a/serverMethods.js</code>（新）</li><li><code>services/backend/src/routes/a2a.js</code>（新）</li><li><code>services/backend/server.js</code>（改：新增 <code>app.use('/v1', require('./src/routes/a2a'))</code>）</li><li><code>scripts/ci/check-protocol-conformance.js</code>（改：3 个 S3 探针）</li><li><code>scripts/ci/test-a2a-mcp-server-smoke.js</code>（新）</li></ul>
+<ul><li><code>services/backend/src/services/a2a/taskStore.js</code>（新）</li><li><code>services/backend/src/services/a2a/serverMethods.js</code>（新）</li><li><code>services/backend/src/routes/a2a.js</code>（新）</li><li><code>services/backend/server.js</code>（改：新增 <code>app.use('/v1', require('./src/routes/a2a'))</code>）</li><li><code>core/scripts/ci/check-protocol-conformance.js</code>（改：3 个 S3 探针）</li><li><code>core/scripts/ci/test-a2a-mcp-server-smoke.js</code>（新）</li></ul>
 <hr>
 <h2 id="2-s4-mcp-升级至-2025-03-26">2. S4 — MCP 升级至 2025-03-26<a class="anchor" href="#2-s4-mcp-升级至-2025-03-26" aria-label="锚点">#</a></h2>
 <h3 id="2-1-范围-已交付">2.1 范围（已交付）<a class="anchor" href="#2-1-范围-已交付" aria-label="锚点">#</a></h3>
@@ -53,10 +54,10 @@
 <h3 id="2-3-依赖关系">2.3 依赖关系<a class="anchor" href="#2-3-依赖关系" aria-label="锚点">#</a></h3>
 <ul><li>入：<code>mcpServerProtocol.js</code> 的修订/特性声明机制（含 <code>isRevisionFullyImplemented</code>）。</li><li>出：<code>mcpHttpServer.js</code> 的 Streamable HTTP 传输；<code>conformance-runner.mjs</code> 后续以 <code>--spec-version 2025-03-26</code> 对接官方套件（见 §4）。</li><li>关键约束：合规门是<strong>行为/源码/文件</strong>三重探针，单纯翻 flag 不补探针会立刻变红——本次两处均先写纯函数与探针再翻 flag。</li></ul>
 <h3 id="2-4-落地文件">2.4 落地文件<a class="anchor" href="#2-4-落地文件" aria-label="锚点">#</a></h3>
-<ul><li><code>services/backend/src/services/domain/messaging/mcp/mcpServerProtocol.js</code>（改：版本声明 + 两个纯函数 + 两个 required 标志）</li><li><code>services/backend/src/services/domain/messaging/mcp/mcpHttpServer.js</code>（改：SSE 流 + <code>Last-Event-ID</code> 重放）</li><li><code>scripts/ci/check-protocol-conformance.js</code>（改：S4 两个探针）</li><li><code>scripts/ci/test-a2a-mcp-server-smoke.js</code>（新：S4 纯函数单测）</li></ul>
+<ul><li><code>services/backend/src/services/domain/messaging/mcp/mcpServerProtocol.js</code>（改：版本声明 + 两个纯函数 + 两个 required 标志）</li><li><code>services/backend/src/services/domain/messaging/mcp/mcpHttpServer.js</code>（改：SSE 流 + <code>Last-Event-ID</code> 重放）</li><li><code>core/scripts/ci/check-protocol-conformance.js</code>（改：S4 两个探针）</li><li><code>core/scripts/ci/test-a2a-mcp-server-smoke.js</code>（新：S4 纯函数单测）</li></ul>
 <hr>
 <h2 id="3-债务台账清偿排期">3. 债务台账清偿排期<a class="anchor" href="#3-债务台账清偿排期" aria-label="锚点">#</a></h2>
-<p>台账真源：<code>scripts/ci/debt-ledger.json</code>；守卫：<code>scripts/ci/check-debt-ledger.js</code>（<code>npm run check:debt-ledger</code>）。<br>当前 <strong>9 条 open / 3 条 closed</strong>，<code>plan</code> 字段已标注阶段标签（阶段A–D）。棘轮铁律：<strong>target 必须严格小于 measured</strong>，逾期必须 <code>slipped</code> 留痕（禁止静默滑动）。</p>
+<p>台账真源：<code>core/scripts/ci/debt-ledger.json</code>；守卫：<code>core/scripts/ci/check-debt-ledger.js</code>（<code>npm run check:debt-ledger</code>）。<br>当前 <strong>9 条 open / 3 条 closed</strong>，<code>plan</code> 字段已标注阶段标签（阶段A–D）。棘轮铁律：<strong>target 必须严格小于 measured</strong>，逾期必须 <code>slipped</code> 留痕（禁止静默滑动）。</p>
 <h3 id="3-1-分阶段排期">3.1 分阶段排期<a class="anchor" href="#3-1-分阶段排期" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>阶段</th><th>截止</th><th>条目</th><th>风险</th><th>清偿策略要点</th></tr></thead><tbody><tr><td><strong>A</strong></td><td>2026-09-30（~2 周）</td><td><code>layout.unresolved-require</code>(P1,21)、<code>layout.extension-id-hardcode</code>(P2,1)、<code>standards.namingViolations</code>(P3,4)</td><td>P1 优先</td><td>G2→G1→G3→G4→G5 分组修路径；1 处 id 改用 manifest 定位；4 处改 PascalCase/非 class</td></tr><tr><td><strong>B</strong></td><td>2026-10-31</td><td><code>layout.cross-layer-require</code>(P2,37)、<code>layout.dangling-task</code>(P2,88)</td><td>P2</td><td>workspace 包名引用按 ai-backend→khyquant→其余；三分脚本做模糊匹配/删引用/人工裁决</td></tr><tr><td><strong>C</strong></td><td>2026-11-30</td><td><code>standards.nestingDepth</code>(P2,8703)</td><td>P2</td><td><strong>先修计量</strong>（真实块嵌套，4 空格缩进误报）→ 重测 → 重设 target（当前 <code>targetPending</code>）</td></tr><tr><td><strong>D</strong></td><td>2026-12-31</td><td><code>standards.functionLines</code>(2144→1600)、<code>standards.fileLines</code>(352→300)、<code>standards.consoleLog</code>(4584→3000)</td><td>P2</td><td>基线先改实测值（收紧 5.6× 而非放宽）；存量冻结 + 增量零容忍（照搬 pr-gate 新增文件零容忍模式）</td></tr></tbody></table>
 <h3 id="3-2-逐条范围-交付-依赖">3.2 逐条范围 / 交付 / 依赖<a class="anchor" href="#3-2-逐条范围-交付-依赖" aria-label="锚点">#</a></h3>
@@ -66,7 +67,7 @@
 <h2 id="4-官方套件在-release-流水线中的接入">4. 官方套件在 release 流水线中的接入<a class="anchor" href="#4-官方套件在-release-流水线中的接入" aria-label="锚点">#</a></h2>
 <h3 id="4-1-现状盘点-重要-避免重复造轮子">4.1 现状盘点（重要：避免重复造轮子）<a class="anchor" href="#4-1-现状盘点-重要-避免重复造轮子" aria-label="锚点">#</a></h3>
 <p>经核，编排器与 npm 脚本<strong>早已就位</strong>（工作树内，待提交），本次<strong>只需补 workflow 文件</strong>：</p>
-<ul><li><code>scripts/ci/conformance-runner.mjs</code>：官方套件编排器。仅在校验「套件确实已安装」后执行，绝不自动 npx/uv 下载；缺失降级 <code>SKIPPED</code>（本地不阻塞）；<code>--required</code> 时缺失即门禁失败；产出 <code>.khy/conformance-report.json</code>。</li><li><code>package.json</code> 根脚本：<code>conform:mcp</code> / <code>conform:a2a</code> / <code>conform:all</code> 均已指向该 runner。</li><li>本次<strong>新增</strong> <code>.github/workflows/conformance.yml</code>（见下）。</li></ul>
+<ul><li><code>core/scripts/ci/conformance-runner.mjs</code>：官方套件编排器。仅在校验「套件确实已安装」后执行，绝不自动 npx/uv 下载；缺失降级 <code>SKIPPED</code>（本地不阻塞）；<code>--required</code> 时缺失即门禁失败；产出 <code>.khy/conformance-report.json</code>。</li><li><code>package.json</code> 根脚本：<code>conform:mcp</code> / <code>conform:a2a</code> / <code>conform:all</code> 均已指向该 runner。</li><li>本次<strong>新增</strong> <code>.github/workflows/conformance.yml</code>（见下）。</li></ul>
 <h3 id="4-2-范围">4.2 范围<a class="anchor" href="#4-2-范围" aria-label="锚点">#</a></h3>
 <p>在 <strong>release 发布 / 打 <code>v*</code> tag / 手动 dispatch</strong> 时：</p>
 <ol><li><strong>实际安装</strong>官方套件——MCP 侧 <code>pnpm add -w --save-false @modelcontextprotocol/conformance</code>；A2A 侧克隆 <code>a2a-tck</code> 并 <code>uv sync</code>（建 <code>.venv</code>）。<code>--save-false</code> 不污染 <code>package.json</code>，开发机因此仍可被 SKIPPED 保护。</li><li>启动后端（后台，轮询 <code>/health</code> 就绪）。</li><li><strong>接入 <code>--required</code></strong>：以 <code>conform:all -- --required</code> 执行，缺失/失败即门禁红。</li><li>上传 <code>.khy/conformance-report.json</code> + <code>results/**</code> + <code>.ci/a2a-tck/reports/**</code> 为产物，无论成败均留证。</li></ol>
@@ -80,7 +81,7 @@
 <hr>
 <h2 id="5-风险与未闭环项">5. 风险与未闭环项<a class="anchor" href="#5-风险与未闭环项" aria-label="锚点">#</a></h2>
 <h3 id="5-1-check-protocol-naming-当前-2-处错误-预先存在-非本次引入">5.1 <code>check-protocol-naming</code> 当前 2 处错误（预先存在，非本次引入）<a class="anchor" href="#5-1-check-protocol-naming-当前-2-处错误-预先存在-非本次引入" aria-label="锚点">#</a></h3>
-<p><code>R1-forbidden-method</code> 命中 <code>a2a.discovery.register</code>，出现在 <code>docs/10_规范/registry/RULES-REGISTRY.json:1686</code> 与 <code>scripts/ruleguard/register-external-rules.js:53</code>——均为文档/登记引用，非代码实现，且<strong>非 S3/S4 改动引入</strong>。建议另立清理项：或在 registry 中改用真实方法集 <code>acpTransport.ACP_METHODS</code> 的命名，或登记豁免。本计划四项缺口不依赖其修复。</p>
+<p><code>R1-forbidden-method</code> 命中 <code>a2a.discovery.register</code>，出现在 <code>docs/10_规范/registry/RULES-REGISTRY.json:1686</code> 与 <code>core/scripts/ruleguard/register-external-rules.js:53</code>——均为文档/登记引用，非代码实现，且<strong>非 S3/S4 改动引入</strong>。建议另立清理项：或在 registry 中改用真实方法集 <code>acpTransport.ACP_METHODS</code> 的命名，或登记豁免。本计划四项缺口不依赖其修复。</p>
 <h3 id="5-2-s3-executor-接入-后续独立项-超出本次范围">5.2 S3 executor 接入（后续独立项，超出本次范围）<a class="anchor" href="#5-2-s3-executor-接入-后续独立项-超出本次范围" aria-label="锚点">#</a></h3>
 <p><code>serverMethods</code> 的 <code>executor</code> 现为 <code>defaultExecutor</code>（如实回声）。将 14 个 builtin agent 运行时接入，使 <code>message/send</code> 真正派发到 agent，是独立大任务：需定义 agent 入参/产物映射、鉴权透传、超时与失败语义。建议单列里程碑，不阻塞 S3 验收（S3 验收标准是「标准 REST 绑定 + 状态机正确」，已达）。</p>
 <h3 id="5-3-后端-ci-启动前置-release-流水线依赖">5.3 后端 CI 启动前置（release 流水线依赖）<a class="anchor" href="#5-3-后端-ci-启动前置-release-流水线依赖" aria-label="锚点">#</a></h3>
@@ -92,7 +93,7 @@
 <ul><li>[x] <strong>S3</strong> A2A 服务端任务面：store/methods/routes + 3 探针 + 冒烟 ✓</li><li>[x] <strong>S4</strong> MCP 2025-03-26：版本声明 + SSE + 断线续传 + 2 探针 ✓</li><li>[x] <strong>债务台账排期</strong>：9 条 open 标注阶段 A–D，guard 0 error ✓</li><li>[x] <strong>官方套件 workflow</strong>：<code>.github/workflows/conformance.yml</code> 创建（安装 + <code>--required</code> + 产物上传）✓</li><li>[ ] 提交上述工作树改动（含 <code>conformance.yml</code> 与 <code>conformance-runner.mjs</code>/<code>conform:*</code>）</li><li>[ ] §5.1 naming 2 错误清理（独立项）</li><li>[ ] §5.2 S3 executor 接入（独立里程碑）</li><li>[ ] §5.3 CI 后端启动前置确认</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-004] khy-os-协议与工程规范分步改进计划-2026-09-15.html"><div class="dir">← 上一篇</div><div class="ttl">khy-os 协议与工程规范分步改进计划</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-006] khy-os-规则合规检查报告-2026-09-15.html"><div class="dir">下一篇 →</div><div class="ttl">khy-os 规则合规检查报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

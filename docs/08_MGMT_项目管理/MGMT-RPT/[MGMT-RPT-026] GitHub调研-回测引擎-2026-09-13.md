@@ -143,7 +143,7 @@ khy-os 回测引擎板块现状：
 
 - `require('./software/khyquant/services/backtestEngine.js')` + `require('./routes/backtest.js')`：✓ 加载成功
 - `node --test software/khyquant/tests/backtestEngine.test.js`：✓ 5/5 通过
-- `node scripts/ci/check-agent-rules.js backtestEngine.js routes/backtest.js backtestEngine.test.js`：✓ 3 文件零违规
+- `node core/scripts/ci/check-agent-rules.js backtestEngine.js routes/backtest.js backtestEngine.test.js`：✓ 3 文件零违规
 
 ### 未实现项（标「待人工决策」，P1/P2）
 

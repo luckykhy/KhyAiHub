@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-115] 纯文本模型图片 OCR 兜底方向自动校正.md -->
 <title>[OPS-MAN-115] 纯文本模型图片 OCR 兜底 —— 方向自动校正（第一条纠正型轴） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -59,7 +60,7 @@
 <p>≥20 分且绝对 ≥60 才接受——专门挡住「高置信乱码」把好图旋歪。</p>
 <ul><li><strong>门关即回退</strong>：<code>KHY_OCR_AUTO_ORIENT=off</code> → 单趟 OCR 原始结果，逐字节还原，<code>orientationCorrected=0</code>。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶：<code>node --test runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js</code>（13/13）。</li><li>接线（断桥闭合）：<code>imageOcrOrientationWiring.test.js</code>（3/3，自带录制 adapter + DI）。</li><li><strong>真实图片核验（<code>/goal</code> 要求）</strong>：<code>ocrOrientationRecovery.test.js</code>（3/3，0 skip），</li></ul>
+<ul><li>纯叶：<code>node --test core/runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js</code>（13/13）。</li><li>接线（断桥闭合）：<code>imageOcrOrientationWiring.test.js</code>（3/3，自带录制 adapter + DI）。</li><li><strong>真实图片核验（<code>/goal</code> 要求）</strong>：<code>ocrOrientationRecovery.test.js</code>（3/3，0 skip），</li></ul>
 <p>用 PIL 渲染 &quot;INVOICE ACME 2026&quot; / &quot;TOTAL USD 1234&quot; 再旋转，在<strong>无多模态模型</strong>的纯 OCR 路径上：</p>
 <ul><li>门关 + 旋转图：原方向读出乱码（不含 <code>/INVOICE/</code>），<code>orientationCorrected===0</code>；此乱码</li></ul>
 <p>conf ≈ 62（<code>needsAiFallback===false</code>）——正是逃过置信度轴、只有纠正型轴能读对的那一类。</p>
@@ -70,7 +71,7 @@
 <p>兜底诚实性的下一层不止「披露问题」，还能「纠正问题」——这是第一条真正<strong>恢复正确文本</strong>的轴。<br>转向图产出的「高置信度乱码」（conf 51–62）<strong>部分逃过</strong>了低置信度旗标（&lt;60），所以单靠置信度轴<br>不够；必须用暴力择优（OSD 在稀疏文本上不可靠）把图转正，并用「best ≥ base+20 且 ≥60」的<br>接受门槛挡住误纠正。判据 = 上游能算出更优方向（旋正后 conf 远高于原方向）却从不尝试、把乱码<br>当权威注入。纠正只在<strong>确有更优方向且提升够大</strong>时发生，绝不把好图旋歪。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-114] 还原字段归属探针（label preservation）.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-114] 还原字段归属探针（label preservation）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-116] 纯文本模型图片 OCR 兜底低分辨率自动放大.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-116] 纯文本模型图片 OCR 兜底 —— 低分辨率自动放大（第二条纠正型轴）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -1,7 +1,7 @@
 # [OPS-MAN-110] 还原解密套件可执行性对账
 
-> 本文件由 `scripts/restore-check-crypto.js --gen-doc` 确定性生成，请勿手改；
-> 判定逻辑改在 `scripts/lib/cryptoSuiteCompat.js`，再重新生成。
+> 本文件由 `core/scripts/restore-check-crypto.js --gen-doc` 确定性生成，请勿手改；
+> 判定逻辑改在 `core/scripts/lib/cryptoSuiteCompat.js`，再重新生成。
 
 ## 这一层闭合什么：crypto.kdf 是死字段，且失败信息会骗人
 
@@ -37,11 +37,11 @@
 顺序恰是还原流水线：信封(105) → **解密套件(本层 110)** → 真解密 → 内层归档(108) → 解包 → 完整性(095)。
 
 ```bash
-node scripts/restore-check-format.js  ./Khy-OS --json   # ① 信封格式：本机看得懂吗？（105）
-node scripts/restore-check-crypto.js  ./Khy-OS --json   # ② 解密套件：本机解得了吗？（本层 110）
-node scripts/restore-check-archive.js ./Khy-OS --json   # ③ 内层归档：本机解包器解得开吗？（108）
+node core/scripts/restore-check-format.js  ./Khy-OS --json   # ① 信封格式：本机看得懂吗？（105）
+node core/scripts/restore-check-crypto.js  ./Khy-OS --json   # ② 解密套件：本机解得了吗？（本层 110）
+node core/scripts/restore-check-archive.js ./Khy-OS --json   # ③ 内层归档：本机解包器解得开吗？（108）
 khy restore ./Khy-OS                                    # ④ 三门都过才敢真解密解包还原
-node scripts/restore-verify-complete.js ./Khy-OS --json # ⑤ 再对账数量：真完整吗？（095）
+node core/scripts/restore-verify-complete.js ./Khy-OS --json # ⑤ 再对账数量：真完整吗？（095）
 ```
 
 ## 判定档：解密套件门（最保守优先）

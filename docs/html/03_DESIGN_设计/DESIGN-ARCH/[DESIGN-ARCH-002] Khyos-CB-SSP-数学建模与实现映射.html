@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md -->
 <title>Khyos CB-SSP 数学建模与实现映射（落地规格） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -112,7 +113,7 @@
 <table><thead><tr><th>命题</th><th>测试文件</th><th>关键断言</th></tr></thead><tbody><tr><td>B.1 可采纳性</td><td><code>heuristic.test.js</code></td><td>$h\le$ 真实剩余、单调、$h=0\iff$ goal</td></tr><tr><td>A.1 单调不增</td><td><code>lrtaBackfill.test.js</code></td><td>$H_k\le H_{k-1}$、持久化往返</td></tr><tr><td>A.2 不投机</td><td><code>reversibility.test.js</code></td><td>投机 commit 在 handler 前被拒</td></tr><tr><td>C.1 次线性 regret</td><td><code>ucbRouter.test.js</code></td><td>$R(T)/T\downarrow$、最优臂 &gt;70%</td></tr><tr><td>C.2 Θ(ln ln N)</td><td><code>accountSelector.test.js</code></td><td>轮转 $\max-\min\le1$、P2C $&lt;$ 均匀随机</td></tr><tr><td>C.3 抢占透明</td><td><code>workflowExecutor.quantum.test.js</code> (+worker)</td><td>$Q$ 任意值逐一等价 + 跨进程恢复</td></tr><tr><td>C.4 退避等价</td><td><code>circuitBreakerBackoff.test.js</code></td><td>三旧公式全输入域逐点等价</td></tr><tr><td>D.1 黄金回归</td><td><code>constraintLattice.test.js</code></td><td>每 guard 结果分类复现 approvable 契约</td></tr><tr><td>D.2 红线不可约束</td><td><code>constraintLattice.test.js</code> + <code>guardApproval.test.js</code> GA-8</td><td>$\mathrm{relax}(\bot)=\bot$、红线不弹窗</td></tr><tr><td>D.3 单调幂等</td><td><code>constraintLattice.test.js</code></td><td>单调、幂等</td></tr><tr><td>D.4 活性</td><td><code>constraintLattice.test.js</code> + <code>toolPolicyLiveness.test.js</code></td><td>$A(s)\neq\varnothing$、地板穿透名单</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-001] khy-移动智能体协议.html"><div class="dir">← 上一篇</div><div class="ttl">KHY 移动智能体协议 (v1.0)</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-003] Khyos-数学重塑-受约束随机最短路径.html"><div class="dir">下一篇 →</div><div class="ttl">Khyos 架构重塑：作为「受约束·有预算·随机最短路径求解器」的全局最优设计</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

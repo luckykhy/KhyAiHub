@@ -2,7 +2,7 @@
 # [DESIGN-ARCH-213] 手机端通用执行器三层架构 —— Tool Host 与 Driver 解耦
 
 > 状态：设计稿（待评审）；修订 r2——定量基线全部锚定 commit `4424c00d` + 工作区改动，判据去文档字面值化（§0 锚定声明、§7 T1），补 amoo HTTP 主路径与 pc-bridge 的请求层区分（§2.5），T2 加白名单外文件缓冲条款
-> 对象：`delivery/mobile/khy-os-client-app/`（khy_os_client 1.1.17+2，pubspec.yaml:1,4）
+> 对象：`core/delivery/mobile/khy-os-client-app/`（khy_os_client 1.1.17+2，pubspec.yaml:1,4）
 > 前序：[DESIGN-ARCH-193]（手机端职责划界）、[DESIGN-ARCH-194]（原子能力聚合与接口目录）、[DESIGN-ARCH-195]（插件 Skill-MCP 选型）、[DESIGN-ARCH-196]（沙箱直连选型）
 > 本文裁决范围：手机端 APK 的 **Tool Host / Driver Layer / Render Layer 三层单向依赖**、Driver 统一接口与四个实现、能力注册表唯一真相、通用会话格式与迁移、amoo 一键禁用 / 崩溃隔离 / 首次运行自建 / 渲染三档降级、T1–T7 判定方案。
 
@@ -37,7 +37,7 @@ commit `4424c00d8234ab953b8878345327c4a9b861dc02`（分支 `feat/thinking-fold-2
 | 安全层正则含 amoo 通道名 | `lib/core/security/guard.dart:368`（实测 `r'amooAsk\|lastChatBlock\|amooChatService\|...'`） | Select-String |
 | 本机模型 = Qwen3-VL-4B GGUF | `lib/core/services/local_model_store.dart:22-34,47`（实测类名与模型文件常量） | Select-String |
 | flutter_markdown 已声明未用 | `pubspec.yaml:48,50`（实测 ^0.7.5 / ^7.2.2） | Select-String |
-| 原子能力守卫当前 5 error / 16 warning，exit 1（锚点树两轮实测稳定，Summary 不随孤儿名构成漂移） | `docs/10_规范/registry/ATOMIC-CAPABILITIES.json` 落后代码 | 本会话实测 `node scripts/ci/check-atomic-capabilities.js`（详见 §10） |
+| 原子能力守卫当前 5 error / 16 warning，exit 1（锚点树两轮实测稳定，Summary 不随孤儿名构成漂移） | `docs/10_规范/registry/ATOMIC-CAPABILITIES.json` 落后代码 | 本会话实测 `node core/scripts/ci/check-atomic-capabilities.js`（详见 §10） |
 
 仓库纪律：本文为设计文档，正文中文；不 commit/push；不 bump 版本号。
 
@@ -246,7 +246,7 @@ class DriverFailed    extends DriverEvent { final Object error; final bool retry
    全部为工作区未提交改动所致；本稿锚点树两轮实测守卫输出
    「暴露面 6 个 · 暴露名 358 个 · 原子能力 132 个」），
    **生成物勿手改**，人工维护点只有
-   `scripts/lib/atomicCapabilityRegistry.js` 的 ATOMIC_GROUPS。
+   `core/scripts/lib/atomicCapabilityRegistry.js` 的 ATOMIC_GROUPS。
 3. 运行时 `ToolHostClient.capabilities()` 从 `catalogJson()`（桥侧，机器生成）
    + `KhyAppFunctions.EXPOSED` + `builtin_tools.dart` 装配成 `CapabilityEntry` 列表，
    **driver 与渲染层都从这一个方法取清单**，没有任何 driver 私有清单。
@@ -255,10 +255,10 @@ class DriverFailed    extends DriverEvent { final Object error; final bool retry
 
 - **本设计的登记动作只发生在 ATOMIC_GROUPS**：新增 driver 不新增工具，理想情况下
   注册表零改动；若 driver 重构导致暴露面工具名变化（如 amoo_ask 泛化改名，§9-Q1），
-  必须先在 ATOMIC_GROUPS 归组 → 跑 `node scripts/ci/gen-atomic-capabilities.js` →
-  `node scripts/ci/check-atomic-capabilities.js` 须 exit 0，否则 PR 门必红。
+  必须先在 ATOMIC_GROUPS 归组 → 跑 `node core/scripts/ci/gen-atomic-capabilities.js` →
+  `node core/scripts/ci/check-atomic-capabilities.js` 须 exit 0，否则 PR 门必红。
 - **施工前置基线（锚点树本稿实测，两轮一致）**：commit `4424c00d` + 工作区改动上
-  `node scripts/ci/check-atomic-capabilities.js` → `Summary: 5 error(s), 16 warning(s)`、
+  `node core/scripts/ci/check-atomic-capabilities.js` → `Summary: 5 error(s), 16 warning(s)`、
   退出码 1、首行「暴露面 6 个 · 暴露名 358 个 · 原子能力 132 个」。5 个 error 为：
   backend 3 个孤儿（Calculator/gitBranch/gitSwitch）、phone-bridge 2 个
   （phone_record_audio/phone_camera_open）、phone-native 2 个
@@ -417,7 +417,7 @@ sqflite `amoo_bridge.db`（amoo_turn_store.dart:38-49）是 amoo driver 的私�
 | 12 | `BridgeService.java` / `Tools.java` | 助手循环工具分支加门（isReadOnlyCall 白名单同步）；工具名不改 | tool-host |
 | 13 | `lib/core/security/guard.dart:368` | 正则同步通道改名 | other |
 | 14 | `lib/core/tools/builtin_tools.dart:982` | amoo_ask 文案去品牌化（工具位保留） | tool-host |
-| 15 | `scripts/lib/atomicCapabilityRegistry.js` | 归组孤儿名（锚点树实测 9 个，施工时以当时守卫输出为准，§3.2）+ 重跑生成器 | repo |
+| 15 | `core/scripts/lib/atomicCapabilityRegistry.js` | 归组孤儿名（锚点树实测 9 个，施工时以当时守卫输出为准，§3.2）+ 重跑生成器 | repo |
 | 16 | `lib/main.dart` | ensureRuntimeDirs | bootstrap |
 | 17 | `test/`（约 6 个新测试文件，§7） | 新建 | test |
 
@@ -510,7 +510,7 @@ adb 取证纪律：设备门控用例的原始输出一律粘贴 adb 命令原�
 | `Select-String local_model_store.dart -Pattern 'class \|Qwen'` | 47: class LocalModelStore；22-34 注释载明 Qwen3VL-4B GGUF 两文件 |
 | `Select-String KhyAppFunctions.java -Pattern 'EXPOSED'` | `91: static final String[] EXPOSED = {` |
 | `Select-String pubspec.yaml -Pattern 'flutter_markdown\|markdown\|^version\|^name'` | 48/50 依赖声明；name=khy_os_client、version 1.1.17+2 |
-| `node scripts/ci/check-atomic-capabilities.js`（仓库根，锚点树两轮运行） | `Summary: 5 error(s), 16 warning(s)`，退出码 1；首行「暴露面 6 个 · 暴露名 **358** 个 · 原子能力 132 个」；孤儿名 **9 个**：Calculator/gitBranch/gitSwitch（backend）、phone_record_audio/phone_camera_open（phone-bridge）、record_audio/camera_open（phone-native，elevation_bootstrap 已移出）、elevation_status/amoo_ask（mobile-dart）；stale error 要求跑 gen-atomic-capabilities.js |
+| `node core/scripts/ci/check-atomic-capabilities.js`（仓库根，锚点树两轮运行） | `Summary: 5 error(s), 16 warning(s)`，退出码 1；首行「暴露面 6 个 · 暴露名 **358** 个 · 原子能力 132 个」；孤儿名 **9 个**：Calculator/gitBranch/gitSwitch（backend）、phone_record_audio/phone_camera_open（phone-bridge）、record_audio/camera_open（phone-native，elevation_bootstrap 已移出）、elevation_status/amoo_ask（mobile-dart）；stale error 要求跑 gen-atomic-capabilities.js |
 | `D:\Portable\2-tools\flutter\flutter\bin\flutter.bat --version`（全路径，历轮与评审各复跑一次，结果一致） | Flutter 3.47.2 stable（d3b14c8769）/ Dart 3.13.2 / DevTools 2.60.0 |
 | `flutter.bat test test/zen_models_test.dart`（工作目录 = khy-os-client-app，历轮与评审各复跑一次） | `00:00 +6: All tests passed!`，exit 0 |
 | `C:\Users\25789\AppData\Local\Android\Sdk\platform-tools\adb.exe devices`（全路径，历轮与评审各复跑一次） | `192.168.2.46:39421 device` + `192.168.2.46:5555 device`，exit 0（无模拟器） |

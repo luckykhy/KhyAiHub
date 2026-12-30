@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: CLAUDE.md -->
+<title>CLAUDE.md — khyOS Desktop 操作手册 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../docs/index.html"><img class="brand-mark" src="../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../docs/index.html">首页</a><span class="sep">›</span>desktop<span class="sep">›</span>CLAUDE.md — khyOS Desktop 操作手册</div>
+      <header class="hero reveal"><h1>CLAUDE.md — khyOS Desktop 操作手册</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#claude-md-khyos-desktop-操作手册">CLAUDE.md — khyOS Desktop 操作手册</a></li><li class="lvl-2"><a href="#唯一设计文档">唯一设计文档</a></li><li class="lvl-2"><a href="#项目定位">项目定位</a></li><li class="lvl-2"><a href="#技术栈-锁定版本">技术栈（锁定版本）</a></li><li class="lvl-2"><a href="#进程架构">进程架构</a></li><li class="lvl-2"><a href="#关键约束">关键约束</a></li><li class="lvl-2"><a href="#开发流程">开发流程</a></li><li class="lvl-2"><a href="#真源资产">真源资产</a></li><li class="lvl-3"><a href="#与真源的有意分歧登记-2026-11-02">与真源的有意分歧登记（2026-11-02）</a></li><li class="lvl-3"><a href="#与真源的有意分歧登记-2026-12-14-新会话首页品牌化">与真源的有意分歧登记（2026-12-14：新会话首页品牌化）</a></li><li class="lvl-3"><a href="#目录结构决策与偏差登记-2026-11-19-重组">目录结构决策与偏差登记（2026-11-19 重组）</a></li><li class="lvl-2"><a href="#品牌规则">品牌规则</a></li><li class="lvl-2"><a href="#相关文件">相关文件</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="claude-md-khyos-desktop-操作手册">CLAUDE.md — khyOS Desktop 操作手册<a class="anchor" href="#claude-md-khyos-desktop-操作手册" aria-label="锚点">#</a></h1>
+<blockquote><p>khyOS 桌面端：ZCode 1:1 复刻，对外呈现与 ZCode Desktop v3.11.2 完全一致的界面、交互、文案与数据契约。</p></blockquote>
+<hr>
+<h2 id="唯一设计文档">唯一设计文档<a class="anchor" href="#唯一设计文档" aria-label="锚点">#</a></h2>
+<p><strong>本项目的一切实现以 <code>docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档.md</code> 为唯一真源。</strong></p>
+<p>其他任何文档（包括本文件）不得与 DESIGN-ARCH-092 冲突。若发现冲突，以 DESIGN-ARCH-092 为准。</p>
+<h2 id="项目定位">项目定位<a class="anchor" href="#项目定位" aria-label="锚点">#</a></h2>
+<ul><li><strong>产品</strong>：以 KhyOS 桌面端壳为交付物，1:1 复刻 ZCode Desktop v3.11.2 的界面、交互、文案与数据契约。</li><li><strong>方法</strong>：解包 ZCode <code>app.asar</code> 提取一手真源 + 官方站/更新日志交叉验证。</li><li><strong>状态</strong>：设计定稿，全部待实现（本仓库当前视为零基础）。</li></ul>
+<h2 id="技术栈-锁定版本">技术栈（锁定版本）<a class="anchor" href="#技术栈-锁定版本" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>组件</th><th>版本</th><th>说明</th></tr></thead><tbody><tr><td>React</td><td>^19.2.4</td><td>前端框架</td></tr><tr><td>react-dom</td><td>^19.2.4</td><td></td></tr><tr><td>Electron</td><td>44.2.0</td><td>桌面框架</td></tr><tr><td>electron-vite</td><td>5.0.0</td><td>构建工具</td></tr><tr><td>electron-builder</td><td>26.15.3</td><td>打包（锁版本，v27 有 ESM 破坏性变更）</td></tr><tr><td>electron-updater</td><td>6.8.9</td><td>自动更新</td></tr><tr><td>TypeScript</td><td>5.x</td><td>类型系统</td></tr><tr><td>Tailwind CSS</td><td>4.2.2</td><td>样式（OKLCH）</td></tr><tr><td>Redux Toolkit</td><td>latest</td><td>状态管理</td></tr><tr><td>@xterm/xterm</td><td>6.0.0</td><td>终端</td></tr><tr><td>node-pty</td><td>^1.0.0</td><td>pty 宿主</td></tr></tbody></table>
+<h2 id="进程架构">进程架构<a class="anchor" href="#进程架构" aria-label="锚点">#</a></h2>
+<p><strong>四进程 + 五 preload</strong>（非 Electron 常见的两进程）：</p>
+<table><thead><tr><th>进程</th><th>角色</th></tr></thead><tbody><tr><td>main</td><td>窗口、菜单、托盘、更新、系统能力、IPC 注册</td></tr><tr><td>host</td><td>Agent 运行时适配，桥接 KhyOS 后端（五通道决策矩阵）</td></tr><tr><td>scheduler</td><td>定时任务、闲时算力</td></tr><tr><td>preload ×6</td><td>主 preload（127 RPC 方法）+ 5 个专用 preload</td></tr></tbody></table>
+<h2 id="关键约束">关键约束<a class="anchor" href="#关键约束" aria-label="锚点">#</a></h2>
+<ol><li><strong>零硬编码</strong>：端点一律从 <code>services/backend/src/constants/serviceDefaults.js</code> 导入或 env 覆盖。</li><li><strong>状态透明</strong>：所有状态文案遵守「动作 + 目标 + 进度」。</li><li><strong>基于活动的超时</strong>：Agent 循环、自动化任务禁止硬 kill。</li><li><strong>终端渲染</strong>：不用 ANSI 滚动区（除备用缓冲区全屏 UI）。</li></ol>
+<h2 id="开发流程">开发流程<a class="anchor" href="#开发流程" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash"><span class="hljs-comment"># 安装依赖</span>
+<span class="hljs-built_in">cd</span> desktop
+npm install
+
+<span class="hljs-comment"># 开发模式</span>
+npm run dev          <span class="hljs-comment"># 仅 renderer</span>
+npm run electron:dev <span class="hljs-comment"># 完整四进程</span>
+
+<span class="hljs-comment"># 构建</span>
+npm run electron:build
+
+<span class="hljs-comment"># 校验</span>
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-version-sync.js</code></pre>
+<blockquote><p><strong>2026-11-02 更正</strong>：本条原先列有 <code>node core/scripts/ci/check-i18n-fidelity.js</code>，<br>该脚本<strong>在本仓不存在</strong>（<code>core/scripts/ci/</code> 下无此文件），照抄会直接报 MODULE_NOT_FOUND。<br>仓内没有任何守卫比对 <code>zh-CN.json</code> 与 <code>zcode-analysis/i18n-zh.json</code> 的文案一致性<br>（<code>check-zcode-baseline.js</code> 是架构代理指标记分板，S1 观察者，不碰文案）。<br><strong>i18n 与 ZCode 真源的分歧靠人工核对</strong>，见下节。</p></blockquote>
+<h2 id="真源资产">真源资产<a class="anchor" href="#真源资产" aria-label="锚点">#</a></h2>
+<p>所有数值、文案、CSS 令牌的真源在 <code>zcode-analysis/</code> 目录：</p>
+<table><thead><tr><th>文件</th><th>内容</th></tr></thead><tbody><tr><td><code>tokens.txt</code></td><td>456 个 CSS 自定义属性</td></tr><tr><td><code>i18n-zh.json</code></td><td>5070 条中文文案（嵌套对象）</td></tr><tr><td><code>i18n-zh.jsonl</code></td><td>同上（机器安全格式）</td></tr><tr><td><code>rpc-surface.json</code></td><td>127 个 RPC 方法标识符</td></tr><tr><td><code>unpacked/</code></td><td>ZCode 解包产物（只读参考）</td></tr></tbody></table>
+<p><strong>禁止凭记忆改数值。一切以真源文件为准。</strong></p>
+<h3 id="与真源的有意分歧登记-2026-11-02">与真源的有意分歧登记（2026-11-02）<a class="anchor" href="#与真源的有意分歧登记-2026-11-02" aria-label="锚点">#</a></h3>
+<p><code>zcode-analysis/</code> 是<strong>只读参考真源</strong>，不是可执行契约。凡实现刻意偏离真源文案的，<br>在此登记理由；没有登记的偏离视为漂移，应修。</p>
+<table><thead><tr><th>键</th><th>真源原文（<code>i18n-zh.json</code>）</th><th>KhyOS 现值（<code>src/renderer/i18n/zh-CN.json</code>）</th><th>分歧理由</th></tr></thead><tbody><tr><td><code>settings.messageStreamShowReasoningDescription</code></td><td>「在消息流中展示完整的模型思考内容；<strong>关闭时每轮仍展示第一次思考</strong>。」</td><td>「在消息流中展示模型的思考内容；<strong>关闭后思考块不再显示</strong>。」</td><td>真源描述的「仍展示第一次思考」这个语义在 khy-os 任何一层都不存在（全仓 grep `第一次思考\</td></tr></tbody></table>
+<h3 id="与真源的有意分歧登记-2026-12-14-新会话首页品牌化">与真源的有意分歧登记（2026-12-14：新会话首页品牌化）<a class="anchor" href="#与真源的有意分歧登记-2026-12-14-新会话首页品牌化" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>项</th><th>ZCode 真源</th><th>KhyOS 现值</th><th>分歧理由</th></tr></thead><tbody><tr><td>新会话首页问候 / 副文案</td><td>ZCode 首页固定问候 + 功能罗列式副文案</td><td>六时段文案池 <code>src/renderer/components/ui/welcomeCopy.json</code>，每次进入随机抽取</td><td>用户 2026-12-14 明确要求摆脱「通用 AI 助手」模板感、建立 Khy AIHub 品牌人格。只改文案数据，不改任何功能路径。</td></tr><tr><td>快捷胶囊标签 / 排序</td><td>4 卡 + 两张补充卡，固定顺序</td><td>场景短语标签（写周报 / 修个报错 / 过一遍代码 …）+ 按时段排序</td><td>胶囊的点击行为、<code>toAutomations</code> 跳转与预设 prompt 全部保留；仅展示文案与顺序变化。</td></tr><tr><td>首页视觉</td><td>ZCode 空态卡片</td><td>奶油暖底 + 好运星轨签名 + 深暖棕标题（<code>globals.css</code> 的 <code>.khy-welcome*</code>）</td><td>品牌视觉锚点；输入框功能逻辑（@ 上下文、命令选择、模型切换）不变。</td></tr></tbody></table>
+<h3 id="目录结构决策与偏差登记-2026-11-19-重组">目录结构决策与偏差登记（2026-11-19 重组）<a class="anchor" href="#目录结构决策与偏差登记-2026-11-19-重组" aria-label="锚点">#</a></h3>
+<p>2026-11-19 目录重组的落地形态与设计草图的差异，逐条登记；<strong>没有登记的偏离视为漂移，应修</strong>。</p>
+<table><thead><tr><th>项</th><th>草图</th><th>实际</th><th>理由 / 状态</th></tr></thead><tbody><tr><td><code>core/scripts/</code> 四层分类</td><td><code>dev/build/check/ci</code></td><td>同左</td><td><code>core/scripts/build</code>（generate-icon.cjs 等源码）曾被 <code>check-build-root</code> 按目录名误判为构建产物；已在 <code>core/scripts/lib/buildRootGuard.js</code> 的 <code>SOURCE_DIR_ALLOWLIST</code> 补登并附理由（该名单本就是「源码目录恰好叫产物名」的正规逃生口）。<strong>规则已修，偏差消除。</strong></td></tr><tr><td>设计文档位置</td><td><code>docs/design/</code> 子目录</td><td>留 <code>docs/</code> 根</td><td><code>zcode-analysis/check-structure.cjs</code> 硬编码读 <code>docs/[DESIGN-ARCH-092]….md</code>；移目录即断该脚本，而改它违反上文「不修改 zcode-analysis」红线。</td></tr><tr><td><code>zcode-analysis/</code> 分层</td><td><code>tools/</code>+<code>truth/</code>+<code>unpacked/</code></td><td>保持平铺</td><td>同上：该目录整体只读，且设计文档真源表写死其内部路径（<code>tokens.txt</code> / <code>i18n-zh.json</code> 等）。</td></tr><tr><td>构建产物位置</td><td>app 内 <code>build/</code></td><td><strong>打包输出 <code>core/entries/electron/dist-electron</code>；Vite 产物 <code>out/</code> 留 app 目录内（legacy/migrating，目标实测不可达）</strong></td><td>两者分治，理由都有源码依据：<strong>打包输出</strong>（纯输出、无运行时解析语义）迁 <code>core/entries/</code> 成立，electron-builder 日志实锤接受目录外 <code>appOutDir</code>；<strong><code>out/</code></strong> 必须留 app 内——package.json 的 <code>main</code> 在开发态（<code>electron .</code>）与打包态（asar 内解析）须指向同一处，且 electron-builder 的 <code>files</code> 匹配走不出 app 目录（<code>filter.js</code> 的 <code>createFilter</code> 只算「相对 appDir」路径，<code>../</code> 字符串 pattern 静默零匹配）。2026-11-19 曾试迁 <code>out/</code>，实跑打包前读源码发现会静默产出空 asar，已全量回退；三个 vite 配置头部留了警告注释。语义上正对口 parasitic（工具强制路径），但 <code>parasiticBudget=6</code> 已满、棘轮只降不升，故维持 <code>BUILD-OUTPUTS.json</code> 的 migrating + 未来 sunset（warning 级）；<strong>要改判 parasitic 需人先拍板升预算</strong>。</td></tr><tr><td><code>tests/</code> 按域分组</td><td><code>agentbus/amoon/editor/…</code></td><td>保持平铺</td><td>43 个测试文件用 <code>__dirname</code>/<code>import.meta.url</code> 相对定位项目根，分组即全部断链；且 <code>node --test</code> 对缺失路径<strong>静默跳过</strong>（status 0），少跑测试无人知晓。</td></tr><tr><td><code>src/main</code> 根文件 / <code>src/renderer/components/</code> 重组</td><td>按领域分组</td><td>原样冻结</td><td>契约测试硬编码路径：<code>agentbusPanel</code>/<code>amooSecretary</code>/<code>khyPet</code> 读 <code>src/main</code> 根文件；10 个 <code>*UiContract.test.cjs</code> 读 <code>components/&lt;域&gt;/&lt;文件&gt;.tsx</code>。</td></tr><tr><td>Vue 时代死件</td><td>—</td><td>已删</td><td><code>vite.config.js</code>（Vue 插件配置）、根 <code>index.html</code>（引不存在的 <code>/src/main.js</code>）、<code>dist/</code>，无任何现行构建链引用。</td></tr></tbody></table>
+<p><strong>另记一枚 2026-11-19 事故</strong>：<code>core/scripts/ci/brand-replace.cjs</code> 无 dry-run，执行即从 ZCode 真源<strong>全量重生</strong> <code>src/renderer/i18n/zh-CN.json</code>——会静默删除真源没有的手加键（<code>codeEditor.*</code> 全族）并冲掉上表登记的有意分歧。脚本头已加警告注释；<strong>别随手跑</strong>，跑前先 <code>git diff</code> 该文件。</p>
+<h2 id="品牌规则">品牌规则<a class="anchor" href="#品牌规则" aria-label="锚点">#</a></h2>
+<p>本项目复刻 ZCode 的<strong>布局、结构、尺寸、交互、信息层级</strong>，但<strong>不复用品牌资产</strong>：</p>
+<table><thead><tr><th>替换</th><th>说明</th></tr></thead><tbody><tr><td>ZCode → KhyOS</td><td>名称替换</td></tr><tr><td>GLM 图标素材 → 自研</td><td>美术资产自研</td></tr><tr><td>zcode.z.ai → khyquant.top</td><td>域名替换</td></tr><tr><td>智谱反馈表单 → KhyOS 反馈渠道</td><td>链接替换</td></tr><tr><td>智谱遥测 → 默认关</td><td>不接入 ARMS RUM</td></tr></tbody></table>
+<p>品牌替换目前<strong>没有自动守卫</strong>（<code>core/scripts/ci/</code> 下不存在 <code>check-brand-replacement.js</code>），<br>按下表<strong>人工核对</strong>。</p>
+<h2 id="相关文件">相关文件<a class="anchor" href="#相关文件" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>用途</th><th>文件</th></tr></thead><tbody><tr><td>设计文档</td><td><code>docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档.md</code></td></tr><tr><td>khy-os 工程红线</td><td><code>../../AGENTS.md</code></td></tr><tr><td>khyos-hq 指挥部</td><td><code>../khy-os-hq/</code></td></tr></tbody></table>
+<hr>
+<p><em>最后更新：2026-12-14（新会话首页品牌化分歧登记）</em><br><em>本文件指向 DESIGN-ARCH-092 为唯一真源</em></p>
+      </article>
+      <nav class="pager"><a class="prev" href="../desktop/.commandcode/taste/taste.html"><div class="dir">← 上一篇</div><div class="ttl">taste</div></a><a class="next" href="../desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-092] ZCode 1:1 复刻设计文档（完整版 v3）</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../";window.__KHY_CUR__="desktop/CLAUDE.html";</script>
+<script src="../docs/19_资产/site/nav-data.js"></script>
+<script src="../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

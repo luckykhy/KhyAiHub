@@ -89,8 +89,8 @@ services/backend/src/utils/logger.js              — 统一日志接口
 services/backend/src/utils/userFriendlyError.js   — 用户友好错误包装
 services/backend/src/services/data/DataLocation.js — 数据抽象层
 services/backend/src/cli/commands/registry.js|.json — 命令注册表
-scripts/ci/security-scan.js                      — 安全扫描器
-scripts/ci/lint-debt-tracker.js                  — lint 债务追踪
+core/scripts/ci/security-scan.js                      — 安全扫描器
+core/scripts/ci/lint-debt-tracker.js                  — lint 债务追踪
 tests/DEBT.md                                     — 测试债务登记
 services/backend/LINT-DEBT.md                     — lint 债务登记
 docs/04_IMPL_实现/[IMPL-MIG-001] 命令注册表迁移指南.md

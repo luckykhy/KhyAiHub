@@ -19,33 +19,33 @@
 
 | ID | 红线 | 一句话 | 强制真源 / 守卫 |
 | --- | --- | --- | --- |
-| **R1**<br>`PROCESS-001` | **分支纪律** | 禁止直接在主干开发。AI 可在分支上、门禁全绿时自行 `commit`；**`push` 必须用户明确点头** | 本文件 §一 R1；分支保护基线见 `[OPS-MAN-009]`；提交信息禁 AI 署名由 `scripts/ci/check-commit-message.js` 硬拦 |
-| **R2**<br>`SECURITY-001` | **密钥防泄露** | 真 key/token **永不以明文进 bundle / 源码 / 提交**（出厂内置密钥仅允许 XOR 混淆形态随包分发，明文形态严禁出现），只经 env 变量瞬时注入、绝不落盘；发包前 `wheel` 对已知泄露 key **0 命中**；占位 key 必须一眼假 | 本文件 §一 R2；密钥注入真源 `runtime/node/backend/src/services/customProviderRegistrar.js`；密钥家族见 `[OPS-MAN-169]` §4.6 与 `[OPS-MAN-058]`「密钥/凭证」；出厂件明文形态由 `scripts/ci/check-change-safety.js`（`builtin-key-plaintext`，判据委托 `scripts/check_builtin_keys.py`）执行 |
-| **R3**<br>`PROCESS-002` | **多轨道版本同步** | 三条版本轨道各内部完全一致，组间刻意不同（详见下方版本轨道表） | 本文件 §一 R3；守卫 `scripts/ci/check-version-sync.js` |
-| **R4**<br>`LAYOUT-002` | **上帝文件门** | 任何文件不得**新增**超过 2500 行（`KHY_ARCH_GOD_FILE_LOC` 可调）；拆解走 god-file governance（同名 re-export + DI 保字节等价） | 本文件 §一 R4；阈值真源 `runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js` 的 `godFileLoc()`（回退 env `KHY_ARCH_GOD_FILE_LOC`，默认 2500）；扫描 `runtime/node/backend/scripts/archDebtScan.js` 的 R2 |
+| **R1**<br>`PROCESS-001` | **分支纪律** | 禁止直接在主干开发。AI 可在分支上、门禁全绿时自行 `commit`；**`push` 必须用户明确点头** | 本文件 §一 R1；分支保护基线见 `[OPS-MAN-009]`；提交信息禁 AI 署名由 `core/scripts/ci/check-commit-message.js` 硬拦 |
+| **R2**<br>`SECURITY-001` | **密钥防泄露** | 真 key/token **永不以明文进 bundle / 源码 / 提交**（出厂内置密钥仅允许 XOR 混淆形态随包分发，明文形态严禁出现），只经 env 变量瞬时注入、绝不落盘；发包前 `wheel` 对已知泄露 key **0 命中**；占位 key 必须一眼假 | 本文件 §一 R2；密钥注入真源 `core/runtime/node/backend/src/services/customProviderRegistrar.js`；密钥家族见 `[OPS-MAN-169]` §4.6 与 `[OPS-MAN-058]`「密钥/凭证」；出厂件明文形态由 `core/scripts/ci/check-change-safety.js`（`builtin-key-plaintext`，判据委托 `core/scripts/check_builtin_keys.py`）执行 |
+| **R3**<br>`PROCESS-002` | **多轨道版本同步** | 三条版本轨道各内部完全一致，组间刻意不同（详见下方版本轨道表） | 本文件 §一 R3；守卫 `core/scripts/ci/check-version-sync.js` |
+| **R4**<br>`LAYOUT-002` | **上帝文件门** | 任何文件不得**新增**超过 2500 行（`KHY_ARCH_GOD_FILE_LOC` 可调）；拆解走 god-file governance（同名 re-export + DI 保字节等价） | 本文件 §一 R4；阈值真源 `core/runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js` 的 `godFileLoc()`（回退 env `KHY_ARCH_GOD_FILE_LOC`，默认 2500）；扫描 `core/runtime/node/backend/scripts/archDebtScan.js` 的 R2 |
 
 ### R3 版本轨道表（真源：`check-version-sync.js` 的 `specs` 数组）
 
 三条轨道共 **10 个真源**，**组内必须完全一致，组间刻意不同**。
-（2026-11-25 由 9 校正为 10：`scripts/ci/check-version-sync.js:38-82` 的 `VERSION_SPECS`
+（2026-11-25 由 9 校正为 10：`core/scripts/ci/check-version-sync.js:38-82` 的 `VERSION_SPECS`
 实为 10 项；该脚本 :16 自己的注释 "Nine sources" 同样过期。）
 
 | 轨道 | 成员（组内必须一致） | 当前版本 |
 | --- | --- | --- |
-| **G1 主 khy-os 包**（4 源） | `pyproject.toml`（pip）、`works/ship/npm/package.json`（npm 渠道清单）、`runtime/node/backend/package.json`（`khy --version`）、`works/ship/modules/modules.json`（模块化打包清单） | 1.3.2 |
-| **G2 ai-backend 生态**（3 源） | `runtime/node/ai-backend/package.json`、`runtime/substrate/platform/packages/shared/package.json`（`@khy/shared`）、`runtime/substrate/platform/packages/plugin-sdk/package.json`（`@khy/plugin-sdk`） | 1.6.5 |
-| **G3 浏览器 UI 包**（3 源） | `runtime/substrate/platform/packages/ui-shared/package.json`、`delivery/channel/web/ai-frontend/package.json`（其 `@khy/ui-shared` 依赖声明）、`delivery/channel/khyquant/frontend/package.json`（其 `@khy/ui-shared` 依赖声明） | 0.1.0 |
+| **G1 主 khy-os 包**（4 源） | `pyproject.toml`（pip）、`core/works/ship/npm/package.json`（npm 渠道清单）、`core/runtime/node/backend/package.json`（`khy --version`）、`core/works/ship/modules/modules.json`（模块化打包清单） | 1.3.2 |
+| **G2 ai-backend 生态**（3 源） | `core/runtime/node/ai-backend/package.json`、`core/runtime/substrate/platform/packages/shared/package.json`（`@khy/shared`）、`core/runtime/substrate/platform/packages/plugin-sdk/package.json`（`@khy/plugin-sdk`） | 1.6.5 |
+| **G3 浏览器 UI 包**（3 源） | `core/runtime/substrate/platform/packages/ui-shared/package.json`、`web/ai-frontend/package.json`（其 `@khy/ui-shared` 依赖声明）、`core/delivery/channel/khyquant/frontend/package.json`（其 `@khy/ui-shared` 依赖声明） | 0.1.0 |
 
-- `runtime/substrate/platform/khy_platform/__init__.py` 的 `__version__` **运行时动态解析**（从 `pyproject.toml` /
+- `core/runtime/substrate/platform/khy_platform/__init__.py` 的 `__version__` **运行时动态解析**（从 `pyproject.toml` /
   已安装元数据），**不得硬编码字面量**——`check-version-sync.js` 会故意让硬编码回归失败。
-- `scripts/release/publish-dual.sh` 在发布时从单一 `--version` 输入同步 **G1 的前三处**
-  （`pyproject.toml` / `works/ship/npm/package.json` / `runtime/node/backend/package.json`）；
-  `works/ship/modules/modules.json` 由构建流程或人工维护，最终由
+- `core/scripts/release/publish-dual.sh` 在发布时从单一 `--version` 输入同步 **G1 的前三处**
+  （`pyproject.toml` / `core/works/ship/npm/package.json` / `core/runtime/node/backend/package.json`）；
+  `core/works/ship/modules/modules.json` 由构建流程或人工维护，最终由
   `check-version-sync.js` 统一校验 G1 全 4 源一致。
 - G2 与 G1 的版本**刻意不同**：ai-backend 与 `@khy/shared` 作为捆绑单元随 pip wheel 一起
   发布、共同开发，因此共享一条独立版本轨道。
 - G3 是**依赖声明对齐**而非版本号对齐：两个前端应用的 `@khy/ui-shared` 依赖必须精确等于
-  `runtime/substrate/platform/packages/ui-shared/package.json` 的版本。
+  `core/runtime/substrate/platform/packages/ui-shared/package.json` 的版本。
 
 **R3 只管「一致」，不管「时机」。** 何时该 bump、命名与递增怎么定、何时推 GitHub/Gitee、
 哪些操作由什么条件自动触发（避免依赖人工判断发布时机）—— 见
@@ -56,7 +56,7 @@
 
 ## 二、行为准则 B1–B6
 
-- **B1 先想再写**：动手前讲清改什么、为什么、影响面。
+- **B1 先想再写**：动手前讲清改什么、为什么、影响面（开工前先答 `docs/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-014] 开发前自检清单模板.md` 的四问；答不清不改代码）。
 - **B2 目标驱动执行**：给定**可验证的成功标准** → **自循环到验证通过** → 才回报；多步任务
   **先列 plan、每步带 verify**；**没跑过验证不许说「修好了」**。
   单任务自循环轮数上限 6。
@@ -65,7 +65,7 @@
 ### B4 引导式搜索（禁止无目标全量读取）
 
 **本仓规模让「全量读」字面不可行**：`docs/` 有 265 份设计文档与 234 份规范（2026-11-25 实测），
-`AGENTS.md` 1,352 行，`runtime/node/backend/src/services/tool/toolUseLoopCore.js` 10,799 行（单文件即占约 1/4 可用上下文）。
+`AGENTS.md` 1,352 行，`core/runtime/node/backend/src/services/tool/toolUseLoopCore.js` 10,799 行（单文件即占约 1/4 可用上下文）。
 
 处理多文件任务时**必须**按此序，禁止跳步直接 Read：
 
@@ -90,7 +90,7 @@
 > **机制现状（2026-09-18 实测）**：`contextCompressor.js` 已有 **任务锚点保护**
 > （`:745`，首条 user 消息以 `<original_task>` 原文注入，上限 1500 字符）
 > 与 **`PreCompact` hook 通路**（`:624`，支持 `additionalContext` 注入）。
-> 故本清单**不只是文档约定**——可由 `works/data/khy/hooks.json` 的 `PreCompact` 钩子
+> 故本清单**不只是文档约定**——可由 `core/works/data/khy/hooks.json` 的 `PreCompact` 钩子
 > 把清单注入压缩提示，见 `[DESIGN-PROCESS-002]` S1→S3 落地阶梯。
 
 ### B6 软件著作权就绪（指针）
@@ -104,7 +104,7 @@ AI 生成原型、**自行决定架构与算法**、按人的提示词反复修�
 1. **人的意愿必须作为导向**——每次改动答得上「谁要的、要什么」；架构、算法、数据模型
    **可由 AI 提出并决定**，但决策依据要落进 `docs/03_DESIGN_设计/`；
 2. **提交信息不带 AI 作者署名**——禁止 `Co-Authored-By: <AI>`、`Generated with <AI>`；
-   已在 `scripts/ci/check-commit-message.js` 做成 **`commit-msg` 钩子硬拦截**（不依赖 S1 观察者守卫）。
+   已在 `core/scripts/ci/check-commit-message.js` 做成 **`commit-msg` 钩子硬拦截**（不依赖 S1 观察者守卫）。
    根治靠 AI 工具开关：Claude Code 需 `~/.claude.json` 设 `"includeCoAuthoredBy": false`
    （**默认 `true`，不显式关闭就持续注入**，届时每次提交都要手工删尾注）。
 3. **结果要人能接住**——进登记材料候选的代码，人必须能解释（判据是可解释性，不是生成方式）；
@@ -148,7 +148,7 @@ AI 生成原型、**自行决定架构与算法**、按人的提示词反复修�
 这不是"尊重一下流程"：版本号是用户判断要不要升级的**唯一依据**，而 T1/T2 的判据
 （CHANGELOG 段位）是机械的，机械判据答不出"这算不算用户可见的新功能"。
 
-**执行面（硬闸，不是约定）**：`node scripts/release/version-mode.js bump --minor|--major
+**执行面（硬闸，不是约定）**：`node core/scripts/release/version-mode.js bump --minor|--major
 --approved-by <批准人>`。缺 `--approved-by` 脚本直接拒绝执行并一个字节都不写。
 判据真源 `[DESIGN-SEMVER-002]` §2.2 R-2a。
 
@@ -159,14 +159,14 @@ AI 生成原型、**自行决定架构与算法**、按人的提示词反复修�
 ### B8 数据家只有一个，临时文件不进仓库根
 
 **状态目录一律经 `utils/dataHome` 解析器取址，临时脚本/探针一律放
-`works/data/khy/T4-transient/tmp/`。禁止在仓库根（或任何子目录）造
+`core/works/data/khy/T4-transient/tmp/`。禁止在仓库根（或任何子目录）造
 `.khy` / `.khyos` / `.khy-runtime`。**
 
 为什么单独立一条：这不是卫生问题，是**复发了六次没修掉根因**的问题。
 
 | 时间 | 发生了什么 |
 |---|---|
-| 2026-10-02 | W9′ 把项目数据家迁进 `works/data/khy`，`getProjectDataHome()` 默认值随之改掉 |
+| 2026-10-02 | W9′ 把项目数据家迁进 `core/works/data/khy`，`getProjectDataHome()` 默认值随之改掉 |
 | 2026-10-05 ~ 10-11 | 先后六次清理仓库根的两棵影子树，每次归档进 `.khyos/housekeeping/<日期>*` |
 | 2026-10-12 | 第七次。**但这次修的是根因**：10 处 `path.join(process.cwd(), '.khy')` / `'.khyos'` 字面路径 |
 
@@ -181,7 +181,7 @@ heal 审计——`khy doctor` 的结论也随你从哪个目录敲而变。前�
 **已落地**（2026-10-12）：上述 10 处全部改为经 `utils/dataHome` 解析；`check-repo-layout.js`
 新增仓库根影子目录检查（`root-shadow-dir`），出现即亮红。
 
-**执行面（硬闸，不是约定）**：`node scripts/ci/check-repo-layout.js` 报
+**执行面（硬闸，不是约定）**：`node core/scripts/ci/check-repo-layout.js` 报
 `root-shadow-dir` 即未完成。
 
 > 与 B7 同一思路：B7 说「对外可见的判断归人」，这条说「路径解析归解析器，不归 cwd」。
@@ -204,21 +204,21 @@ heal 审计——`khy doctor` 的结论也随你从哪个目录敲而变。前�
 ```
 node --check <改动文件>                                  # 语法
 <相关 jest / node:test 全绿>                             # node:test 文件须 node --test
-node scripts/ci/check-change-safety.js --changed          # 三守卫之一
-node scripts/ci/check-agent-rules.js --changed            # 三守卫之二
-node scripts/ci/check-repo-layout.js                      # 三守卫之三：层级/根目录/索引/任务入口
-node scripts/ci/check-gov-rules.js                        # 治理总纲十板块 + 规则登记表
-node scripts/ci/check-copyright-readiness.js              # 软著就绪（改动触及界面标题/产品名/版本串/模块增删时必跑，0 error）
-npm run arch:god --workspace runtime/node/backend             # 改动文件不得新增超限
-node scripts/ci/check-style-refs.js                        # 五端样式引用：桌面三层同登记/类名可生成/var() 有定义（**全量跑，勿按 --changed**）
+node core/scripts/ci/check-change-safety.js --changed          # 三守卫之一
+node core/scripts/ci/check-agent-rules.js --changed            # 三守卫之二
+node core/scripts/ci/check-repo-layout.js                      # 三守卫之三：层级/根目录/索引/任务入口
+node core/scripts/ci/check-gov-rules.js                        # 治理总纲十板块 + 规则登记表
+node core/scripts/ci/check-copyright-readiness.js              # 软著就绪（改动触及界面标题/产品名/版本串/模块增删时必跑，0 error）
+npm run arch:god --workspace core/runtime/node/backend             # 改动文件不得新增超限
+node core/scripts/ci/check-style-refs.js                        # 五端样式引用：桌面三层同登记/类名可生成/var() 有定义（**全量跑，勿按 --changed**）
 khy doctor                                                # 系统健康总检
 ```
 
 > 三守卫须在**仓库根**跑；untracked 新叶子须**显式**传路径扫描。
-> `arch:god` 只定义在 `runtime/node/backend/package.json`，须带 `--workspace runtime/node/backend`
-> 或先 `cd runtime/node/backend`。
+> `arch:god` 只定义在 `core/runtime/node/backend/package.json`，须带 `--workspace core/runtime/node/backend`
+> 或先 `cd core/runtime/node/backend`。
 > `check-style-refs.js` **只能全量跑**（仓根约 2.3s）。它不读 `GIT_BASE_REF`，且 `--changed`
-> 模式下改动集里没有 `apps/khyos-desktop/src/renderer` 下的 `.ts/.tsx` 时，G-B 会验 0 个类名
+> 模式下改动集里没有 `desktop/src/renderer` 下的 `.ts/.tsx` 时，G-B 会验 0 个类名
 > 却仍 exit 0 —— 正是该守卫要消灭的「把没检查报成通过」形态，故不接入 `--changed` 链路。
 > 它的 G-A/G-B/G-C 三条判据是 `check-aesthetics.js`（只读 6 个主题文件、只做单向校验、
 > 不断言类名可生成、`CONTRAST_ENDS` 仅含 web/khyquant）的结构性补强，两者并存不互相替代。
@@ -228,8 +228,8 @@ khy doctor                                                # 系统健康总检
 ## 四、项目概述
 
 **Khy OS** 是一个通过 PyPI（`pip install khy-os`）和 npm（`@khy-os/khy-os`）分发的 AI 平台
-操作系统。它启动一个可扩展的应用运行时。产品定位的代码真源是 `runtime/node/backend/src/constants/positioning.js`（语义真源 `[INIT-PRD-004]`）：启动横幅、`khy about` 与品牌文案都从它取词。**khyquant（量化交易终端）是独立项目**，连接 Khy OS
-使用，**不是** Khy OS 的内置部分（`delivery/channel/khyquant/` 只是随平台分发/接入的载体）。完整架构速查与关键入口点见 `AGENTS.md`。
+操作系统。它启动一个可扩展的应用运行时。产品定位的代码真源是 `core/runtime/node/backend/src/constants/positioning.js`（语义真源 `[INIT-PRD-004]`）：启动横幅、`khy about` 与品牌文案都从它取词。**khyquant（量化交易终端）是独立项目**，连接 Khy OS
+使用，**不是** Khy OS 的内置部分（`core/delivery/channel/khyquant/` 只是随平台分发/接入的载体）。完整架构速查与关键入口点见 `AGENTS.md`。
 
 ---
 
@@ -249,7 +249,7 @@ khy doctor                                                # 系统健康总检
 > 本节是**工作焦点指针**，不是章程；第一章与第二章红线不受本节影响。
 >
 > **2026-09-17 更正**：本节原定性为「限期任务，完成后应删除本节」，与事实不符——CC TUI 已
-> 演进为 `runtime/node/backend/src/cli/tui/` 下 163 个 `*.js` 文件的**长期子系统**，拥有专属约束
+> 演进为 `core/runtime/node/backend/src/cli/tui/` 下 163 个 `*.js` 文件的**长期子系统**，拥有专属约束
 > 真源（同目录 `AGENTS.md`）、专属门禁（`npm run check:tui-gates`），并在
 > `[DESIGN-NAM-001]` §194 登记为项目级环境变量（`KHY_CC_TUI`）。自此按长期模块维护，
 > 不再按限期任务处置。
@@ -257,7 +257,7 @@ khy doctor                                                # 系统健康总检
 CC 模式 TUI 是 Khy 品牌化的 Claude Code 风格终端界面，以 `KHY_CC_TUI=1` 门控，
 Legacy 模式默认不变。
 
-> **当前状态：预览态（2026-11-22 实测）** —— `runtime/node/backend/src/cli/tui/utils/ccMode.js:35-37`
+> **当前状态：预览态（2026-11-22 实测）** —— `core/runtime/node/backend/src/cli/tui/utils/ccMode.js:35-37`
 > 的 `isCcPreview()` 恒返回 `true`：`CcApp` 的 AI 回应是 `收到: <文本>` 回声桩（未连接 AI 网关），
 > slash 命令只回显「预览模式：未执行」。真正接线的只有 `/copy`、Ctrl+E、Ctrl+R、鼠标选择/复制，
 > 以及手机联动命令桥（`ink-components/CcApp.js:898-928`）。
@@ -265,7 +265,7 @@ Legacy 模式默认不变。
 
 ### 必读文件（按优先级）
 
-1. **`runtime/node/backend/src/cli/tui/AGENTS.md`** — CC TUI 工程约束（红线、门控、渲染、性能）
+1. **`core/runtime/node/backend/src/cli/tui/AGENTS.md`** — CC TUI 工程约束（红线、门控、渲染、性能）
 2. **`docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-081] Claude Code TUI 1复刻实施计划.md`** — 完整设计规范
 3. **`docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-079] TUI界面设计规范.md`** — 界面设计规范
 
@@ -287,7 +287,7 @@ Legacy 模式默认不变。
 ### 文件组织
 
 ```
-runtime/node/backend/src/cli/tui/
+core/runtime/node/backend/src/cli/tui/
 ├── AGENTS.md              ← 工程约束真源
 ├── app.js                 ← 入口
 ├── ink-components/        ← Ink 组件（Cc 前缀 = CC 模式专用）
@@ -343,16 +343,16 @@ B5 实测已具备机制通路（`contextCompressor.js:745` 任务锚点 + `:624
 更正为 `domain/project/`）*
 
 <!-- khy-metadata:pointer START — managed by `khy metadata link`; edits inside this block are overwritten -->
-## Maintainability metadata — read `works/record/ai/` first
+## Maintainability metadata — read `core/works/record/ai/` first
 
-Before changing this project, read the machine-generated seed docs in `works/record/ai/`
+Before changing this project, read the machine-generated seed docs in `core/works/record/ai/`
 (this repo is designed to stay maintainable even without AI):
 
-1. **`works/record/ai/MAP.md`** — skeleton & navigation: tech stack, entry points, build/run/test commands, directory tree, key symbols.
-2. **`works/record/ai/CONTEXT.yaml`** — machine-readable contracts: stack, entry_points, build, deps, per-file symbols.
-3. **`works/record/ai/GUARDS.md`** — red lines & how to maintain this project *without* AI.
+1. **`core/works/record/ai/MAP.md`** — skeleton & navigation: tech stack, entry points, build/run/test commands, directory tree, key symbols.
+2. **`core/works/record/ai/CONTEXT.yaml`** — machine-readable contracts: stack, entry_points, build, deps, per-file symbols.
+3. **`core/works/record/ai/GUARDS.md`** — red lines & how to maintain this project *without* AI.
 
-If `works/record/ai/SKELETON.auto.md` is present, the three files above are human-authored and
+If `core/works/record/ai/SKELETON.auto.md` is present, the three files above are human-authored and
 authoritative; `SKELETON.auto.md` is the machine-derived structural layer. All are kept
 current deterministically by `khy metadata refresh` plus a git pre-commit hook.
 <!-- khy-metadata:pointer END -->

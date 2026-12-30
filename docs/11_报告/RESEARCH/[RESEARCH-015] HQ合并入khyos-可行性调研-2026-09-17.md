@@ -45,7 +45,7 @@ HQ 一旦被放进 khy-os **内部**，这个推算就会指向 `khy-os/khy-os`�
 
 ### C1 ● 「路径自推算」是合并的**阻断性**约束
 
-`scripts/hq_common.py:26-29`：
+`core/scripts/hq_common.py:26-29`：
 
 ```python
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
@@ -78,7 +78,7 @@ def find_khyos():
 
 - 扫描量从 **35 个文件** 暴涨到 **3985 个**（`.py/.md/.json/.bat/.ps1`）；
 - `check_portability` 会对 khy-os 的 **407 个含盘符引用的文件**逐一报 ERROR
-  （实测：`khy.bat`、`platform/khy_platform/*.py`、`scripts/release/*.ps1` 等）；
+  （实测：`khy.bat`、`platform/khy_platform/*.py`、`core/scripts/release/*.ps1` 等）；
 - **`hq_check.py` 从此永远不可能全绿 → `sync.py` 的收工门禁永久卡死 → 自动同步彻底瘫痪。**
 
 > 这条比 C1 更致命：C1 让脚本「找不到 khy-os」，C2 让门禁「必然红」。
@@ -88,7 +88,7 @@ def find_khyos():
 
 HQ 与 khy-os 的**根目录都有** `README.md`、`AGENTS.md`、`CLAUDE.md`（实测均存在）。
 若把 HQ 内容摊平或按原样嵌到可被扫描的位置，会与 khy-os 的
-`ROOT_DOC_WHITELIST`（`scripts/ci/check-repo-layout.js:124`）及其
+`ROOT_DOC_WHITELIST`（`core/scripts/ci/check-repo-layout.js:124`）及其
 `DESIGN-LAY-005` §1.3 根目录白名单**直接冲突**。
 
 ### C4 ● 已有「嵌套仓库导致自动同步瘫痪」的**真实前科**
@@ -196,7 +196,7 @@ HQ 与 khy-os 的**根目录都有** `README.md`、`AGENTS.md`、`CLAUDE.md`（�
 |---|---|---|
 | 1 | 写规范 `docs/10_规范/[DESIGN-HQ-001] 指挥部契约与边界.md`（含 HQ⇄khy-os 接口、真源分工、降级行为） | 孪生件生成，索引登记 |
 | 2 | 登记规则 `PROCESS-006`（HQ 边界）到 `RULES-REGISTRY.json` | `check:rules` 绿 |
-| 3 | 写守卫 `scripts/ci/check-hq-contract.js`（防内嵌 + 探测可用性） | `check:wiring` 绿，`pr-gate.yml` 有引用 |
+| 3 | 写守卫 `core/scripts/ci/check-hq-contract.js`（防内嵌 + 探测可用性） | `check:wiring` 绿，`pr-gate.yml` 有引用 |
 | 4 | khy-os `AGENTS.md` 自举节补 HQ 契约指针 | `check:agent-docs` 0 error |
 | 5 | **可选**：`khy hq status` 只读视图 | 真收益落地 |
 
@@ -222,10 +222,10 @@ HQ 与 khy-os 的**根目录都有** `README.md`、`AGENTS.md`、`CLAUDE.md`（�
 
 ```bash
 # C1 路径自推算（读 hq_common.py 的 26-29 行与 find_khyos）
-sed -n '26,29p;77,91p' /d/Portable/Projects/khy-os-hq/scripts/hq_common.py
+sed -n '26,29p;77,91p' /d/Portable/Projects/khy-os-hq/core/scripts/hq_common.py
 
 # C2 扫描边界（只跳 4 个目录）
-sed -n '26,27p;51,58p' /d/Portable/Projects/khy-os-hq/scripts/hq_check.py
+sed -n '26,27p;51,58p' /d/Portable/Projects/khy-os-hq/core/scripts/hq_check.py
 
 # C3 根文件冲突
 ls /d/Portable/Projects/khy-os-hq/*.md; ls /d/Portable/khy-os/{README,AGENTS,CLAUDE}.md

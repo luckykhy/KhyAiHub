@@ -79,7 +79,7 @@
 **处置**：本文档第 4 节的标题沿用了上表左列的写法，**请以本节为准**；
 第 4 节保留是为记录设计演进过程，不代表存在该 API。
 命名纪律由 `[DESIGN-NAM-002]` §2（NAM-A2A-1）与
-`scripts/ci/check-protocol-naming.js` 机器强制。
+`core/scripts/ci/check-protocol-naming.js` 机器强制。
 
 ---
 
@@ -246,7 +246,7 @@
 > ⚠ **本节方法名已废弃。** 下列方法名是早期设计草案的写法，**实现中零存在**
 > （实测全仓只出现在文档里）。实际存在的方法集与逐条对照见 **§0 方法集更正表**。
 > 本节保留仅为记录设计演进过程 —— 请勿据此处对接，也不要在新代码/新文档里引用这些名字。
-> 命名纪律由 `[DESIGN-NAM-002]` NAM-A2A-1 与 `scripts/ci/check-protocol-naming.js` 强制。
+> 命名纪律由 `[DESIGN-NAM-002]` NAM-A2A-1 与 `core/scripts/ci/check-protocol-naming.js` 强制。
 
 ### 4.1 发现类方法 (Discovery)
 

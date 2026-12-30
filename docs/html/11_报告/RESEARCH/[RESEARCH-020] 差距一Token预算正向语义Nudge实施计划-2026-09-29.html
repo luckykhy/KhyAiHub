@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [RESEARCH-020] 差距一Token预算正向语义Nudge实施计划-2026-09-29.md -->
 <title>[RESEARCH-020] 差距①实施计划：Token 预算正向语义（target + nudge 续跑） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -59,7 +60,7 @@
 <blockquote><p><del>注册进 flagRegistry</del> <strong>实施中作废</strong>，改自包含 opt-in 解析——原因见 §十二「实施中发现」。</p></blockquote>
 <hr>
 <h2 id="五-实施步骤-含每步验证">五、实施步骤（含每步验证）<a class="anchor" href="#五-实施步骤-含每步验证" aria-label="锚点">#</a></h2>
-<ol><li><strong>S0 存证建档</strong>（规则 6/5）：建 <code>.khy/feedback/token-budget-nudge/</code>，回填需求五问（需客户原话）+ <code>mode.json</code> 声明 BUILD 模态。</li><li><strong>S1 纯叶子</strong>：写 <code>tokenBudgetNudge.js</code> + 单测。验证：<code>node -e &quot;require('./services/backend/src/services/tokenBudgetNudge')&quot;</code>；跑该测试文件全绿且<strong>断言输入&gt;0</strong>（防空转套件）。</li><li><strong>S2 基线留档</strong>：门关状态跑一次真实回合记录输出，作 before 存证（<code>repro-before.txt</code>，即便这是新增不是修复，升档评审要用）。</li><li><strong>S3 接线</strong>：toolUseLoopCore 三处缝 + <code>_budgetSource</code>。验证：<code>node --check</code> 语法 + 既有 loop 相关测试套件不红（注意：ink 套件有 5 个作者 in-flight 红族，与本改动无关，不背锅也不修）。</li><li><strong>S4 开关门实测</strong>：<code>KHY_TOKEN_BUDGET_NUDGE=1</code> 跑 §六验收命令，观察 breadcrumb <code>token-budget-nudge</code> ×≤2、最终回复、总用量；门关复跑同命令，diff 输出应逐字节等于 S2。</li><li><strong>S5 规则自检 + 文档</strong>：<code>node scripts/ci/check-agent-rules.js --changed</code> 零新增 error；更新 [RESEARCH-019] 差距表 #1 状态为「已实现（默认关）」；CHANGELOG 段按 <code>### Added</code> 记（MINOR，是否 bump 由客户按 <code>PROCESS-005</code> 决定，<strong>本改动不自动 bump</strong>）。</li></ol>
+<ol><li><strong>S0 存证建档</strong>（规则 6/5）：建 <code>.khy/feedback/token-budget-nudge/</code>，回填需求五问（需客户原话）+ <code>mode.json</code> 声明 BUILD 模态。</li><li><strong>S1 纯叶子</strong>：写 <code>tokenBudgetNudge.js</code> + 单测。验证：<code>node -e &quot;require('./services/backend/src/services/tokenBudgetNudge')&quot;</code>；跑该测试文件全绿且<strong>断言输入&gt;0</strong>（防空转套件）。</li><li><strong>S2 基线留档</strong>：门关状态跑一次真实回合记录输出，作 before 存证（<code>repro-before.txt</code>，即便这是新增不是修复，升档评审要用）。</li><li><strong>S3 接线</strong>：toolUseLoopCore 三处缝 + <code>_budgetSource</code>。验证：<code>node --check</code> 语法 + 既有 loop 相关测试套件不红（注意：ink 套件有 5 个作者 in-flight 红族，与本改动无关，不背锅也不修）。</li><li><strong>S4 开关门实测</strong>：<code>KHY_TOKEN_BUDGET_NUDGE=1</code> 跑 §六验收命令，观察 breadcrumb <code>token-budget-nudge</code> ×≤2、最终回复、总用量；门关复跑同命令，diff 输出应逐字节等于 S2。</li><li><strong>S5 规则自检 + 文档</strong>：<code>node core/scripts/ci/check-agent-rules.js --changed</code> 零新增 error；更新 [RESEARCH-019] 差距表 #1 状态为「已实现（默认关）」；CHANGELOG 段按 <code>### Added</code> 记（MINOR，是否 bump 由客户按 <code>PROCESS-005</code> 决定，<strong>本改动不自动 bump</strong>）。</li></ol>
 <p><strong>前置闸门（硬性）</strong>：<code>toolUseLoopCore.js</code> 是 <code>#7</code> god-file 重构标的。若实施时该文件仍处 <code> M</code>/<code>A </code> in-flight 态（本项目共享 worktree 有活跃重构与 nightly 进程），接线改动<strong>必须等作者重构落定</strong>，或由客户明示允许并行改。叶子（S1）不受此闸门约束，可先行。</p>
 <hr>
 <h2 id="六-验收判据-命令-期望输出">六、验收判据（命令 + 期望输出）<a class="anchor" href="#六-验收判据-命令-期望输出" aria-label="锚点">#</a></h2>
@@ -97,7 +98,7 @@
 <p><strong>未动他人文件</strong>：曾对 flagRegistry/index.js 加过一条登记，发现上述问题后<strong>已原样撤回</strong>（grep 计数 0、语法校验通过、其自测 4/4 仍绿）。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-019] Claude Code源码架构深度解析与khy-os逐章对照学习指南-2026-09-29.html"><div class="dir">← 上一篇</div><div class="ttl">[RESEARCH-019] Claude Code 源码架构深度解析 × khy-os 逐章对照学习指南</div></a><a class="next" href="../../../../docs/html/11_报告/RESEARCH/[RESEARCH-021] 5-3-1符合性复测与方案R收官-2026-09-30.html"><div class="dir">下一篇 →</div><div class="ttl">[RESEARCH-021] 5-3-1 架构符合性复测与方案 R 收官报告</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

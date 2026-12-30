@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-048] 本地模型微调-khy-train.md -->
 <title>本地模型微调（khy train） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -29,7 +30,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-048 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-048] 本地模型微调-khy-train.md --&gt;</p>
 <h1 id="本地模型微调-khy-train">本地模型微调（<code>khy train</code>）<a class="anchor" href="#本地模型微调-khy-train" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy train</code> 把你和 KHY 的交互记录整理成训练集，用 <strong>LoRA / PEFT</strong> 在<strong>本地</strong>对开源基座做轻量微调——全程生成并运行 Python 脚本，模型与数据都留在本机。本文讲清全部子命令、取值范围与前置条件，并<strong>如实标注半实现部分</strong>。</p>
-<p>实现：<code>runtime/node/backend/src/services/modelTrainingService.js</code>，dispatch 在 <code>router.js:2371</code>。</p></blockquote>
+<p>实现：<code>core/runtime/node/backend/src/services/modelTrainingService.js</code>，dispatch 在 <code>router.js:2371</code>。</p></blockquote>
 <hr>
 <h2 id="一-它是什么-不是什么">一、它是什么 / 不是什么<a class="anchor" href="#一-它是什么-不是什么" aria-label="锚点">#</a></h2>
 <ul><li><strong>是</strong>：本地轻量微调流水线——收集交互记录 → 导出数据集 → LoRA 微调 → 导出 GGUF/safetensors → 可选上传 Git 仓库。</li><li><strong>不是</strong>：云端训练平台。<code>train cloud</code> 当前是<strong>占位</strong>（见 §六诚实边界）。</li></ul>
@@ -75,7 +76,7 @@ khy train upload --platform github --repo your-name/my-khy-lora</code></pre>
 <ul><li>[OPS-MAN-049] 算力与加速器自检（<code>khy compute</code>）—— 训练前的设备体检。</li><li>[OPS-MAN-050] 成长档案迁移（<code>khy growth</code>）—— 交互/成长数据的另一条迁移线。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-047] 代理服务器深度指南-khy-proxy.html"><div class="dir">← 上一篇</div><div class="ttl">代理服务器深度指南（khy proxy）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-049] 算力与加速器自检-khy-compute.html"><div class="dir">下一篇 →</div><div class="ttl">算力与加速器自检（khy compute）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

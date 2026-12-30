@@ -170,7 +170,7 @@ active → recent → archived → dream → compressed → pruned
 ### 5.3 清空脚本设计
 
 ```javascript
-// scripts/memory/clear-memory.js
+// core/scripts/memory/clear-memory.js
 const fs = require('fs');
 const path = require('path');
 

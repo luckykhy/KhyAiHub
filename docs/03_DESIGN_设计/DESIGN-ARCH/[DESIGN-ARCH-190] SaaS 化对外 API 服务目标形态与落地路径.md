@@ -112,7 +112,7 @@ if (amountCny != null && amountCny > 0 && amountCny !== order.amountCny) throw .
 **② 生产路径的判定器 fail-open**
 
 真正对外监听 9100 的是 **backend 版** proxyServer——
-`runtime/node/backend/scripts/proxy-daemon.js:11` `require('../src/services/gateway/proxyServer')`，
+`core/scripts/proxy-daemon.js:11` `require('../src/services/gateway/proxyServer')`，
 另 4 处 require 同指 backend 版（`cli/handlers/proxy.js:41`、`services/aiManagementServer.js:202`、
 `services/gateway/customerRegistry.js:25`、`services/khyosAgentChannel.js:139/:261`）。
 
@@ -126,7 +126,7 @@ if (amountCny != null && amountCny > 0 && amountCny !== order.amountCny) throw .
 
 **ai-backend 版 proxyServer 全仓无 `start()` 调用点**——只有
 `routes/aiGatewayAdmin.js:1420` 与 `routes/userGateway.js:28` 读它的 `getPort`。
-`runtime/node/ai-backend/server.js` 的 `start()` 只起管理面（`:122 PORT = AI_MGMT_PORT || 9090`），
+`core/runtime/node/ai-backend/server.js` 的 `start()` 只起管理面（`:122 PORT = AI_MGMT_PORT || 9090`），
 全文无 proxyServer 引用。
 
 **这条对 P0 有直接影响，见 §四 P0 的诚实标注。**
@@ -190,14 +190,14 @@ P1 要「只对对客端点加 `/api/v1`」，机制 #1 的守卫要判「什么
 
 **⑩ 现有守卫的绿近乎是空的**
 
-本轮实跑 `node scripts/ci/check-api-contracts.js` → `[api-contracts] checked=61 findings=0 exit=0`。
+本轮实跑 `node core/scripts/ci/check-api-contracts.js` → `[api-contracts] checked=61 findings=0 exit=0`。
 读全文 215 行：四个检查函数全是启发式单行正则，**无鉴权、无版本段、无五要素登记检查**，
-扫描根 `:65` 写死在 `runtime/node/backend/src/routes`——对客端点所在的两个 proxyServer 整棵树不在射程。
+扫描根 `:65` 写死在 `core/runtime/node/backend/src/routes`——对客端点所在的两个 proxyServer 整棵树不在射程。
 
 **⑪ 记分板有假绿**
 
-本轮实跑 `node scripts/ci/check-golden-path.js` → `汇总: PASS 0 · FAIL 1 · SKIP 6 · UNKNOWN 0`，**脚本自身 exit=0**；
-同刻 `node scripts/ci/check-delivery-baseline.js` 给 `[D9 PASS]`（注「黄金路径检查存在且已被门引用」）。
+本轮实跑 `node core/scripts/ci/check-golden-path.js` → `汇总: PASS 0 · FAIL 1 · SKIP 6 · UNKNOWN 0`，**脚本自身 exit=0**；
+同刻 `node core/scripts/ci/check-delivery-baseline.js` 给 `[D9 PASS]`（注「黄金路径检查存在且已被门引用」）。
 「跑过」不等于「红」——必须配「FAIL 即红」。
 
 **⑫ 部署无数据库配置**
@@ -225,7 +225,7 @@ SSE 分块格式、错误信封形状、`/v1beta/models/{model}:generateContent`
 `ensureAuthSecret.js:37 MIN_SECRET_LEN = 32`、`:73-75` 判定 `>= MIN_SECRET_LEN`，
 而 `node -e "console.log('change_this_in_production'.length)"` → **25**，低于门槛，
 **默认值本来就走自签发**，删掉不改变行为。真正的不一致：`docker-compose.yml` 有**两处**（`:48`、`:80`），
-且 `runtime/node/ai-backend/src/routes/auth.js:22` 自带硬编码兜底 `'dev-only-secret-do-not-use-in-production'`，
+且 `core/runtime/node/ai-backend/src/routes/auth.js:22` 自带硬编码兜底 `'dev-only-secret-do-not-use-in-production'`，
 其 `:18-20` 的 production 检查只看「是否存在」不查长度。
 
 ---
@@ -234,7 +234,7 @@ SSE 分块格式、错误信封形状、`/v1beta/models/{model}:generateContent`
 
 | 层 | 职责 | 复用什么 |
 |---|---|---|
-| **L0 商品层** | 一个 key 进来 → 协议转换 → 转发 → 计价计量 | **backend 版 proxyServer 为真源**（`runtime/node/backend/src/services/gateway/proxyServer.js:2855-2860` 四协议判定）；协议归一复用 `services/gateway/protocolConverter/` 与 `adapters/_openaiSseStream` / `_anthropicSseStream` / `_responsesSseStream` / `_sseParser` / `_sseTextDecoder`。**ai-backend 版降级为设计参考** |
+| **L0 商品层** | 一个 key 进来 → 协议转换 → 转发 → 计价计量 | **backend 版 proxyServer 为真源**（`core/runtime/node/backend/src/services/gateway/proxyServer.js:2855-2860` 四协议判定）；协议归一复用 `services/gateway/protocolConverter/` 与 `adapters/_openaiSseStream` / `_anthropicSseStream` / `_responsesSseStream` / `_sseParser` / `_sseTextDecoder`。**ai-backend 版降级为设计参考** |
 | **L1 准入层** | 唯一判定点，缺一票即拒；**不得存在不过计费的旁路** | 线上：`customerQuotaEnforcer.js` 三档配额（`:369-404` 整数分 `toFen`）+ `customerRegistry.js` 绑定。离线：`dataPlaneEnforcer.js` 五级编排（§三④的表）把**判定顺序与限流配额接线**搬进 backend 版。`userGatewayResolver.js:61-63` 既是隔离实现也是漏洞成因 |
 | **L2 计费账本层** | 请求后收口：算钱、记用量、核配额、写可出账明细行，重复结算不重复计 | `pricingService.js` 双账；`requestLogService.js` 逐请求 JSONL + `:24` 90 天保留期；`modelPricing.js` 五态（priced/free/flat/assumed/unknown）；`toFen` |
 | **L3 收款层** | 真钱进得来，伪造回调拿不到额度 | `paymentGatewayService.js` 骨架（五态机 `:19`、HMAC `:352-388`、eventId 去重 `:718-730`、归属判定 `:60-100`）。改：`:380-382` 分级 fail 策略、`:739-744` 金额缺失即拒 |
@@ -254,7 +254,7 @@ SSE 分块格式、错误信封形状、`/v1beta/models/{model}:generateContent`
 （只能引需求原话「Khy OS 我希望能提供 SaaS 化的 API 服务」或本文实测记录，**不得编造用户原话**）。
 另落 `differential.md`；若采纳 P2.5 则落 `scrub-plan.md` + `rollback.txt`。
 
-**gate**：`node scripts/ci/check-agent-feedback.js --changed` 对本批次报
+**gate**：`node core/scripts/ci/check-agent-feedback.js --changed` 对本批次报
 `fix-without-repro` / `missing-*` / `delete-documented-code` 为 0 error。
 该守卫当前 S1、恒 exit 0，**须读 `--json` 的 findings 而非退出码**，并按路径过滤——
 本轮实跑时工作区已有 324 项改动产生的 5 条 warning，与本方案无关。
@@ -282,9 +282,9 @@ SSE 分块格式、错误信封形状、`/v1beta/models/{model}:generateContent`
   三种输入调 `enforceInbound`，须得 401 / 403 / 429 三种拒绝，无一种 `ok:true`（覆盖 c/d）
 - 新增断言：非 production 下未配 secret 的 webhook 必须拒绝（覆盖 a）
 - 新增断言：`customerQuotaEnforcer` 在 store 不可读时按新默认拒绝（覆盖 b）
-- 回归：`node --test runtime/node/backend/tests/paymentGatewayService.test.js` → `# pass 2`
-- 回归：`node --test runtime/node/backend/tests/paymentGateway.httpRoutes.test.js` → `# pass 2`
-- 回归：`node node_modules/jest/bin/jest.js --rootDir runtime/node/backend tests/gateway/customerQuotaEnforcer.test.js` → `Tests: 12 passed`
+- 回归：`node --test core/runtime/node/backend/tests/paymentGatewayService.test.js` → `# pass 2`
+- 回归：`node --test core/runtime/node/backend/tests/paymentGateway.httpRoutes.test.js` → `# pass 2`
+- 回归：`node node_modules/jest/bin/jest.js --rootDir core/runtime/node/backend tests/gateway/customerQuotaEnforcer.test.js` → `Tests: 12 passed`
 
 **回滚（必须有）**：每条 env 驱动（`KHY_WEBHOOK_FAIL_CLOSED` / `KHY_QUOTA_FAIL_OPEN` /
 `GATEWAY_USER_ISOLATION_STRICT` / `KHY_DATA_PLANE_REQUIRE_TOKEN`），改一行 env 即回退。
@@ -365,9 +365,9 @@ ai-backend 因 production 下短于 32 位直接拒启动，故不给占位值�
   `/v1beta/models/{model}:generateContent`，带 `v1beta` 段与冒号方法名，
   不是简单加前缀能解决的，须单列迁移规则。
 
-**验证**：`node scripts/ci/check-repo-layout.js` exit 0 / errors 0；
-`node scripts/ci/check-wiring.js`「109 个检查器全部接线」；
-`node scripts/ci/check-rules-registry.js` 通过；`docs:verify`「每个 md 都有 html，
+**验证**：`node core/scripts/ci/check-repo-layout.js` exit 0 / errors 0；
+`node core/scripts/ci/check-wiring.js`「109 个检查器全部接线」；
+`node core/scripts/ci/check-rules-registry.js` 通过；`docs:verify`「每个 md 都有 html，
 所有本地链接可达」。
 
 #### P1-1a 执行记录（2026-10-15）：错误码映射
@@ -429,15 +429,15 @@ ai-backend 因 production 下短于 32 位直接拒启动，故不给占位值�
 但**是否有 customerId 之外的隔离维度，本文未查到**——**【待验证】**。
 
 **P1-4 守卫接线**：`check-saas-surface.js` 必须同时登记进根 `package.json` 的 `check:*`
-别名与 `.github/workflows/pr-gate.yml`。本轮实跑 `node scripts/ci/check-wiring.js` →
-「109 个检查器全部接线（豁免 11 项）」，判据是 `scripts/ruleguard/lib/wiring.js:150-157`
-枚举 `scripts/ci/` 全部 `.js`、`:193-196` 按文本引用计数、零引用即判 error。
+别名与 `.github/workflows/pr-gate.yml`。本轮实跑 `node core/scripts/ci/check-wiring.js` →
+「109 个检查器全部接线（豁免 11 项）」，判据是 `core/scripts/ruleguard/lib/wiring.js:150-157`
+枚举 `core/scripts/ci/` 全部 `.js`、`:193-196` 按文本引用计数、零引用即判 error。
 
 **gate**：
-- `node scripts/ci/check-wiring.js` exit 0（**真门**）
-- `node scripts/ci/check-api-contracts.js` 覆盖数从 61 上升且 findings=0
+- `node core/scripts/ci/check-wiring.js` exit 0（**真门**）
+- `node core/scripts/ci/check-api-contracts.js` 覆盖数从 61 上升且 findings=0
 - P1-3 的四条断言各有独立测试
-- `node scripts/ci/check-rules-registry.js` exit 0
+- `node core/scripts/ci/check-rules-registry.js` exit 0
 
 > ⚠ **S1 读数不进 gate**。按 PROCESS-008 PP-3，S1/S2 必须旁路记录禁止阻断。
 > 真门是 check-wiring 与 check-api-contracts（后者 gate 档实读为 `pr`）。
@@ -541,11 +541,11 @@ ai-backend 因 production 下短于 32 位直接拒启动，故不给占位值�
 **删除边界（第一版未交代，读者指出的正确批评）**：若走 god-file governance，
 ai-backend 版变成 re-export 壳，则 **§五 登记的三个新模块（`usageLedger.js` / `billingPeriod.js` /
 `dataRights.js`）必须建在 backend 版**，不能建在壳里。本文按此约定：
-**这三个文件的落点一律是 `runtime/node/backend/src/services/`，不是 ai-backend。**
+**这三个文件的落点一律是 `core/runtime/node/backend/src/services/`，不是 ai-backend。**
 
 **gate**：`scrub-plan.md` + 可执行 `rollback.txt`（规则 7：rollback 缺失判 error）；
 被删对象在 `docs/` 有大量背书（材料实测 20+ 份文档、92 处引用），
-**须先救活或订正文档，不得静默清理**；`node scripts/ci/check-agent-rules.js --changed` 无该 finding；
+**须先救活或订正文档，不得静默清理**；`node core/scripts/ci/check-agent-rules.js --changed` 无该 finding；
 代理路由矩阵与鉴钥令牌两套测试全绿。
 
 ### P3 客户自助面（**目标形态承诺过、但第一版无任何阶段承载**）
@@ -574,7 +574,7 @@ ai-backend 版变成 re-export 壳，则 **§五 登记的三个新模块（`usa
 （先 dry-run 对账再切换，回滚靠单写者文件留着）；
 (c) 上游成本护栏；(d) 对客数据留存与删除面。
 
-**gate**：双实例打同一 `customerId`，`node scripts/ci/check-saas-multitenant.js --json`
+**gate**：双实例打同一 `customerId`，`node core/scripts/ci/check-saas-multitenant.js --json`
 断言用量合计等于两实例之和、限额判定只有一个实例放行；Redis 缺席时显式报 `degraded:true`。
 该脚本同样**必须接进 package.json 与 pr-gate.yml**。
 
@@ -589,8 +589,8 @@ accountPool / apiKeyPool / concurrencySlots；真实支付渠道端到端联调�
 >
 > | 选项 | 做法 | 代价 |
 > |---|---|---|
-> | **甲** | 改 `DESIGN-DELIV-002 §4:245` 的 `artifactRoot.path` 为 `entries/pip` | 改规范与守卫阈值；需确认 `check-build-root` 对 legacyPath 的 sunset 处理能接受；改的是**判据** |
-> | **乙** | 保留 `dist` 判据，在 `entries/pip` 产出后建软链或副本 | 复活带 `sunset: 2026-12-31` 的遗留路径；与 `BUILD-OUTPUTS.json` 的迁移意图相悖 |
+> | **甲** | 改 `DESIGN-DELIV-002 §4:245` 的 `artifactRoot.path` 为 `core/entries/pip` | 改规范与守卫阈值；需确认 `check-build-root` 对 legacyPath 的 sunset 处理能接受；改的是**判据** |
+> | **乙** | 保留 `dist` 判据，在 `core/entries/pip` 产出后建软链或副本 | 复活带 `sunset: 2026-12-31` 的遗留路径；与 `BUILD-OUTPUTS.json` 的迁移意图相悖 |
 >
 > **本文倾向甲**（判据应跟随已完成的迁移，而非让迁移迁就判据），但**这仍是一次取舍不是技术判断，
 > 最终由人拍板**。在裁决前 P5 的 gate 只保留 D3。
@@ -604,10 +604,10 @@ accountPool / apiKeyPool / concurrencySlots；真实支付渠道端到端联调�
 
 | # | 机制 | 路径 | 阶段 | 为什么不能直进 S3 |
 |---|---|---|---|---|
-| 1 | 对客面守卫（open/旁路禁令 + 版本段 + 五要素 + traceId） | `scripts/ci/check-saas-surface.js`（+ 接 package.json 与 pr-gate.yml） | **S1** | 判据依赖 P1-0 的对客端点清单；**没有清单就无法定义「什么算对客端点」**，误报率无从谈起。清单建成前开闸必误报上百处。且按 PP-3，S1 读数不进 gate |
-| 2 | 多副本一致性检查 | `scripts/ci/check-saas-multitenant.js` | **S1** | 需真实多实例环境，而当前默认 SQLite、第二副本就抢锁；守卫在单机上只会永远 PASS，恰恰是 §三⑪ 那种假绿。且 P4 本身是条件阶段 |
-| 3 | 上游成本护栏 | `runtime/node/backend/src/services/gateway/upstreamCostGuard.js` | **S1** | 阈值（上游余额百分比、单客户流量占比）无可从本仓推出的默认值，必须由人给；无人给值就开闸 = 让守卫用编造阈值替人做停服决定 |
-| 4 | 对客数据留存与删除面 | `runtime/node/backend/src/routes/dataRights.js` + requestLogService 增删入口 | **S1** | 保留期与删除语义必须由人先定；无人定就开闸 = 让守卫替人决定删数据还是留数据 |
+| 1 | 对客面守卫（open/旁路禁令 + 版本段 + 五要素 + traceId） | `core/scripts/ci/check-saas-surface.js`（+ 接 package.json 与 pr-gate.yml） | **S1** | 判据依赖 P1-0 的对客端点清单；**没有清单就无法定义「什么算对客端点」**，误报率无从谈起。清单建成前开闸必误报上百处。且按 PP-3，S1 读数不进 gate |
+| 2 | 多副本一致性检查 | `core/scripts/ci/check-saas-multitenant.js` | **S1** | 需真实多实例环境，而当前默认 SQLite、第二副本就抢锁；守卫在单机上只会永远 PASS，恰恰是 §三⑪ 那种假绿。且 P4 本身是条件阶段 |
+| 3 | 上游成本护栏 | `core/runtime/node/backend/src/services/gateway/upstreamCostGuard.js` | **S1** | 阈值（上游余额百分比、单客户流量占比）无可从本仓推出的默认值，必须由人给；无人给值就开闸 = 让守卫用编造阈值替人做停服决定 |
+| 4 | 对客数据留存与删除面 | `core/runtime/node/backend/src/routes/dataRights.js` + requestLogService 增删入口 | **S1** | 保留期与删除语义必须由人先定；无人定就开闸 = 让守卫替人决定删数据还是留数据 |
 
 ### 明确**不**走 rollout 四阶段的
 
@@ -617,10 +617,10 @@ accountPool / apiKeyPool / concurrencySlots；真实支付渠道端到端联调�
 
 | 项 | 落点 | 正确路径 |
 |---|---|---|
-| append-only 用量账本 + request 级唯一键 | `runtime/node/backend/src/services/usageLedger.js` | 规则 5 缺陷修复，走 P2(c) |
-| 账期与冻结（as-of 快照） | `runtime/node/backend/src/services/billingPeriod.js` | 同上，**且必须等人工裁决**（账期起止、跨月归属、调价是否重算已出账单） |
-| 退款 / 冲正反向路径 | `runtime/node/backend/src/services/gateway/refundService.js` | 同上。**但见 §八 的读者纠正：这不是可选项，是上线硬阻塞** |
-| `Idempotency-Key` 头 + 中间件 | `runtime/node/backend/src/middleware/idempotencyKey.js` | **先修 P2(b) 的语义再谈铺开** |
+| append-only 用量账本 + request 级唯一键 | `core/runtime/node/backend/src/services/usageLedger.js` | 规则 5 缺陷修复，走 P2(c) |
+| 账期与冻结（as-of 快照） | `core/runtime/node/backend/src/services/billingPeriod.js` | 同上，**且必须等人工裁决**（账期起止、跨月归属、调价是否重算已出账单） |
+| 退款 / 冲正反向路径 | `core/runtime/node/backend/src/services/gateway/refundService.js` | 同上。**但见 §八 的读者纠正：这不是可选项，是上线硬阻塞** |
+| `Idempotency-Key` 头 + 中间件 | `core/runtime/node/backend/src/middleware/idempotencyKey.js` | **先修 P2(b) 的语义再谈铺开** |
 
 ---
 
@@ -656,13 +656,13 @@ accountPool / apiKeyPool / concurrencySlots；真实支付渠道端到端联调�
 1. `curl -sS -H "Authorization: Bearer ${KHY_KEY}" "${KHY_ENDPOINT}/v1/chat/completions"
    -H 'Content-Type: application/json'
    -d '{"model":"<model>","messages":[{"role":"user","content":"hi"}]}'`
-   （`KHY_ENDPOINT` 须由部署方按 `runtime/node/backend/src/constants/serviceDefaults.js` 导出，
+   （`KHY_ENDPOINT` 须由部署方按 `core/runtime/node/backend/src/constants/serviceDefaults.js` 导出，
    本仓无此 env 的默认值，不得在文档里写死主机名）
    返回 OpenAI 形状 completion，且 `GET /v1/usage/summary` 里该 key 的 used 随之增加。
 2. 三种拒绝可分：超额 429 带 `used/limit/month`（`dataPlaneEnforcer.js:230-240` 已有）；
    无令牌 401 `missing_token`（`:252`）；未知令牌 401 `invalid_token`（`:247`）。
-3. 治理全绿：`node scripts/ci/check-wiring.js` exit 0；
-   `node scripts/ci/check-api-contracts.js` 覆盖数上升且 findings=0。
+3. 治理全绿：`node core/scripts/ci/check-wiring.js` exit 0；
+   `node core/scripts/ci/check-api-contracts.js` 覆盖数上升且 findings=0。
 
 **Q5 不做会怎样？**
 不做 P0：非 production 环境下 webhook 零校验可被刷额度；线上 quota 判定器 fail-open；
@@ -724,7 +724,7 @@ P0 之外的一切（P1–P5）都可以无限期推迟。
 ## 非目标
 
 1. **不新增 CLI 命令 / 别名 / handler**（实测 routerCommands 246/245、handlerFiles 158/155 已破口）。
-   四条新机制全在 `scripts/ci/` 与现有服务目录。
+   四条新机制全在 `core/scripts/ci/` 与现有服务目录。
 2. **不新增 RULES-REGISTRY 条目**（ruleCount 96/94 已破口）。靠**扩写既有 API-001/002/003 的检查项与扫描根**覆盖。
 3. **不把已破口的棘轮值当新基线**。正确表述是「**不得进一步恶化**」；基线只能由人在**实际退役后**下调。
    顺带退役建议（供人拍板）：`cli/handlers/proxy.js` 的 `proxy start/stop/status` 与对外 HTTP 面功能重叠，
@@ -747,15 +747,15 @@ P0 之外的一切（P1–P5）都可以无限期推迟。
 
 | 命令 | 输出 |
 |---|---|
-| `node scripts/ci/check-delivery-baseline.js` | `D2 GAP` / `D9 PASS`（注「检查存在且被门引用」）/ `[TS GAP] routerCommands=246/245 · aliasEntries=591/591 · handlerFiles=158/155 · ruleCount=96/94` / 汇总 PASS 8 · GAP 3 · UNKNOWN 1 |
-| `node scripts/ci/check-api-contracts.js` | `[api-contracts] checked=61 findings=0 exit=0` |
-| `node scripts/ci/check-golden-path.js` | `汇总: PASS 0 · FAIL 1 · SKIP 6 · UNKNOWN 0`，脚本自身 `exit=0` |
-| `node scripts/ci/check-wiring.js` | `109 个检查器全部接线（豁免 11 项）` |
-| `node scripts/ci/check-rollout-stage.js` | `mechanisms: 33`，`0 error(s), 3 warning(s)` |
-| `node scripts/ci/check-repo-layout.js` | 仅既有 warning，本方案未引入新 finding |
-| `node --test runtime/node/backend/tests/paymentGatewayService.test.js` | `# tests 2 · # pass 2 · # fail 0` |
-| `node --test runtime/node/backend/tests/paymentGateway.httpRoutes.test.js` | `# tests 2 · # pass 2 · # fail 0` |
-| `node node_modules/jest/bin/jest.js --rootDir runtime/node/backend tests/gateway/customerQuotaEnforcer.test.js` | `Test Suites: 1 passed · Tests: 12 passed` |
+| `node core/scripts/ci/check-delivery-baseline.js` | `D2 GAP` / `D9 PASS`（注「检查存在且被门引用」）/ `[TS GAP] routerCommands=246/245 · aliasEntries=591/591 · handlerFiles=158/155 · ruleCount=96/94` / 汇总 PASS 8 · GAP 3 · UNKNOWN 1 |
+| `node core/scripts/ci/check-api-contracts.js` | `[api-contracts] checked=61 findings=0 exit=0` |
+| `node core/scripts/ci/check-golden-path.js` | `汇总: PASS 0 · FAIL 1 · SKIP 6 · UNKNOWN 0`，脚本自身 `exit=0` |
+| `node core/scripts/ci/check-wiring.js` | `109 个检查器全部接线（豁免 11 项）` |
+| `node core/scripts/ci/check-rollout-stage.js` | `mechanisms: 33`，`0 error(s), 3 warning(s)` |
+| `node core/scripts/ci/check-repo-layout.js` | 仅既有 warning，本方案未引入新 finding |
+| `node --test core/runtime/node/backend/tests/paymentGatewayService.test.js` | `# tests 2 · # pass 2 · # fail 0` |
+| `node --test core/runtime/node/backend/tests/paymentGateway.httpRoutes.test.js` | `# tests 2 · # pass 2 · # fail 0` |
+| `node node_modules/jest/bin/jest.js --rootDir core/runtime/node/backend tests/gateway/customerQuotaEnforcer.test.js` | `Test Suites: 1 passed · Tests: 12 passed` |
 | `node -e "console.log('change_this_in_production'.length)"` | `25` |
 
 **本轮实读的关键代码段**：`paymentGatewayService.js:340-395`（签名校验，确认 production 下拒绝）、
@@ -780,6 +780,6 @@ webhook 金额校验在 production 的可达性（§三①、§八第 10 项）�
 **命名与层级合规**：`check-repo-layout.js` 的 `docs-index-complete` 只扫 `docs/` 一级阶段目录
 （正则 `^0[1-9]_`）下的**平铺** `.md`，`DESIGN-ARCH/` 是子目录不参与；`docs-index-first` 只查
 `docs/` 一级子目录是否含居首位的 `00_INDEX_*`，本目录已有 `00_INDEX_DESIGN-ARCH-总目录.md`。
-`ARCHITECTURE-POLICY.json` 管 `runtime/node/backend/src` 内的模块级边界，不收设计文档；
+`ARCHITECTURE-POLICY.json` 管 `core/runtime/node/backend/src` 内的模块级边界，不收设计文档；
 `PROPOSAL-ARTIFACT-INDEX.json` 只管外部借鉴提案工件（SOURCING-003/006），
 本方案不借鉴外部项目，**故两份登记表均无需登记**。

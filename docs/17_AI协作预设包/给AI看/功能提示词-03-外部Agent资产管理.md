@@ -5,7 +5,7 @@
 > `services/backend/src/services/agentAssets/`,契约测试见同层 `__tests__/agentAssets.*.test.js`。
 >
 > 放置说明:本文件原计划放在仓库根 `prompts/feature/`,但根目录是**封闭白名单**
-> (`scripts/ci/check-repo-layout.js` 的 `layer-registry` 规则会硬失败),故收进
+> (`core/scripts/ci/check-repo-layout.js` 的 `layer-registry` 规则会硬失败),故收进
 > 已注册的 `docs/17_AI协作预设包/给AI看/`——AI 面向的协作预设本来就归这里。
 
 ---

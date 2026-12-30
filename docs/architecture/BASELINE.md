@@ -15,13 +15,13 @@
 
 | 端/检查 | 命令 | 退出码 | 结果 | 输出摘要 |
 |---|---|---|---|---|
-| backend: version-sync | `node scripts/ci/check-version-sync.js` | 0 | pass | 三条版本轨道（1.3.3 / 1.6.5 / 0.1.0）全部通过；stderr 有 4 条 bundle stale WARNING |
-| backend: test:node | `npm --prefix runtime/node/backend run test:node` | null | no-baseline | node 执行超时（1800000ms） |
-| ai-backend: start + /api/health 探活 | `node server.js (runtime/node/ai-backend) 后探活 http://127.0.0.1:<port>/api/health` | 0 | pass | HEALTH status=200 port=9090，/api/health 返回 status=ok |
-| web: ai-frontend build | `npm --prefix delivery/channel/web/ai-frontend run build` | 0 | pass | built in 24.17s；stderr 有 2 条 Rollup `#__PURE__` 注释提示 |
-| desktop: typecheck | `npm --prefix apps/khyos-desktop run typecheck` | 0 | pass | 类型检查：既有 4 条 / 实际 4 条，无新增错误 |
-| khyquant: build | `npm --prefix delivery/channel/khyquant/frontend run build` | 0 | pass | 构建输出尾部为 `9.js`；stderr 有 2 条 Rollup 注释提示与 chunks > 600 kB 警告 |
-| mobile: flutter analyze | `flutter analyze delivery/channel/mobile/khy-os-client-app` | null | no-baseline | flutter 进程无法启动（ENOENT） |
+| backend: version-sync | `node core/scripts/ci/check-version-sync.js` | 0 | pass | 三条版本轨道（1.3.3 / 1.6.5 / 0.1.0）全部通过；stderr 有 4 条 bundle stale WARNING |
+| backend: test:node | `npm --prefix core/runtime/node/backend run test:node` | null | no-baseline | node 执行超时（1800000ms） |
+| ai-backend: start + /api/health 探活 | `node server.js (core/runtime/node/ai-backend) 后探活 http://127.0.0.1:<port>/api/health` | 0 | pass | HEALTH status=200 port=9090，/api/health 返回 status=ok |
+| web: ai-frontend build | `npm --prefix web/ai-frontend run build` | 0 | pass | built in 24.17s；stderr 有 2 条 Rollup `#__PURE__` 注释提示 |
+| desktop: typecheck | `npm --prefix desktop run typecheck` | 0 | pass | 类型检查：既有 4 条 / 实际 4 条，无新增错误 |
+| khyquant: build | `npm --prefix core/delivery/channel/khyquant/frontend run build` | 0 | pass | 构建输出尾部为 `9.js`；stderr 有 2 条 Rollup 注释提示与 chunks > 600 kB 警告 |
+| mobile: flutter analyze | `flutter analyze apk/khy-os-client-app` | null | no-baseline | flutter 进程无法启动（ENOENT） |
 | repo: check:layout | `npm run check:layout` | 1 | fail | entry-buffer 超出基线（基线 2463，实测 2480） |
 | repo: check:structure-lock | `npm run check:structure-lock` | 0 | pass | DRIFT 2 处（.pytest_cache、.aiignore），S1 观察者档 |
 | repo: check:hygiene | `npm run check:hygiene` | 0 | pass | S1，findings count 3（shadow-dir-subtree、2 个 tmp-name） |
@@ -39,14 +39,14 @@ Main package version: 1.3.3
 AI-backend ecosystem version: 1.6.5
 Browser UI shared package version: 0.1.0
 
-runtime/substrate/platform/khy_platform/__init__.py: <dynamic from pyproject.toml>
+core/runtime/substrate/platform/khy_platform/__init__.py: <dynamic from pyproject.toml>
 All version sync checks passed.
 
 --- stderr ---
-[bundle] WARNING: runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
-[bundle] WARNING: works/ship/npm/bundled/runtime/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
-[bundle] WARNING: entries/executables/modules/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
-[bundle] WARNING: entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
+[bundle] WARNING: core/runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
+[bundle] WARNING: core/works/ship/npm/bundled/runtime/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
+[bundle] WARNING: core/entries/executables/modules/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
+[bundle] WARNING: core/entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs is stale: bundle 2026-12-21T03:32:38.760Z, source 2026-12-21T08:11:07.047Z; set KHY_BUNDLE_STRICT=1 to fail instead
 ```
 
 ### backend: test:node
@@ -102,7 +102,7 @@ in "../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0
 ```
 
 > khyos-desktop@0.1.1 typecheck
-> node scripts/check/typecheck-baseline.cjs
+> node core/scripts/check/typecheck-baseline.cjs
 
 类型检查：既有 4 条 / 实际 4 条
 无新增错误。
@@ -140,9 +140,9 @@ in "../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0
 ### repo: check:layout
 
 ```
-index.test.js（5-3-1 §3 功能单元含测试 / [RESEARCH-018] §2.3「*.test.js 与源同目录」） | runtime/node/backend/src/services/domain/backup/diskCleanup/junkCatalog.js 缺 junkCatalog.test.js（5-3-1 §3 功能单元含测试 / [RESEARCH-018] §2.3「*.test.js 与源同目录」）
+index.test.js（5-3-1 §3 功能单元含测试 / [RESEARCH-018] §2.3「*.test.js 与源同目录」） | core/runtime/node/backend/src/services/domain/backup/diskCleanup/junkCatalog.js 缺 junkCatalog.test.js（5-3-1 §3 功能单元含测试 / [RESEARCH-018] §2.3「*.test.js 与源同目录」）
  - [error] (promoted from warning) 2480 处入口缓冲缺件（manifest-missing 265 处，promotion-incomplete 2215 处；判据 [RESEARCH-018] §4 C-5，范围取 DOMAIN-DEPS.json 的 _entry_buffer.coreDomains）。 (id: entry-buffer)
-   核心域实测 3261 个源文件，其中 2996 个已有可用记录。降法只有两种：给单元补一份 khy.module.json（覆盖其下所有文件，一次降多处），或让 staged 单元补齐晋级判据。首例：runtime/boot/kernel/bridge/index.js 无生命周期记录：从所在目录到 runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」） | runtime/boot/kernel/bridge/khy-agent-run.js 无生命周期记录：从所在目录到 runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」） | runtime/boot/kernel/bridge/khy-agent.js 无生命周期记录：从所在目录到 runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」）
+   核心域实测 3261 个源文件，其中 2996 个已有可用记录。降法只有两种：给单元补一份 khy.module.json（覆盖其下所有文件，一次降多处），或让 staged 单元补齐晋级判据。首例：core/runtime/boot/kernel/bridge/index.js 无生命周期记录：从所在目录到 core/runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」） | core/runtime/boot/kernel/bridge/khy-agent-run.js 无生命周期记录：从所在目录到 core/runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」） | core/runtime/boot/kernel/bridge/khy-agent.js 无生命周期记录：从所在目录到 core/runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」）
 
 --- stderr ---
 check-repo-layout: entry-buffer 超出基线（基线 2463，实测 2480）—— 只允许下降。
@@ -154,7 +154,7 @@ check-repo-layout: entry-buffer 超出基线（基线 2463，实测 2480）—�
 ```
 
 > check:structure-lock
-> node scripts/ci/check-structure-lock.js
+> node core/scripts/ci/check-structure-lock.js
 
 [structure-lock] S1 观察者档（恒 exit 0，不阻断）· 基线 docs/10_规范/registry/STRUCTURE-LOCK.json（version=4 lockedAt=2026-11-22T00:00:00.000Z）
 [structure-lock] 判据 = 清单快照 diff（kind: structure-drift）· 豁免：.git / 生成物目录 / 机器本地工具家
@@ -170,7 +170,7 @@ check-repo-layout: entry-buffer 超出基线（基线 2463，实测 2480）—�
 ```
 
 > check:hygiene
-> node scripts/ci/check-litter.js
+> node core/scripts/ci/check-litter.js
 
 {
   "stage": "S1",
@@ -179,7 +179,7 @@ check-repo-layout: entry-buffer 超出基线（基线 2463，实测 2480）—�
   "findings": [
     {
       "kind": "shadow-dir-subtree",
-      "path": "runtime/substrate/platform/.khy",
+      "path": "core/runtime/substrate/platform/.khy",
       "hint": "B8 影子数据家（子目录面），写入方应走 utils/dataHome 解析器"
     },
     {

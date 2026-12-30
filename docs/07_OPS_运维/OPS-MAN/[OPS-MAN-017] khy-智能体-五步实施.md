@@ -159,7 +159,7 @@
 ## 推进计划（推荐）
 
 1. 先将 harness 集成到一个入口流程中（REPL 或 queryEngine 路径）。
-2. 每次变更集后运行 `node scripts/check-agent-rules.js --changed`。
+2. 每次变更集后运行 `node core/scripts/check-agent-rules.js --changed`。
 3. 为以下场景添加冒烟测试：
    - 上下文路由选择
    - 瞬态重试路径

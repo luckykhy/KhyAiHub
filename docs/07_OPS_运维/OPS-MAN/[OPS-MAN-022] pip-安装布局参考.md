@@ -24,38 +24,35 @@ site-packages/
 |   \-- ...
 |-- khy_os/
 |   \-- bundled/
-|       |-- services/backend/          (Node 后端：业务主体)
-|       |-- apps/ai-frontend/          (AI 管理前端)
-|       |-- software/khyquant/         (量化应用，含其 frontend)
-|       |-- kernel/                    (自研 C 内核源码，无预编译 ISO)
+|       |-- core/runtime/node/backend/   (Node 后端：业务主体)
+|       |-- web/ai-frontend/             (AI 管理前端)
+|       |-- core/delivery/channel/khyquant/  (量化应用，含其 frontend)
+|       |-- core/runtime/boot/kernel/    (自研 C 内核源码，无预编译 ISO)
 |       |-- docs/
-|       |-- alpine/
-|       |-- scripts/
-|       |-- extensions/
-|       \-- platform/
+|       |-- core/scripts/
+|       \-- core/runtime/substrate/platform/
 \-- khy_os-<version>.dist-info/   (或 khy_platform-<version>.dist-info)
 ```
 
 ## 3. 源码 -> pip 安装目录映射
 
 - `khy_platform/` -> `site-packages/khy_platform/`
-- `services/backend/` -> `site-packages/khy_os/bundled/services/backend/`
-- `apps/ai-frontend/` -> `site-packages/khy_os/bundled/apps/ai-frontend/`
-- `software/khyquant/` -> `site-packages/khy_os/bundled/software/khyquant/`
-- `kernel/`（源码，无预编译 ISO）-> `site-packages/khy_os/bundled/kernel/`
+- `core/runtime/node/backend/` -> `site-packages/khy_os/bundled/core/runtime/node/backend/`
+- `web/ai-frontend/` -> `site-packages/khy_os/bundled/web/ai-frontend/`
+- `core/delivery/channel/khyquant/` -> `site-packages/khy_os/bundled/core/delivery/channel/khyquant/`
+- `core/runtime/boot/kernel/`（源码，无预编译 ISO）-> `site-packages/khy_os/bundled/core/runtime/boot/kernel/`
 - `docs/` -> `site-packages/khy_os/bundled/docs/`
-- `alpine/` -> `site-packages/khy_os/bundled/alpine/`
-- `scripts/` -> `site-packages/khy_os/bundled/scripts/`
-- `packages/shared/` -> `site-packages/khy_os/bundled/services/backend/vendor/shared/`（额外复制，确保 `@khy/shared` 可解析）
+- `core/scripts/` -> `site-packages/khy_os/bundled/core/scripts/`
+- `core/runtime/substrate/platform/packages/shared/` -> `site-packages/khy_os/bundled/core/runtime/node/backend/vendor/shared/`（额外复制，确保 `@khy/shared` 可解析）
 
 ## 4. 运行时 backend 定位顺序
 
 `khy_platform/cli.py` 会按以下顺序定位 backend：
 
 1. 独立后端包（`khy-quant-backend`）
-2. 源码开发模式：仓库内 `runtime/node/backend`（当 `.git` 存在时优先，避免与 bundled 漂移）
-3. pip 模式：`khy_os/bundled/services/backend`
-4. 兜底：源码 `runtime/node/backend`
+2. 源码开发模式：仓库内 `core/runtime/node/backend`（当 `.git` 存在时优先，避免与 bundled 漂移）
+3. pip 模式：`khy_os/bundled/core/runtime/node/backend`
+4. 兜底：源码 `core/runtime/node/backend`
 
 这保证了：
 
@@ -72,8 +69,8 @@ import pathlib, khy_platform
 site = pathlib.Path(khy_platform.__file__).resolve().parent.parent
 checks = [
     site / "khy_platform" / "cli.py",
-    site / "khy_os" / "bundled" / "services" / "backend" / "package.json",
-    site / "khy_os" / "bundled" / "services" / "backend" / "server.js",
+    site / "khy_os" / "bundled" / "core" / "runtime" / "node" / "backend" / "package.json",
+    site / "khy_os" / "bundled" / "core" / "runtime" / "node" / "backend" / "server.js",
     site / "khy_os" / "bundled" / "apps" / "ai-frontend" / "package.json",
 ]
 for p in checks:
@@ -87,7 +84,7 @@ PY
 python - <<'PY'
 import json, pathlib, khy_platform
 site = pathlib.Path(khy_platform.__file__).resolve().parent.parent
-pkg = site / "khy_os" / "bundled" / "services" / "backend" / "package.json"
+pkg = site / "khy_os" / "bundled" / "core" / "runtime" / "node" / "backend" / "package.json"
 dep = json.loads(pkg.read_text(encoding="utf-8")).get("dependencies", {}).get("@khy/shared")
 print(dep)
 PY
@@ -116,7 +113,7 @@ PY
 - `khy publish npm-dir-bundle` 会导出 `npm-install/backend` 为 Docker 部署入口。
 - `khy publish origin-code --install npm` 会尽可能从 npm 安装目录还原：
   - `backend/`（必有）
-  - `frontend/`, `docs/`, `alpine/`, `extensions/scripts/khy-alpine-iso/`, `packages/shared/`（若安装目录中存在）
+  - `frontend/`, `docs/`, `alpine/`, `extensions/core/scripts/khy-alpine-iso/`, `packages/shared/`（若安装目录中存在）
 
 常用命令：
 
@@ -159,7 +156,7 @@ khy publish origin-code --install npm --npm-root /path/to/npm-install-root
 |----|--------|--------------|
 | 1 | `khy` 可执行文件在 PATH 上 | `'khy' 不是内部或外部命令` |
 | 2 | Node.js >= 20 | 提示 “Node.js not found / >= 20 required” |
-| 3 | `runtime/node/backend/node_modules` 已安装 | 首启卡在 `npm install` 或 `Cannot find module` |
+| 3 | `core/runtime/node/backend/node_modules` 已安装 | 首启卡在 `npm install` 或 `Cannot find module` |
 | 4 | 全局 `claude` CLI（**仅** `khy claude` 需要，普通对话不需要） | `错误: 未找到 claude 命令` |
 
 ### 10.1 一键体检：`khy preflight`
@@ -186,7 +183,7 @@ khy preflight        # 别名：khy precheck
 - **第 2 层（Node）**：`winget install OpenJS.NodeJS.LTS`（国内可用
   npmmirror 镜像）。
 - **第 3 层（依赖）**：跑一次正常启动会自动 `npm install`；手动修复
-  `cd <bundled/services/backend> && npm install`。Windows 上若因长路径失败，启用
+  `cd <bundled/core/runtime/node/backend> && npm install`。Windows 上若因长路径失败，启用
   Win32 长路径或 `git config --system core.longpaths true`；若 site-packages
   只读，改用 `pip install --user khy-os`。
 - **第 4 层（claude）**：`npm install -g @anthropic-ai/claude-code`。
@@ -200,7 +197,7 @@ khy preflight        # 别名：khy precheck
 
 ### 11.1 单一真源
 
-- 规则真源只有一份：`scripts/release/pip_packaging_rules.py`
+- 规则真源只有一份：`core/scripts/release/pip_packaging_rules.py`
 - `MANIFEST.in` 是生成文件，禁止手工编辑
 - `setup.py`、`MANIFEST.in`、打包审计脚本都必须从同一份规则读取
 
@@ -215,15 +212,15 @@ khy preflight        # 别名：khy precheck
 
 新增、删除或移动 pip 打包文件时，按这个顺序操作：
 
-1. 先改 `scripts/release/pip_packaging_rules.py`
-2. 再运行 `python3 scripts/release/render_manifest.py`
-3. 再运行 `python3 scripts/release/check_manifest_sync.py`
-4. 再运行 `bash scripts/release/build-and-audit-pip-purity.sh`
+1. 先改 `core/scripts/release/pip_packaging_rules.py`
+2. 再运行 `python3 core/scripts/release/render_manifest.py`
+3. 再运行 `python3 core/scripts/release/check_manifest_sync.py`
+4. 再运行 `bash core/scripts/release/build-and-audit-pip-purity.sh`
 
 如果本地环境无法联网，但已经装好了 `build`、`setuptools`、`wheel`，可改用：
 
 ```bash
-bash scripts/release/build-and-audit-pip-purity.sh --no-isolation
+bash core/scripts/release/build-and-audit-pip-purity.sh --no-isolation
 ```
 
 ### 11.4 如何判断警告是不是问题

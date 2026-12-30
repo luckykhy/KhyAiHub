@@ -1,4 +1,4 @@
-<!-- IMPL-STATUS: todo -->
+<!-- IMPL-STATUS: partial -->
 
 # [DESIGN-ARCH-195] khyos 手机版插件 / Skill / MCP 安装架构选型
 
@@ -154,7 +154,7 @@ dex 中 `com.dokar.quickjs.QuickJs` / `binding/Bindings_*` / `ModuleLoaderBuilde
 
 | 位置 | 现状 |
 |---|---|
-| `delivery/mobile/khy-os-client-app/lib/core/tools/skills.dart` | `SkillType { delegation, compound, prompt }`；**5 条硬编码 `Skill(...)`**（`:65-91`）；**无磁盘加载、无安装链路** |
+| `core/delivery/mobile/khy-os-client-app/lib/core/tools/skills.dart` | `SkillType { delegation, compound, prompt }`；**5 条硬编码 `Skill(...)`**（`:65-91`）；**无磁盘加载、无安装链路** |
 | 同上 `lib/` 下 | **无** plugin / mcp / skill 目录 |
 | `android/app/src/main/assets/` | 仅 `app_functions.xml` / `app_functions_schema.xsd` / `app_functions_v2.xml` / `shizuku` |
 | `MainActivity.kt` | `SHELL_ALLOW` 前缀白名单 + `SHELL_DENY`；`isCommandAllowed` 已禁 shell 控制符（`;` `&` `\|` `` ` `` `$(` `>` `<` 换行），修掉了「允许的命令 + 被禁的命令」串接过闸 |
@@ -311,7 +311,7 @@ Java 侧管道转发到一个 JS 求值循环。**工作量未估，本文不承
 
 | 文件 | 作用 |
 |---|---|
-| `scripts/bootstrap-native-quickjs.ps1` | 拉取 vendored quickjs-ng v0.17.0 到 `third_party/quickjs`（gitignored），照 `bootstrap-native-llama.ps1` 的模式 |
+| `core/scripts/bootstrap-native-quickjs.ps1` | 拉取 vendored quickjs-ng v0.17.0 到 `third_party/quickjs`（gitignored），照 `bootstrap-native-llama.ps1` 的模式 |
 | `android/app/src/main/cpp/khy_js_jni.cpp` | **手工写的 JNI shim，就是方案 C 的「可审计绑定表」**。当前只有一个绑定 `__khyLog` |
 | `android/app/src/main/cpp/CMakeLists.txt` | quickjs 静态库 + `libkhyjs.so`，沿用 llama.cpp 那一套 native build |
 | `android/app/src/main/kotlin/…/engine/KhyJs.kt` | Kotlin 侧，只暴露 `eval` |
@@ -453,10 +453,18 @@ T3 问的是「这个表该有什么、按什么粒度授权」。它比引擎�
 
 #### 仍未做
 
-1. **存储落盘**：作用域规则与体积上限已是纯函数且已测（`PluginHost.PluginStore` 是接口，测试用内存实现），持久化那层还没写。
-2. **loader 本体**：从磁盘读 manifest、建 context、跑 entry。现在 `load` 接收一个已解析的 `PluginManifest`，「从哪来」还没有。
+1. **存储落盘**：已于 2026-12-30 实现 `FilePluginStore`，按插件 id 分文件、原子写、沿用 `PluginStoreScope` 命名空间与体积上限。
+2. **loader 本体**：已于 2026-12-30 实现 `PluginManager`：磁盘 manifest/entry 校验、生产装载、句柄生命周期、`khyPlugin.invoke(action,args)` 调用与 MethodChannel 接线。
 3. **`net.fetch` 的异步化**：见上一节的取舍说明。同步版有界但不可取消，promise 桥是终态。
 4. **重定向后的 method 未按 RFC 归一**：301/302/303 本应改成 GET，现在原样保留（只丢了 body）。功能上可用，规范上不严格。
+
+### 8.4 生产装载与 Agent 调用（2026-12-30）
+
+- `PluginManager` 是 QuickJS 的生产唯一 loader；所有装载/调用/卸载在 **同一专用线程** 执行。实测普通四线程池会让同一 JSContext 跨线程顺序调用时触发 `Maximum call stack size exceeded`，专用线程后真机集成测试通过。
+- 插件入口契约为 `globalThis.khyPlugin.invoke(action, args)`；参数 JSON 先经 `JSONObject` 校验，再以 `JSON.parse` 传入，返回值 `JSON.stringify` 后回 Dart，单次返回值上限 256KB。
+- Flutter `plugin` 工具提供 `op=list|invoke`；安装时用户已确认 manifest 能力，调用不逐次弹窗，原生 `PluginHost` 仍按 manifest 逐次鉴权。
+- `FilePluginStore` 落 App 私有 `plugin-store/<pluginId>.json`，损坏文件 fail-closed，不把损坏读成空状态。
+- 真机集成测试：安装插件 → `add(20,22)` 返回 42 → `ui.toast` 能力调用 → 卸载，全部通过。
 
 ---
 

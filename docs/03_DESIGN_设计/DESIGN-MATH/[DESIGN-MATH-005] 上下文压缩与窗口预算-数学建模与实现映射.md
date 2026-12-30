@@ -2,7 +2,7 @@
 <!-- 文档分类: DESIGN-MATH-005 | 阶段: 设计 -->
 # 上下文压缩与窗口预算 —— 数学建模与实现映射（落地规格）
 
-本文讲「上下文压缩与窗口预算这个域**现在是什么数学对象**、每个构件满足什么性质、哪条测试证明哪条性质、性质对应哪段代码」。不讲动机，不复述背景。代码锚点以 `runtime/node/backend/src/` 为根（`services/` 前缀可省写），测试锚点以 `runtime/node/backend/` 为根；本文所有锚点均经 Grep/Read 一手确认存在，未确认的符号一律进 §10 缺口台账，不进公式。统一目标 $J$ 的定义沿用 [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
+本文讲「上下文压缩与窗口预算这个域**现在是什么数学对象**、每个构件满足什么性质、哪条测试证明哪条性质、性质对应哪段代码」。不讲动机，不复述背景。代码锚点以 `core/runtime/node/backend/src/` 为根（`services/` 前缀可省写），测试锚点以 `core/runtime/node/backend/` 为根；本文所有锚点均经 Grep/Read 一手确认存在，未确认的符号一律进 §10 缺口台账，不进公式。统一目标 $J$ 的定义沿用 [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
 
 勘察口径（2026-11-30 逐目录复核，纠正旧版一处 4/5 失真的表述）：`services/` 下被点名的五个目录里，`compact/`、`context/`、`contextScope/`、`output/` **四个**是 re-export shim（各自 `index.js` 首行即 `// Auto-generated shim - re-exports from new domain location`，正文只有 `require`/`exports.x = require(...)`），真实实现分别在 `domain/memory/compact/`、`domain/session/context/`、`domain/session/contextScope/`、`domain/structured/output/`；而 **`services/compression/index.js` 不是 shim**——它第 9 行 `function compressText`、第 51 行 `function compressContext` 都是真实实现，全文无一条 re-export，而 `services/compression/` 下只有一个 `index.js`、无任何 `*.test.js`。它是一个与四层管道**并列但不相交**的独立模块，本文只把它当缺口登记（§10 B-3），不当管道一层。
 

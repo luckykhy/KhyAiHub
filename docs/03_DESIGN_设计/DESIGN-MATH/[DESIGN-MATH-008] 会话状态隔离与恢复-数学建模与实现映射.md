@@ -6,11 +6,11 @@
 > 哪条测试证明了哪条性质、性质对应哪段代码」。它不讲动机、不复述背景、不承诺未落地的东西。
 >
 > **锚点根目录约定**（全文生效）：
-> - 代码锚点以 `runtime/node/backend/src/` 为根（例：`services/domain/session/chatStateIsolation/index.js`
->   的全路径是 `runtime/node/backend/src/services/domain/session/chatStateIsolation/index.js`）；
-> - **两个例外**：`bin/khy.js` 与 `server.js` 位于 `runtime/node/backend/` 根（**不在** `src/` 下），
->   这两个文件的锚点以 `runtime/node/backend/` 为根；
-> - 测试锚点以 `runtime/node/backend/` 为根（例：`tests/sessionTopology.test.js`）；
+> - 代码锚点以 `core/runtime/node/backend/src/` 为根（例：`services/domain/session/chatStateIsolation/index.js`
+>   的全路径是 `core/runtime/node/backend/src/services/domain/session/chatStateIsolation/index.js`）；
+> - **两个例外**：`bin/khy.js` 与 `server.js` 位于 `core/runtime/node/backend/` 根（**不在** `src/` 下），
+>   这两个文件的锚点以 `core/runtime/node/backend/` 为根；
+> - 测试锚点以 `core/runtime/node/backend/` 为根（例：`tests/sessionTopology.test.js`）；
 > - 与源码同目录的伴随测试写作 `src/services/domain/.../xxx.test.js`；
 > - 守卫脚本以仓库根 `D:/Portable/1-code/Khyaihub/` 为根。
 >

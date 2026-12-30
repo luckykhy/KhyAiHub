@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-PLAN-004] 三项目改进计划-2026-05-24.md -->
 <title>KHY 三项目取长补短深度分析 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -52,7 +53,7 @@
 <table><thead><tr><th>模式</th><th>来源</th><th>应用点</th></tr></thead><tbody><tr><td>队列桥接(sync→async)</td><td>Hermes</td><td>sseBackpressure.js</td></tr><tr><td>滞环切换(hysteresis)</td><td>DeepSeek</td><td>lineBuffer.js 帧率控制</td></tr><tr><td>幂等/变更区分</td><td>Hermes</td><td>toolGuards.js 循环检测</td></tr><tr><td>分级响应(warn→critical→block)</td><td>Hermes</td><td>toolCallGuardrail</td></tr><tr><td>渐进压缩(多层由轻到重)</td><td>Claude Code</td><td>compactPipeline.js</td></tr><tr><td>fill_first 策略</td><td>Hermes</td><td>keySelector.js</td></tr><tr><td>parent→sibling→child 取消</td><td>Claude Code</td><td>toolUseLoop.js</td></tr><tr><td>角色交替自修复</td><td>Hermes</td><td>transcriptRepair.js</td></tr><tr><td>错误分类→策略映射</td><td>Claude+Hermes</td><td>retryWithBackoff.js</td></tr><tr><td>Content Replacement Budget</td><td>Claude Code</td><td>toolUseLoop.js 大结果</td></tr><tr><td>增量解析+预执行</td><td>Claude Code</td><td>StreamingToolExecutor</td></tr><tr><td>Marker 状态机过滤</td><td>DeepSeek</td><td>_parseToolCalls()</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-003] khy-大任务框架蓝图.html"><div class="dir">← 上一篇</div><div class="ttl">KHY 最小化大任务框架蓝图</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-005] 自主生产计划-r2-2026-05-24.html"><div class="dir">下一篇 →</div><div class="ttl">KHY 自主生产能力提升计划 (Round 2)</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

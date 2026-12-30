@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-013] 弱模型兼容.md -->
 <title>弱模型兼容性修复 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -110,7 +111,7 @@ const codeBlockMatches = [
 <ol><li><strong>语法检查</strong>：所有 7 个被修改的文件均通过 <code>node -c</code></li><li><strong>回归</strong>：云端模型路径保持不变——<code>useToolRole</code> 默认为 <code>undefined</code>（真值），且格式 7 仅在格式 1-6 都未命中时才触发</li><li><strong>本地模型测试</strong>：使用小型 Ollama 模型（如 <code>qwen2:1.8b</code>）运行并验证：<ul><li>工具结果以 <code>[Tool Result: ...]</code> 形式嵌入 user 消息中（而非 <code>role:'tool'</code>）</li><li>JSON 代码块工具调用被正确解析</li><li>Agent 循环顺利完成，不会卡死</li></ul></li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-012] 工具延迟加载.html"><div class="dir">← 上一篇</div><div class="ttl">功能：工具延迟加载（deferloading）—— Anthropic API 协议集成</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-014] 模式图谱.html"><div class="dir">下一篇 →</div><div class="ttl">GoF 23 设计模式全量映射</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

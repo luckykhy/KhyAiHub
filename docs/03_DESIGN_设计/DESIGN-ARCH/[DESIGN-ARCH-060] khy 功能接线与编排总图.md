@@ -15,7 +15,7 @@
 
 任何新功能落地都必须同时满足以下五条,缺一即"半接线":
 
-1. **纯叶子(leaf)** — 零 IO、零业务 require 的确定性核心,过 `scripts/check-leaf-contract.js`。
+1. **纯叶子(leaf)** — 零 IO、零业务 require 的确定性核心,过 `core/scripts/check-leaf-contract.js`。
 2. **薄壳(thin shell)** — handler/service 注入协作者调用叶子,不在壳里重写算法。
 3. **三处登记(命令类功能)** — `constants/commandSchema.js`(ROUTER 行 + `getRouterCommandNames`)
    + `cli/router.js` 的 `ROUTER_COMMANDS` 允许集 + `switch case`。三者缺一,命令要么不可达、要么死 case。
@@ -113,7 +113,7 @@
 ## 五、新功能落地自查清单
 
 ```
-□ 叶子过 leaf-contract:  node scripts/check-leaf-contract.js <leaf>.js
+□ 叶子过 leaf-contract:  node core/scripts/check-leaf-contract.js <leaf>.js
 □ 命令三处登记齐:        commandSchema(ROUTER 行+名)+ router ROUTER_COMMANDS + switch case
 □ 门控字节回退已验:      KHY_<F>=0 时逐字节 == legacy
 □ 三守卫过:              leaf-contract / agent-rules / model-hardcoding

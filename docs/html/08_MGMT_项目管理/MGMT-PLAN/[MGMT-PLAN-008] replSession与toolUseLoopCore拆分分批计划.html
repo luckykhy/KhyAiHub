@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-PLAN-008] replSession与toolUseLoopCore拆分分批计划.md -->
 <title>SPLIT-PLAN.md — replSession / toolUseLoopCore 拆分分批计划（T-017 配套） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -37,8 +38,8 @@
 npx eslint &lt;新文件&gt; --max-warnings 0                              <span class="hljs-comment"># 新文件必须零告警</span>
 npx eslint src/cli/replSession.js | diff - &lt;批次前基线&gt;           <span class="hljs-comment"># 不新增问题（存量债不在本任务范围）</span>
 npx jest --silent --json --outputFile=after.json                  <span class="hljs-comment"># 全量对比: suites/tests/passed/failed 四数不劣化</span>
-node scripts/ci/check-agent-rules.js --changed                    <span class="hljs-comment"># 工程红线（khy-os 根目录跑）</span>
-node services/backend/scripts/archDebtScan.js                     <span class="hljs-comment"># R2b 必须显示负增长（拆后必变小）</span></code></pre>
+node core/scripts/ci/check-agent-rules.js --changed                    <span class="hljs-comment"># 工程红线（khy-os 根目录跑）</span>
+node services/backend/core/scripts/archDebtScan.js                     <span class="hljs-comment"># R2b 必须显示负增长（拆后必变小）</span></code></pre>
 <p>已知 flaky 白名单（负载下偶发，单独重跑即绿，不计入回归）：<br><code>tests/bin.machineReadable.test.js</code>（spawn 类）、concurrency 系（worker 优雅退出告警）。</p>
 <hr>
 <h2 id="一-replsession-js-批次-1-后-13560-行-目标-800">一、replSession.js（批次 1 后 13560 行 → 目标 ≤800）<a class="anchor" href="#一-replsession-js-批次-1-后-13560-行-目标-800" aria-label="锚点">#</a></h2>
@@ -58,7 +59,7 @@ node services/backend/scripts/archDebtScan.js                     <span class="h
 <ul><li>两文件处于共享脏工作树；<strong>动工前先 <code>git status</code> 确认目标文件无新改动</strong>，mtime 距当前 &lt;30 分钟即停手协调。</li><li>R2b 基线以最近一次 <code>--update-baseline</code> 为准；批次开始前重扫一次防误报。</li><li>每批独立 commit（回滚点），commit message 带 <code>T-017 B&lt;n&gt;</code> / <code>T-020 C&lt;n&gt;</code> 标记。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-007] Khy-OS远景演进路线图-2026-06-12.html"><div class="dir">← 上一篇</div><div class="ttl">《Khy-OS 远景演进路线图 — 从当前基线到「开机即进 Khy-OS」》</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-009] 文档精简与结构化整理方案.html"><div class="dir">下一篇 →</div><div class="ttl">[MGMT-PLAN-009] 文档精简与结构化整理方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

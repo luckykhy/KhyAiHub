@@ -120,8 +120,8 @@ node --test services/backend/tests/cli/tui/selection{,DisplayCol,AnchorDrift,Rel
    - `charColForDisplay` 指针停在可见首字符 → 下标 0（不被序列字节顶走）；
    - 纯 ASCII / 纯中文行回归恒等（DC-02/DC-03 原断言复刻）；
    - 畸形输入（null 行、非字符串）不抛（S-31/S-32 纪律复刻）。
-2. `node scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js` → no violations。
-3. `node scripts/ci/check-tui-gates.js` → `KHY_*` token 计数零漂移（本案不加门）。
+2. `node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js` → no violations。
+3. `node core/scripts/ci/check-tui-gates.js` → `KHY_*` token 计数零漂移（本案不加门）。
 4. 人工端到端：TUI 内让模型输出带 `**粗体**` 与有序列表的 markdown → 鼠标拖选 → 粘贴至记事本 → 不得出现 `[38;2;` `[1m` `[36m` 等残片。
 5. CI 覆盖说明（如实限制）：`test:node` 会跑到新增用例；`test:tui`（ink 真帧）不在 CI 内，本案不依赖它。
 
@@ -160,7 +160,7 @@ node --test tests/cli/tui/selection{,DisplayCol,AnchorDrift,Relocate,PlainCopy}.
 ```
 
 - 失败恰为 **D-02 / D-04**（[DESIGN-ARCH-132] 既有红），零新增失败；基线 54 绿全数保留 + 新增 9 条全绿。
-- `node scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js` → **passed, no violations**。
+- `node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js` → **passed, no violations**。
 
 ### 10.4 门禁红归因（check-tui-gates 229 > 227，非本案引入）
 

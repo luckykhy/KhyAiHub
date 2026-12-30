@@ -170,7 +170,7 @@ CH-6 的**能力注册表真源**是 `externalAgentDirective.js` 的 `EXTERNAL_A
 
 | 规则 | ID | 档位 | 执行器 |
 |---|---|---|---|
-| 委派边界（默认自做 + 三闸门 + 禁止项 + 契约 + 留痕） | `PROCESS-004` | `pr` | `scripts/ci/check-delegation-boundary.js` |
+| 委派边界（默认自做 + 三闸门 + 禁止项 + 契约 + 留痕） | `PROCESS-004` | `pr` | `core/scripts/ci/check-delegation-boundary.js` |
 
 执行器**静态**校验（确定性、零依赖）：
 

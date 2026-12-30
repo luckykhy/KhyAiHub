@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [SOURCING-006] 决策只追加不改写.md -->
 <title>[SOURCING-006] 决策只追加不改写 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -32,7 +33,7 @@
 <h1 id="sourcing-006-决策只追加不改写">[SOURCING-006] 决策只追加不改写<a class="anchor" href="#sourcing-006-决策只追加不改写" aria-label="锚点">#</a></h1>
 <!-- RULES-REGISTRY: SOURCING-006 -->
 <blockquote><p><strong>规则卡</strong> · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。</p>
-<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §4 B-U5、§5 B-L2/B-L3。</p></blockquote>
+<p><strong>字段真源</strong>是 <code>docs/10_规范/registry/RULES-REGISTRY.json</code>（GOV-TOOL-006 校验），<br>本文件由 <code>node core/scripts/docs/gen-rules-cards.js</code> 生成，<strong>禁止手改</strong>（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。<br>正文原文在 <code>ssot</code> 指向的位置：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §4 B-U5、§5 B-L2/B-L3。</p></blockquote>
 <h2 id="约束">约束<a class="anchor" href="#约束" aria-label="锚点">#</a></h2>
 <p>架构决策只能追加新决策，不得原地改写或删除旧决策；改已存在功能只走 canonical 扩展或三步迁移。</p>
 <h2 id="授予权力">授予权力<a class="anchor" href="#授予权力" aria-label="锚点">#</a></h2>
@@ -49,7 +50,7 @@
 <ul><li>1.0.0+ (2026-09-16) 初版 / 迁移自 GOV-BORROW-006</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/规则卡/[SOURCING-005] 实现唯一性与四步检索.html"><div class="dir">← 上一篇</div><div class="ttl">[SOURCING-005] 实现唯一性与四步检索</div></a><a class="next" href="../../../../docs/html/10_规范/规则卡/[TOOLING-001] 扩展一目录一 manifest.html"><div class="dir">下一篇 →</div><div class="ttl">[TOOLING-001] 扩展一目录一 manifest</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

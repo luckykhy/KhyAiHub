@@ -1,7 +1,7 @@
 # [OPS-MAN-089] 还原学习应用器
 
-> 本文件由 `scripts/restore-apply.js --gen-doc` 确定性生成，请勿手改；
-> 应用逻辑改在 `scripts/lib/restoreSkipApplier.js`，再重新生成。
+> 本文件由 `core/scripts/restore-apply.js --gen-doc` 确定性生成，请勿手改；
+> 应用逻辑改在 `core/scripts/lib/restoreSkipApplier.js`，再重新生成。
 
 ## 这一层闭合什么：一条断桥(产出了学习，却无人消费)
 
@@ -18,7 +18,7 @@ gatherAssessments(三面镜子) -> detectRestoreConflicts(矛盾) -> resolveRest
 ```
 
 ```bash
-node scripts/restore-apply.js --json   # 自驱 agent 读它决定跳哪步、试哪步
+node core/scripts/restore-apply.js --json   # 自驱 agent 读它决定跳哪步、试哪步
 ```
 
 ## 怎么应用：只标注，不删除，不重排(诚实边界)

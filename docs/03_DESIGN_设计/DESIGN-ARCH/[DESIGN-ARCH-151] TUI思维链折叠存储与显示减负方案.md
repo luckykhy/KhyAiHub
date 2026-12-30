@@ -128,8 +128,8 @@ CI 关联：`test:node` 全量 glob 扫 `tests/**`（`deploy-staging.yml:97-104`
 | 尾部窗口叶子 | `node --test tests/cli/tui/thinkingMarquee.test.js` | 7/7 绿（CJK 宽度、码点完整性、垃圾入参不抛） |
 | 行/角色/锚点同长同序 | `buildTranscriptLineRecords` 直跑 | 9 行 / 9 角色 / 9 锚点对齐；只展开被点的 `a1:0`，`a1:2` 保持折叠 |
 | Viewport / 鼠标 / 选择回归 | `node --test` viewportSticky、viewportDragEdgeScroll、mouseSelectEvent、selection | 71/71 绿 |
-| 门预算 | `node scripts/ci/check-tui-gates.js` | **232（未上涨）**，与改动前同一既有超额基线 |
-| 工程红线 | `node scripts/ci/check-agent-rules.js --changed` | 本次 6 个改动文件 **0 命中** |
+| 门预算 | `node core/scripts/ci/check-tui-gates.js` | **232（未上涨）**，与改动前同一既有超额基线 |
+| 工程红线 | `node core/scripts/ci/check-agent-rules.js --changed` | 本次 6 个改动文件 **0 命中** |
 
 **2026-10-03 复验（本会话零代码改动，纯验收）**：
 
@@ -137,12 +137,12 @@ CI 关联：`test:node` 全量 glob 扫 `tests/**`（`deploy-staging.yml:97-104`
 |---|---|---|
 | 投影 + 时长叶子 | `node --test` transcriptLines + thinkingDuration | `# tests 42 / pass 41 / fail 1`（唯一红仍是 `test.js:131` decision 既有红） |
 | P5 叶子 + P4 回归 | `node --test` thinkingMarquee + viewportSticky + viewportDragEdgeScroll + mouseSelectEvent + selection | **78/78 全绿** |
-| 纯叶子契约 | `node scripts/ci/check-leaf-contract.js transcriptLines.js thinkingDuration.js` | passed，0 违规 |
-| 门预算 | `node scripts/ci/check-tui-gates.js` | **FAIL — 236（limit 227）**：较 09-26 记录的 232 **+4**；本会话未改任何源码（KHY_* token 增量 0），涨幅全部来自 09-26 之后的并行会话。既有超额恶化，需按 §6.5 归因流程另立条目追责，勿默认 `--baseline 236` 吞掉 |
+| 纯叶子契约 | `node core/scripts/ci/check-leaf-contract.js transcriptLines.js thinkingDuration.js` | passed，0 违规 |
+| 门预算 | `node core/scripts/ci/check-tui-gates.js` | **FAIL — 236（limit 227）**：较 09-26 记录的 232 **+4**；本会话未改任何源码（KHY_* token 增量 0），涨幅全部来自 09-26 之后的并行会话。既有超额恶化，需按 §6.5 归因流程另立条目追责，勿默认 `--baseline 236` 吞掉 |
 | 接线三层 | Grep 实证 | P2/P4/P5 均齐全：leaf 存在（`thinkingDuration.js` / `thinkingMarquee.js`）→ App 有调用方（`App.js:6041-6042` 传 `expandedThinking`/`thinkingHint`、`:6067` 调 `tailWindow`）→ 有消费方（`lineClickAt` `App.js:1574-1600` → `setExpandedThinking`） |
 
 > ⚠ **未验证项（诚实边界）**：真实 TTY 里的鼠标点击与流式滑动**没有实机走过**——以上全是叶子级
-> 与投影级验证。`node scripts/run-ink-tui-tests.js` 现有 5 个红套件（ccOverlayFit / inkRenderSmoke
+> 与投影级验证。`node core/scripts/run-ink-tui-tests.js` 现有 5 个红套件（ccOverlayFit / inkRenderSmoke
 > / agentTreeRender / helpMenuSize / toolLinesWriteDiff，16 例）经核**与本案无关**：其失败文案
 > （`执行命令` → `读取 + 编辑 server.js · 2 步`、write-diff 新增 `numNew` 字段、HelpMenu 帧高）
 > 全部来自并行的中文 chrome 本地化与 [DESIGN-ARCH-155] 组行语法改造：其余 4 个套件对 `` **零引用**，

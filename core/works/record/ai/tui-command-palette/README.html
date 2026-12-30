@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>khy-os TUI / 命令菜单改造（命令面板） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>tui-command-palette<span class="sep">›</span>khy-os TUI / 命令菜单改造（命令面板）</div>
+      <header class="hero reveal"><h1>khy-os TUI / 命令菜单改造（命令面板）</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-tui-命令菜单改造-命令面板">khy-os TUI `/` 命令菜单改造（命令面板）</a></li><li class="lvl-2"><a href="#目录">目录</a></li><li class="lvl-2"><a href="#一句话结论">一句话结论</a></li><li class="lvl-2"><a href="#怎么复现">怎么复现</a></li><li class="lvl-2"><a href="#关键纪律-改这个菜单前必读">关键纪律（改这个菜单前必读）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="khy-os-tui-命令菜单改造-命令面板">khy-os TUI <code>/</code> 命令菜单改造（命令面板）<a class="anchor" href="#khy-os-tui-命令菜单改造-命令面板" aria-label="锚点">#</a></h1>
+<p>把 <code>/</code> 菜单从「模糊匹配候选列表」改造成「命令面板」。门控 <code>KHY_MENU_PANEL</code>（默认开，<br>显式 <code>0/false/off/no</code> → 回退改造前形态，逐字节不变）。</p>
+<h2 id="目录">目录<a class="anchor" href="#目录" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>文件</th><th>内容</th></tr></thead><tbody><tr><td><code>stage0-locate.md</code></td><td>阶段 0：定位报告（grep 表 + 组件/数据源/账本链路）</td></tr><tr><td><code>command-table.md</code></td><td>260 条命令全表（原分组 / 说明原文 / 是否含 CC 备注）</td></tr><tr><td><code>stage1-data-and-groups.md</code></td><td>阶段 1：数据与分组</td></tr><tr><td><code>stage2-layout-and-highlight.md</code></td><td>阶段 2：布局与高亮</td></tr><tr><td><code>stage3-input-coordination.md</code></td><td>阶段 3：输入框与菜单协同</td></tr><tr><td><code>stage4-verification.md</code></td><td>阶段 4：验证与截图</td></tr><tr><td><code>shots/</code></td><td>6 张截图（PNG + SVG + 纯文本对照）</td></tr><tr><td><code>tools/</code></td><td>截图与断言工具（ink → ANSI → SVG → Edge headless → PNG）</td></tr></tbody></table>
+<h2 id="一句话结论">一句话结论<a class="anchor" href="#一句话结论" aria-label="锚点">#</a></h2>
+<p>输入 <code>/</code> 得到的是<strong>分组 + 最近使用 + 四列固定布局 + 无分页</strong>的面板；<br>输入框在菜单开着时退成一行安静的 <code>› 输入 + 块状光标</code>；<code>←/→</code> 跳组、<code>Enter</code> 先补全后执行、<br><code>Esc</code> 先清空过滤、<code>Tab</code> 在参数提示模式下循环取值。</p>
+<blockquote><p>⚠ 阶段 4 的真机探针抓出：<strong>这四条键盘语义原先写在一个真 App 从未 import 的模块里</strong><br>（<code>appKeyHandler.js</code>），等于一条都没生效。现已抽成纯函数 <code>commandPanelKeys.js</code>，<br>由 App.js 的真实按键路径执行。详见 <code>stage4-verification.md</code> §3.1。</p></blockquote>
+<h2 id="怎么复现">怎么复现<a class="anchor" href="#怎么复现" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash"><span class="hljs-built_in">cd</span> runtime/node/backend
+node --require ./tests/nodeTestEnvPin.cjs --<span class="hljs-built_in">test</span> src/cli/tui/commandPanel.test.js       <span class="hljs-comment"># 单测 22/22</span>
+node --require ./tests/nodeTestEnvPin.cjs --<span class="hljs-built_in">test</span> src/cli/tui/commandPanelKeys.test.js   <span class="hljs-comment"># 决策单测 17/17</span>
+node ../../core/works/record/ai/tui-command-palette/tools/assert-panel.js                    <span class="hljs-comment"># 断言 36/36</span>
+node ../../core/works/record/ai/tui-command-palette/tools/app-flow.js                        <span class="hljs-comment"># 真 App 键盘流程 9/9</span>
+node ../../core/works/record/ai/tui-command-palette/tools/shots.js                          <span class="hljs-comment"># 重新出图</span></code></pre>
+<h2 id="关键纪律-改这个菜单前必读">关键纪律（改这个菜单前必读）<a class="anchor" href="#关键纪律-改这个菜单前必读" aria-label="锚点">#</a></h2>
+<ol><li><strong>账本 == 画面</strong>：菜单占几行，<code>CompletionMenu.menuRowCount()</code> 就得扣几行。</li></ol>
+<p>少扣一行 = 主内容槽多报一行 = 备用缓冲区下整片转录被抹掉（BUG-59/60 家族）。</p>
+<ol><li><strong>账本与 paint 共用同一份 props</strong>：菜单开着时 hints/MIC 在 <code>App.js</code> 的 <code>_promptFrameProps</code> 里清空，</li></ol>
+<p>不要在组件里偷改（否则 <code>reserveCols</code> 对不上 ⇒ 折行数漂移）。</p>
+<ol><li><strong>渲染路径不许做 IO</strong>：最近使用的读盘在 <code>startInkApp</code> 里预热。</li><li><strong>Glyph 避开 ↑↓←→</strong>：东亚宽度 Ambiguous，账本按 1 列记、中文终端可能画 2 列 ⇒ 页脚折行。</li><li><strong>门控额度稀缺</strong>：<code>check-tui-gates</code> 棘轮只降不升，当前 242/242 顶格。</li><li><strong>键盘语义必须端到端验</strong>：单测覆盖了一个真 App 根本没走的模块，测得再绿也不算数。</li></ol>
+<p>纯函数决策 → 单测；React 侧执行 → 真 App 探针（<code>tools/app-flow.js</code>）。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../core/works/record/ai/tui-command-palette/command-table.html"><div class="dir">← 上一篇</div><div class="ttl">command-table</div></a><a class="next" href="../../../../../core/works/record/ai/tui-command-palette/shots/01-home-80.html"><div class="dir">下一篇 →</div><div class="ttl">命令面板首页（分组 + 最近使用）· 80 列</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../";window.__KHY_CUR__="core/works/record/ai/tui-command-palette/README.html";</script>
+<script src="../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-031] 网关日志租界隔离-按需可见与净味翻译.md -->
 <title>[DESIGN-ARCH-031] 网关日志租界隔离 — 按需可见与净味翻译 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -108,7 +109,7 @@ lease.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&
 <ul><li>静默沙箱：Token 刷新内部输出绝不上 L0、落 buffer；沙箱内抛错不外泄、摘要脱敏。</li><li>后台守卫：<code>guardBackground</code> 吞 rejection 下沉 L1 永不冒泡；<code>installProcessGuards</code> 幂等可还原。</li><li>emit 显式带源优先于嗅探。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-030] 源端构建-目标机自愈运行.html"><div class="dir">← 上一篇</div><div class="ttl">DESIGN-ARCH-030 · 源端构建 + 目标机自愈运行（跨平台 pip 依赖带进度自愈）</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-032] 内嵌MD工作台与跨平台右键集成.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-032] 内嵌 MD 工作台与跨平台右键集成</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

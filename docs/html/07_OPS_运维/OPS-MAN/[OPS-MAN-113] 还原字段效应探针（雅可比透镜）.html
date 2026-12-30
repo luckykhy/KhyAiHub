@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-113] 还原字段效应探针（雅可比透镜）.md -->
 <title>[OPS-MAN-113] 还原字段效应探针（雅可比透镜） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-113-还原字段效应探针-雅可比透镜">[OPS-MAN-113] 还原字段效应探针（雅可比透镜）</a></li><li class="lvl-2"><a href="#这一层闭合什么-把-死字段-的静态狩猎升级成动态守卫">这一层闭合什么：把「死字段」的静态狩猎升级成动态守卫</a></li><li class="lvl-2"><a href="#为什么必须-一批上下文-而不是单个真头">为什么必须「一批上下文」而不是单个真头</a></li><li class="lvl-2"><a href="#判定档">判定档</a></li><li class="lvl-2"><a href="#恒久红线-继承全家族-密钥卫生">恒久红线（继承全家族 + 密钥卫生）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-113-还原字段效应探针-雅可比透镜">[OPS-MAN-113] 还原字段效应探针（雅可比透镜）<a class="anchor" href="#ops-man-113-还原字段效应探针-雅可比透镜" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件由 <code>scripts/restore-effect-probe.js --gen-doc</code> 确定性生成，请勿手改；<br>判定逻辑改在 <code>scripts/lib/restoreEffectProbe.js</code>，再重新生成。</p></blockquote>
+<blockquote><p>本文件由 <code>core/scripts/restore-effect-probe.js --gen-doc</code> 确定性生成，请勿手改；<br>判定逻辑改在 <code>core/scripts/lib/restoreEffectProbe.js</code>，再重新生成。</p></blockquote>
 <h2 id="这一层闭合什么-把-死字段-的静态狩猎升级成动态守卫">这一层闭合什么：把「死字段」的静态狩猎升级成动态守卫<a class="anchor" href="#这一层闭合什么-把-死字段-的静态狩猎升级成动态守卫" aria-label="锚点">#</a></h2>
 <p>还原家族已逐层给快照头字段接了消费者：信封 <code>format</code>/<code>formatVersion</code>（105）、来源<br><code>captureMode</code>/<code>includesUncommitted</code>/<code>dirty</code>/<code>gitCommit</code>（107）、内层归档<br><code>plaintextFormat</code>/<code>layout</code>（108）、解密套件 <code>crypto.algo</code>/<code>crypto.kdf</code>（110）。</p>
 <p>但「某字段是否<strong>真的</strong>驱动某道门」一直靠人肉 <code>grep</code> 静态确认——而 <code>grep</code> 会被<br><strong>「读了但读完即弃」的假消费者</strong>骗过（字段被读、结果被丢，语法上「有消费者」，行为上却是死的）。<br>本层是那个缺失的<strong>动态回归守卫</strong>：对每个契约字段做<strong>有限差分</strong>——扰动它（删除 / 换成同类型<br>的异物值）、跑还原门面板、量最终裁决 <code>(status, ok)</code> 的改变。字段的「雅可比」≈0<br>（任何上下文扰动它、任何门都不反应）= <strong>行为上证死</strong>，无论它语法上是否被读。</p>
@@ -49,7 +50,7 @@
 <ul><li>扰动全部<strong>确定性</strong>（删除 + 写死的异物值，绝不用随机 / 时间）；叶子纯计算、零 IO、绝不改入参、绝不抛。</li><li><code>ok===true</code> 仅当 <code>status === ok</code>（有门、有语料、零 dead）。</li><li>真 key/token 永不进包、不落盘；pip <code>khy-os</code> 与 npm <code>@khy-os/khy-os</code> 版本必须一致。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-112] 纯文本模型图片 OCR 兜底语言包可用性诚实告诫.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-112] 纯文本模型图片 OCR 兜底 —— 语言包可用性诚实告诫</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-114] 还原字段归属探针（label preservation）.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-114] 还原字段归属探针（label preservation）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

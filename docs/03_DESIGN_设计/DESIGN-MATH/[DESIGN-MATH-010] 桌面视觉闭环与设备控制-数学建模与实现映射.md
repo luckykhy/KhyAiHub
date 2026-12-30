@@ -5,8 +5,8 @@
 > 本文档是**落地后的形式化规格**：讲「系统现在是什么数学对象、每个构件满足什么性质、
 > 哪条测试证明哪条性质、性质对应哪段代码」，不讲动机、不复述背景。
 > 符号沿用 [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
-> 代码锚点以 `runtime/node/backend/src/services/` 为根（测试以 `runtime/node/backend/` 为根）。
-> **唯一例外**：§10 的 `toolDisplayPolicy.js` 实际位于 `runtime/node/backend/src/cli/`，
+> 代码锚点以 `core/runtime/node/backend/src/services/` 为根（测试以 `core/runtime/node/backend/` 为根）。
+> **唯一例外**：§10 的 `toolDisplayPolicy.js` 实际位于 `terminal/src/cli/`，
 > 在 `services/` 子树之外，该锚点按全仓路径书写（见 §10 接入点与 §12 G-10）。
 
 ---
@@ -129,12 +129,12 @@ round-half-to-even，半整数点上可差 1 px。二者一并登记 §12 台账
 （`_offsetOf`，超出即忽略并回退到元素中心）；`pngDimensions` 只读 24 字节，$O(1)$ IO。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/computerUse/computerUseAgent.test.js`：
+- `core/runtime/node/backend/tests/services/computerUse/computerUseAgent.test.js`：
   `normalized:true 按屏幕尺寸换算为实际像素`、`未标 normalized 视为绝对像素原样使用`、
   `归一化但缺屏幕尺寸 → 返回 null（无法换算）`、`坐标缺失 → 返回 null`、
   `完整循环：截图尺寸 → 归一化点击落点正确`、`带 offset 时按元素中心 + 偏移点击`、
   `非法 offset 忽略`。
-- `runtime/node/backend/tests/services/desktopControl/desktopControl.test.js`：
+- `core/runtime/node/backend/tests/services/desktopControl/desktopControl.test.js`：
   `坐标校验：负数/超大/小数被拒`。
 
 **接入点.**
@@ -187,9 +187,9 @@ $k=30$ 目前是魔数。**注意上界不一定紧**：$\ell_i=\varepsilon$ 的
 `stateDetector.decodePng` 解回（编码器/解码器互补，零外部依赖）。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/computerUse/computerUseAgent.test.js`：
+- `core/runtime/node/backend/tests/services/computerUse/computerUseAgent.test.js`：
   `决策循环对含包围盒元素调用 SoM 标注，并把标注图喂给模型`。
-- `runtime/node/backend/tests/services/computerUse/setOfMarks.test.js`：
+- `core/runtime/node/backend/tests/services/computerUse/setOfMarks.test.js`：
   `为有包围盒的元素画描边 + 编号，输出可解码新图`（010.4 的两分支 + 产物可解码）、
   `无包围盒元素跳过，全无时回退原图（markedCount=0）`（010.4 的恒等回退支）、
   `max 限制标注数量`（010.4/010.5 的 $k=\min(n,30)$ 截断）、
@@ -275,9 +275,9 @@ $O(n\cdot|\mathrm{added}|)$；`elementFingerprint` 排序 $O(n\log n)$；
 去重判据是 IoU $>0.85$ 的**硬编码魔数**（`_overlapRatio`，`elementModel.js:227-261`）。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/computerUse/computerUseAgent.test.js`：
+- `core/runtime/node/backend/tests/services/computerUse/computerUseAgent.test.js`：
   `元素集合变化被识别为 elementChange`、`无基线（首次观察）→ 返回 null，不注入反馈`。
-- `runtime/node/backend/tests/services/desktopControl/desktopPerception.test.js`：
+- `core/runtime/node/backend/tests/services/desktopControl/desktopPerception.test.js`：
   `normalizeAll：去重叠重复 + 丢空节点 + 重排 id`、`normalizeElement：计算中心点 + 可点击/可编辑 + 稳定 id`、
   `无包围盒 → 绝不臆造坐标：center=null 且 clickable=false`。
 
@@ -385,7 +385,7 @@ $$
 随机噪声下的碰撞/漏报概率**无解析亦无蒙特卡洛估计**（§11 台账 G-3）；单次比对
 $O(WH)$ 解码 + $O(72)$ 结构比较 + $O(64)$ 绝对差。
 
-**测试锚点**（`runtime/node/backend/src/services/domain/desktop/computerUse/computerUseStuckVerify.test.js`）：
+**测试锚点**（`core/runtime/node/backend/src/services/domain/desktop/computerUse/computerUseStuckVerify.test.js`）：
 `同内容的两帧（不同文件名）→ 未生效`、`画面变化的两帧 → 已生效，并带 distance / lumaDiff 证据`、
 `缺基线 / 缺后帧 → 无证据（null），不退化成「未生效」`、`同一帧（同一路径）→ 无证据，不是「未生效」`、
 `解码失败 → null 且不抛`、`detector 报 ok:false → null 并转述原因，不抛`、
@@ -426,7 +426,7 @@ $\bot$ 不动账。⇒ $I$ 计的是"确证无效的动作个数"，不是"轮�
 
 **命题 010.15（无下降保证）.** 本域没有运动模型、没有协方差、没有"点击→预期画面增量"的
 观测模型（全仓 `bilinear|kalman|particle filter|monte carlo|convex hull` 在
-`runtime/node/backend/src` 下 0 命中），因此不存在进度泛函 $\Phi(s)$ 与 Lyapunov 式下降判据；
+`core/runtime/node/backend/src` 下 0 命中），因此不存在进度泛函 $\Phi(s)$ 与 Lyapunov 式下降判据；
 $\tau$ 是纯耐心的首达时间，$\mathbb E[\tau]$ 无解析上界，目标是否达成由 LLM 自述
 （`finish` 动作的 summary），无独立 verifier。这是与 CB-SSP 的 $\pi^\*$ 最本质的差别。
 
@@ -434,7 +434,7 @@ $\tau$ 是纯耐心的首达时间，$\mathbb E[\tau]$ 无解析上界，目标�
 的 `controller.screenshot({})`），`screenCapture` 无清理机制（存量问题，此处不新增）；
 `ELEMENT_REFRESH_INTERVAL=3` 把 Windows UIA 抓取（约 3-4s/次）频率降到 1/3。
 
-**测试锚点**（`runtime/node/backend/src/services/domain/desktop/computerUse/computerUseStuckVerify.test.js`）：
+**测试锚点**（`core/runtime/node/backend/src/services/domain/desktop/computerUse/computerUseStuckVerify.test.js`）：
 `连续三轮「有证据的未生效」→ 第 3 轮后止损（提示在 2，止损在 3）`、
 `已生效 → 计数清零，继续原来的流程（不误止损）`、
 `无证据（同一帧）→ verify 不计数，提示词写「无法判断」`、
@@ -525,7 +525,7 @@ fast-path（workflow 批量 :348、宿主逐项 hostApproved :459）与 env 主�
 无归一化、无编辑距离）——`allowed='code'` 会命中 `'vscode'`（§11 台账 G-7）。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/desktopControl/desktopControl.test.js`
+- `core/runtime/node/backend/tests/services/desktopControl/desktopControl.test.js`
   （`describe('safetyGate — fail-closed 默认关闭 + 会话授权 + 熔断预算')` :390，8 条）：
   `默认(off)：actuate 与 capture 被拒，capability/voice 放行`、`off 拒绝信息含启用指引`、
   `on：本会话自主放行`、`on：熔断预算耗尽 → 吊销并拒绝`、
@@ -539,7 +539,7 @@ fast-path（workflow 批量 :348、宿主逐项 hostApproved :459）与 env 主�
   `hostApproved 仍受会话吊销约束（吊销后即便已审批也拒绝）`、
   `KHY_DESKTOP_HONOR_APPROVAL=off → 回退：hostApproved 不再放行(env off 即拒)`、
   `hostApproved!=true（如 undefined/假值）不放行（仅真实戳生效）`（合计 14 条）。
-- `runtime/node/backend/tests/services/desktopControl/desktopPerception.test.js`：
+- `core/runtime/node/backend/tests/services/desktopControl/desktopPerception.test.js`：
   `inspect 受闸门管辖：off 下被拒，不触达感知后端`、`clickElement off → 拒绝（感知本身就被闸门挡下）`、
   `clickElement 属 actuation（高危物理操控）`。
 
@@ -602,7 +602,7 @@ $$
 `_evalTimeout.resolveEvalTimeoutMs` 默认 15000、clamp $[1000,300000]$。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/browser/scrollPlan.test.js`：
+- `core/runtime/node/backend/tests/services/browser/scrollPlan.test.js`：
   `first round (no prevHeight) is never stagnant`、`height grows → reset to 0`、
   `height unchanged → increment`、`height shrinks (still no growth) → increment`、
   `unreadable height → keep streak unchanged`、`continues by default`、`stops at max-passes`、
@@ -612,13 +612,13 @@ $$
   `does not mutate the input state (pure)`、`once truncated, further chunks are ignored`、
   `priority: anchor > index > text > selector`、`no target → mode none (fail-soft)`、
   `opts override and are clamped to bounds`、`env supplies defaults when opts omit them`。
-- `runtime/node/backend/tests/services/browser/ariaSnapshot.test.js`：
+- `core/runtime/node/backend/tests/services/browser/ariaSnapshot.test.js`：
   `refSelector: 只接受 e<数字>,其余一律 null(注入防护)`、
   `decideActionable: not-attached/not-visible/disabled/ok`、
   `buildLocatorSpec: 未知 by / 空值 → null(绝不抛)`、`clampMax: 默认 2000,夹到 [1,5000]`、
   `确定性:同输入多次调用结果一致`。
-- `runtime/node/backend/src/services/domain/desktop/browser/_evalTimeout.test.js`（与
-  `runtime/node/backend/tests/services/browser/_evalTimeout.test.js`、
+- `core/runtime/node/backend/src/services/domain/desktop/browser/_evalTimeout.test.js`（与
+  `core/runtime/node/backend/tests/services/browser/_evalTimeout.test.js`、
   `evalTimeout.integration.test.js`）：超时夹取与集成路径。
 
 **接入点.**
@@ -675,22 +675,22 @@ Docker 上限是**静态魔数**（`-m 512m --cpus 0.5 --network none`），
 **无任何隔离**（§11 台账 G-9）。
 
 **测试锚点.**
-- `runtime/node/backend/tests/services/deviceApps/deviceAppsPolicy.test.js`：
+- `core/runtime/node/backend/tests/services/deviceApps/deviceAppsPolicy.test.js`：
   `win32 优先 winget`、`win32 无 winget 时退 choco`、`win32 仅 scoop`、`darwin → brew`、
   `linux 优先 apt(探测 apt-get)`、`linux 无 apt 退 dnf`、`linux 仅 pacman`、
   `无任何可用包管理器 → null`、`未知平台 → null`、`谓词非函数 → null(不抛)`、
   `谓词抛异常被吞 → 跳过该 bin`、`返回 argv 数组且为拷贝`、`不安全 appId → null(拒绝)`、
   `describe('isSafeAppId — 白名单')`、`describe('classifyInstallSource')`、
   `未知解析器 → []`、`空/垃圾输入不抛`。
-- `runtime/node/backend/src/services/domain/system/wasm-sandbox/m1Constants.test.js`：
+- `core/runtime/node/backend/src/services/domain/system/wasm-sandbox/m1Constants.test.js`：
   `capability 位互不重叠，且 capMask 组合后逐位可判`、
   `多位子集判定要求每一位都在：mask=0b0011 不含 0b0101`、
   `KNOWN-DEFECT: capBit 为 0 时恒判通过——未登记的能力位被当成已授予（fail-open）`、
   `KNOWN-DEFECT: 负数 mask 视作「全 1 补码」，任何能力位都算已授予`、
   `capMask 无参得 0n，重复位幂等，非整数拒绝`、
   `表与其嵌套层都被冻结，写不进去也改不了嵌套引用`。
-- `runtime/node/backend/src/services/domain/desktop/deviceApps/uninstallRoute.test.js`、
-  `runtime/node/backend/tests/services/deviceApps/`（`deviceAppManager` / `deviceAppsDownloader` /
+- `core/runtime/node/backend/src/services/domain/desktop/deviceApps/uninstallRoute.test.js`、
+  `core/runtime/node/backend/tests/services/deviceApps/`（`deviceAppManager` / `deviceAppsDownloader` /
   `nativeUninstaller` / `nativeUninstallPolicy` / `nativeUninstallWiring` / `uninstallRoute`）。
 
 **接入点.**
@@ -747,19 +747,19 @@ $$
 丢失的行数被写进折叠标记，原文由调用方保留。
 
 **测试锚点.**
-- `runtime/node/backend/tests/tui/foldOutputMarker.test.js`（3 条）：
+- `core/runtime/node/backend/tests/tui/foldOutputMarker.test.js`（3 条）：
   `short output (<= maxLines) is returned IN FULL, never folded`、
   `long output folds to head + CC marker + tail with an honest hidden count`、
   `the marker is exactly CC style: single "…" ellipsis + "+N" + "ctrl+o 展开"`
   —— 折叠标记形状与隐藏数守恒，正是 010.31 的判据。
-- `runtime/node/backend/tests/services/computerUse/setOfMarks.test.js`：
+- `core/runtime/node/backend/tests/services/computerUse/setOfMarks.test.js`：
   `encodePng 输出可被 decodePng 还原的 RGB 图`——010.28/010.29 的编码器-解码器互补自证
   （同一文件内还覆盖 `_chunk` 的 len/CRC 布局往返，见该文件 :36-43 的独立参考实现）。
 
 **接入点.**
 - `services/domain/desktop/computerUse/stateDetector.js` · `_paeth`（:20-32）
 - `services/domain/desktop/computerUse/setOfMarks.js` · `_crc32`（:120-137）、`_chunk`（:139-146）、`encodePng`（:149-177）、`FONT`（:31-42）
-- `runtime/node/backend/src/cli/toolDisplayPolicy.js`（**在 `services/` 锚点根之外**，按全仓路径书写）· `foldOutput`（:960-990）、`POLICIES`（:37-633，每工具族一组 `(maxLines, foldHead, foldTail)`）
+- `terminal/src/cli/toolDisplayPolicy.js`（**在 `services/` 锚点根之外**，按全仓路径书写）· `foldOutput`（:960-990）、`POLICIES`（:37-633，每工具族一组 `(maxLines, foldHead, foldTail)`）
 
 ---
 
@@ -830,7 +830,7 @@ $$
 | G-7 | 信任区域子串匹配 + $\delta$ 定义域 | `t.includes(al)` 无词边界；$\delta$ **只定义在** $\{\text{high},\text{critical}\}$（`_downgradeRisk` :170-178），下三档恒等——原公式 $\delta(r)=\rho^{-1}(\rho(r)-1)$ 是把两条分支外推成的装饰式定义，已按定义 7.2 改正 | 词边界/归一化/编辑距离；$\delta$ 换成连续信任分 |
 | G-8 | 夹取区间各自为政 | `clampMax` 只夹上界 5000（下界见 G-12）、`maxPasses[1,1000]`、`stableRounds[1,10]`、`stepRatio[0.1,1]`、`settleMs[0,30000]`、`maxChars[1000,2e7]`、`resolveEvalTimeoutMs[1000,300000]` | 统一 schema 与推导依据 |
 | G-9 | 沙箱资源上限静态 | `-m 512m --cpus 0.5`、`SANDBOX_TIMEOUT_MS=30000`、`MAX_OUTPUT_BYTES=1MB` | 与任务规模挂钩的上界；非 Docker 路径 `spawn('node')` 无隔离；`length < MAX_OUTPUT_BYTES` 的字符数截断会截断多字节 UTF-8 |
-| G-10 | 输出折叠与本域无因果 | `toolDisplayPolicy.foldOutput` 只落在 CLI 渲染层（DESIGN-ARCH-053）；该文件实际在 `runtime/node/backend/src/cli/`，不在本域锚点根 `src/services/` 之下（§10 接入点已按全仓路径书写，`POLICIES` 起 :37 止 :633）。邻域的 `ToolLines.clip` 由 `tests/cli/tui/ink-components/toolLinesClipWidth.test.js`（9 条，全是 CJK 列宽裁切/astral emoji/前导缩进）覆盖，**与本域 010.31 无任何关系**，本文不引它作证明 | **不**作为本域数学建模依据；此处仅登记为邻域零件 |
+| G-10 | 输出折叠与本域无因果 | `toolDisplayPolicy.foldOutput` 只落在 CLI 渲染层（DESIGN-ARCH-053）；该文件实际在 `terminal/src/cli/`，不在本域锚点根 `src/services/` 之下（§10 接入点已按全仓路径书写，`POLICIES` 起 :37 止 :633）。邻域的 `ToolLines.clip` 由 `tests/cli/tui/ink-components/toolLinesClipWidth.test.js`（9 条，全是 CJK 列宽裁切/astral emoji/前导缩进）覆盖，**与本域 010.31 无任何关系**，本文不引它作证明 | **不**作为本域数学建模依据；此处仅登记为邻域零件 |
 | G-11 | 哨兵值在下游不可区分 | 010.11 已改为如实描述：`screenshotChanged` 的 `size_changed` 路径（`distance:64/lumaDiff:255/sizeChanged:true/reason`）到 `_verifyActionEffect`（:1008-1014 只读 `ok/changed/error/distance/lumaDiff`）被压成 `effective:true` + 哨兵证据，与"结构真的 64 位全反"不可区分 | 让 `_verifyActionEffect` 透传 `sizeChanged`/`reason`，或把哨兵值换成显式"不可比"标记（如 `evidence:null`） |
 | G-12 | `clampMax` 下界未夹 | `Math.round(n)` 对 $0<n<0.5$ 产出 0，落在 $[1,5000]$ 之外；测试名 `clampMax: 默认 2000,夹到 [1,5000]` 未覆盖该输入 | 下界改 `Math.max(1, Math.min(...))`；测试补 $0<n<0.5$ 的边界输入 |
 | G-13 | dHash 源码注释与实现相反 | 010.9 已按命题形式纠正：反色 $G\mapsto255-G$ 是递减仿射，64 位全翻（$d\approx64$，最大差异），**不是**不变式；`stateDetector.js:209` 注释「对整体亮度/反色不敏感」把反色算进不变式 | 修该注释；若要真反色鲁棒需另设计（如梯度方向对称化/差分归一化），当前没有 |

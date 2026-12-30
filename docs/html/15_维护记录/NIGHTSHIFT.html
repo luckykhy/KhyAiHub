@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: NIGHTSHIFT.md -->
 <title>NIGHTSHIFT.md — 夜班覆盖冲刺简报（覆盖式单文件） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -74,9 +75,9 @@
 <p><code>main.js</code> 调用已被注释——测试须自行 <code>setupRequestInterceptor()</code> 装配</p>
 <hr>
 <h3 id="5-验收记录-按-agents-md-验收顺序">5. 验收记录（按 AGENTS.md 验收顺序）<a class="anchor" href="#5-验收记录-按-agents-md-验收顺序" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>步骤</th><th>命令</th><th>结果</th></tr></thead><tbody><tr><td>新增 5 文件单测</td><td><code>npx vitest run src/__tests__/{requestInterceptor,sandboxExecute,userStore,useDashboardHandover,useDashboardLanAccess}.test.js</code></td><td><strong>57/57 通过</strong></td></tr><tr><td>eslint（改动文件）</td><td><code>npx eslint src/__tests__/*.test.js --max-warnings 0</code>（khyquant，5 新文件）</td><td><strong>0 警告</strong></td></tr><tr><td>agent-rules（改动文件）</td><td><code>node scripts/ci/check-agent-rules.js &lt;5 个新文件&gt;</code></td><td><strong>无违规（5 文件）</strong></td></tr><tr><td>khyquant 全量测试</td><td><code>cd software/khyquant/frontend &amp;&amp; npm test</code></td><td><strong>37 文件 / 438 测试全绿</strong></td></tr><tr><td>khyquant 覆盖率</td><td><code>npm run test:coverage</code></td><td><strong>语句 18.52% / 分支 81.64% / 函数 63.88% / 行 18.52%</strong></td></tr><tr><td>ai-frontend 全量</td><td><code>cd apps/ai-frontend &amp;&amp; npx vitest run</code></td><td><strong>43 文件 / 544 测试全绿</strong></td></tr><tr><td>Python 平台层</td><td><code>python -m unittest discover -s platform/tests -t platform/tests</code></td><td><strong>187 全绿（OK）</strong></td></tr><tr><td>test:docs</td><td><code>npm run test:docs</code></td><td><strong>54 通过 / 0 失败</strong></td></tr><tr><td>test:scripts</td><td><code>npm run test:scripts</code></td><td><strong>964 通过 / 3 失败</strong>（见下方说明）</td></tr><tr><td>khy doctor</td><td><code>node services/backend/bin/khy.js doctor</code></td><td><strong>36 通过 · 5 警告</strong>（均为既有环境警告）</td></tr></tbody></table>
+<table><thead><tr><th>步骤</th><th>命令</th><th>结果</th></tr></thead><tbody><tr><td>新增 5 文件单测</td><td><code>npx vitest run src/__tests__/{requestInterceptor,sandboxExecute,userStore,useDashboardHandover,useDashboardLanAccess}.test.js</code></td><td><strong>57/57 通过</strong></td></tr><tr><td>eslint（改动文件）</td><td><code>npx eslint src/__tests__/*.test.js --max-warnings 0</code>（khyquant，5 新文件）</td><td><strong>0 警告</strong></td></tr><tr><td>agent-rules（改动文件）</td><td><code>node core/scripts/ci/check-agent-rules.js &lt;5 个新文件&gt;</code></td><td><strong>无违规（5 文件）</strong></td></tr><tr><td>khyquant 全量测试</td><td><code>cd software/khyquant/frontend &amp;&amp; npm test</code></td><td><strong>37 文件 / 438 测试全绿</strong></td></tr><tr><td>khyquant 覆盖率</td><td><code>npm run test:coverage</code></td><td><strong>语句 18.52% / 分支 81.64% / 函数 63.88% / 行 18.52%</strong></td></tr><tr><td>ai-frontend 全量</td><td><code>cd apps/ai-frontend &amp;&amp; npx vitest run</code></td><td><strong>43 文件 / 544 测试全绿</strong></td></tr><tr><td>Python 平台层</td><td><code>python -m unittest discover -s platform/tests -t platform/tests</code></td><td><strong>187 全绿（OK）</strong></td></tr><tr><td>test:docs</td><td><code>npm run test:docs</code></td><td><strong>54 通过 / 0 失败</strong></td></tr><tr><td>test:scripts</td><td><code>npm run test:scripts</code></td><td><strong>964 通过 / 3 失败</strong>（见下方说明）</td></tr><tr><td>khy doctor</td><td><code>node services/backend/bin/khy.js doctor</code></td><td><strong>36 通过 · 5 警告</strong>（均为既有环境警告）</td></tr></tbody></table>
 <h4 id="test-scripts-3-个失败-均为预存-fixture-漂移债务-非本次引入">test:scripts 3 个失败（均为预存 fixture 漂移债务，非本次引入）<a class="anchor" href="#test-scripts-3-个失败-均为预存-fixture-漂移债务-非本次引入" aria-label="锚点">#</a></h4>
-<p>本轮 5 个新增文件全部在 <code>software/khyquant/frontend/src/__tests__/</code>，<br>不在 test:scripts（<code>scripts/tests/**</code>）覆盖范围内，未修改 <code>scripts/tests/</code> 任何文件：</p>
+<p>本轮 5 个新增文件全部在 <code>software/khyquant/frontend/src/__tests__/</code>，<br>不在 test:scripts（<code>core/scripts/tests/**</code>）覆盖范围内，未修改 <code>core/scripts/tests/</code> 任何文件：</p>
 <ol><li><code>coverage-gate.test.js:15</code> — 期望 threshold=60，实际 <code>undefined</code>（配置 fixture 漂移，09-16 已登记）</li><li><code>provider-contract.test.js:14</code> — 期望 18 个 exporter，实际 19（fixture 漂移，09-16 已登记）</li><li><code>externalRules.test.js:139</code> — 断言 <code>ARCH-068 是已知的外部规则</code> 失败（规则表漂移，<strong>新增</strong>，</li></ol>
 <p>09-16 夜班时该用例通过；根因是 RULES-REGISTRY/外部规则表在 09-16 → 09-18 之间<br>   发生了变更（工作树 3528 个修改文件的大规模 churn），非测试腐坏，属预存债务）</p>
 <h4 id="doctor-5-个警告-均为既有环境警告">doctor 5 个警告（均为既有环境警告）<a class="anchor" href="#doctor-5-个警告-均为既有环境警告" aria-label="锚点">#</a></h4>
@@ -101,7 +102,7 @@
 <p><em>写入时间：2026-09-18 01:25（本地时间）</em><br><em>写入者：夜班组（khyos-testing skill，第 5 夜）</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../docs/html/15_维护记录/00_INDEX_维护记录-分类索引.html"><div class="dir">← 上一篇</div><div class="ttl">00INDEX 维护记录分类索引</div></a><span></span></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

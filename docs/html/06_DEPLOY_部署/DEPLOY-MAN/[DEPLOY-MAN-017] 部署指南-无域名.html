@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DEPLOY-MAN-017] 部署指南-无域名.md -->
 <title>KHY-OS 手动部署（无域名 / 仅 IP） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,12 +25,16 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>06_DEPLOY_部署<span class="sep">›</span>DEPLOY-MAN<span class="sep">›</span>KHY-OS 手动部署（无域名 / 仅 IP）</div>
       <header class="hero reveal"><h1>KHY-OS 手动部署（无域名 / 仅 IP）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-手动部署-无域名-仅-ip">KHY-OS 手动部署（无域名 / 仅 IP）</a></li><li class="lvl-2"><a href="#目录">目录</a></li><li class="lvl-2"><a href="#1-概述">1. 概述</a></li><li class="lvl-2"><a href="#2-前置条件">2. 前置条件</a></li><li class="lvl-3"><a href="#硬件">硬件</a></li><li class="lvl-3"><a href="#确认你的公网-ip">确认你的公网 IP</a></li><li class="lvl-3"><a href="#ssh-访问">SSH 访问</a></li><li class="lvl-2"><a href="#3-安装-node-js-与-python">3. 安装 Node.js 与 Python</a></li><li class="lvl-3"><a href="#node-js-18-x">Node.js（&gt;= 18.x）</a></li><li class="lvl-3"><a href="#python-3-10">Python（&gt;= 3.10）</a></li><li class="lvl-2"><a href="#4-安装-khy-os">4. 安装 KHY-OS</a></li><li class="lvl-3"><a href="#定位后端目录">定位后端目录</a></li><li class="lvl-2"><a href="#5-引导初始化后端">5. 引导初始化后端</a></li><li class="lvl-2"><a href="#6-配置环境变量">6. 配置环境变量</a></li><li class="lvl-2"><a href="#7-安装并配置-nginx">7. 安装并配置 nginx</a></li><li class="lvl-3"><a href="#安装">安装</a></li><li class="lvl-3"><a href="#websocket-升级映射">WebSocket 升级映射</a></li><li class="lvl-3"><a href="#站点配置-基于-ip-无域名">站点配置（基于 IP，无域名）</a></li><li class="lvl-3"><a href="#启用并测试">启用并测试</a></li><li class="lvl-2"><a href="#8-创建-systemd-服务">8. 创建 systemd 服务</a></li><li class="lvl-3"><a href="#服务-1-khy-backend-端口-3000">服务 1：khy-backend（端口 3000）</a></li><li class="lvl-3"><a href="#服务-2-khy-ai-端口-9090">服务 2：khy-ai（端口 9090）</a></li><li class="lvl-3"><a href="#服务-3-khy-bridge-端口-9222">服务 3：khy-bridge（端口 9222）</a></li><li class="lvl-3"><a href="#全部启用">全部启用</a></li><li class="lvl-2"><a href="#9-开放防火墙端口">9. 开放防火墙端口</a></li><li class="lvl-2"><a href="#10-启动与验证">10. 启动与验证</a></li><li class="lvl-3"><a href="#启动所有服务">启动所有服务</a></li><li class="lvl-3"><a href="#检查状态">检查状态</a></li><li class="lvl-3"><a href="#测试端点">测试端点</a></li><li class="lvl-3"><a href="#在浏览器中验证">在浏览器中验证</a></li><li class="lvl-2"><a href="#11-移动端远程访问">11. 移动端远程访问</a></li><li class="lvl-3"><a href="#通过-nginx-推荐">通过 nginx（推荐）</a></li><li class="lvl-3"><a href="#直连访问-不经-nginx">直连访问（不经 nginx）</a></li><li class="lvl-3"><a href="#管理员-pin-登录">管理员 PIN 登录</a></li><li class="lvl-2"><a href="#12-使用-self-signed-ssl-证书启用-https">12. 使用 self-signed SSL 证书启用 HTTPS</a></li><li class="lvl-3"><a href="#生成证书">生成证书</a></li><li class="lvl-3"><a href="#更新-nginx-配置">更新 nginx 配置</a></li><li class="lvl-3"><a href="#应用并开放-443-端口">应用并开放 443 端口</a></li><li class="lvl-3"><a href="#访问">访问</a></li><li class="lvl-3"><a href="#续期-self-signed-证书">续期 self-signed 证书</a></li><li class="lvl-2"><a href="#13-日常运维">13. 日常运维</a></li><li class="lvl-3"><a href="#查看日志">查看日志</a></li><li class="lvl-3"><a href="#重启服务">重启服务</a></li><li class="lvl-3"><a href="#检查磁盘占用">检查磁盘占用</a></li><li class="lvl-3"><a href="#备份用户数据库">备份用户数据库</a></li><li class="lvl-2"><a href="#14-升级-khy-os">14. 升级 KHY-OS</a></li><li class="lvl-3"><a href="#回滚到指定版本">回滚到指定版本</a></li><li class="lvl-2"><a href="#15-故障排查">15. 故障排查</a></li><li class="lvl-3"><a href="#服务无法启动">服务无法启动</a></li><li class="lvl-3"><a href="#502-bad-gateway">502 Bad Gateway</a></li><li class="lvl-3"><a href="#手机无法连接">手机无法连接</a></li><li class="lvl-3"><a href="#websocket-频繁断开">WebSocket 频繁断开</a></li><li class="lvl-3"><a href="#address-already-in-use">“Address Already in Use”</a></li><li class="lvl-3"><a href="#数据库锁定-损坏">数据库锁定 / 损坏</a></li><li class="lvl-3"><a href="#服务器重启之后">服务器重启之后</a></li><li class="lvl-2"><a href="#速查卡">速查卡</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#khy-os-手动部署-无域名-仅-ip">KHY-OS 手动部署（无域名 / 仅 IP）</a></li><li class="lvl-3"><a href="#你解决的是什么业务问题">你解决的是什么业务问题</a></li><li class="lvl-3"><a href="#部署成什么形态">部署成什么形态</a></li><li class="lvl-2"><a href="#目录">目录</a></li><li class="lvl-2"><a href="#1-概述">1. 概述</a></li><li class="lvl-2"><a href="#2-前置条件">2. 前置条件</a></li><li class="lvl-3"><a href="#硬件">硬件</a></li><li class="lvl-3"><a href="#软件要求">软件要求</a></li><li class="lvl-3"><a href="#确认你的公网-ip">确认你的公网 IP</a></li><li class="lvl-3"><a href="#ssh-访问">SSH 访问</a></li><li class="lvl-2"><a href="#3-安装-node-js-与-python">3. 安装 Node.js 与 Python</a></li><li class="lvl-3"><a href="#node-js-20-18-1">Node.js（&gt;= 20.18.1）</a></li><li class="lvl-3"><a href="#python-3-8">Python（&gt;= 3.8）</a></li><li class="lvl-2"><a href="#4-安装-khy-os">4. 安装 KHY-OS</a></li><li class="lvl-3"><a href="#定位后端目录">定位后端目录</a></li><li class="lvl-2"><a href="#5-引导初始化后端">5. 引导初始化后端</a></li><li class="lvl-2"><a href="#6-配置环境变量">6. 配置环境变量</a></li><li class="lvl-2"><a href="#7-安装并配置-nginx">7. 安装并配置 nginx</a></li><li class="lvl-3"><a href="#安装">安装</a></li><li class="lvl-3"><a href="#websocket-升级映射">WebSocket 升级映射</a></li><li class="lvl-3"><a href="#站点配置-基于-ip-无域名">站点配置（基于 IP，无域名）</a></li><li class="lvl-3"><a href="#启用并测试">启用并测试</a></li><li class="lvl-2"><a href="#8-创建-systemd-服务">8. 创建 systemd 服务</a></li><li class="lvl-3"><a href="#服务-1-khy-backend-端口-3000">服务 1：khy-backend（端口 3000）</a></li><li class="lvl-3"><a href="#服务-2-khy-ai-端口-9090">服务 2：khy-ai（端口 9090）</a></li><li class="lvl-3"><a href="#服务-3-khy-bridge-端口-9222">服务 3：khy-bridge（端口 9222）</a></li><li class="lvl-3"><a href="#全部启用">全部启用</a></li><li class="lvl-2"><a href="#9-开放防火墙端口">9. 开放防火墙端口</a></li><li class="lvl-2"><a href="#10-启动与验证">10. 启动与验证</a></li><li class="lvl-3"><a href="#启动所有服务">启动所有服务</a></li><li class="lvl-3"><a href="#检查状态">检查状态</a></li><li class="lvl-3"><a href="#测试端点">测试端点</a></li><li class="lvl-3"><a href="#在浏览器中验证">在浏览器中验证</a></li><li class="lvl-2"><a href="#11-移动端远程访问">11. 移动端远程访问</a></li><li class="lvl-3"><a href="#通过-nginx-推荐">通过 nginx（推荐）</a></li><li class="lvl-3"><a href="#直连访问-不经-nginx">直连访问（不经 nginx）</a></li><li class="lvl-3"><a href="#管理员-pin-登录">管理员 PIN 登录</a></li><li class="lvl-2"><a href="#12-使用-self-signed-ssl-证书启用-https">12. 使用 self-signed SSL 证书启用 HTTPS</a></li><li class="lvl-3"><a href="#生成证书">生成证书</a></li><li class="lvl-3"><a href="#更新-nginx-配置">更新 nginx 配置</a></li><li class="lvl-3"><a href="#应用并开放-443-端口">应用并开放 443 端口</a></li><li class="lvl-3"><a href="#访问">访问</a></li><li class="lvl-3"><a href="#续期-self-signed-证书">续期 self-signed 证书</a></li><li class="lvl-2"><a href="#13-日常运维">13. 日常运维</a></li><li class="lvl-3"><a href="#查看日志">查看日志</a></li><li class="lvl-3"><a href="#重启服务">重启服务</a></li><li class="lvl-3"><a href="#检查磁盘占用">检查磁盘占用</a></li><li class="lvl-3"><a href="#备份用户数据库">备份用户数据库</a></li><li class="lvl-2"><a href="#14-升级-khy-os">14. 升级 KHY-OS</a></li><li class="lvl-3"><a href="#回滚到指定版本">回滚到指定版本</a></li><li class="lvl-2"><a href="#15-故障排查">15. 故障排查</a></li><li class="lvl-3"><a href="#服务无法启动">服务无法启动</a></li><li class="lvl-3"><a href="#502-bad-gateway">502 Bad Gateway</a></li><li class="lvl-3"><a href="#手机无法连接">手机无法连接</a></li><li class="lvl-3"><a href="#websocket-频繁断开">WebSocket 频繁断开</a></li><li class="lvl-3"><a href="#address-already-in-use">“Address Already in Use”</a></li><li class="lvl-3"><a href="#数据库锁定-损坏">数据库锁定 / 损坏</a></li><li class="lvl-3"><a href="#服务器重启之后">服务器重启之后</a></li><li class="lvl-2"><a href="#速查卡">速查卡</a></li></ul></nav>
       <article class="doc-body">
 <p>&lt;!-- 文档分类: DEPLOY-MAN-017 | 阶段: 部署 | 原路径: docs/指南/部署指南-无域名.md --&gt;</p>
 <h1 id="khy-os-手动部署-无域名-仅-ip">KHY-OS 手动部署（无域名 / 仅 IP）<a class="anchor" href="#khy-os-手动部署-无域名-仅-ip" aria-label="锚点">#</a></h1>
 <blockquote><p><strong>姊妹篇边界</strong>：本文是 <strong>无域名 / 仅公网 IP</strong> 的手动部署路径（不依赖 <code>khy deploy</code>，nginx 基于 IP 的 <code>server_name _</code> 站点）。<br>若你有可用域名、要走一键部署 + Let's Encrypt SSL，请用 [<code>[DEPLOY-MAN-016]</code> 部署指南-域名]([DEPLOY-MAN-016] 部署指南-域名.md)。<br>两篇<strong>不是同一份文档的两种措辞</strong>：实测行级重合 23.5%、章节骨架重合仅 6.4%、差异约 700 行，故<strong>不做合并</strong>（<code>[MGMT-PLAN-009]</code> §1.2「结构同构、只差 7 行」的判断已按实测订正）。</p></blockquote>
 <p>当域名过期或暂不可用时，你仍然可以仅凭服务器的公网 IP 地址部署 KHY-OS。本指南覆盖完整的手动流程，不依赖 <code>khy deploy</code>。</p>
+<h3 id="你解决的是什么业务问题">你解决的是什么业务问题<a class="anchor" href="#你解决的是什么业务问题" aria-label="锚点">#</a></h3>
+<p>与有域名版完全一致的业务目标——把 Khy-OS 变成团队可访问的服务。差别只在对外入口：没域名就用 IP + HTTP（可自选 self-signed HTTPS 加密流量，浏览器会警告但数据是加密的），其余功能一模一样。</p>
+<h3 id="部署成什么形态">部署成什么形态<a class="anchor" href="#部署成什么形态" aria-label="锚点">#</a></h3>
+<p>nginx（IP 站点，<code>server_name _</code>）→ backend（:3000）+ ai-backend（:9090）+ bridge（:9222，手机远程控制）。</p>
 <p>目标环境：Ubuntu 20.04+ / Debian 12+ / CentOS 8+，且具备公网 IP。</p>
 <hr>
 <h2 id="目录">目录<a class="anchor" href="#目录" aria-label="锚点">#</a></h2>
@@ -56,6 +61,9 @@
 <h2 id="2-前置条件">2. 前置条件<a class="anchor" href="#2-前置条件" aria-label="锚点">#</a></h2>
 <h3 id="硬件">硬件<a class="anchor" href="#硬件" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>项目</th><th>最低配置</th><th>推荐配置</th></tr></thead><tbody><tr><td>CPU</td><td>2 核</td><td>4 核及以上</td></tr><tr><td>RAM</td><td>2 GB</td><td>4 GB 及以上</td></tr><tr><td>磁盘</td><td>10 GB</td><td>20 GB 及以上</td></tr><tr><td>网络</td><td>公网 IP</td><td>公网 IP</td></tr></tbody></table>
+<h3 id="软件要求">软件要求<a class="anchor" href="#软件要求" aria-label="锚点">#</a></h3>
+<ul><li><strong>操作系统</strong>：Ubuntu 20.04+、Debian 12+、CentOS 8+，或任意基于 systemd 的 Linux</li><li><strong>Node.js</strong>：&gt;= 20.18.1（后端 engines 约束；缺失时启动器自动下载便携版 Node 22.12.0）</li><li><strong>Python</strong>：&gt;= 3.8（pip 安装门槛，<code>pyproject.toml</code> 的 <code>requires-python</code>）</li><li><strong>pip</strong>：&gt;= 21.0</li></ul>
+<blockquote><p><strong>Docker Compose 部署</strong>（<code>docker-compose.yml</code>）的镜像基于 <code>python:3.12-slim</code> + Node.js 22，<br>构建时须传 <code>--build-arg KHY_OS_VERSION=&lt;版本&gt;</code>（不传则构建失败）。端口对照：<br>backend 容器内 3000（宿主默认 13000）/ ai-backend 9090（宿主 19090）/ web 80（宿主 8080）。<br>生产部署务必覆盖 <code>JWT_SECRET</code>。</p></blockquote>
 <h3 id="确认你的公网-ip">确认你的公网 IP<a class="anchor" href="#确认你的公网-ip" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash">curl -4 ifconfig.me
 <span class="hljs-comment"># Example output: 47.96.123.45</span></code></pre>
@@ -66,21 +74,22 @@
 ssh user@YOUR_IP</code></pre>
 <hr>
 <h2 id="3-安装-node-js-与-python">3. 安装 Node.js 与 Python<a class="anchor" href="#3-安装-node-js-与-python" aria-label="锚点">#</a></h2>
-<h3 id="node-js-18-x">Node.js（&gt;= 18.x）<a class="anchor" href="#node-js-18-x" aria-label="锚点">#</a></h3>
+<h3 id="node-js-20-18-1">Node.js（&gt;= 20.18.1）<a class="anchor" href="#node-js-20-18-1" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash"><span class="hljs-comment"># Ubuntu/Debian</span>
-curl -fsSL https://deb.nodesource.com/setup_18.x | <span class="hljs-built_in">sudo</span> -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | <span class="hljs-built_in">sudo</span> -E bash -
 <span class="hljs-built_in">sudo</span> apt-get install -y nodejs
 
 <span class="hljs-comment"># CentOS/RHEL</span>
-curl -fsSL https://rpm.nodesource.com/setup_18.x | <span class="hljs-built_in">sudo</span> bash -
+curl -fsSL https://rpm.nodesource.com/setup_22.x | <span class="hljs-built_in">sudo</span> bash -
 <span class="hljs-built_in">sudo</span> yum install -y nodejs
 
 <span class="hljs-comment"># Verify</span>
-node -v   <span class="hljs-comment"># v18.x or higher</span>
+node -v   <span class="hljs-comment"># v22.x or higher (engines 约束 &gt;= 20.18.1)</span>
 npm -v    <span class="hljs-comment"># 9.x or higher</span></code></pre>
-<h3 id="python-3-10">Python（&gt;= 3.10）<a class="anchor" href="#python-3-10" aria-label="锚点">#</a></h3>
-<p>大多数现代发行版已预装 Python 3.10+：</p>
-<pre><code class="language-bash">python3 --version   <span class="hljs-comment"># Should be 3.10+</span>
+<blockquote><p>缺失 Node ��� <code>khy</code> 启动器会自动下载便携版 Node 22.12.0（<code>KHY_AUTO_INSTALL_NODE=0</code> 可禁用）。</p></blockquote>
+<h3 id="python-3-8">Python（&gt;= 3.8）<a class="anchor" href="#python-3-8" aria-label="锚点">#</a></h3>
+<p>大多数现代发行版已预装 Python 3.8+：</p>
+<pre><code class="language-bash">python3 --version   <span class="hljs-comment"># Should be 3.8+</span>
 
 <span class="hljs-comment"># If not:</span>
 <span class="hljs-comment"># Ubuntu/Debian</span>
@@ -687,7 +696,7 @@ grep proxy_read_timeout /etc/nginx/sites-available/khy.conf</code></pre>
 └─────────────────────────────────────────────────┘</code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-016] 部署指南-域名.html"><div class="dir">← 上一篇</div><div class="ttl">KHY-OS 服务器部署指南</div></a><a class="next" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-018] khyos-Android构建避坑指南.html"><div class="dir">下一篇 →</div><div class="ttl">[DEPLOY-MAN-018] khyos Android 构建避坑指南</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

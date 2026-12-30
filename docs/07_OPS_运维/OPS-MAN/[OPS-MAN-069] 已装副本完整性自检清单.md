@@ -1,7 +1,7 @@
 # [OPS-MAN-069] 已装副本完整性自检清单
 
-> 本文件由 `scripts/verify-install.js --gen-doc` 确定性生成，请勿手改；
-> 关键路径改在 `runtime/node/backend/src/services/domain/backup/restore/installIntegrity.js` 的 `CRITICAL_BUNDLE_PATHS`，再重新生成。
+> 本文件由 `core/scripts/verify-install.js --gen-doc` 确定性生成，请勿手改；
+> 关键路径改在 `core/runtime/node/backend/src/services/domain/backup/restore/installIntegrity.js` 的 `CRITICAL_BUNDLE_PATHS`，再重新生成。
 
 ## 这份清单是干什么的
 
@@ -10,19 +10,19 @@
 有没有没被打进 bundle？在**任意新机器上、离线**跑一句就知道：
 
 ```bash
-node scripts/verify-install.js      # 或 npm run verify-install
+node core/scripts/verify-install.js      # 或 npm run verify-install
 ```
 
 ## 为什么必须搬到你的机器上跑
 
-发布侧本就有完整性校验（`scripts/release/pip_packaging_rules.py` 的
+发布侧本就有完整性校验（`core/scripts/release/pip_packaging_rules.py` 的
 `REQUIRED_WHEEL_PATHS`、npm 的 `REQUIRED_PATHS`），但那是在**构建机**上、对
 **刚构建的产物**跑的。构建机一旦报废，另一台机器上的「装了一半 / 下载截断 /
 文件缺失」就无人可查。本自检把这份保证搬到**每一台幸存者的机器**，可离线运行。
 
 本清单的关键路径逐条源自 `REQUIRED_WHEEL_PATHS`（发布门权威清单，来自真实生产
 事故——ai-backend 鉴权中间件曾掉出打包，令每条代理/网关路由 500）。两处由测试
-`scripts/tests/installIntegrity.test.js` 的反漂移断言强制一致，杜绝各说各话。
+`core/scripts/tests/installIntegrity.test.js` 的反漂移断言强制一致，杜绝各说各话。
 
 ## 它检查这些运行时关键文件（缺任一 = khy 可能起不来）
 

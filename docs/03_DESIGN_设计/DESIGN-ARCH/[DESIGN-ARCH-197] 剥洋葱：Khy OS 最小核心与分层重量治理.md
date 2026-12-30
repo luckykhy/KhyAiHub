@@ -98,7 +98,7 @@
 
 | 范围 | 文件数 | 行数 |
 |---|---|---|
-| `runtime/node/backend/src`（后端全部源码） | 3,510 | **896,817** |
+| `core/runtime/node/backend/src`（后端全部源码） | 3,510 | **896,817** |
 | ├ `src/services` | 2,224 | 587,502 |
 | │　├ `src/services/domain` | 1,072 | 230,427 |
 | │　└ `src/services/gateway` | 229 | 80,601 |
@@ -107,7 +107,7 @@
 | │　└ `src/cli/tui`（终端视觉层） | 204 | 50,834 |
 | ├ `src/tools` | 235 | 45,052 |
 | └ `src/utils` | 152 | 15,638 |
-| `apps/khyos-desktop/src`（桌面视觉层） | 104 | 24,952 |
+| `desktop/src`（桌面视觉层） | 104 | 24,952 |
 
 `services` + `cli` 两块占后端的 **87%**。视觉侧另计：TUI 5.1 万行 + 桌面端 2.5 万行。
 
@@ -169,8 +169,8 @@
 
 | 侧 | 口径 | 实现 | 为什么它对 |
 |---|---|---|---|
-| 静态（守卫、预算） | **AST 函数作用域**：require 不在任何函数体内 ⇒ 顶层边 | `scripts/lib/requireGraph.js`（@babel/parser，后端包的直接依赖） | 「不在函数体内」= 「模块求值时必被执行」，这是定义本身 |
-| 运行时（探针、分摊） | **加载者是否正在求值**：加载发生在此刻 ⇒ 装载期边 | `scripts/lib/runtimeFootprint.js`（求值栈，零依赖） | 运行时真相，不猜源码；且**不往被测进程里塞解析器**（塞了会污染外部依赖与 heap 读数） |
+| 静态（守卫、预算） | **AST 函数作用域**：require 不在任何函数体内 ⇒ 顶层边 | `core/scripts/lib/requireGraph.js`（@babel/parser，后端包的直接依赖） | 「不在函数体内」= 「模块求值时必被执行」，这是定义本身 |
+| 运行时（探针、分摊） | **加载者是否正在求值**：加载发生在此刻 ⇒ 装载期边 | `core/scripts/lib/runtimeFootprint.js`（求值栈，零依赖） | 运行时真相，不猜源码；且**不往被测进程里塞解析器**（塞了会污染外部依赖与 heap 读数） |
 
 > **两条纪律，都是这一轮踩出来的**：
 > ① **判据自己有盲区时，必须显式报出来**，不许静默降级 ——
@@ -203,7 +203,7 @@
   `tui/ink-components/caretGeometry.js` 的注释明写「本叶子**绝不** `require('./PromptFrame')`」，
   工具把这句话当成了一条真实静态边。**测量工具读到了架构注释，并把它当成了代码。**
 
-> **一个不该混为一谈的地方**：`scripts/lib/toplevelSideEffectGuard.js`（RUNTIME-012）仍用手写词法扫描，
+> **一个不该混为一谈的地方**：`core/scripts/lib/toplevelSideEffectGuard.js`（RUNTIME-012）仍用手写词法扫描，
 > **但那不是同一个缺陷** —— 它判的是「顶层是否调用了会 require/spawn/connect 的函数」，
 > 不是加载时机分类；且该文件有**零依赖硬约束**（仓库 94 个检查器无一 require 外部 npm 包，
 > 原型曾用 acorn 但它不是直接依赖、已弃用），并要扫 3,035 个文件 / 27MB（AST 在这个量级不可接受）。
@@ -640,7 +640,7 @@ ai-frontend 早就补上了这个护栏（`src/router/nav.wiring.test.js`），k
 
 上一轮的候选扫描是一次性探针。这轮把它**固化成常驻能力**：
 
-- `scripts/lib/visualLayerGraph.js` 新增 `findLazyCandidates()` ——
+- `core/scripts/lib/visualLayerGraph.js` 新增 `findLazyCandidates()` ——
   扫条件渲染形态 + 量传递重量 + 检副作用与 cleanup + 判首屏主体与共用基础设施；
   候选判定从此是**机器做的**，不靠人读代码。
 - 新增 `checkStillLazy()` —— 防回退：safe 名单里的组件必须仍是懒加载。
@@ -776,10 +776,10 @@ require 里，但那些**不在首屏路径上**（`app.js` 走的是 `inkRuntim
 
 ### 7.4 守卫
 
-`scripts/ci/check-runtime-footprint.js`（`npm run check:runtime-footprint`）：
+`core/scripts/ci/check-runtime-footprint.js`（`npm run check:runtime-footprint`）：
 
 - 跑**真实命令**（`--version` / `doctor` / `ai -p "hi"`），不是模拟；
-- 用 `scripts/lib/runtimeFootprint.js`（纯叶子）预挂探针，读真实 `require.cache`；
+- 用 `core/scripts/lib/runtimeFootprint.js`（纯叶子）预挂探针，读真实 `require.cache`；
 - 与契约 `runtimeFootprint.scenarios[].budget` 比对，**只许减不许增**；
 - **五条判据**：第一方模块数 / 行数 / 字节 + 外部模块数 / 外部字节。
 
@@ -946,7 +946,7 @@ Windows 上 `D:/x` 与 `D:\x` 是不同的字符串，`startsWith` 恒假；
 
 ### 8.2 守卫
 
-**守卫一（静态）**：`scripts/ci/check-core-layers.js`（`npm run check:core-layers`），
+**守卫一（静态）**：`core/scripts/ci/check-core-layers.js`（`npm run check:core-layers`），
 **六条判据，逻辑与视觉各三条半**：
 
 | 判据 | 轴 | 内容 |
@@ -977,22 +977,22 @@ Windows 上 `D:/x` 与 `D:\x` 是不同的字符串，`startsWith` 恒假；
 >
 > 判定按「归属 + 逐条边」，不按闭包：闭包互相重叠会把 1 条真违例放大成 25 条误报。
 
-**守卫二（运行时）**：`scripts/ci/check-runtime-footprint.js`（`npm run check:runtime-footprint`），
+**守卫二（运行时）**：`core/scripts/ci/check-runtime-footprint.js`（`npm run check:runtime-footprint`），
 五条判据：`runtime-footprint-files` / `-lines` / `-bytes` / `-external-files` / `-external-bytes`，
 跑真实命令读真实 `require.cache`；外加 `runtime-attribution-gate-*`（归因闸门）
 与 `runtime-weight-layer-*`（顶层边 / 懒加载边分摊预算，§8.6），详见 §七。
 
-**视觉侧的分析器独立成纯叶子** `scripts/lib/visualLayerGraph.js` ——
+**视觉侧的分析器独立成纯叶子** `core/scripts/lib/visualLayerGraph.js` ——
 因为视觉侧有三种栈（React ESM / Vue SFC / Ink CJS），统一口径靠「静态边 vs 动态边」，
 这部分能力与逻辑侧的 CJS 分析不共用，故不塞进守卫主文件。
 
-**运行时探针独立成纯叶子** `scripts/lib/runtimeFootprint.js` ——
+**运行时探针独立成纯叶子** `core/scripts/lib/runtimeFootprint.js` ——
 探针必须能「预挂到别人的进程上」，故它的自律（不抛、不写 stderr、幂等）写成契约的一部分，
 而不是靠调用方自觉。
 
-**分类器独立成纯叶子** `scripts/lib/requireGraph.js`（2026-10-31 新增）——
+**分类器独立成纯叶子** `core/scripts/lib/requireGraph.js`（2026-10-31 新增）——
 「顶层 vs 懒加载」的判定是**所有**重量数字的地基，不能藏在守卫主文件里；
-它由 `scripts/tests/requireGraph.test.js`（**15 条用例，已接进 `pr-gate.yml`**）逐条钉死：
+它由 `core/scripts/tests/requireGraph.test.js`（**15 条用例，已接进 `pr-gate.yml`**）逐条钉死：
 顶层 `try{}` / `if{}` 里的 require 算顶层、函数体内算懒加载、
 **字符串/正则/模板里的花括号不得改变后续 require 的分类**（旧口径的致命缺陷）、
 动态 require 只计数不进边集。
@@ -1019,15 +1019,15 @@ Windows 上 `D:/x` 与 `D:\x` 是不同的字符串，`startsWith` 恒假；
 用法：
 
 ```bash
-node scripts/ci/check-core-layers.js              # 检查，error 退出 1
-node scripts/ci/check-core-layers.js --report     # 现状盘点，不判错
-node scripts/ci/check-core-layers.js --json       # 机器可读
-node scripts/ci/check-core-layers.js --update     # 重写基线（须显式）
+node core/scripts/ci/check-core-layers.js              # 检查，error 退出 1
+node core/scripts/ci/check-core-layers.js --report     # 现状盘点，不判错
+node core/scripts/ci/check-core-layers.js --json       # 机器可读
+node core/scripts/ci/check-core-layers.js --update     # 重写基线（须显式）
 
-node scripts/ci/check-runtime-footprint.js              # 运行时重量，error 退出 1
-node scripts/ci/check-runtime-footprint.js --report     # 只报告
-node scripts/ci/check-runtime-footprint.js --json       # 机器可读
-node scripts/ci/check-runtime-footprint.js --update     # 重写基线（须显式）
+node core/scripts/ci/check-runtime-footprint.js              # 运行时重量，error 退出 1
+node core/scripts/ci/check-runtime-footprint.js --report     # 只报告
+node core/scripts/ci/check-runtime-footprint.js --json       # 机器可读
+node core/scripts/ci/check-runtime-footprint.js --update     # 重写基线（须显式）
 ```
 
 ### 8.3 基线数字（2026-10-31）
@@ -1111,7 +1111,7 @@ node scripts/ci/check-runtime-footprint.js --update     # 重写基线（须显�
 耗时 9.4s，在 180s 超时内但读数会因模型回复不同而漂），故走报告档——
 **阻断档由静态守卫承担，运行时面的价值是「让重量趋势可见」**。
 
-> **接线盲区备忘**：`scripts/ci/check-wiring.js` 的「反孤儿守卫」只要在
+> **接线盲区备忘**：`core/scripts/ci/check-wiring.js` 的「反孤儿守卫」只要在
 > `package.json` 里有别名就算「已接线」——**别名 ≠ CI 会跑**。
 > 新守卫必须显式加进 `pr-gate.yml`，否则它在本仓库等于没写。
 > （本守卫自报「120 个检查器全部接线」时，两个新守卫确实已在 pr-gate 里。）
@@ -1318,10 +1318,10 @@ node scripts/ci/check-runtime-footprint.js --update     # 重写基线（须显�
 
 ```bash
 # 静态重量基线（冷闭包 / 可达闭包 / 支配树 / 扇入 / 剪层收益 / 视觉侧首屏闭包）
-node scripts/ci/check-core-layers.js --json
+node core/scripts/ci/check-core-layers.js --json
 
 # 运行时重量基线（真实 require.cache：三档场景）
-node scripts/ci/check-runtime-footprint.js --json
+node core/scripts/ci/check-runtime-footprint.js --json
 
 # 契约与预算
 cat docs/10_规范/registry/CORE-LAYERS.json
@@ -1331,12 +1331,12 @@ cat docs/10_规范/registry/CORE-LAYERS.json
 
 ```bash
 # 顶层 require 的分类器：AST 函数作用域（静态侧唯一真源）
-node -e "const g=require('./scripts/lib/requireGraph');
-const c=g.classifyFile('D:/Portable/khy-os/runtime/node/backend/bin/khy.js');
+node -e "const g=require('./core/scripts/lib/requireGraph');
+const c=g.classifyFile('D:/Portable/khy-os/terminal/bin/khy.js');
 console.log('顶层',c.top.length,'延迟',c.lazy.length,'口径',c.mode);"
 
 # 运行时侧：加载者是否正在求值（零依赖，不往被测进程塞解析器）
-node -e "const p=require('./scripts/lib/runtimeFootprint');
+node -e "const p=require('./core/scripts/lib/runtimeFootprint');
 console.log(Object.keys(p));" -- --version
 ```
 
@@ -1353,7 +1353,7 @@ console.log(Object.keys(p));" -- --version
   故硬预算只给**文件数**（实测波动 0），行数容差 1%、字节数容差 5%。
 - **视觉侧已补齐硬判据**（`visual-budget` + `skin-into-visual-core`），不再是只记账。
   但视觉侧的度量只覆盖**桌面端 / web 前端 / TUI** 三个端，
-  不含 `delivery/mobile`（Flutter）与 `delivery/extension` 里的前端。
+  不含 `core/delivery/mobile`（Flutter）与 `core/delivery/extension` 里的前端。
 - **TUI 侧本轮只测未改**（见 §6.11）：Ink 对 Suspense 的支持需单独验证，
   收益小于风险，故留作 §九 P6 的评估入口，不是遗漏。
 - **§7.7 记的五个探针自身缺陷**，说明「测量工具也会骗人」。本文的每个数字都做了
@@ -1362,7 +1362,7 @@ console.log(Object.keys(p));" -- --version
 - ~~**v18 的口径修正只覆盖逻辑侧**（§1.5）。视觉侧仍在用旧的括号深度口径~~ ——
   **已在 v19 闭合**（§1.6）：视觉侧加载边分类改用 AST，并显式处理 ESM 提升语义、
   重导出与类型导入；11 个 V0 根里只有 1 个数字变化（`Transcript.js` 15 → 17 文件）。
-  仍未闭合的是 `scripts/lib/toplevelSideEffectGuard.js`（RUNTIME-012）——
+  仍未闭合的是 `core/scripts/lib/toplevelSideEffectGuard.js`（RUNTIME-012）——
   但那是**刻意零依赖**的另一个判据（判「顶层副作用」而非加载时机，且只影响候选建议、
   不进入重量预算），记入契约 `blindSpots.knownGaps` 的 `open-by-design` 项。- **AST 口径看不见两件事**：顶层 IIFE（在装载期执行，但箭头函数体算「函数体内」⇒ 记成懒加载）
   与类字段初始化器（在实例化时执行，但类体不算函数体 ⇒ 记成顶层）。
@@ -1376,7 +1376,7 @@ console.log(Object.keys(p));" -- --version
 
 *最后更新：2026-11-01（v21。**视觉侧第七刀：把一块自造的展示件整块删掉**（不是懒加载刀）：
 ① **删的是哪块**：桌面端消息流底部的「Token 用量（本月配额）」面板（组件
-`ContextUsagePanel`，原文件 `apps/khyos-desktop/src/renderer/components/message/ContextUsage.tsx`，
+`ContextUsagePanel`，原文件 `desktop/src/renderer/components/message/ContextUsage.tsx`，
 第十三轮还给它加了「长按 400ms 拖出为悬浮面板」）—— 2026-11-01 用户拍板：信息密度过高、
 在对话区形成视觉噪音，**整体删除**（不是折叠、不是默认隐藏）；
 ② **为什么它本就不该在**：ZCode 原版没有独立的月配额面板，用量只在 Composer 右下角
@@ -1453,10 +1453,10 @@ v18。**一次口径级自我纠错 + 入口顶层 require 预算**：
 `toolUseLoopCore.js` 170→**71** 文件 / 91,608→**30,175** 行；
 `aiGateway.js` 100→**122** 文件 / 50,928→**71,078** 行（18 个适配器在 `try` 块里，全被漏掉）。
 **两个方向都错 ⇒ 这样的数字不能当预算**：一个只涨不跌的棘轮，若基线本身错了，
-它锁住的是错误。修正后静态侧用 **AST 函数作用域**（新叶子 `scripts/lib/requireGraph.js`，
+它锁住的是错误。修正后静态侧用 **AST 函数作用域**（新叶子 `core/scripts/lib/requireGraph.js`，
 @babel/parser 取自**后端包的直接依赖**，不靠「恰好被提升」的运气；解析不到时**显式报**
 `core-classifier-degraded`，**不静默降级**），运行时侧用**「加载者是否正在求值」**
-的运行时真相（`scripts/lib/runtimeFootprint.js` 的求值栈，**零依赖** ——
+的运行时真相（`core/scripts/lib/runtimeFootprint.js` 的求值栈，**零依赖** ——
 往被测进程里塞解析器会污染外部依赖与 heap 读数）；实测 3,076 个模块 0 回退。
 ② **新增判据 `core-entry-toplevel-requires` / `core-entry-toplevel-lines`**（§8.5）：
 CLI 入口的顶层 require（6 个第一方模块 / **999 行**）是「**所有命令都付**」的那一份 ——
@@ -1471,7 +1471,7 @@ lite 路径实测：顶层边可达 **332 文件 / 14.4 万行** vs 懒加载边
 ④ 契约补 `entryBudget` 段与 `blindSpots.knownGaps`（含**视觉侧仍用括号深度口径**这一未闭合项）；
 ⑤ 全部基线数字与文档同步（`doc-contract-drift` 判据当场抓到两处漂移并已修）；
 v17。**候选扫描与防回退固化进库**（§6.9b）：
-`scripts/lib/visualLayerGraph.js` 新增 `findLazyCandidates()`（扫条件渲染形态 + 量传递重量 +
+`core/scripts/lib/visualLayerGraph.js` 新增 `findLazyCandidates()`（扫条件渲染形态 + 量传递重量 +
 检副作用与 cleanup + 判首屏主体与共用基础设施 → 输出四类：可切 / 需人判 / 共用基础设施 / 首屏主体）
 与 `checkStillLazy()`（防回退，safe 名单里的组件必须仍是懒加载，给**事前**信号；
 重量棘轮是**事后**抓到）。**视觉侧第六刀**：`ProcessMonitorDialog`（进程监视器对话框）

@@ -96,7 +96,7 @@ CREATE INDEX IF NOT EXISTS idx_conversations_source
 
 ## 5. 分组服务（后端单一所有者）
 
-新文件 `runtime/node/backend/src/services/sessionGroupService.js`（复用 sessionSearchIndex 的连接）：
+新文件 `core/runtime/node/backend/src/services/sessionGroupService.js`（复用 sessionSearchIndex 的连接）：
 
 - `ensureGroup({groupId, title, color, kind})` — `INSERT OR IGNORE`，幂等。
 - `ensureMembership({sessionId, projectKey, groupId, sortOrder})` — upsert（`ON CONFLICT(project_key,session_id) DO UPDATE`）。
@@ -163,12 +163,12 @@ renderer 首次挂载分组视图时：若 `khy.sidebar.groups` 存在且后端 
 
 | 层 | 文件 | 内容 |
 |---|---|---|
-| 后端 | `runtime/node/backend/src/services/sessionGroupService.js` | 分组唯一所有者：系统组常量、ensure/列表/增删改/归组/重排/迁移 |
-| 后端 | `runtime/node/backend/src/services/sessionSearchIndex.js` | 建库 DDL（`session_groups` / `session_group_members` / `session_group_meta`）、`conversations.source_type/source_id` 来源列、`getDb()` 共享连接 |
-| 后端 | `runtime/node/backend/src/services/sessionPersistence.js` | 快照冗余 `metadata.source`；列表暴露 `sourceType` / `sourceId` |
-| 后端 | `runtime/node/backend/src/cli/aiSession.js` | 待写入来源标记（触发点标记 → 落盘时消费，取走即清） |
-| 后端 | `runtime/node/backend/src/jobs/cronScheduler.js` | cron 触发时标记 `source={type:'automation', id:jobId}` |
-| 后端 | `runtime/node/backend/src/cli/handlers/session.js` | `session list --grouped` 分区展示（读同一份分组真源） |
+| 后端 | `core/runtime/node/backend/src/services/sessionGroupService.js` | 分组唯一所有者：系统组常量、ensure/列表/增删改/归组/重排/迁移 |
+| 后端 | `core/runtime/node/backend/src/services/sessionSearchIndex.js` | 建库 DDL（`session_groups` / `session_group_members` / `session_group_meta`）、`conversations.source_type/source_id` 来源列、`getDb()` 共享连接 |
+| 后端 | `core/runtime/node/backend/src/services/sessionPersistence.js` | 快照冗余 `metadata.source`；列表暴露 `sourceType` / `sourceId` |
+| 后端 | `terminal/src/cli/aiSession.js` | 待写入来源标记（触发点标记 → 落盘时消费，取走即清） |
+| 后端 | `core/runtime/node/backend/src/jobs/cronScheduler.js` | cron 触发时标记 `source={type:'automation', id:jobId}` |
+| 后端 | `terminal/src/cli/handlers/session.js` | `session list --grouped` 分区展示（读同一份分组真源） |
 | 桌面端 | `src/main/index.ts`、`src/host/index.ts`、`src/preload/index.ts` | `sessionGroup:*` 七个通道；host 分组请求处理 |
 | 桌面端 | `src/renderer/components/layout/WorkspaceSidebar.tsx` | 分组视图改读后端真源；新建分组指引；空分组指引；系统组特判 |
 

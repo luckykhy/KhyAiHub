@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-LAY-003] 仓库整理与巡检规范.md -->
 <title>[DESIGN-LAY-003] 仓库整理与巡检规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -40,7 +41,7 @@
 <h2 id="2-整理对象白名单">2. 整理对象白名单<a class="anchor" href="#2-整理对象白名单" aria-label="锚点">#</a></h2>
 <blockquote><p>只有下表三处允许纳入整理范围；其余一律只读。</p></blockquote>
 <table><thead><tr><th><strong>区域</strong></th><th><strong>性质</strong></th><th><strong>判定口径</strong></th><th><strong>处理方式</strong></th></tr></thead><tbody><tr><td><code>.research-tmp/</code></td><td>研究过程临时碎片</td><td>未跟踪、非构建产物</td><td>超 7 天 → 隔离</td></tr><tr><td><code>_产物/</code>（已废止 2026-09-27，落点见 [DESIGN-LAY-011] §二）</td><td>人工成果堆放区（语义：产出即冻结、不再维护，见 LAY-002 §3）</td><td>未跟踪</td><td>只报告，去向由人决定</td></tr><tr><td>根目录 <code>.html</code> 镜像</td><td><code>docs:build</code> 生成物</td><td>未跟踪、有同名 <code>.md</code></td><td>只报告；若生成器可配置输出路径，统一收 <code>docs/_generated/</code></td></tr></tbody></table>
-<p><strong>明确排除</strong>：<code>docs/</code>、<code>kernel/</code>、<code>scripts/</code>、<code>tests/</code>、<code>.ai/</code> 下的 <code>.html</code> —— 它们是 LAY-5 孪生或 Vite/Electron 入口（如 <code>apps/*/index.html</code>），<strong>不是垃圾</strong>。</p>
+<p><strong>明确排除</strong>：<code>docs/</code>、<code>kernel/</code>、<code>core/scripts/</code>、<code>tests/</code>、<code>.ai/</code> 下的 <code>.html</code> —— 它们是 LAY-5 孪生或 Vite/Electron 入口（如 <code>apps/*/index.html</code>），<strong>不是垃圾</strong>。</p>
 <hr>
 <h2 id="3-风险分级">3. 风险分级<a class="anchor" href="#3-风险分级" aria-label="锚点">#</a></h2>
 <table><thead><tr><th><strong>级别</strong></th><th><strong>动作</strong></th><th><strong>权限</strong></th></tr></thead><tbody><tr><td>L1 报告</td><td>生成清单与建议，零改动</td><td>默认，每次运行都做</td></tr><tr><td>L2 隔离</td><td>移入 <code>works/data/khy/T4-transient/tmp/housekeeping/&lt;日期&gt;/</code>，保留 manifest</td><td>需显式 <code>--apply</code>，且仅限白名单</td></tr><tr><td>L3 删除</td><td>——</td><td><strong>永不执行</strong>，一律人工确认</td></tr></tbody></table>
@@ -49,11 +50,11 @@
 <h2 id="4-每日巡检流程">4. 每日巡检流程<a class="anchor" href="#4-每日巡检流程" aria-label="锚点">#</a></h2>
 <pre><code>06:00  organize.py --report   基线报告（零改动）
        └─ 人工确认后 → --apply  隔离白名单内超期临时文件</code></pre>
-<ul><li>脚本：<code>scripts/maintenance/organize.py</code>（仅标准库，无第三方依赖）</li><li>报告：<code>90-System/reports/khy-os-&lt;日期&gt;.md</code>（在 agent 工作区，不污染本仓库）</li><li>清单：<code>90-System/manifests/khy-os-&lt;日期&gt;-manifest.json</code></li></ul>
+<ul><li>脚本：<code>core/scripts/maintenance/organize.py</code>（仅标准库，无第三方依赖）</li><li>报告：<code>90-System/reports/khy-os-&lt;日期&gt;.md</code>（在 agent 工作区，不污染本仓库）</li><li>清单：<code>90-System/manifests/khy-os-&lt;日期&gt;-manifest.json</code></li></ul>
 <p><strong>安全兜底</strong>：<code>git ls-files</code> 基线为空时，脚本拒绝执行隔离 —— 宁可不干活，也不能凭「未跟踪」误判去搬文件。</p>
 <hr>
 <h2 id="5-反例-易踩的坑">5. 反例（易踩的坑）<a class="anchor" href="#5-反例-易踩的坑" aria-label="锚点">#</a></h2>
-<table><thead><tr><th><strong>做法</strong></th><th><strong>为什么错</strong></th></tr></thead><tbody><tr><td>用 <code>scripts/docs/cleanup-orphan-html.js</code> 全仓删孤儿 <code>.html</code></td><td>该脚本只应作用于 <code>docs/</code>；全仓跑会误删 <code>apps/*/index.html</code> 等入口文件，且直接删除违反 HK-3</td></tr><tr><td>用 <code>os.walk</code> 直接遍历仓库</td><td>会穿透 junction，误入 <code>.khy/</code> 运行时目录（HK-5）</td></tr><tr><td>把 687 个 <code>.html</code> 孪生当冗余清理</td><td>它们是 LAY-5 强制的 md/html 孪生对（HK-4）</td></tr><tr><td>在仓库脏（大量未提交变更）时搬源码文件</td><td>移动会产生删除+新增噪音，污染在途重构</td></tr><tr><td>用 <code>\\\\?\\</code> 前缀路径做 <code>relative_to</code> 判定</td><td>判定失效，会把仓库内链接误报为「越界」</td></tr></tbody></table>
+<table><thead><tr><th><strong>做法</strong></th><th><strong>为什么错</strong></th></tr></thead><tbody><tr><td>用 <code>core/scripts/docs/cleanup-orphan-html.js</code> 全仓删孤儿 <code>.html</code></td><td>该脚本只应作用于 <code>docs/</code>；全仓跑会误删 <code>apps/*/index.html</code> 等入口文件，且直接删除违反 HK-3</td></tr><tr><td>用 <code>os.walk</code> 直接遍历仓库</td><td>会穿透 junction，误入 <code>.khy/</code> 运行时目录（HK-5）</td></tr><tr><td>把 687 个 <code>.html</code> 孪生当冗余清理</td><td>它们是 LAY-5 强制的 md/html 孪生对（HK-4）</td></tr><tr><td>在仓库脏（大量未提交变更）时搬源码文件</td><td>移动会产生删除+新增噪音，污染在途重构</td></tr><tr><td>用 <code>\\\\?\\</code> 前缀路径做 <code>relative_to</code> 判定</td><td>判定失效，会把仓库内链接误报为「越界」</td></tr></tbody></table>
 <hr>
 <h2 id="6-存量债登记-本文不执行-只登记">6. 存量债登记（本文不执行，只登记）<a class="anchor" href="#6-存量债登记-本文不执行-只登记" aria-label="锚点">#</a></h2>
 <ul><li><del><code>_产物/</code>：<code>khy-os不如Y-code_能力差距</code> 存在 3 个并行版本（含 <code>_对抗修复版</code>、<code>_最终对抗版</code>），违反版本命名约定。</del></li></ul>
@@ -66,7 +67,7 @@
 <table><thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>1.0.0</td><td>2026-09-16</td><td>初始版本。确立三类整理对象、HK-1–HK-8 红线、L1–L3 风险分级；登记 687 个 <code>.html</code> 孪生为 LAY-5 合法产出，禁止清理</td></tr><tr><td>1.0.1</td><td>2026-09-17</td><td>执行 <code>_产物/</code> 分发整理：36 项移入 <code>.khyos/housekeeping/2026-09-17/</code>；18 对报告类孪生件按 LAY-002 判定树编入 <code>docs/11_报告/</code>（<code>[RESEARCH-003]</code>~<code>014</code>）、<code>docs/04_IMPL_实现/</code>（<code>[IMPL-RPT-052]</code>~<code>055</code>）、<code>docs/08_MGMT_项目管理/</code>（<code>[MGMT-RPT-029]</code>/<code>030</code>）；<code>build-root-demo.js</code> 识别为 LAY-004 规范正文引用 12 处的配套原型，归还 <code>docs/10_规范/</code>；§6 存量债第 1 条标记已处置、第 2 条补充复核结论</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-LAY/[DESIGN-LAY-002] 目录层级与文件归类规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-LAY-002] 目录层级与文件归类规范</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-LAY/[DESIGN-LAY-004] 构建产物单一根规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-LAY-004] 构建产物单一根规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

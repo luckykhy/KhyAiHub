@@ -35,7 +35,7 @@ Write-Host "[2/4] Adding khy global command..." -ForegroundColor Yellow
 # Resolve the entry point from this script's own location, so the generated
 # profile points at wherever the user actually cloned khy-os. Hardcoding an
 # absolute path here would leak one machine's layout to every user.
-$khyEntry = Join-Path $PSScriptRoot 'runtime\node\backend\bin\khy.js'
+$khyEntry = Join-Path $PSScriptRoot 'terminal\bin\khy.js'
 if (!(Test-Path -Path $khyEntry)) {
     Write-Host "      ERROR: khy entry not found at $khyEntry" -ForegroundColor Red
     Write-Host "      Run this script from the khy-os repository root." -ForegroundColor Red
@@ -43,44 +43,57 @@ if (!(Test-Path -Path $khyEntry)) {
 }
 
 # The generated function used to be a bare `node <entry> $args`, which set none
-# of the KHY_* environment contract. That forked the data home onto a second
-# tree: `khy` from PowerShell saw ~/.khy while `khy` from khy.bat saw
-# works\data\khy -- two caches, two session stores, one machine. The 15 vars
-# below are the same contract khy-env.bat exports for the batch entries; keep
-# the two in sync (khy-env.bat is the single source of truth for the .bat side).
-# KHYOS_HOME is deliberately not among them: getBaseHome() in
-# runtime\node\backend\src\utils\dataHome.js owns the base home, and the
-# portable-root exports below steer it onto its portable branch. The
-# works\data\khyos value this used to carry is the compatibility junction
-# retired by the 2026-11-19 no-junction adjudication -- pinning it here would
-# fork the base home off the resolver again.
+# of the KHY_* environment contract. With data/source separation, APP_* is the
+# single source of truth and legacy KHY_* vars are derived from it; keep this
+# in sync with khy-env.bat (the .bat side contract). KHYOS_HOME is derived from
+# the external APP_DATA_DIR root, never the retired in-repo works\data\khyos
+# junction (2026-11-19 no-junction adjudication).
 # $PSScriptRoot is resolved now, at setup time, and baked into the profile --
 # the profile is a per-machine artifact, so that is where the absolute path
 # belongs.
 $khyRepoRoot = $PSScriptRoot
-$khyDataHome = Join-Path $khyRepoRoot 'works\data\khy'
 $khyFunction = @"
 
 # ========================================
 # Khy-OS Global Command
 # ========================================
-# Env contract mirrors khy-os\khy-env.bat. Without it the data home forks onto
-# ~/.khy and this entry stops sharing state with khy.bat / bin\khy.cmd.
+# Env contract mirrors khy-os\khy-env.bat. APP_* is the single source of truth
+# for external data; dev/test derive from user system vars, prod injects none
+# (the Node self-check fail-fasts when APP_DATA_DIR / APP_CONFIG_DIR are absent).
 function khy {
+    if (!`$env:APP_ENV) { `$env:APP_ENV = "dev" }
+    if (`$env:APP_ENV -ine "prod") {
+        if (!`$env:APP_DATA_DIR) { `$env:APP_DATA_DIR = Join-Path `$env:LOCALAPPDATA "khy-os\data" }
+        if (!`$env:APP_CONFIG_DIR) { `$env:APP_CONFIG_DIR = Join-Path `$env:APPDATA "khy-os" }
+    }
+    if (`$env:APP_DATA_DIR) {
+        `$khyExternalRoot = Join-Path `$env:APP_DATA_DIR `$env:APP_ENV
+        if (`$env:APP_CONFIG_DIR) {
+            if (!`$env:APP_SECRETS_DIR) { `$env:APP_SECRETS_DIR = Join-Path (Join-Path `$env:APP_CONFIG_DIR `$env:APP_ENV) "secrets" }
+        }
+        if (!`$env:APP_LOG_DIR) { `$env:APP_LOG_DIR = Join-Path `$khyExternalRoot "T3-archives\logs" }
+        if (!`$env:APP_TMP_DIR) { `$env:APP_TMP_DIR = Join-Path `$khyExternalRoot "T4-transient\tmp" }
+        if (!`$env:APP_ARCHIVE_DIR) { `$env:APP_ARCHIVE_DIR = Join-Path `$khyExternalRoot "T3-archives" }
+        if (!`$env:APP_TRANSIENT_DIR) { `$env:APP_TRANSIENT_DIR = Join-Path `$khyExternalRoot "T4-transient" }
+        `$env:KHY_DATA_HOME = `$khyExternalRoot
+        `$env:KHY_PROJECT_DATA_HOME = `$khyExternalRoot
+        `$env:KHYQUANT_DATA_HOME = `$khyExternalRoot
+        `$env:KHY_APP_HOME = `$khyExternalRoot
+        `$env:KHYOS_HOME = Join-Path `$khyExternalRoot "T1-domains\base"
+        `$env:KHY_CACHE_HOME = Join-Path `$khyExternalRoot "T2-regenerable\cache"
+        `$env:KHY_LOG_HOME = Join-Path `$khyExternalRoot "T3-archives\logs"
+        `$env:KHY_TEMP_HOME = Join-Path `$khyExternalRoot "T4-transient\tmp"
+        `$env:KHY_ARCHIVE_HOME = Join-Path `$khyExternalRoot "T3-archives"
+        `$env:KHY_TRANSIENT_HOME = Join-Path `$khyExternalRoot "T4-transient"
+        `$env:KHY_RUNTIME_HOME = Join-Path `$khyExternalRoot "runtime"
+    }
     `$env:KHYQUANT_PORTABLE_ROOT = "$khyRepoRoot"
     `$env:KHY_PORTABLE_ROOT = "$khyRepoRoot"
     `$env:KHY_OS_ROOT = "$khyRepoRoot"
-    if (!`$env:KHY_DATA_HOME) { `$env:KHY_DATA_HOME = "$khyDataHome" }
-    if (!`$env:KHY_PROJECT_DATA_HOME) { `$env:KHY_PROJECT_DATA_HOME = "$khyDataHome" }
-    if (!`$env:KHYQUANT_DATA_HOME) { `$env:KHYQUANT_DATA_HOME = `$env:KHY_DATA_HOME }
     `$env:KHY_COORDINATOR_MODE = "true"
-    `$env:KHY_RUNTIME_HOME = "`$env:KHY_DATA_HOME\runtime"
-    `$env:KHY_CACHE_HOME = "`$env:KHY_DATA_HOME\cache"
-    `$env:KHY_LOG_HOME = "`$env:KHY_DATA_HOME\logs"
-    `$env:KHY_TEMP_HOME = "`$env:KHY_DATA_HOME\tmp"
-    `$env:KHY_PLATFORM_PATH = "$khyRepoRoot\runtime\substrate\platform"
+    `$env:KHY_PLATFORM_PATH = "$khyRepoRoot\core\runtime\substrate\platform"
     `$env:KHY_INVOKED_AS = "khy"
-    `$env:KHYQUANT_ROOT = "$khyRepoRoot\runtime\node\backend"
+    `$env:KHYQUANT_ROOT = "$khyRepoRoot\core\runtime\node\backend"
     `$env:KHYQUANT_INVOKED_AS = "khy"
     node "$khyEntry" `$args
 }
@@ -96,7 +109,7 @@ Write-Host "      Configuration reloaded" -ForegroundColor Green
 
 # Enable transparent NTFS compression (Windows, best-effort, never fails setup)
 Write-Host "[4/4] Enabling NTFS transparent compression..." -ForegroundColor Yellow
-$compressScript = Join-Path $PSScriptRoot 'scripts\install\enable-ntfs-compression.ps1'
+$compressScript = Join-Path $PSScriptRoot 'core\scripts\install\enable-ntfs-compression.ps1'
 if (Test-Path -Path $compressScript) {
     & $compressScript -ProjectRoot $PSScriptRoot
 } else {

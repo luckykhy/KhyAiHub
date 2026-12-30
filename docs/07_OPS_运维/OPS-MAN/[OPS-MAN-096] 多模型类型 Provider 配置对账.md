@@ -1,6 +1,6 @@
 # [OPS-MAN-096] 多模型类型 Provider 配置对账
 
-> 本文件由 `node scripts/model-type-providers.js --gen-doc` 生成，请勿手改。
+> 本文件由 `node core/scripts/model-type-providers.js --gen-doc` 生成，请勿手改。
 
 ## 解决的问题
 
@@ -19,12 +19,12 @@ Khy 对四类用户可见模型分别在**互不相通的 env 命名空间**里�
 ## 用法
 
 ```bash
-node scripts/model-type-providers.js            # 人类可读表格
-node scripts/model-type-providers.js --json     # 机器 JSON（非全就绪 exit 2）
-node scripts/model-type-providers.js --gen-doc  # 重新生成本文件
+node core/scripts/model-type-providers.js            # 人类可读表格
+node core/scripts/model-type-providers.js --json     # 机器 JSON（非全就绪 exit 2）
+node core/scripts/model-type-providers.js --gen-doc  # 重新生成本文件
 ```
 
-## 判定语义（纯叶 `scripts/lib/modelTypeProviderPlan.js`）
+## 判定语义（纯叶 `core/scripts/lib/modelTypeProviderPlan.js`）
 
 - `channel` 仅由 base URL 主机对比 `providerPresets` 官方 SSOT 主机名判定：
   loopback → `local`；主机 ∈ 官方名单 → `direct`（直连）；其它公网主机 → `relay`（中转站）。
@@ -35,7 +35,7 @@ node scripts/model-type-providers.js --gen-doc  # 重新生成本文件
 
 ## 相关
 
-- SSOT：`runtime/node/backend/src/services/gateway/providerPresets.js`（官方/合作/中转 preset）
-- 自定义 provider 注册：`runtime/node/backend/src/services/customProviderRegistrar.js`
-- 能力分桶：`runtime/node/backend/src/services/gateway/modelCapability.js`
+- SSOT：`core/runtime/node/backend/src/services/gateway/providerPresets.js`（官方/合作/中转 preset）
+- 自定义 provider 注册：`core/runtime/node/backend/src/services/customProviderRegistrar.js`
+- 能力分桶：`core/runtime/node/backend/src/services/gateway/modelCapability.js`
 

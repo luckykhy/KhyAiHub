@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-093] 密钥与智能体统一管理（工具矩阵与zcodeAdapter）设计规范.md -->
 <title>[DESIGN-ARCH-093] 密钥与智能体统一管理（工具矩阵 + zcodeAdapter）设计规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -59,7 +60,7 @@
 <ul><li>零硬编码：zcode 路径走 <code>os.homedir()</code>/<code>ZCODE_CLI_CONFIG_FILE</code>（同 <code>~/.commandcode/</code> 等既有外部工具配置位先例）；端点全部来自卡片/网关，无字面量。</li><li>写必走正门：adapter 只写目标工具 live 配置（正门），khy 侧状态记录仍走 ccSwitch store；fail-soft 不吞错。</li><li>密钥策略：zcode 内联 key 为本工具唯一例外，已在 §5 与 091 安全章节联动说明（POSIX 0600 + 网关令牌降级敏感 + 审计）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-091] 密钥与端点中心管理（KeyManager）GUI设计规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-091] 密钥与端点中心管理（KeyManager）GUI 设计规范</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-094] Provider卡片枢纽（CardHub）GUI设计规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-094] Provider 卡片枢纽（ProviderHub）GUI 设计规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

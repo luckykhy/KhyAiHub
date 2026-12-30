@@ -26,13 +26,13 @@
 │    │    → docs/NN_中文/  ·  文件名 [<STAGE>-<TYPE>-NNN] 中文名.md
 │    │    → 双索引登记：该目录 00_INDEX_*.md + docs/00_INDEX_文档索引.md
 │    └─ 软著 / 登记存证材料
-│         → works/record/evidence/  ·  登记 docs/10_规范/registry/COPYRIGHT-MATERIALS.json
+│         → core/works/record/evidence/  ·  登记 docs/10_规范/registry/COPYRIGHT-MATERIALS.json
 │
 ├─ ② 有人会「跑它复现结论」？
 │    ├─ 可复跑的探针 / 扫描 / 诊断
 │    │    → works/data/khy/T4-transient/tmp/<task>/
 │    └─ 要长期保留的检查器（进 CI / 被门引用）
-│         → scripts/ci/  ·  必须接线：npm run check:wiring 不得报零接线
+│         → core/scripts/ci/  ·  必须接线：npm run check:wiring 不得报零接线
 │
 ├─ ③ 是某个任务的诊疗记录？
 │    → works/data/khy/feedback/<task-id>/
@@ -41,10 +41,10 @@
 ├─ ④ 是运行期产生的数据？
 │    → works/data/khy/T<n>-<语义>/
 │      先登记 docs/10_规范/registry/DATA-LOCATIONS.json，
-│      再在 runtime/node/backend/src/utils/dataHome.js 的 DATA_PATHS 加逻辑名映射
+│      再在 core/runtime/node/backend/src/utils/dataHome.js 的 DATA_PATHS 加逻辑名映射
 │
 ├─ ⑤ 是代码？
-│    → 按层落 runtime/ · apps/ · delivery/
+│    → 按层落 runtime/ · apps/ · core/delivery/
 │      命名随语言轴（[DESIGN-LAY-002] §4）：Node camelCase / Python snake_case / 横切 kebab-case
 │
 └─ ⑥ 以上皆否 → 一次性临时物
@@ -58,16 +58,16 @@
 
 | 桶 | 判据 | 落点 |
 |---|---|---|
-| 交付物 | 有人会打开读 | `docs/NN_中文/`（编号 + 双索引）或 `works/record/evidence/` |
+| 交付物 | 有人会打开读 | `docs/NN_中文/`（编号 + 双索引）或 `core/works/record/evidence/` |
 | 任务证据 | 为某次诊疗留证、要能复诊 | `works/data/khy/feedback/<task-id>/` |
-| 过程态工具 | 有人会跑它复现结论 | `works/data/khy/T4-transient/tmp/<task>/`；长期检查器入 `scripts/ci/` |
+| 过程态工具 | 有人会跑它复现结论 | `works/data/khy/T4-transient/tmp/<task>/`；长期检查器入 `core/scripts/ci/` |
 | 一次性临时 + 隔离区 | 用完即弃 / 已淘汰待撤回 | `.../T4-transient/tmp/`；隔离进 `.../tmp/housekeeping/<YYYY-MM-DD>/` |
 
 三条硬约束：
 
 1. **`_产物/` 已于 2026-09-27 溶解，`.khyos/` 属 B8 禁区**——二者不得再作为落点。历史上指向它们的文档（`[DESIGN-LAY-002]` §3.1、`[DESIGN-LAY-003]` §3）已订正。
 2. **四个桶都是磁盘上的真目录**：禁 `junction` / `symlink` / 硬链接。链接会让 `dir`/`tree` 看到的与磁盘真实的分离，视觉层开始说谎。
-3. 临时物**不得**落在仓库根、`scripts/`、`docs/`、`runtime/` 等语义目录内。
+3. 临时物**不得**落在仓库根、`core/scripts/`、`docs/`、`runtime/` 等语义目录内。
 
 ## 三、命名语法总表
 
@@ -96,18 +96,18 @@
 - **只隔离不删除**（`[DESIGN-LAY-003]` HK-3）：淘汰进 `.../tmp/housekeeping/<日期>/`，凭 manifest 原路撤回。
 - **零触碰**：`git ls-files` 跟踪的文件不动（HK-1）；运行期数据只读（HK-2）。
 - **不覆盖**：目标同名加 `_1` 后缀（HK-8）。
-- 每批结束跑 `node scripts/ci/check-repo-layout.js`，把 `root-junk` / `root-shadow-dir` / `layer-registry` / `root-uncatalogued` 的前后计数记进批次报告。
+- 每批结束跑 `node core/scripts/ci/check-repo-layout.js`，把 `root-junk` / `root-shadow-dir` / `layer-registry` / `root-uncatalogued` 的前后计数记进批次报告。
 
 ## 五、检测与守卫
 
 | 层 | 机制 | 行为 |
 |---|---|---|
-| 硬闸 | `node scripts/ci/check-repo-layout.js` | 根级杂物 / 影子数据家 / 未登记顶层目录 → error |
-| 观察者 | `npm run check:hygiene`（`scripts/ci/check-litter.js`，Node 版 S1） | 全树 `.tmp-*`、碎片名、junction、根白名单外条目 → findings，**恒 exit 0**（S1，`PROCESS-008`） |
+| 硬闸 | `node core/scripts/ci/check-repo-layout.js` | 根级杂物 / 影子数据家 / 未登记顶层目录 → error |
+| 观察者 | `npm run check:hygiene`（`core/scripts/ci/check-litter.js`，Node 版 S1） | 全树 `.tmp-*`、碎片名、junction、根白名单外条目 → findings，**恒 exit 0**（S1，`PROCESS-008`） |
 | 结构锁 | `npm run check:structure-lock`（S1） | 对照 `docs/10_规范/registry/STRUCTURE-LOCK.json` 的快照，新增/删除已登记条目 → drift finding；授权 = 更新快照 version+1 + 提交信息 `structure-lock-approved-by: <批准人>` |
-| 巡检 | `python scripts/maintenance/organize.py --report`（仅在有 Python 的机器） | 每日巡检；L2 隔离需人工确认 |
+| 巡检 | `python core/scripts/maintenance/organize.py --report`（仅在有 Python 的机器） | 每日巡检；L2 隔离需人工确认 |
 
-> 2026-11-19：观察者由 `organize.py --check` 迁移到 Node 版 `scripts/ci/check-litter.js`——本机无可用 Python 解释器（Microsoft Store 残桩 `exit 9009`），python 系检查不可运行；`organize.py` 保留为 LAYOUT-004 巡检执行器。两版共处期以 npm 脚本 `check:hygiene` 为唯一入口。
+> 2026-11-19：观察者由 `organize.py --check` 迁移到 Node 版 `core/scripts/ci/check-litter.js`——本机无可用 Python 解释器（Microsoft Store 残桩 `exit 9009`），python 系检查不可运行；`organize.py` 保留为 LAYOUT-004 巡检执行器。两版共处期以 npm 脚本 `check:hygiene` 为唯一入口。
 
 **任何智能体在收工前必须跑一次硬闸与观察者**，见 `AGENTS.md` §智能体卫生契约。
 
@@ -121,7 +121,7 @@
 - 根目录白名单外的新文件（真源 `[MGMT-STD-001]` §1.3 + `check-repo-layout.js`）
 - 在仓库根或任意子目录造 `.khy` / `.khyos` / `.khy-runtime`
 - `.tmp-*` / `*.tmp-*` 出现在 `works/data/khy/T4-transient/` 之外
-- 未接线的检查器放进 `scripts/ci/`（`check:wiring` 判零接线）
+- 未接线的检查器放进 `core/scripts/ci/`（`check:wiring` 判零接线）
 
 ## 附录二：工具家点目录的允许项
 
@@ -129,7 +129,7 @@
 
 1. 必须是磁盘上的**真目录**——不得用 junction 伪装（2026-11-18 已拆 6 个垫片）；
 2. 必须在 `.gitignore` 内，属本机态，不入库；
-3. 真数据住 `works/data/<tool>/`，**不得在其中存放项目交付物**（交付物按 §一 落 `docs/` 或 `works/record/`）。
+3. 真数据住 `works/data/<tool>/`，**不得在其中存放项目交付物**（交付物按 §一 落 `docs/` 或 `core/works/record/`）。
 
 ## 附：与既有规范的关系
 

@@ -17,8 +17,8 @@ This directory contains runbooks for disaster recovery.
 
 ## Backup Verification
 
-- Daily automated backup verification (see `scripts/maintenance/verify_backups.ps1`)
-- Weekly restore test (see `scripts/maintenance/test_restore.ps1`)
+- Daily automated backup verification (see `core/scripts/maintenance/verify_backups.ps1`)
+- Weekly restore test (see `core/scripts/maintenance/test_restore.ps1`)
 - Monthly full DR drill (see [drill-schedule.md](drill-schedule.md) — 规划中，尚未创建)
 
 ## Failover Procedures

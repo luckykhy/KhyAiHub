@@ -202,16 +202,16 @@ return {
 npm run check:structure
 
 # 叶子契约检查
-node scripts/ci/check-leaf-contract.js --changed
+node core/scripts/ci/check-leaf-contract.js --changed
 
 # 变更安全检查
-node scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-change-safety.js --changed
 
 # 单文件语法检查
 node --check path/to/file.js
 
 # 跑单个测试
-node --test "scripts/tests/**/*.test.js"
+node --test "core/scripts/tests/**/*.test.js"
 ```
 
 ---

@@ -41,7 +41,7 @@
 它**不是**：
 - 不是 amoo 的规格文档（第三方，未反编译、未读其数据目录）；
 - 不是安卓端架构总纲（那在 `[DESIGN-ARCH-001]` 与 `[DESIGN-ARCH-120]`）；
-- 不是 PC 侧 `khy amoo` 命令面的规格（那在 `runtime/node/backend/src/cli/handlers/amoo.js` 与同目录 `README.md`）。
+- 不是 PC 侧 `khy amoo` 命令面的规格（那在 `terminal/src/cli/handlers/amoo.js` 与同目录 `README.md`）。
 
 ### 2.2 范围
 
@@ -108,9 +108,9 @@
 
 工作区 HEAD `ed684bfe`（`git rev-parse --short HEAD`），`git status --porcelain` 计 **870** 项。本文引用的**大量代码尚未入仓**：
 
-- `delivery/extension/bridges/khy-amoon-bridge/`、`runtime/node/backend/src/services/domain/network/amoo/`、`.../network/phone/` 三个目录整体为未跟踪；
+- `core/delivery/extension/bridges/khy-amoon-bridge/`、`core/runtime/node/backend/src/services/domain/network/amoo/`、`.../network/phone/` 三个目录整体为未跟踪；
 - APK 侧 15 个 native 文件（`AmooLoop.java`、`AmooMemory.java`、`AmooProtocol.java`、`LoopModes.java`、`LoopState.java`、`LoopVerify.java`、`HttpBridge.java`、`BridgeService.java`、`BridgeOverlayService.java`、`BridgeToken.java`、`ReviveReceiver.java`、`BootReceiver.java`、`ShellSidecarClient.java`、`AmooChatText.java`、`AmooSelfDesc.java`）、`lib/core/services/amoo_service.dart`、`lib/ui/widgets/amoo_composer.dart` 同样未跟踪；
-- 桌面端 `apps/khyos-desktop/src/renderer/components/amoon/` 未跟踪。
+- 桌面端 `desktop/src/renderer/components/amoon/` 未跟踪。
 
 `Tools.java` 与 `KhyUi.java` 是已跟踪的。所以下文的 `file:line` 都指向**工作区今天存在的代码**，不是已提交内容。
 
@@ -118,19 +118,19 @@
 
 | # | 命令 / 检查 | 输出（原样或摘要） | 结论 |
 |---|---|---|---|
-| E1 | `cd runtime/node/backend && node --test src/services/domain/network/amoo/*.test.js src/services/domain/network/amoo/client/*.test.js` | `# tests 187` / `# pass 187` / `# fail 0` / `# skipped 0`（14 个测试文件，`dir /b ... \| find /c /v ""` = 14） | PC 侧 amoo 叶子全绿 |
-| E2 | `cd delivery/extension/bridges/khy-amoon-bridge && node --test test/*.test.js` | `# tests 186` / `# pass 186` / `# fail 0` / `# skipped 0`（16 个测试文件） | bridge 全绿 |
-| E3 | `cd delivery/mobile/khy-os-client-app && D:\Portable\2-tools\flutter\flutter\bin\flutter.bat test` | `00:14 +257 -1: Some tests failed.`；唯一失败 `test/app_config_test.dart:165` → `Expected: <true>` / `Actual: <false>`（`BuiltInKeys defaultProvider has a key`） | **Dart 侧 257 通过 / 1 失败**；失败点即「内置密钥全空」。`flutter` 不在 PATH，必须用该绝对路径 |
-| E4 | `cd delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks` | `BUILD SUCCESSFUL in 2m 48s` / `158 actionable tasks: 158 executed`；从 `build/app/test-results` 聚合 11 suite / 216 testcase / 0 failures+errors | Android 单测全绿 |
+| E1 | `cd core/runtime/node/backend && node --test src/services/domain/network/amoo/*.test.js src/services/domain/network/amoo/client/*.test.js` | `# tests 187` / `# pass 187` / `# fail 0` / `# skipped 0`（14 个测试文件，`dir /b ... \| find /c /v ""` = 14） | PC 侧 amoo 叶子全绿 |
+| E2 | `cd core/delivery/extension/bridges/khy-amoon-bridge && node --test test/*.test.js` | `# tests 186` / `# pass 186` / `# fail 0` / `# skipped 0`（16 个测试文件） | bridge 全绿 |
+| E3 | `cd core/delivery/mobile/khy-os-client-app && D:\Portable\2-tools\flutter\flutter\bin\flutter.bat test` | `00:14 +257 -1: Some tests failed.`；唯一失败 `test/app_config_test.dart:165` → `Expected: <true>` / `Actual: <false>`（`BuiltInKeys defaultProvider has a key`） | **Dart 侧 257 通过 / 1 失败**；失败点即「内置密钥全空」。`flutter` 不在 PATH，必须用该绝对路径 |
+| E4 | `cd core/delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks` | `BUILD SUCCESSFUL in 2m 48s` / `158 actionable tasks: 158 executed`；从 `build/app/test-results` 聚合 11 suite / 216 testcase / 0 failures+errors | Android 单测全绿 |
 | E5 | `node -e` 解析 `built_in_keys.dart`（临时脚本，已删除） | `providers=9`；`SupXH \| Command Code \| 智谱 GLM \| OpenCode Go \| OpenRouter \| Sense Nova \| Agnes \| StepFun \| OpenCode Zen`；`keyArrays: _supxh:EMPTY _commandcode:EMPTY _glm:EMPTY _opencodego:EMPTY _sensenova:EMPTY _agnes:EMPTY _stepfun:EMPTY` | 9 provider，**7 个密钥数组全空** |
 | E6 | `node -e` 比对 `Tools.NAMES` 与 `LoopModes.KNOWN_TOOLS`（临时脚本，已删除） | `Tools.NAMES=39` / `KNOWN_TOOLS=36` / `onlyInTools=amoo_ask,amoo_result,amoo_memory` / `onlyInKnown=`（空） | **差集正是三个 amoo 工具** |
 | E7 | `node -e` 读 `amooPanelViewModel.buildAmooPanelModel` | `empty tone=idle headline=尚未读取手机状态 rows=7`；20 步输入 → `capped=12 first=s8 headline=正在向 Amoo 下发任务…` | 固定 7 行、步骤截 12，行为与 `:26`/`:42` 声明一致 |
-| E8 | `cd delivery/extension/bridges/khy-amoon-bridge && node -e "require('./lib/contracts').listToolNames()"` | `toolNames=12`：`ping,bridge_status,khy_ask,phone_screenshot,phone_ui_dump,phone_info,phone_app_list,phone_ls,phone_exec,amoon_send,amoon_inbox,mailbox_status` | bridge 契约 12 项 |
+| E8 | `cd core/delivery/extension/bridges/khy-amoon-bridge && node -e "require('./lib/contracts').listToolNames()"` | `toolNames=12`：`ping,bridge_status,khy_ask,phone_screenshot,phone_ui_dump,phone_info,phone_app_list,phone_ls,phone_exec,amoon_send,amoon_inbox,mailbox_status` | bridge 契约 12 项 |
 | E9 | `node -e` 读 `amooBridgePolicy.BRIDGE_TOOLS` | `BRIDGE_TOOLS=22`：`ping,info,ls,read,stat,list_apps,battery,clipboard,write,mkdir,mv,cp,rm,exec,start_app,open_url,share_text,toast,notify,volume,brightness,vibrate` | **与 E8 交集只有 `ping`** |
 | E10 | `node -e` 读 `phoneBridgeCatalog` | `bridgeTools=28` / `uiTools=11` | 第四份清单 |
 | E11 | `cd %TEMP%\roubao_up && git rev-parse --short HEAD && git log -1 --format=%ci` | `c8a6d7f` / `2026-01-08 18:41:05 +0800` | 上游基线 |
 | E12 | `cd %TEMP%\roubao_up && findstr /s /i /m /c:"AccessibilityService" app\src\main\java\*.kt`；`findstr /n /c:"Baozi" app\src\main\AndroidManifest.xml`；`findstr /n /c:"accessibility" /c:"BIND_ACCESSIBILITY" app\src\main\AndroidManifest.xml`；`dir /b app\src\main\res\xml` | 第一个命令零输出；manifest 里 `Baozi` 只命中 `Theme.Baozi`（`:64`、`:93`）两处主题名，`accessibility` 零命中；`res/xml` 只有 `file_paths.xml`、`network_security_config.xml` | **`main` 分支有 `acs_svc.kt` 定义的 `BaoziAccessibilityService` 类，但 manifest 未注册该服务、也没有 `accessibility-service` 配置 XML**；manifest 的 service 只有 `.ui.OverlayService`（`:102`）。所以无障碍能力在 `main` 上不可用 |
-| E13 | `node runtime/node/backend/bin/khy.js amoo help` | 打印 `khy amoo` / `status` / `plan` / `send` / `client` / `prompts` / `workspace` 七个入口 + 三条诚实边界（lite 桥无 UI 工具、Amoo 必须在前台、日常优先走 `khy amoo client`） | PC 侧命令面**存在且可跑** |
+| E13 | `node terminal/bin/khy.js amoo help` | 打印 `khy amoo` / `status` / `plan` / `send` / `client` / `prompts` / `workspace` 七个入口 + 三条诚实边界（lite 桥无 UI 工具、Amoo 必须在前台、日常优先走 `khy amoo client`） | PC 侧命令面**存在且可跑** |
 
 **本轮读过的关键行**（全部 `[读]`）：
 
@@ -151,7 +151,7 @@
 | 远程模式实际响应码 | **未跑** | §七.7 的「大概率 404」是从路由表读出来的（`server.js:586` 透明代理 + `ai-backend/src/routes/ai.js:34` 只有 `POST /chat`），不是实测响应码 |
 | PC 侧六套记忆存储 | **未读** | 只沿用仲裁材料结论，未逐套读 |
 | `amooBridgeClient.js` 全文 | **未读** | 只读了令牌读取路径相关片段 |
-| `scripts/gen_keys.py` / `scripts/check_builtin_keys.py` | **未读** | 只在 `built_in_keys.dart:5/8` 注释里见到文件名 |
+| `core/scripts/gen_keys.py` / `core/scripts/check_builtin_keys.py` | **未读** | 只在 `built_in_keys.dart:5/8` 注释里见到文件名 |
 | amoo 应用内部实现 | **未读** | 第三方，未反编译、未读其数据目录 |
 
 ---
@@ -321,7 +321,7 @@ amoo 功能完全不受影响。不是推断：`AmooMemory.java:13-19` 自陈两
 | **模型（云模型直连）** | khyos APK | **复用**：`built_in_keys.dart:66-205` 的 9 provider 注册表 + `app_config.dart:35-38` 的 `effectiveApiKey` + `chat_screen_new.dart:193-202` 直连 | 无密钥且用户未填 → `chat_screen_new.dart:118-121` 直接报「API 未配置」，不静默降级。**这是正确行为，保留** |
 | **模型清单** | khyos APK | **扩展**：把 `built_in_keys` 的静态 `models` 与 `provider_adapter.dart` 的 DeepSeek/Anthropic 适配器收敛为一份清单来源；不是新建第二套 | provider 不可达 → `model_registry.dart:47-49` 返回空；`:71-79` 回退内置清单；两者都空时设置页无法选模型（`settings_screen_new.dart:743-747`） |
 | **模型通道（把 amoo 当后端）** | khyos APK | **扩展**：把 `AmooLoop.askResult` 接进 Dart 的 `ToolEngine`，在桥里补排队语义。**代价必须写清**（见 §七.3 表） | amoo 未装/不在前台 → `amoo_not_foreground`；无障碍未授权 → 读屏在 `AmooLoop.java:518-528` 每轮失败并 `continue`、写回在 `:846-852` 直接放弃（内容转存 pending 文件），整轮只能靠 deadline 收尾（`LoopState.DEADLINE`）；两者都不影响自带云模型通道 |
-| **对话历史** | khyos APK（各自持有） | **复用**：`conversation_db.dart`（单 key blob + 索引），chat 页在结束时保存。amoo 历史读不出也写不回 | 无跨端同步。`khyos_api.dart:255-258` 上报 `/api/mobile/execution-log`，但 `runtime/node/backend/src` 全量 grep `execution-log`/`executionLog` 零命中——**该端点在 PC 侧不存在**，日志只在本地 |
+| **对话历史** | khyos APK（各自持有） | **复用**：`conversation_db.dart`（单 key blob + 索引），chat 页在结束时保存。amoo 历史读不出也写不回 | 无跨端同步。`khyos_api.dart:255-258` 上报 `/api/mobile/execution-log`，但 `core/runtime/node/backend/src` 全量 grep `execution-log`/`executionLog` 零命中——**该端点在 PC 侧不存在**，日志只在本地 |
 | **长期记忆** | khyos APK | **扩展**：把 `AmooMemory` 提升为 APK 本地记忆底座（同一份文件被云模型通道与 amoo 通道共用），不新建第二套 | 落盘失败被静默忽略（`AmooLoop.java:409-417`），退为进程内存态 |
 | **工具调用面** | khyos APK | **扩展**：把 Java 侧 `ui_*`/`loop_*`/`amoo_*` 经 MethodChannel 暴露给 Dart；把两套白名单收敛。**注意**：`ToolEngine` 的 `PermissionLevel.ask` 无执行面（`tool_engine.dart:91-96`），`exec_shell_elevated`（`builtin_tools.dart:412-438`）不在 Dart 审批名单内（`chat_screen_new.dart:1509-1513`） | 无障碍未授权 → `KhyUi.java:47-51` 全工具返回中文指引，9 个 `ui_*`（`ui_dump`/`ui_tap`/`ui_click`/`ui_swipe`/`ui_longpress`/`ui_type`/`ui_back`/`ui_home`/`ui_recents`）+ 2 个截图工具（`shot`/`shot_b64`）全废（`Tools.java:112-113` 逐项数出）；Shizuku/sidecar 都不可用 → `Tools.java:534-572` 静默退回 app uid（`via=app`），`input`/`am`/`pm`/`dumpsys` 实际空转 |
 | **读屏与点击** | khyos APK | **复用**：`KhyAccessibilityService` + `KhyUi` 是驱动 amoo 的唯一前提，也是不可被 amoo 替代的资产 | 无障碍被清 → 全部 `ui_*` 失败（`ReviveReceiver.java:44-73` 自陈只能发通知让人去点）；API<30 → 截图不可用；MediaProjection 每次进程重启要重新授权 |
@@ -439,7 +439,7 @@ amoo 功能完全不受影响。不是推断：`AmooMemory.java:13-19` 自陈两
 ### 7.6 凭据边界
 
 1. **不得从 amoo 的数据目录抓密钥**。今天代码里没有这么做，也不要加。理由不只是许可：`data/data/com.stepos.ailauncher` 在非 root 设备上读不到，写了也是死代码。
-2. **不得把 `built_in_keys.dart` 的回填结果提交进仓**。文件头 `:1-9` 明说「paste the output over the empty arrays WITHOUT committing it」，消毒记录在 `:29-62`。回填脚本是 `scripts/gen_keys.py`，检查脚本是 `scripts/check_builtin_keys.py`——两者本轮**未读**，只在本文件注释里看到它们被点名。
+2. **不得把 `built_in_keys.dart` 的回填结果提交进仓**。文件头 `:1-9` 明说「paste the output over the empty arrays WITHOUT committing it」，消毒记录在 `:29-62`。回填脚本是 `core/scripts/gen_keys.py`，检查脚本是 `core/scripts/check_builtin_keys.py`——两者本轮**未读**，只在本文件注释里看到它们被点名。
 3. **不得为了「共享」去复制 amoo 的凭据**。用户若想让两边用同一家，正确动作是自己在 khy-os 设置页填一次（`settings_screen_new.dart:258`）。
 4. **存储与展示**：`flutter_secure_storage` 单 key `app_config`（`app_config.dart:137-138`）；`maskedEffectiveKey` 只露前 8 后 4（`:49-60`）；浮层令牌只露前 4 后 4（`BridgeOverlayService.java:269-273`）。桥令牌是另一套，落 `/sdcard/bridge-amoobridge/token.txt`（`HttpBridge.java:104`），两者**不共用**。
 5. **用户显式共享的正确形态**：想让 amoo「知道自己配了哪个模型」，唯一合规动作是往对话里写一段文字（`KhyUi.type` 或 `amoo_service.shareText`）。「已交给 amoo」≠「已送达」（`amoo_service.dart:182-187`）。**不要**把这种「告诉它」包装成「共享配置」。
@@ -453,7 +453,7 @@ amoo 功能完全不受影响。不是推断：`AmooMemory.java:13-19` 自陈两
 | 问题 | 实况 |
 |---|---|
 | 手机要连的远程端点存在吗 | 代码打 `/api/ai/chat/stream`（`khyos_api.dart:201`）与 `/api/ai/models`（`:176`）。backend `server.js:586` 挂的是 `createAiProxy`（透明转发），不是同名 router |
-| 转发目标会应答吗 | 转发目标是 ai-backend；ai-backend 的 `/api/ai` 只有 `POST /chat`（`runtime/node/ai-backend/src/routes/ai.js:34`），**没有 `/chat/stream`，也没有 `/models`**。所以 `streamChat` 打过去大概率 404（未实测） |
+| 转发目标会应答吗 | 转发目标是 ai-backend；ai-backend 的 `/api/ai` 只有 `POST /chat`（`core/runtime/node/ai-backend/src/routes/ai.js:34`），**没有 `/chat/stream`，也没有 `/models`**。所以 `streamChat` 打过去大概率 404（未实测） |
 | 手机有没有入口配后端 | `verifyAndSave` 只在 `connection_screen.dart` 被调用，而 `ConnectionScreen` 只在旧设置页可达，旧设置页不可达 |
 
 **结论：远程模式今天事实上不可用**，而且不是一个 bug 能修的——是端点契约对不上 + 入口不可达。要给手机一条「走 PC 模型额度」的路，必须先在 PC 侧**建**一个对手机友好的端点（OpenAI 兼容的 models 列表 + SSE chat），并让手机有可达的设置入口。**两件都是待建**。
@@ -579,7 +579,7 @@ StepEvent {
 3. **`waiting_user` 是一等状态**，因为「等人确认」在三条路径里都是**停机**：原生路径 `LoopModes.decide` 返回非 EXECUTE 即写 pending 文件 + 通知 + 停产（`AmooLoop.java:661-665`、`:58-62`），Dart 路径弹模态框。两者都要在浮层上显示「等你确认」而不是「正在跑」。
 4. **`detail` 上限 120 字**，与 PC 侧 `MAX_DETAIL_CHARS = 120`（`amooPanelViewModel.js:40`）取同一数，避免两端截断口径不同。
 
-**`RUNTIME-002` 对齐**：每条事件渲染出来至少包含「动作 + 目标」，有 `progress.total` 时再拼 `i/total`。注意守卫的实际覆盖面——`scripts/ci/check-agent-rules.js` 的 `GENERIC_STATUS_TOKENS` 只对 `.js/.ts/.tsx/.vue/.py/.json/.yaml/.ps1/.sh/.bat/.cmd` 生效，**不扫 `.java/.kt/.dart`**。所以 `AmooLoop.java:523` 的「读屏失败，重试中」这类文案不受自动检查管，只能靠人工评审。这一节的结构是对齐手段，不是「跑一遍守卫就绿」。
+**`RUNTIME-002` 对齐**：每条事件渲染出来至少包含「动作 + 目标」，有 `progress.total` 时再拼 `i/total`。注意守卫的实际覆盖面——`core/scripts/ci/check-agent-rules.js` 的 `GENERIC_STATUS_TOKENS` 只对 `.js/.ts/.tsx/.vue/.py/.json/.yaml/.ps1/.sh/.bat/.cmd` 生效，**不扫 `.java/.kt/.dart`**。所以 `AmooLoop.java:523` 的「读屏失败，重试中」这类文案不受自动检查管，只能靠人工评审。这一节的结构是对齐手段，不是「跑一遍守卫就绿」。
 
 ### 8.4 三态显示
 
@@ -837,9 +837,9 @@ A2A（`routes/a2a.js`）是**第四条**，今天不可用：它建任务、能�
 
 6. 落点与现有实现对比
    a. 落点（均为既有文件）：
-      delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayService.java
-      delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/AmooLoop.java
-      delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/KhyUi.java
+      core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayService.java
+      core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/AmooLoop.java
+      core/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/KhyUi.java
       （以及本文 §8.3.4 新增的 StepEvent 载体类，为新增文件）
    b. 现有同类实现检索结论（四步，B-U2）：
       - 别名检索：docs/10_规范/registry/FEATURE-OWNERSHIP.json 共 16 个 capability，
@@ -849,7 +849,7 @@ A2A（`routes/a2a.js`）是**第四条**，今天不可用：它建任务、能�
         `LoopVerify` 只有三种可机检 Kind，无「二次观测」概念。
       - 模式检索：docs/16_设计模式/registry/模式注册表.json 中无「overlay callback」类模式；
         本提案沿用既有 Service + Handler 结构，不引入新模式。
-      - 层检索：按 [DESIGN-LAY-005]，三处落点均在既有 L? 手机端层内（delivery/mobile），
+      - 层检索：按 [DESIGN-LAY-005]，三处落点均在既有 L? 手机端层内（core/delivery/mobile），
         不新建层、不新建顶层目录。
       - 结论：这是「扩展既有 canonical」，不是新增并行实现；唯一新增件是 StepEvent 载体类，
         它属于「本仓此前不存在的对外契约形状」，按 B-P1 需本提案覆盖，已覆盖。
@@ -860,7 +860,7 @@ A2A（`routes/a2a.js`）是**第四条**，今天不可用：它建任务、能�
    - 触发一次 ui_dump → 浮层在调用前后各隐藏一次，dump 结果中不含 khy-os 自身窗口；
    - 构造一条无验证手段的命令走闭环 → 结果标「未能验证」，且步骤行带独立 state（非 ok/failed）。
    可复现的单测（不需真机，当前即可跑）：
-   `cd delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks`
+   `cd core/delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks`
    （本轮实跑：BUILD SUCCESSFUL in 2m 48s，11 suite / 216 testcase / 0 失败；
      新增行为须补进该套件，届时以新增用例计数为判据。）
 ```
@@ -921,12 +921,12 @@ A2A（`routes/a2a.js`）是**第四条**，今天不可用：它建任务、能�
 
 | 期 | 验收 | 命令 / 操作 | 本机可执行吗 |
 |---|---|---|---|
-| D0 | PC 侧 amoo 叶子全绿 | `cd runtime/node/backend && node --test src/services/domain/network/amoo/*.test.js src/services/domain/network/amoo/client/*.test.js` → 期望 `# fail 0`（本轮实测 187/187） | **可** |
-| D0 | bridge 全绿 | `cd delivery/extension/bridges/khy-amoon-bridge && node --test test/*.test.js` → 期望 `# fail 0`（本轮实测 186/186） | **可** |
+| D0 | PC 侧 amoo 叶子全绿 | `cd core/runtime/node/backend && node --test src/services/domain/network/amoo/*.test.js src/services/domain/network/amoo/client/*.test.js` → 期望 `# fail 0`（本轮实测 187/187） | **可** |
+| D0 | bridge 全绿 | `cd core/delivery/extension/bridges/khy-amoon-bridge && node --test test/*.test.js` → 期望 `# fail 0`（本轮实测 186/186） | **可** |
 | D0 | 工具名差集可复现 | `node -e` 比对 `Tools.NAMES` 与 `LoopModes.KNOWN_TOOLS` → 期望 `onlyInTools=amoo_ask,amoo_result,amoo_memory` | **可**（本轮用临时脚本，已删） |
 | D1 | 契约缺项会让 CI 红 | 待建：契约校验脚本（今日不存在，命令待建） | 命令**待建** |
-| D1 | 原生单测仍全绿 | `cd delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks` → 期望 `BUILD SUCCESSFUL`（本轮 2m 48s、11 suite / 216 testcase / 0 失败） | **可**（需 Android SDK，本机已具备） |
-| D1 | Dart 侧不退化 | `cd delivery/mobile/khy-os-client-app && D:\Portable\2-tools\flutter\flutter\bin\flutter.bat test` → 本轮 `+257 -1`，唯一失败即内置密钥空（`app_config_test.dart:165`）。**该失败是已知基线，不是本次引入** | **可**（`flutter` 不在 PATH，必须用该绝对路径） |
+| D1 | 原生单测仍全绿 | `cd core/delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks` → 期望 `BUILD SUCCESSFUL`（本轮 2m 48s、11 suite / 216 testcase / 0 失败） | **可**（需 Android SDK，本机已具备） |
+| D1 | Dart 侧不退化 | `cd core/delivery/mobile/khy-os-client-app && D:\Portable\2-tools\flutter\flutter\bin\flutter.bat test` → 本轮 `+257 -1`，唯一失败即内置密钥空（`app_config_test.dart:165`）。**该失败是已知基线，不是本次引入** | **可**（`flutter` 不在 PATH，必须用该绝对路径） |
 | D2 | 浮层在独立模式聊天时可见 | 真机：不开桥，只在 App 内发一条消息 → 浮层出现并显示步骤 | **本机无法执行**（需真机） |
 | D2 | 步骤行显示 n/m 与耗时 | 真机：发一条会调用 ≥2 个工具的消息 → 浮层出现「执行 2/3：… · 4s」形态 | **本机无法执行** |
 | D2 | 一键停止不撒谎 | 真机：任务执行中点「停止」→ 浮层显示「本步无法中断，停止后不再发下一步」 | **本机无法执行** |
@@ -958,7 +958,7 @@ A2A（`routes/a2a.js`）是**第四条**，今天不可用：它建任务、能�
 
 ### Q3 roubao 是 vendored 还是只借鉴设计？
 
-若 vendored，按本仓既有口径（`scripts/copyright/` 的 vendored 规则、`PROCESS-010` 的 C-X3「第三方代码不得作为登记材料源程序」）需单独裁决它是否进入软著候选之外；若只借鉴设计，「技能包数据」这类纯数据资产也要单独定来源与许可。
+若 vendored，按本仓既有口径（`core/scripts/copyright/` 的 vendored 规则、`PROCESS-010` 的 C-X3「第三方代码不得作为登记材料源程序」）需单独裁决它是否进入软著候选之外；若只借鉴设计，「技能包数据」这类纯数据资产也要单独定来源与许可。
 
 需要人决定：**走哪一档**。本文提案取 `idea`/`reference`（§十 第 5 字段），不主张 vendored。
 
@@ -1020,14 +1020,14 @@ roubao 有 `stopCallback`/`confirmCallback`（`OverlayService.kt:43-45`、`:272-
 | 文档 | 关系 |
 |---|---|
 | `[DESIGN-ARCH-117] khy-多端入口矩阵` | 端矩阵与声明状态的**真源**。本文只引用「手机端幸存者是 `mobile`」，不改矩阵 |
-| `[DESIGN-ARCH-120] khy-移动端合并方案` | 决定 `apps/khy-mobile` 与 `apps/khy-os-client-app` 谁是幸存者。本文的 `delivery/mobile/khy-os-client-app` 落点以它为准 |
+| `[DESIGN-ARCH-120] khy-移动端合并方案` | 决定 `apps/khy-mobile` 与 `apps/khy-os-client-app` 谁是幸存者。本文的 `core/delivery/mobile/khy-os-client-app` 落点以它为准 |
 | `[DESIGN-ARCH-001] khy-移动智能体协议` | 移动智能体的协议层定义。本文的 `AmooProtocol` 形状判据是它的一次实现，不重定义协议 |
 | `[DESIGN-ARCH-071] 通道选择决策矩阵` | 「一次读取/操作前五问」。本文所有「谁执行」的判断沿用 CH-1..CH-5，不另立通道 |
 | `[DESIGN-ARCH-016] AI_Agent显示规范` | 过程显示的上层规范。本文的 `StepEvent` 是它在手机端的落地形状，不替代它 |
 | `[DESIGN-ARCH-113] AI修改三模态反馈契约` | 「修复先复现 / 新增先提问 / 删除先报部位」的语义真源。本文不改它 |
 | `[DESIGN-SOURCING-001] 借鉴与实现统一规则` | 本文 §十 的 B-P2 提案按它的六字段模板写；B-U2 四步检索结论写在提案第 6b 字段 |
 | `[DESIGN-LAY-003]`（`LAYOUT-004`）/ `[DESIGN-LAY-004]`（`LAYOUT-005`） | 产物落盘与仓库整理。本文不新增落盘路径 |
-| `[DESIGN-LAY-005] 仓库层级板块规范` | 层级落点。本文所有落点均在既有层内（`delivery/mobile`、`delivery/extension/bridges`、`runtime/node/backend/src/services/domain/network`） |
+| `[DESIGN-LAY-005] 仓库层级板块规范` | 层级落点。本文所有落点均在既有层内（`core/delivery/mobile`、`core/delivery/extension/bridges`、`core/runtime/node/backend/src/services/domain/network`） |
 
 ### 14.2 本文是这些问题的方案真源
 
@@ -1038,7 +1038,7 @@ roubao 有 `stopCallback`/`confirmCallback`（`OverlayService.kt:43-45`、`:272-
 
 ### 14.3 与 `README` 自述的区分
 
-`delivery/extension/bridges/khy-amoon-bridge/README.md`（35,628 字节）与 `runtime/node/backend/src/services/domain/network/amoo/README.md`（14,511 字节）**本轮未读**。凡本文与它们表述不一致处，需以**代码实测**为准（E1–E13），不以 README 自述为准。
+`core/delivery/extension/bridges/khy-amoon-bridge/README.md`（35,628 字节）与 `core/runtime/node/backend/src/services/domain/network/amoo/README.md`（14,511 字节）**本轮未读**。凡本文与它们表述不一致处，需以**代码实测**为准（E1–E13），不以 README 自述为准。
 
 ### 14.4 编号说明
 
@@ -1050,11 +1050,11 @@ roubao 有 `stopCallback`/`confirmCallback`（`OverlayService.kt:43-45`、`:272-
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| PC amoo 叶子单测 | `cd runtime/node/backend && node --test src/services/domain/network/amoo/*.test.js src/services/domain/network/amoo/client/*.test.js` | `# tests 187` / `# pass 187` / `# fail 0`（14 个文件） |
-| bridge 单测 | `cd delivery/extension/bridges/khy-amoon-bridge && node --test test/*.test.js` | `# tests 186` / `# pass 186` / `# fail 0`（16 个文件） |
-| Dart 单测 | `cd delivery/mobile/khy-os-client-app && D:\Portable\2-tools\flutter\flutter\bin\flutter.bat test` | `+257 -1`，唯一失败 `app_config_test.dart:165`（`defaultProvider has a key`，`Expected: <true>` / `Actual: <false>`） |
-| Android 单测 | `cd delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks` | `BUILD SUCCESSFUL in 2m 48s`；聚合 `suites=11 tests=216 failuresAndErrors=0` |
-| PC 命令面存在性 | `node runtime/node/backend/bin/khy.js amoo help` | 打印七个子命令与三条诚实边界 |
+| PC amoo 叶子单测 | `cd core/runtime/node/backend && node --test src/services/domain/network/amoo/*.test.js src/services/domain/network/amoo/client/*.test.js` | `# tests 187` / `# pass 187` / `# fail 0`（14 个文件） |
+| bridge 单测 | `cd core/delivery/extension/bridges/khy-amoon-bridge && node --test test/*.test.js` | `# tests 186` / `# pass 186` / `# fail 0`（16 个文件） |
+| Dart 单测 | `cd core/delivery/mobile/khy-os-client-app && D:\Portable\2-tools\flutter\flutter\bin\flutter.bat test` | `+257 -1`，唯一失败 `app_config_test.dart:165`（`defaultProvider has a key`，`Expected: <true>` / `Actual: <false>`） |
+| Android 单测 | `cd core/delivery/mobile/khy-os-client-app/android && gradlew.bat :app:testDebugUnitTest --offline --rerun-tasks` | `BUILD SUCCESSFUL in 2m 48s`；聚合 `suites=11 tests=216 failuresAndErrors=0` |
+| PC 命令面存在性 | `node terminal/bin/khy.js amoo help` | 打印七个子命令与三条诚实边界 |
 | 契约工具名读取 | `node -e "require('./lib/contracts').listToolNames()"` | 12 项 |
 | 策略工具名读取 | `node -e "require(.../amooBridgePolicy).BRIDGE_TOOLS"` | 22 项 |
 | 手机工具名读取 | `node -e` 解析 `phoneBridgeCatalog` | 28 + 11 |
@@ -1064,7 +1064,7 @@ roubao 有 `stopCallback`/`confirmCallback`（`OverlayService.kt:43-45`、`:272-
 
 **未跑**：构建 APK、装真机、任何真机交互验证、amoo 单轮计时、`amoo_ask` 端到端、远程模式实际响应码。
 
-**未读**：PC 侧六套记忆存储、`amooBridgeClient.js` 全文、`KhyAccessibilityService.kt` 全文（只读了函数清单）、`scripts/gen_keys.py`、`scripts/check_builtin_keys.py`、两个 `README.md`、amoo 应用内部实现。
+**未读**：PC 侧六套记忆存储、`amooBridgeClient.js` 全文、`KhyAccessibilityService.kt` 全文（只读了函数清单）、`core/scripts/gen_keys.py`、`core/scripts/check_builtin_keys.py`、两个 `README.md`、amoo 应用内部实现。
 
 ---
 

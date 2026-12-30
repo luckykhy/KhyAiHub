@@ -56,7 +56,7 @@
 
 ### 1.2 订正：compat 层不截断，「35.3%」是循环论证的产物
 
-初版把 `node scripts/ci/check-agent-docs.js --verbose` 的输出当作「实测」，而那张表的
+初版把 `node core/scripts/ci/check-agent-docs.js --verbose` 的输出当作「实测」，而那张表的
 「AI 可见」列正是**守卫自己按 8000 常量算出来的** —— 守卫套错常量 → 文档引守卫当证据。
 
 正确做法是直接调用真实注入函数量它：
@@ -102,9 +102,9 @@ s.includes(fs.readFileSync('CLAUDE.md', 'utf8').trim());      // true
 | 3 | warning | D2 | `tui/AGENTS.md:5` | 自封「与根目录 `AGENTS.md` 冲突时以本文件为准」，未登记 | 改为声明**不自封**优先级，并说明运行时由 cwd 决定各自生效 |
 | 4 | warning | D3c ×2 | `AGENTS.md:729` | 引用 `[GUIDE-001]`/`[GUIDE-002]`，两篇连同整个 GUIDE 阶段目录已不存在 | 删除「文档合规（2026-09-12 重构）」变更日志节（信息已固化在 `[DESIGN-GOV-001]` §8） |
 | 5 | warning | D3d | `CLAUDE.md:53` | 引用 `.claude/commands/goal.md`，`.claude/` 下只有 `worktrees/` | 移除该死引用 |
-| 6 | warning | D3d | `apps/khyos-desktop/CLAUDE.md:99` | 引用 `scripts/ci/check-brand-replacement.js`，全仓不存在该守卫 | 改为如实记载「无自动守卫，按下表人工核对」 |
+| 6 | warning | D3d | `desktop/CLAUDE.md:99` | 引用 `core/scripts/ci/check-brand-replacement.js`，全仓不存在该守卫 | 改为如实记载「无自动守卫，按下表人工核对」 |
 
-> **收口后实测**：`node scripts/ci/check-agent-docs.js` → **0 error / 0 warning**
+> **收口后实测**：`node core/scripts/ci/check-agent-docs.js` → **0 error / 0 warning**
 > （9 个指令文件）。基线已收紧到 `"DOCS-003": 0`（只降不升），回归即刻阻断。
 
 ---
@@ -127,8 +127,8 @@ s.includes(fs.readFileSync('CLAUDE.md', 'utf8').trim());      // true
 
 | 既有件 | 它管什么 | 本文做什么 | 边界 |
 |--------|----------|-----------|------|
-| `scripts/ci/check-repo-layout.js` `ROOT_DOC_WHITELIST` | 根目录**能不能放**（`AGENTS.md`/`CLAUDE.md`/`khy.md` 已在白名单） | 放进去之后**写什么** | 位置 vs 内容。D6 只报「未登记的根级指令文件」，不改白名单 |
-| `scripts/ci/check-rules-registry.js`（`TOOLING-007`） | 登记表 `ssot` 指向的文件，其 `RULES-REGISTRY` 标记行双向可达 | 把覆盖扩到**所有**引用已登记规则 ID 的指令文件，含子级（`tui/AGENTS.md` 等目前完全不可见） | D4 是 TOOLING-007 的**补集**，不重复其结论 |
+| `core/scripts/ci/check-repo-layout.js` `ROOT_DOC_WHITELIST` | 根目录**能不能放**（`AGENTS.md`/`CLAUDE.md`/`khy.md` 已在白名单） | 放进去之后**写什么** | 位置 vs 内容。D6 只报「未登记的根级指令文件」，不改白名单 |
+| `core/scripts/ci/check-rules-registry.js`（`TOOLING-007`） | 登记表 `ssot` 指向的文件，其 `RULES-REGISTRY` 标记行双向可达 | 把覆盖扩到**所有**引用已登记规则 ID 的指令文件，含子级（`tui/AGENTS.md` 等目前完全不可见） | D4 是 TOOLING-007 的**补集**，不重复其结论 |
 | `khy metadata link`（`services/backend/src/services/metadataPointers.js`） | 生成 `<!-- khy-metadata:pointer -->` 块 | 只校验块 **START/END 成对**，不生成、不改内容 | D5 不实现生成器 |
 | `instructionFileService.js` | 运行时读取（预算、截断、`@include`、注入扫描） | 把它的常量当**判据来源** | 本文不改读取行为，只让写作侧提前知道边界 |
 | `instructionEcosystemRegistry.js` | 声明式生态来源清单（24 个来源） | 从它派生候选文件集 | 不另立文件清单真源 |
@@ -148,7 +148,7 @@ s.includes(fs.readFileSync('CLAUDE.md', 'utf8').trim());      // true
 | 提交时 | error | D1 预算超限 · D3a npm 脚本与 workspace 死引用 · D5 机器块不成对 · D6 落在 `_产物/` |
 
 规则登记：`DOCS-003`，`priority=P2`，`gate=pr`，
-执行器 `scripts/ci/check-agent-docs.js`，走 `ruleguard-baseline.json` 棘轮。
+执行器 `core/scripts/ci/check-agent-docs.js`，走 `ruleguard-baseline.json` 棘轮。
 
 ---
 
@@ -171,9 +171,9 @@ s.includes(fs.readFileSync('CLAUDE.md', 'utf8').trim());      // true
 
 | 子判据 | 判据 | 踩过的坑（已固化进守卫） |
 |--------|------|--------------------------|
-| D3a `npm run` | 脚本名必须在**就近 `package.json`** 中；带 `--workspace <id>` 时 id 必须在根 `workspaces` 数组内，且脚本在该 workspace 包中 | ①只查根 `package.json` 会把 `apps/khyos-desktop/CLAUDE.md` 里的 `npm run dev` 全判死（子包脚本）；②参数可出现在脚本名**之前**（`npm run --workspace X test`），朴素正则会把 `--workspace` 当脚本名 |
+| D3a `npm run` | 脚本名必须在**就近 `package.json`** 中；带 `--workspace <id>` 时 id 必须在根 `workspaces` 数组内，且脚本在该 workspace 包中 | ①只查根 `package.json` 会把 `desktop/CLAUDE.md` 里的 `npm run dev` 全判死（子包脚本）；②参数可出现在脚本名**之前**（`npm run --workspace X test`），朴素正则会把 `--workspace` 当脚本名 |
 | D3b `khy` 子命令 | 必须在 `aliases.js` ∪ `commandAutoRegistry` 的**实际注册结果**中 | `metadata` 不在别名表里却真实可达（自注册）；反过来「`handlers/` 下有同名文件」**不等于**可达（需导出命令清单） |
-| D3c `[域-NNN]` | 要么在 `RULES-REGISTRY.json`，要么全仓存在同名文档 | ①`[DESIGN-ARCH-*]` 是**文档编号**不是规则 ID，混判会大面积误报；②只扫根 `docs/` 会漏掉子项目 `apps/khyos-desktop/docs/` |
+| D3c `[域-NNN]` | 要么在 `RULES-REGISTRY.json`，要么全仓存在同名文档 | ①`[DESIGN-ARCH-*]` 是**文档编号**不是规则 ID，混判会大面积误报；②只扫根 `docs/` 会漏掉子项目 `desktop/docs/` |
 | D3d 路径 | 必须**根锚定**（首段是真实顶层目录）、非占位符（`your*`/`xxx`/`example`/`...`）、且完整路径或 basename 在仓内存在 | ①`handlers/yourCmd.js` 是填空模板；②`ink-components/Viewport.js` 是文件内相对简写；③`.ai/` 下是生成物，按需存在 |
 
 ---
@@ -222,12 +222,12 @@ s.includes(fs.readFileSync('CLAUDE.md', 'utf8').trim());      // true
 
 ### 第 2 步 · 迁移
 
-5. `_产物/check-agent-docs.js` → `scripts/ci/check-agent-docs.js`
+5. `_产物/check-agent-docs.js` → `core/scripts/ci/check-agent-docs.js`
    （脚本已按可重定位写：仓库根靠 `RULES-REGISTRY.json + package.json` 向上查找，
    移动后无需改路径）。
-6. `package.json` 加别名 `"check:agent-docs": "node scripts/ci/check-agent-docs.js"`
+6. `package.json` 加别名 `"check:agent-docs": "node core/scripts/ci/check-agent-docs.js"`
    —— **不加会被 `check-wiring.js` 判 error（检查器零接线）**。
-7. `scripts/ci/ruleguard-baseline.json` 的 `counts` 记入当前观测存量
+7. `core/scripts/ci/ruleguard-baseline.json` 的 `counts` 记入当前观测存量
    （**实测 `"DOCS-003": 11`**），此后**只降不升**。
 
    > ⚠ 取值陷阱：`run.js` 对 `strength === 'ratchet'` 的规则**按全部 finding 计数**
@@ -257,11 +257,11 @@ frontmatter 14 字段原样插回，并把 `meta.ruleCount` 校正为 69。
 再 `npm run docs:rules-cards` 重生成。**修复后 `check-rules-registry` 由 39 error 降到 0。**
 
 **C. 顺带清掉一条 `check-wiring` 存量债**。`LAYOUT-004` 声明的执行器
-`scripts/maintenance/organize.py` 此前零接线（2 条 error：检查器零接线 + 声明未挂门）。
+`core/scripts/maintenance/organize.py` 此前零接线（2 条 error：检查器零接线 + 声明未挂门）。
 本次在 `package.json` 补 `"maintenance:organize"` 别名接线，`check-wiring` 转绿。
 
 **C2. `ruleguard` 对 `.py` 执行器的解释器缺陷（已修复）**。C 步把 `organize.py`
-接进门之后，立刻暴露出一条**实质缺陷**：`scripts/ruleguard/lib/wiring.js` 的
+接进门之后，立刻暴露出一条**实质缺陷**：`core/scripts/ruleguard/lib/wiring.js` 的
 `CHECKER_SUFFIXES = ['.js', '.mjs', '.cjs', '.py']` 收 `.py` 为检查器，但
 `lib/run.js` **一律** `spawnSync(process.execPath, [script, ...args])` —— `.py` 被
 `node` 当 JS 解析，必然失败。表现为一条 `checker-failure`（因 `LAYOUT-004` 是 P2 /
@@ -269,27 +269,27 @@ ratchet 而**不阻断**，所以此前长期无人察觉）。
 
 修复方式（两步，均为叶子改动，不碰业务）：
 
-1. 新建 `scripts/lib/pythonInterpreter.js` —— 纯叶子模块，零外部依赖、确定性、
+1. 新建 `core/scripts/lib/pythonInterpreter.js` —— 纯叶子模块，零外部依赖、确定性、
    **绝不抛**；导出 `interpreterFor(scriptRel)` / `runnerLabel(scriptRel)` /
    `resolvePythonCommand()`，并支持注入 `spawn` 以便离线单测。
    探测**按退出码判定**而非「命令是否存在」：Windows 未装 Python 时 `python` 会被
    Microsoft Store 的占位程序接管（命令存在、能启动、退出码非 0），只查 `which`
    会误判为可用。候选顺序 Windows 为 `python → py → python3`，POSIX 反之。
-   刻意**不复用** `scripts/ci/run-python.js`：那是 CLI 不是模块，且它
+   刻意**不复用** `core/scripts/ci/run-python.js`：那是 CLI 不是模块，且它
    `require('../../services/backend/src/tools/platformUtils')` 是会被
    `check:layout` 的 `cross-layer-require` 计入基线的跨 workspace 深层相对 require。
-2. 改造 `scripts/ruleguard/lib/run.js` —— 按后缀分派解释器
+2. 改造 `core/scripts/ruleguard/lib/run.js` —— 按后缀分派解释器
    （`.py` → python，其余 → `process.execPath`）；拿不到解释器时不 spawn，
    直接以 `runner.reason` 生成可读的 `checker-failure`；文案统一改用 `runnerLabel()`
    显示真实启动命令（`python x.py` / `node x.js`）。
 
 **验收**：叶子单元探针 8 项全过（候选顺序、只认退出码 0、异常不炸、
 `.py`→python / `.js|.mjs`→node、缺解释器给可读 reason）；实测
-`python scripts/maintenance/organize.py --report` → **exit 0、耗时 1.44s**；
+`python core/scripts/maintenance/organize.py --report` → **exit 0、耗时 1.44s**；
 修复后 pr 档实测 `LAYOUT-004` 的 `checker-failure` **由 1 条降为 0 条**。
 
 **D. 更深的接线缺口：pr 档 ruleguard 没有被任何 CI workflow 调用（已登记，未修）**。
-本次实测：`.github/workflows/pr-gate.yml` 逐条列了 20 余个 `node scripts/ci/*.js` 步骤与
+本次实测：`.github/workflows/pr-gate.yml` 逐条列了 20 余个 `node core/scripts/ci/*.js` 步骤与
 `ruleguard/index.js coverage`，**唯独没有 `npm run rules:gate`**（= `ruleguard run --mode pr`）；
 `check:structure` 的 `&&` 链里也没有它。`.githooks/pre-commit` 只跑 `--mode commit`，
 而 commit 档**只选声明了 `--changed` 的执行器** —— 本规则的 `exec.args = []`（有意为之，
@@ -313,7 +313,7 @@ ratchet 而**不阻断**，所以此前长期无人察觉）。
 
 | 项 | 结果 |
 |---|---|
-| 真违规 | 7 条全部清零（`node scripts/ci/check-agent-docs.js` → 0 error / 0 warning） |
+| 真违规 | 7 条全部清零（`node core/scripts/ci/check-agent-docs.js` → 0 error / 0 warning） |
 | 误报 | 4 条（D1 ×2、D6 ×2）→ 收窄守卫，另加 1 条收口途中新发现的 D2 误报 |
 | 拆分 | **撤回**：`AGENTS.md` 不拆，仍是 `RUNTIME-001`~`004` 的语义真源，登记表 `ssot` 不动 |
 | 基线 | `ruleguard-baseline.json` 的 `"DOCS-003"` 由 `11` 收紧到 **`0`** |
@@ -356,9 +356,9 @@ ratchet 而**不阻断**，所以此前长期无人察觉）。
 
 ## 9. 验证与反例清单
 
-迁移后的 `scripts/ci/check-agent-docs.js` 支持 **26 个**预置场景，`--scenario=<名>` 可复现。
+迁移后的 `core/scripts/ci/check-agent-docs.js` 支持 **26 个**预置场景，`--scenario=<名>` 可复现。
 **15 个应拦、11 个应放行**（放行对照证明不是无脑拦）。下表「实测」列为**逐条实跑**结果
-（`for s in ...; do node scripts/ci/check-agent-docs.js --scenario=$s; done`）：
+（`for s in ...; do node core/scripts/ci/check-agent-docs.js --scenario=$s; done`）：
 
 | 场景 | 期望 | 实测 |
 |------|------|------|
@@ -412,24 +412,24 @@ ratchet 而**不阻断**，所以此前长期无人察觉）。
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：54 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # 全仓扫描（人类可读）
-node scripts/ci/check-agent-docs.js --verbose
+node core/scripts/ci/check-agent-docs.js --verbose
 
 # 机器可读
-node scripts/ci/check-agent-docs.js --json
+node core/scripts/ci/check-agent-docs.js --json
 
 # 只看指定文件
-node scripts/ci/check-agent-docs.js --files=AGENTS.md,CLAUDE.md
+node core/scripts/ci/check-agent-docs.js --files=AGENTS.md,CLAUDE.md
 
 # 反例矩阵
-node scripts/ci/check-agent-docs.js --list-scenarios
-node scripts/ci/check-agent-docs.js --scenario=budget-overflow
+node core/scripts/ci/check-agent-docs.js --list-scenarios
+node core/scripts/ci/check-agent-docs.js --scenario=budget-overflow
 ```
 
 > 上列命令均已指向迁移后的正式位置。原型副本（`_产物/check-agent-docs.js`）已随第 2 步
 > 完成迁移，`_产物/` 只保留非文档资产；`--list-scenarios` / `--scenario=` 两个自检开关
 > 随脚本一并迁移，用于回归反例矩阵。
 
-退出码契约与 `scripts/ci/` 其余检查器一致：`0` 干净、`1` 有 finding、`2` 用法错误。
+退出码契约与 `core/scripts/ci/` 其余检查器一致：`0` 干净、`1` 有 finding、`2` 用法错误。
 
 **基线**：
 

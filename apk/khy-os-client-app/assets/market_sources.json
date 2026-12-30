@@ -1,0 +1,45 @@
+{
+  "schema": "khy-market-sources/1",
+  "sources": [
+    {
+      "id": "stepfun-openclaw",
+      "title": "阶跃水产市场",
+      "adapter": "stepfun",
+      "builtin": true,
+      "baseUrls": ["https://openclawmp.stepfun.com"],
+      "browseOnly": false,
+      "note": "公开 Connect RPC；Skill 包可安装，其余形态按兼容性显示。"
+    },
+    {
+      "id": "open-vsx",
+      "title": "Open VSX 扩展市场",
+      "adapter": "open-vsx",
+      "builtin": true,
+      "baseUrls": ["https://open-vsx.org"],
+      "browseOnly": true,
+      "note": "手机没有 VS Code 宿主，仅浏览。"
+    },
+    {
+      "id": "kimi-code",
+      "title": "Kimi Code 公开插件市场",
+      "adapter": "kimi",
+      "builtin": true,
+      "baseUrls": [
+        "https://opencharly.github.io/marketplace/kimi.json",
+        "https://raw.githubusercontent.com/shidesheng0218/kimi-boost/main/marketplace.json"
+      ],
+      "rawBaseUrl": "https://raw.githubusercontent.com",
+      "browseOnly": false,
+      "note": "公开 marketplace JSON v2；技能按固定 GitHub commit 安装。"
+    },
+    {
+      "id": "mcp-registry",
+      "title": "官方 MCP Registry",
+      "adapter": "mcp-registry",
+      "builtin": true,
+      "baseUrls": ["https://registry.modelcontextprotocol.io"],
+      "browseOnly": false,
+      "note": "远程 HTTP/SSE 配置可保存；stdio/npm/pypi/oci 在手机端不支持。"
+    }
+  ]
+}

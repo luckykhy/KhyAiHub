@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-074] 首启崩溃真实原因加方法归因.md -->
 <title>[OPS-MAN-074] 首启崩溃：真实原因 + 方法归因 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -34,11 +35,11 @@
 <ul><li>更常见的是<strong>依赖不齐</strong>：文件在、<code>node -e</code> 起来、加载 backend 时深层 <code>require</code></li></ul>
 <p>抛 <code>MODULE_NOT_FOUND</code>。两条渠道都会汇到这里：</p>
 <ul><li>pip：<code>_bootstrap.py</code> 首启 hydrate 失败 → marker 未写 → 仍继续启动 → 崩。</li><li>npm：<code>postinstall.js</code> / <code>devenv.js</code> 吞掉 hydrate 失败 → <code>exit 0</code> → 首启才崩。</li></ul>
-<p><code>unhandledRejection</code> 兜底）。归因逻辑仓内早有（<code>scripts/lib/hydrationHealth.js</code><br>  的 <code>_RULES</code>），但它只在 doctor CLI 跑，<strong>从不在崩溃路径</strong>。本子系统把「崩溃现场<br>  的 <code>err</code>」→「真实原因 + 方法」，交给 <code>_emitFatal</code> 追加呈现（保留裸 stack 供维护者）。</p>
+<p><code>unhandledRejection</code> 兜底）。归因逻辑仓内早有（<code>core/scripts/lib/hydrationHealth.js</code><br>  的 <code>_RULES</code>），但它只在 doctor CLI 跑，<strong>从不在崩溃路径</strong>。本子系统把「崩溃现场<br>  的 <code>err</code>」→「真实原因 + 方法」，交给 <code>_emitFatal</code> 追加呈现（保留裸 stack 供维护者）。</p>
 <h2 id="与四件构建期送别礼的区别">与四件构建期送别礼的区别<a class="anchor" href="#与四件构建期送别礼的区别" aria-label="锚点">#</a></h2>
-<p><code>restore-readiness</code> / <code>install-integrity</code> / <code>hydration-health</code> / <code>bundle-launch-contract</code><br>四件都是<strong>构建/发布期</strong>守卫，在发布仓跑、<strong>不进 bundle</strong>。本件是<strong>运行时</strong>错误增强，<br>随 backend 源码树一起打包进 pip/npm，故落在 <code>runtime/node/backend/src/bootstrap/</code>，而非<br><code>scripts/lib/</code>。</p>
+<p><code>restore-readiness</code> / <code>install-integrity</code> / <code>hydration-health</code> / <code>bundle-launch-contract</code><br>四件都是<strong>构建/发布期</strong>守卫，在发布仓跑、<strong>不进 bundle</strong>。本件是<strong>运行时</strong>错误增强，<br>随 backend 源码树一起打包进 pip/npm，故落在 <code>core/runtime/node/backend/src/bootstrap/</code>，而非<br><code>core/scripts/lib/</code>。</p>
 <h2 id="分层-同-windowsspawnhardening">分层（同 windowsSpawnHardening）<a class="anchor" href="#分层-同-windowsspawnhardening" aria-label="锚点">#</a></h2>
-<ul><li><strong>纯核心</strong> <code>runtime/node/backend/src/bootstrap/startupFailureExplain.js</code>：零 IO、无时钟、</li></ul>
+<ul><li><strong>纯核心</strong> <code>core/runtime/node/backend/src/bootstrap/startupFailureExplain.js</code>：零 IO、无时钟、</li></ul>
 <p>无随机、同输入恒同输出、<strong>绝不抛</strong>（任何异常退化为安全 <code>null</code>）。</p>
 <ul><li><strong>IO / 呈现</strong> 在 <code>bin/khy.js</code> 的 <code>_emitFatal</code>；且对纯叶子的 <code>require</code> 亦包 <code>try/catch</code></li></ul>
 <p>——崩溃现场依赖可能就缺，<strong>绝不让归因本身加重致命路径</strong>。</p>
@@ -56,12 +57,12 @@
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">npm run <span class="hljs-built_in">test</span>:startup-failure-explain
 <span class="hljs-comment"># 或直接</span>
-node --<span class="hljs-built_in">test</span> runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js</code></pre>
+node --<span class="hljs-built_in">test</span> core/runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js</code></pre>
 <h2 id="相关">相关<a class="anchor" href="#相关" aria-label="锚点">#</a></h2>
-<ul><li><code>platform/khy_platform/cli.py:2305</code>（文件缺失情形的姊妹归因，本件补依赖不齐情形）</li><li><code>scripts/lib/hydrationHealth.js</code>（同源归因逻辑，doctor 路径；本件把它带到崩溃路径）</li><li>[OPS-MAN-070] hydration 健康自检、[OPS-MAN-073] 离机渠道启动入口契约</li></ul>
+<ul><li><code>platform/khy_platform/cli.py:2305</code>（文件缺失情形的姊妹归因，本件补依赖不齐情形）</li><li><code>core/scripts/lib/hydrationHealth.js</code>（同源归因逻辑，doctor 路径；本件把它带到崩溃路径）</li><li>[OPS-MAN-070] hydration 健康自检、[OPS-MAN-073] 离机渠道启动入口契约</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-073] 离机渠道启动入口契约自检清单.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-073] 离机渠道启动入口契约自检清单</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-075] Agent 还原方案合成器.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-075] Agent 还原方案合成器</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

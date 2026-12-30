@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-UI-TEST-001] UI设计验证测试规范.md -->
 <title>[DESIGN-UI-TEST-001] UI 设计验证测试规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -64,7 +65,7 @@
 <blockquote><p><strong>真源</strong>：<code>[DESIGN-FE-001]</code> §8（响应式与移动端）、<code>software/khyquant/frontend/</code> 实测代码。</p></blockquote>
 <table><thead><tr><th>#</th><th>不变量</th><th>来源</th><th>验证方式</th><th>测试文件</th></tr></thead><tbody><tr><td>M1</td><td>触控目标 ≥44px（<code>min-height: 44px; min-width: 44px</code>）</td><td>FE-001 §8 + mobile.css</td><td>合规测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M2</td><td>移动端输入框字号 ≥16px（防 iOS 自动缩放）</td><td>FE-001 §8</td><td>合规测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M3</td><td>响应式断点存在（768px 手机 / 1024px 平板 / 480px 小屏）</td><td>FE-001 §8 + responsive.css</td><td>合规测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M4</td><td>PWA manifest 含必需字段（name/short_name/theme_color/display/icons）</td><td>vite.config.js PWA 配置</td><td>合规测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M5</td><td>Capacitor 配置含 appId / appName / webDir</td><td><code>capacitor.config.ts</code></td><td>契约测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M6</td><td>Mobile* 组件族存在（MobileLayout / MobileNav / MobileToast 等）</td><td>FE-001 §5.2</td><td>契约测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M7</td><td>PWA 更新提示组件（PwaUpdatePrompt）与离线指示器（OfflineIndicator）存在</td><td>FE-001 §8</td><td>契约测试</td><td><code>mobileUiCompliance.test.js</code></td></tr><tr><td>M8</td><td>移动端滚动行为使用 <code>-webkit-overflow-scrolling: touch</code></td><td>mobile-scroll.css</td><td>合规测试</td><td><code>mobileUiCompliance.test.js</code></td></tr></tbody></table>
 <h3 id="2-5-桌面端不变量-electron-khyos-desktop">2.5 桌面端不变量（Electron / khyos-desktop）<a class="anchor" href="#2-5-桌面端不变量-electron-khyos-desktop" aria-label="锚点">#</a></h3>
-<blockquote><p><strong>真源</strong>：<code>[DESIGN-ARCH-078]</code>（桌面端与 CLI/TUI 互联方案）、<code>apps/khyos-desktop/</code> 实测代码、<br><code>apps/khyos-desktop/CLAUDE.md</code>、<code>electron/main.js</code>（旧 ai-frontend 壳）。</p></blockquote>
+<blockquote><p><strong>真源</strong>：<code>[DESIGN-ARCH-078]</code>（桌面端与 CLI/TUI 互联方案）、<code>desktop/</code> 实测代码、<br><code>desktop/CLAUDE.md</code>、<code>electron/main.js</code>（旧 ai-frontend 壳）。</p></blockquote>
 <table><thead><tr><th>#</th><th>不变量</th><th>来源</th><th>验证方式</th><th>测试文件</th></tr></thead><tbody><tr><td>D1</td><td>BrowserWindow 尺寸：khyos-desktop 1216×808（min 800×600）；旧壳 1280×800（min 900×600）</td><td>main/index.ts + electron/main.js</td><td>契约测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D2</td><td>khyos-desktop 无框窗口（<code>frame: false</code>）；旧壳有框</td><td>main/index.ts:28 + electron/main.js:18</td><td>契约测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D3</td><td>安全配置：<code>contextIsolation: true</code> + <code>nodeIntegration: false</code></td><td>Electron 安全最佳实践</td><td>合规测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D4</td><td>Preload 通过 <code>contextBridge.exposeInMainWorld('__KHYOS__', api)</code> 暴露 API</td><td>preload/index.ts:39</td><td>契约测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D5</td><td>Preload 必需方法集：窗口控制 + 设置 + 主题 + 文件 + AI + 会话 + 平台/版本</td><td>preload/index.ts</td><td>契约测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D6</td><td>IPC 通道命名约定：<code>namespace:action</code>（如 <code>window:minimize</code>、<code>ai:send</code>）</td><td>main/index.ts</td><td>合规测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D7</td><td>菜单含四组（文件/视图/窗口/帮助）</td><td>menu.ts</td><td>契约测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D8</td><td>TitleBar 含窗口控制按钮（最小化/最大化/关闭）</td><td>layout/TitleBar.tsx</td><td>契约测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D9</td><td>品牌文本不含 &quot;ZCode&quot; / &quot;Zhipu&quot; / &quot;智谱&quot;（仅结构复刻，不复用品牌）</td><td>khyos-desktop/CLAUDE.md 品牌规则</td><td>合规测试</td><td><code>desktopUiContract.test.js</code></td></tr><tr><td>D10</td><td>源码不得硬编码 <code>localhost:3000</code> / <code>localhost:9222</code> 等端点字面量</td><td>AGENTS.md 规则 1</td><td>合规测试</td><td><code>desktopUiContract.test.js</code></td></tr></tbody></table>
 <hr>
 <h2 id="3-测试文件组织">3. 测试文件组织<a class="anchor" href="#3-测试文件组织" aria-label="锚点">#</a></h2>
@@ -109,10 +110,10 @@
     ├── MobileToast.vue
     └── ...（Mobile* 组件族）</code></pre>
 <h3 id="3-4-桌面端测试-khyos-desktop">3.4 桌面端测试（khyos-desktop）<a class="anchor" href="#3-4-桌面端测试-khyos-desktop" aria-label="锚点">#</a></h3>
-<pre><code>apps/khyos-desktop/
+<pre><code>desktop/
 ├── tests/
 │   └── desktopUiContract.test.js       # D1-D10 — 桌面端 UI 契约 + 合规
-├── scripts/ci/
+├── core/scripts/ci/
 │   ├── brand-replace.cjs              # 品牌替换校验 ✓
 │   └── check-api-drift.mjs            # preload API 漂移守卫 ✓
 └── src/
@@ -217,15 +218,15 @@
 <span class="hljs-built_in">cd</span> software/khyquant/frontend &amp;&amp; npx vitest run
 
 <span class="hljs-comment"># 桌面端测试（khyos-desktop）</span>
-<span class="hljs-built_in">cd</span> apps/khyos-desktop &amp;&amp; node --<span class="hljs-built_in">test</span> tests/desktopUiContract.test.js
+<span class="hljs-built_in">cd</span> desktop &amp;&amp; node --<span class="hljs-built_in">test</span> tests/desktopUiContract.test.js
 
 <span class="hljs-comment"># 全仓红线</span>
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 
 <span class="hljs-comment"># 前端体积门禁</span>
 npm run check:frontend-size</code></pre>
 <h3 id="5-2-ci-门禁">5.2 CI 门禁<a class="anchor" href="#5-2-ci-门禁" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>门禁</th><th>命令</th><th>阻断级别</th></tr></thead><tbody><tr><td>TUI 契约 + 合规</td><td><code>npm run test:tui</code></td><td>error</td></tr><tr><td>Web 前端 vitest</td><td><code>npx vitest run</code>（ai-frontend）</td><td>error</td></tr><tr><td>移动端 vitest</td><td><code>npx vitest run</code>（khyquant frontend）</td><td>error</td></tr><tr><td>桌面端契约</td><td><code>node --test tests/desktopUiContract.test.js</code>（khyos-desktop）</td><td>error</td></tr><tr><td>桌面端品牌替换</td><td><code>node scripts/ci/brand-replace.cjs</code>（khyos-desktop）</td><td>error</td></tr><tr><td>桌面端 API 漂移</td><td><code>node scripts/check-api-drift.mjs</code>（khyos-desktop）</td><td>error</td></tr><tr><td>硬编码端点</td><td><code>check-agent-rules.js --changed</code></td><td>error</td></tr><tr><td>ANSI 滚动区</td><td><code>check-agent-rules.js --changed</code></td><td>error</td></tr><tr><td>前端体积</td><td><code>check:frontend-size</code></td><td>error</td></tr><tr><td>含糊状态文案</td><td><code>check-agent-rules.js --changed</code></td><td>warning (strict → error)</td></tr></tbody></table>
+<table><thead><tr><th>门禁</th><th>命令</th><th>阻断级别</th></tr></thead><tbody><tr><td>TUI 契约 + 合规</td><td><code>npm run test:tui</code></td><td>error</td></tr><tr><td>Web 前端 vitest</td><td><code>npx vitest run</code>（ai-frontend）</td><td>error</td></tr><tr><td>移动端 vitest</td><td><code>npx vitest run</code>（khyquant frontend）</td><td>error</td></tr><tr><td>桌面端契约</td><td><code>node --test tests/desktopUiContract.test.js</code>（khyos-desktop）</td><td>error</td></tr><tr><td>桌面端品牌替换</td><td><code>node core/scripts/ci/brand-replace.cjs</code>（khyos-desktop）</td><td>error</td></tr><tr><td>桌面端 API 漂移</td><td><code>node core/scripts/check-api-drift.mjs</code>（khyos-desktop）</td><td>error</td></tr><tr><td>硬编码端点</td><td><code>check-agent-rules.js --changed</code></td><td>error</td></tr><tr><td>ANSI 滚动区</td><td><code>check-agent-rules.js --changed</code></td><td>error</td></tr><tr><td>前端体积</td><td><code>check:frontend-size</code></td><td>error</td></tr><tr><td>含糊状态文案</td><td><code>check-agent-rules.js --changed</code></td><td>warning (strict → error)</td></tr></tbody></table>
 <h3 id="5-3-发版前-手动-回归清单">5.3 发版前（手动 + 回归清单）<a class="anchor" href="#5-3-发版前-手动-回归清单" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>步骤</th><th>文档</th></tr></thead><tbody><tr><td>Windows UI 回归</td><td><code>[TEST-RPT-005] windows-ui-聊天回归清单</code></td></tr><tr><td>双主题肉眼检查</td><td>FE-001 §3.4</td></tr><tr><td>可访问性手动清单</td><td>A11Y §8.1</td></tr><tr><td>响应式断点检查</td><td>FE-001 §8</td></tr><tr><td>移动端真机测试</td><td>Capacitor <code>mobile:run:android</code>，检查 44px 触控 / 16px 字号 / 滚动行为</td></tr><tr><td>桌面端窗口行为测试</td><td>无框窗口拖拽/最大化/还原/关闭，菜单快捷键</td></tr></tbody></table>
 <hr>
@@ -239,7 +240,7 @@ npm run check:frontend-size</code></pre>
 <p><em>本规范由 khy-os UI 方向维护；与代码冲突时以代码为准并登记 §6 缺口。</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-UI-002] 界面设计方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-UI-002] 界面设计方案（提案）</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-UPLOAD-001] 文件上传规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-UPLOAD-001] 文件上传规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

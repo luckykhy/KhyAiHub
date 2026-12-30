@@ -1,6 +1,10 @@
 <!-- 文档分类: OPS-MAN-003 | 阶段: 运维 | 原路径: docs/指南/ai-管理-访问与登录.md -->
 # KHY AI 管理页访问与登录说明
 
+## 管理页解决什么业务问题
+
+终端里敲命令管密钥、看用量够用，但当你需要**图形化管理多家供应商的 API Key、查看用量报表、给团队成员分配账号**时，浏览器界面比命令行高效得多。管理页就是干这个的：`khy guanli` 一条命令打开，CLI 已登录则免登录直达。
+
 本文档用于统一 `khyguanli` 入口行为、登录方式和故障排查流程。
 
 ## 1. 入口命令（推荐）
@@ -66,7 +70,7 @@ CLI 登录桥接规则：
 
 ```bash
 # 在源码目录直接重置（推荐）
-node services/ai-backend/scripts/reset-admin-password.js --password <你的新密码>
+node services/ai-backend/core/scripts/reset-admin-password.js --password <你的新密码>
 # 或 npm 脚本（需提供密码）
 npm --prefix services/ai-backend run reset-admin -- --password <你的新密码>
 ```
@@ -74,10 +78,10 @@ npm --prefix services/ai-backend run reset-admin -- --password <你的新密码>
 如果你是 Docker 部署，执行：
 
 ```bash
-docker compose exec ai-backend node scripts/reset-admin-password.js --password <你的新密码>
+docker compose exec ai-backend node core/scripts/reset-admin-password.js --password <你的新密码>
 
 # 若使用自定义 compose project 名称（例如 khy-os）
-docker compose -p khy-os exec ai-backend node scripts/reset-admin-password.js --password <你的新密码>
+docker compose -p khy-os exec ai-backend node core/scripts/reset-admin-password.js --password <你的新密码>
 ```
 
 > 历史安装的 `admin123` / `admin123.` / `admin05 / 012003` 等固定默认账号均已被动态凭据机制取代，不再作为默认口令。
@@ -143,7 +147,7 @@ khy gateway manage open --daemon --frontend-dist-dir /absolute/path/to/dist
 - 确认是否在 JWT 模式（未设置 `AI_MGMT_AUTH_TOKEN`）
 - 使用动态默认账号：用户名在数据目录 `.khy/credentials/default-admin.json` 中，密码同文件
 - 或设置 `KHY_ADMIN_PASSWORD` / `DEFAULT_ADMIN_PASSWORD` 后重启后端
-- 仍无法登录就执行 `node services/ai-backend/scripts/reset-admin-password.js --password <新密码>` 重置
+- 仍无法登录就执行 `node services/ai-backend/core/scripts/reset-admin-password.js --password <新密码>` 重置
 
 ### 5.1.1 页面是旧版独立栈（8090/9090）时
 
@@ -179,7 +183,7 @@ khy gateway manage status
 
 ### 5.3 提示 JWT_SECRET 缺失
 
-- 检查 `.env` / `runtime/node/backend/.env` 是否配置 `JWT_SECRET`
+- 检查 `.env` / `core/runtime/node/backend/.env` 是否配置 `JWT_SECRET`
 - 修改后重启管理会话
 
 ### 5.4 前端旧 token 干扰
@@ -220,7 +224,7 @@ khy gateway manage status
 
 ## 8. 网关来源「四类配置模式」总览（按来源选配置路径）
 
-KHY 网关内部注册了 **17 个适配器**（`runtime/node/backend/src/services/gateway/aiGateway.js` `_adapters` 数组，`:2158-2184`）。新手不必逐家记忆——按**来源类型**归成四类，每类只有一条配置路径：
+KHY 网关内部注册了 **17 个适配器**（`core/runtime/node/backend/src/services/gateway/aiGateway.js` `_adapters` 数组，`:2158-2184`）。新手不必逐家记忆——按**来源类型**归成四类，每类只有一条配置路径：
 
 | 模式 | 适配器 | 怎么配 | 入口命令 |
 | --- | --- | --- | --- |
@@ -266,4 +270,4 @@ KHY 网关内部注册了 **17 个适配器**（`runtime/node/backend/src/servic
 > khy gateway model                  # 切换当前模型
 > ```
 
-实现出处：`runtime/node/backend/src/cli/handlers/gateway.js`（`config` `:2457` / `detect` `:4063` / `status` `:1654` / `test` `:4164`）；适配器分类来源 `pool.js:23`、`builtinProviderConfig.js:33-43`、`providerPresets.js:49-62`。
+实现出处：`terminal/src/cli/handlers/gateway.js`（`config` `:2457` / `detect` `:4063` / `status` `:1654` / `test` `:4164`）；适配器分类来源 `pool.js:23`、`builtinProviderConfig.js:33-43`、`providerPresets.js:49-62`。

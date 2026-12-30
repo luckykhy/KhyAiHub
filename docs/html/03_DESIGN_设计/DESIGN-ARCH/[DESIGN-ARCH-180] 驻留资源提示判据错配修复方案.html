@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-180] 驻留资源提示判据错配修复方案.md -->
 <title>[DESIGN-ARCH-180] 驻留资源提示判据错配修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -35,7 +36,7 @@
 <hr>
 <h2 id="1-现状证据">1. 现状证据<a class="anchor" href="#1-现状证据" aria-label="锚点">#</a></h2>
 <h3 id="1-1-提示的发出链-file-line">1.1 提示的发出链（file:line）<a class="anchor" href="#1-1-提示的发出链-file-line" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>环节</th><th>位置</th><th>说明</th></tr></thead><tbody><tr><td>文案生成</td><td><code>runtime/node/backend/src/services/runtimeResourceProbe.js:268</code> <code>buildResidencyNotice()</code></td><td>无超标项时返回 <code>null</code>（静默是常态）</td></tr><tr><td>触发</td><td><code>runtime/node/backend/src/bootstrap/prefetch.js:169</code> <code>emitFootprintNotice()</code></td><td>轻量模式 <code>runtimeFootprintNotice</code>(+3.5s)；完整模式 <code>cleanupService</code>(+3s)</td></tr><tr><td>判据</td><td><code>runtimeResourceProbe.js:26</code> <code>BUDGET_MODULES = 1000</code>；<code>:41-42</code> <code>HANDLE_BUDGET_TIMERS = 20</code> / <code>HANDLE_BUDGET_WATCHERS = 2</code></td><td>单一真源</td></tr><tr><td>另一消费面</td><td><code>runtime/node/backend/src/cli/handlers/init.js:1216</code> <code>_residentResourceChecks()</code></td><td><code>khy doctor</code> 的「驻留资源」段，与启动提示共用 <code>assessResidency</code>（刻意「同一把尺」）</td></tr></tbody></table>
+<table><thead><tr><th>环节</th><th>位置</th><th>说明</th></tr></thead><tbody><tr><td>文案生成</td><td><code>core/runtime/node/backend/src/services/runtimeResourceProbe.js:268</code> <code>buildResidencyNotice()</code></td><td>无超标项时返回 <code>null</code>（静默是常态）</td></tr><tr><td>触发</td><td><code>core/runtime/node/backend/src/bootstrap/prefetch.js:169</code> <code>emitFootprintNotice()</code></td><td>轻量模式 <code>runtimeFootprintNotice</code>(+3.5s)；完整模式 <code>cleanupService</code>(+3s)</td></tr><tr><td>判据</td><td><code>runtimeResourceProbe.js:26</code> <code>BUDGET_MODULES = 1000</code>；<code>:41-42</code> <code>HANDLE_BUDGET_TIMERS = 20</code> / <code>HANDLE_BUDGET_WATCHERS = 2</code></td><td>单一真源</td></tr><tr><td>另一消费面</td><td><code>terminal/src/cli/handlers/init.js:1216</code> <code>_residentResourceChecks()</code></td><td><code>khy doctor</code> 的「驻留资源」段，与启动提示共用 <code>assessResidency</code>（刻意「同一把尺」）</td></tr></tbody></table>
 <h3 id="1-2-判据的出处-它是-首帧目标-不是-稳态基线">1.2 判据的出处：它是「首帧目标」，不是「稳态基线」<a class="anchor" href="#1-2-判据的出处-它是-首帧目标-不是-稳态基线" aria-label="锚点">#</a></h3>
 <p><code>[DESIGN-ARCH-178]</code> §7 验收表第 2 条：</p>
 <table><thead><tr><th>#</th><th>判据</th><th>门槛</th></tr></thead><tbody><tr><td>2</td><td>V1 模块数</td><td><strong>≤ 1000</strong>（现状 1523）</td></tr></tbody></table>
@@ -49,7 +50,7 @@
 <pre><code class="language-js"><span class="hljs-keyword">const</span> readings = over.<span class="hljs-title function_">map</span>(<span class="hljs-function">(<span class="hljs-params">f</span>) =&gt;</span> <span class="hljs-string">`<span class="hljs-subst">${f.label}</span> <span class="hljs-subst">${f.detail.split(<span class="hljs-string">&#x27;（&#x27;</span>)[<span class="hljs-number">0</span>].trim()}</span>`</span>).<span class="hljs-title function_">join</span>(<span class="hljs-string">&#x27; · &#x27;</span>);</code></pre>
 <p><code>detail</code> 的<strong>全角括号里装的正是判据</strong>（<code>（上限 1000）</code> / <code>（定时器 X · 文件监视 Y）</code>），<br>被 <code>split('（')[0]</code> 整段丢掉 ⇒ 用户看到「活体资源 91 项」却看不出<strong>是哪个判据超</strong>。<br>这是截图无法自解的直接原因。</p>
 <h3 id="1-5-现状-零文档背书-零守卫">1.5 现状：零文档背书、零守卫<a class="anchor" href="#1-5-现状-零文档背书-零守卫" aria-label="锚点">#</a></h3>
-<p>本方案之前，<code>runtimeResourceProbe</code> 在 <code>docs/</code> 与 <code>scripts/</code> <strong>全无引用</strong>；<br><code>BUDGET_MODULES</code> 的 1000 只活在代码注释里，<strong>没有任何棘轮守着它</strong>。</p>
+<p>本方案之前，<code>runtimeResourceProbe</code> 在 <code>docs/</code> 与 <code>core/scripts/</code> <strong>全无引用</strong>；<br><code>BUDGET_MODULES</code> 的 1000 只活在代码注释里，<strong>没有任何棘轮守着它</strong>。</p>
 <hr>
 <h2 id="2-设计公理">2. 设计公理<a class="anchor" href="#2-设计公理" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>#</th><th>公理</th><th>依据</th></tr></thead><tbody><tr><td>A1</td><td><strong>判据必须与测量时点同源</strong></td><td>首帧预算不能量稳态，否则永远是噪声（§1.3）</td></tr><tr><td>A2</td><td><strong>会话提示只报「用户可处置」的项</strong></td><td>模块图的处置是「改代码」，不是会话内动作；对用户是噪声</td></tr><tr><td>A3</td><td><strong>同一把尺</strong>：doctor 与启动提示的判定不得分叉</td><td><code>runtimeResourceProbe.js:165-167</code> 的既有设计意图</td></tr><tr><td>A4</td><td><strong>强度与「有可行解」同步</strong></td><td>低余量机器上用户没有回退手段 ⇒ 不升 error（本仓既有公理）</td></tr></tbody></table>
@@ -81,7 +82,7 @@
 <table><thead><tr><th>阶段</th><th>强度</th><th>说明</th></tr></thead><tbody><tr><td>本方案</td><td><strong>无新增阻断</strong></td><td>纯判据分档 + 文案，不改任何退出码</td></tr><tr><td>doctor 的 <code>level</code></td><td>保持 <code>warn</code></td><td>不升 error（A4：低余量机器上用户没有可行解）</td></tr></tbody></table>
 <hr>
 <h2 id="6-防呆铁律">6. 防呆铁律<a class="anchor" href="#6-防呆铁律" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>#</th><th>铁律</th><th>可自动判的判据</th></tr></thead><tbody><tr><td>R1</td><td>模块预算只许下调</td><td>设计锁测试 <code>assert.equal(MODULE_BUDGET.cli, 1200)</code> 等三条</td></tr><tr><td>R2</td><td>净新增 <code>KHY_*</code> 门控 = 0</td><td><code>node scripts/ci/check-tui-gates.js</code> 计数不上升</td></tr><tr><td>R3</td><td>会话提示不得含 <code>modules</code></td><td>合成 <code>modules.loaded</code> 超标的快照 ⇒ <code>buildResidencyNotice()</code> 不含「模块图」</td></tr><tr><td>R4</td><td>同一把尺不得分叉</td><td>同一快照下 <code>assessResidency</code> 的 <code>modules.exceeded</code> 在 doctor / notice 路径下一致</td></tr><tr><td>R5</td><td>明细必须带分子分母</td><td>断言 <code>/定时器 \d+\/20/</code>、<code>/监视 \d+\/2/</code> 命中</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>铁律</th><th>可自动判的判据</th></tr></thead><tbody><tr><td>R1</td><td>模块预算只许下调</td><td>设计锁测试 <code>assert.equal(MODULE_BUDGET.cli, 1200)</code> 等三条</td></tr><tr><td>R2</td><td>净新增 <code>KHY_*</code> 门控 = 0</td><td><code>node core/scripts/ci/check-tui-gates.js</code> 计数不上升</td></tr><tr><td>R3</td><td>会话提示不得含 <code>modules</code></td><td>合成 <code>modules.loaded</code> 超标的快照 ⇒ <code>buildResidencyNotice()</code> 不含「模块图」</td></tr><tr><td>R4</td><td>同一把尺不得分叉</td><td>同一快照下 <code>assessResidency</code> 的 <code>modules.exceeded</code> 在 doctor / notice 路径下一致</td></tr><tr><td>R5</td><td>明细必须带分子分母</td><td>断言 <code>/定时器 \d+\/20/</code>、<code>/监视 \d+\/2/</code> 命中</td></tr></tbody></table>
 <hr>
 <h2 id="7-b-l2-三步接线清单-一次提交只做一步">7. B-L2 三步接线清单（一次提交只做一步）<a class="anchor" href="#7-b-l2-三步接线清单-一次提交只做一步" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>步</th><th>内容</th></tr></thead><tbody><tr><td><strong>标记</strong></td><td>本文档落盘 + 就近索引回写 + html 孪生件（本步）</td></tr><tr><td><strong>迁移</strong></td><td><code>runtimeResourceProbe.js</code> 分档 + <code>reading</code> 字段 + <code>prefetch.js</code> / <code>init.js</code> 传 phase</td></tr><tr><td><strong>收口</strong></td><td>同步 <code>tests/runtimeResourceProbe.test.js</code> + 新增设计锁用例（R1/R3/R5）</td></tr></tbody></table>
@@ -96,7 +97,7 @@
 <p><strong>负对照（§5.9993 纪律）</strong>：3 个注入各只红相关用例（去受众过滤→红 7；忽略 phase→红 9+11；<br>断 phase 接线→红 9），还原后逐字节一致。</p>
 <hr>
 <h2 id="9-复现方式">9. 复现方式<a class="anchor" href="#9-复现方式" aria-label="锚点">#</a></h2>
-<pre><code class="language-bash"><span class="hljs-built_in">cd</span> D:/Portable/khy-os/runtime/node/backend
+<pre><code class="language-bash"><span class="hljs-built_in">cd</span> D:/Portable/khy-os/core/runtime/node/backend
 NODE=<span class="hljs-string">&quot;D:/WorkBuddyData-Intl/.workbuddy-ai/binaries/node/versions/22.22.2-2/node.exe&quot;</span>
 <span class="hljs-string">&quot;<span class="hljs-variable">$NODE</span>&quot;</span> bin/khy.js doctor 2&gt;&amp;1 | grep -A 8 <span class="hljs-string">&quot;驻留资源&quot;</span>
 <span class="hljs-string">&quot;<span class="hljs-variable">$NODE</span>&quot;</span> --<span class="hljs-built_in">test</span> tests/runtimeResourceProbe.test.js</code></pre>
@@ -113,7 +114,7 @@ NODE=<span class="hljs-string">&quot;D:/WorkBuddyData-Intl/.workbuddy-ai/binarie
 <blockquote><p>⚠ <strong>本轮未做</strong>：Q2（CI 棘轮守卫）、Q3（<code>frame</code> 档是否有消费者）<strong>仍是决策而非遗漏</strong>；<br>未新增任何检查器，故不触发 <code>check-wiring</code> 四件接线，<code>RULES-REGISTRY.json</code> 与门档阶段表一字未动。</p></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-179] khy-os 统一登录体系 — GitHub Gitee OAuth + 登录方式可选 + 按需登录 + 启动优化.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-179] khy-os 统一登录体系 — GitHub/Gitee OAuth + 登录方式可选 + 按需登录 + 启动优化</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-181] 通道兜底甩出资格与披露统一策略.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-181] 通道兜底（甩出）资格与披露统一策略</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

@@ -12,7 +12,7 @@
 > **解决的问题**：仓库里有两个都被称为「A2A」的东西 —— 标准 Agent2Agent 协议，
 > 与 khy-os 自有的**进程内 ACP 方言**。文档把后者逐字写成了「A2A 协议规范」，
 > 连方法名都是实现中**根本不存在**的虚构集合，外部读者据此对接必然失败。
-> **强制手段**：`npm run check:protocol-naming`（`scripts/ci/check-protocol-naming.js`）
+> **强制手段**：`npm run check:protocol-naming`（`core/scripts/ci/check-protocol-naming.js`）
 > **相关文档**：`[DESIGN-A2A-001]`（私有方言，更名中）、`[DESIGN-A2A-002]`（标准 A2A 适配）、
 > `[DESIGN-COMM-001]` 通信协议规范、`[DESIGN-NAM-001]` 统一命名规范
 
@@ -32,7 +32,7 @@
 > **三协议互斥**（2026-10-07 [DESIGN-ARCH-184] 增补第三行）：文档与代码提及编辑器标准协议
 > 一律写「编辑器 ACP」或全称 "Agent Client Protocol"，禁止裸写「ACP」——裸写在本仓默认指
 > 私有 ACP。环境变量前缀：标准 A2A = `KHY_A2A_*`、私有 ACP = `KHY_ACP_*`（P2 保留）、
-> 编辑器 ACP = `KHY_ACPCLIENT_*`（见 `scripts/ci/protocol-naming.json`）。
+> 编辑器 ACP = `KHY_ACPCLIENT_*`（见 `core/scripts/ci/protocol-naming.json`）。
 
 ### 1.1 关键区分点（对外解释时用这张表）
 
@@ -75,7 +75,7 @@
 
 | 前缀 | 归属 | 规则 |
 |------|------|------|
-| `KHY_A2A_*` | **标准 A2A** | 新增需登记进 `scripts/ci/protocol-naming.json` 的 `a2aEnvAllowlist`。当前白名单：`KHY_A2A_ENABLED`、`KHY_A2A_PUBLIC_URL`、`KHY_A2A_API_KEY`、`KHY_A2A_AGENT_VERSION`、`KHY_A2A_TIMEOUT_MS`、`KHY_A2A_LEGACY_AGENT_JSON`、`KHY_A2A_STRICT_TASK_STATE`、`KHY_A2A_EXECUTOR`、`KHY_A2A_MAX_ITERATIONS` |
+| `KHY_A2A_*` | **标准 A2A** | 新增需登记进 `core/scripts/ci/protocol-naming.json` 的 `a2aEnvAllowlist`。当前白名单：`KHY_A2A_ENABLED`、`KHY_A2A_PUBLIC_URL`、`KHY_A2A_API_KEY`、`KHY_A2A_AGENT_VERSION`、`KHY_A2A_TIMEOUT_MS`、`KHY_A2A_LEGACY_AGENT_JSON`、`KHY_A2A_STRICT_TASK_STATE`、`KHY_A2A_EXECUTOR`、`KHY_A2A_MAX_ITERATIONS` |
 | `KHY_ACP_*` | **私有 ACP** | 私有方言的**新增**环境变量一律用此前缀 |
 
 **已知遗留冲突（登记在案，P2 修复）**：`KHY_A2A_ENABLED` 目前被**两个子系统**
@@ -151,7 +151,7 @@
 
 ```bash
 npm run check:protocol-naming            # 全仓
-node scripts/ci/check-protocol-naming.js --json
+node core/scripts/ci/check-protocol-naming.js --json
 ```
 
 守卫检查项：

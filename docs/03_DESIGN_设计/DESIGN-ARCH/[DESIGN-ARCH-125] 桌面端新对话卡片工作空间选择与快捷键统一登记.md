@@ -2,9 +2,9 @@
 # [DESIGN-ARCH-125] 桌面端新对话卡片工作空间选择与快捷键统一登记
 
 > **状态**：**一期 + 二期已实施**（2026-09-18）；三期（TUI 前缀键）待做。见 §10 实施记录。
-> **范围**：`apps/khyos-desktop/`（渲染层 + 主进程 IPC + preload）。TUI 前缀键列为三期，见 §7。
+> **范围**：`desktop/`（渲染层 + 主进程 IPC + preload）。TUI 前缀键列为三期，见 §7。
 > **上游依赖**：`[DESIGN-ARCH-117]`（多端入口矩阵）、`[IMPL-RPT-027]`（前后端对接与交互重构日志）。
-> **调研指针**：`docs/03_DESIGN_设计/[DESIGN-OTHER-005]`；调研档案 `extensions/scripts/khy-desktop-rd/`。
+> **调研指针**：`docs/03_DESIGN_设计/[DESIGN-OTHER-005]`；调研档案 `extensions/core/scripts/khy-desktop-rd/`。
 > **同源调研**：`[DESIGN-RES-001]`（差距分析）、`[DESIGN-RES-002]`（每日调研）。
 > **模板合规**：本文 §2 按 `[DESIGN-SOURCING-001]` §3 B-P2 七字段填写；索引 `docs/10_规范/registry/PROPOSAL-ARTIFACT-INDEX.json`。
 
@@ -119,12 +119,12 @@
 
 | # | 字段 | 内容 |
 |---|---|---|
-| 1 | **借鉴对象** | ZCode 桌面端（闭源分发；行为依据 = 用户提供的首页截图 + 本仓解包产物 `apps/khyos-desktop/zcode-analysis/unpacked/`）。交互命名依据 = 本仓 `i18n/zh-CN.json` 中标注「ZCode 同源 i18n 实测值」的既有键（如 `workspace.openWorkspace`） |
+| 1 | **借鉴对象** | ZCode 桌面端（闭源分发；行为依据 = 用户提供的首页截图 + 本仓解包产物 `desktop/zcode-analysis/unpacked/`）。交互命名依据 = 本仓 `i18n/zh-CN.json` 中标注「ZCode 同源 i18n 实测值」的既有键（如 `workspace.openWorkspace`） |
 | 2 | **借鉴内容** | **行为 + 结构**：把「当前工作空间」提到对话输入卡片的顶端独立一行（`▣ 名称 ⌄`），与输入区、工具行同一张卡片内；点开它是一个 **combobox（选 + 切）**，而不是每次弹系统目录框 |
 | 3 | **解决的问题** | 空态卡片无法切换工作空间：唯一入口是标题栏 chip（`TitleBar.tsx:201`）与窗口菜单；切换入口重复 3 份（`TitleBar.tsx:97-107`、`WorkspaceSidebar.tsx:134-144`、`CommandCenter.tsx:30`）；无「最近打开」。指向上表现象，不指「上游有这个」 |
 | 4 | **许可证与代码性质** | ZCode **闭源**，无可引用许可证声明 ⇒ 按 B-S4.1 **从严**。本提案只借交互结论，**不引入任何上游代码、二进制或资源**；不修改 `zcode-analysis/` 下任何内容 |
 | 5 | **借鉴方式** | `idea`。判定依据：上游无许可证可依，且落点组件（React/TSX）与上游打包产物（压缩 JS）无代码可移植性，只能借结论 |
-| 6 | **落点与现有实现对比** | **a. 落点**：新增 `src/renderer/components/workspace/WorkspacePicker.tsx`；`Composer.tsx` 增 `header` 槽位；`main/settingsStore.ts` 增 `desktopRecentWorkspaces`；`main/index.ts` 增 `workspace:list` / `workspace:open` 两个 IPC；`preload/index.ts` 暴露对应方法。<br>**b. 现有同类实现**：搜索词 `workspace\|Workspace\|打开工作区\|desktopWorkspacePath\|openDirectoryPicker`，目录 `apps/khyos-desktop/src/`。**已有 canonical**：`getWorkspaceRoot()`（`main/index.ts:90`）+ `TitleBar.pickWorkspace()`（`TitleBar.tsx:100`）。**本提案是「扩展既有 canonical」而非新增并行实现**——切换动作抽成共用函数后，`TitleBar` 与 `WorkspaceSidebar` 改为调用它，实现「一份实现、三处入口」 |
+| 6 | **落点与现有实现对比** | **a. 落点**：新增 `src/renderer/components/workspace/WorkspacePicker.tsx`；`Composer.tsx` 增 `header` 槽位；`main/settingsStore.ts` 增 `desktopRecentWorkspaces`；`main/index.ts` 增 `workspace:list` / `workspace:open` 两个 IPC；`preload/index.ts` 暴露对应方法。<br>**b. 现有同类实现**：搜索词 `workspace\|Workspace\|打开工作区\|desktopWorkspacePath\|openDirectoryPicker`，目录 `desktop/src/`。**已有 canonical**：`getWorkspaceRoot()`（`main/index.ts:90`）+ `TitleBar.pickWorkspace()`（`TitleBar.tsx:100`）。**本提案是「扩展既有 canonical」而非新增并行实现**——切换动作抽成共用函数后，`TitleBar` 与 `WorkspaceSidebar` 改为调用它，实现「一份实现、三处入口」 |
 | 7 | **验收方式** | `npm run electron:dev` → 空态卡片顶部出现工作空间行 → 点开见「最近打开 / 打开其他文件夹…」→ 选择后卡片行与标题栏 chip 同步变化 → 发一条消息，新会话 JSONL 的 `cwd` 等于新路径。见 §8 |
 
 ### 【借鉴提案 P-02】「最近打开」与入口归一
@@ -136,7 +136,7 @@
 | 3 | **解决的问题** | 当前每次切换都强制走 `openDirectoryPicker`（`TitleBar.tsx:101`、`WorkspaceSidebar.tsx:139`）：在盘上多项目间来回切，每次都要重新导航到目录。且 `desktopWorkspacePath` 是**单值**（`settingsStore.ts:71`），旧路径一换就丢 |
 | 4 | **许可证与代码性质** | 同 P-01：无上游代码引入 |
 | 5 | **借鉴方式** | `idea` |
-| 6 | **落点与现有实现对比** | **a. 落点**：`main/settingsStore.ts`（新增 `desktopRecentWorkspaces: string[]`，MRU 去重、上限 8）；`main/index.ts`（`workspace:list` 返回 `{ current, recents }`，写前去重 + 用 `fs.existsSync` 过滤已失效路径）；`TitleBar.tsx` / `WorkspaceSidebar.tsx` 改调共用函数。<br>**b. 现有同类实现**：搜索词 `recent` 在 `apps/khyos-desktop/src/` → 仅命中 `agentItemStore` / `indexStore` 等无关件，**工作空间无任何 MRU 实现**，故为新增。但要复用既有持久化通道 `settingsStore`（`setSetting`），不新建存储 |
+| 6 | **落点与现有实现对比** | **a. 落点**：`main/settingsStore.ts`（新增 `desktopRecentWorkspaces: string[]`，MRU 去重、上限 8）；`main/index.ts`（`workspace:list` 返回 `{ current, recents }`，写前去重 + 用 `fs.existsSync` 过滤已失效路径）；`TitleBar.tsx` / `WorkspaceSidebar.tsx` 改调共用函数。<br>**b. 现有同类实现**：搜索词 `recent` 在 `desktop/src/` → 仅命中 `agentItemStore` / `indexStore` 等无关件，**工作空间无任何 MRU 实现**，故为新增。但要复用既有持久化通道 `settingsStore`（`setSetting`），不新建存储 |
 | 7 | **验收方式** | 连续切换 A→B→A：第二次到 A 时不弹目录框，直接从「最近打开」列表选中。见 §8 |
 
 ### 【借鉴提案 P-03】快捷键与命令面板的单一真源
@@ -148,7 +148,7 @@
 | 3 | **解决的问题** | 命令面板展示的 `Ctrl+N`/`Ctrl+O` 不生效（§1.4）；28 条命令 20 条空壳（§1.3）；同一快捷键字符串在 `menu.ts`、`CommandCenter.tsx:29-30`、`TitleBar.tsx:110-111` 三处各写一遍，改一处漏两处 |
 | 4 | **许可证与代码性质** | 上游许可证未在本仓核验过；`chatChords.js` 既有的引用方式是**纯注释级对齐**（照抄键位结论、不引代码），本提案沿用该性质。若评审要求显式许可证依据，先补核验再落地 |
 | 5 | **借鉴方式** | `idea`。判定依据：只借「集中登记 + 纯叶子派生」这一结构结论 |
-| 6 | **落点与现有实现对比** | **a. 落点**：新增 `src/shared/keymap.ts`（纯叶子：零 IO、确定性、不抛异常——与 `chatChords.js` 同范式）；`CommandCenter.tsx` / `TitleBar.tsx` 菜单 / 帮助入口改为从它渲染；`App.tsx:212-231` 的全局监听改为查表。<br>**b. 现有同类实现**：搜索词 `keymap\|shortcut\|accelerator\|快捷键`，目录 `apps/khyos-desktop/src/` → **仅散落的手写字符串**，无注册表；TUI 侧**已有 canonical 范式**：`services/backend/src/cli/tui/chatChords.js`（纯叶子 + 门控 `KHY_CHAT_CHORDS` + 显式 deferred 清单）。**本提案是把 TUI 已验证的范式搬到桌面端**，不是另发明一套 |
+| 6 | **落点与现有实现对比** | **a. 落点**：新增 `src/shared/keymap.ts`（纯叶子：零 IO、确定性、不抛异常——与 `chatChords.js` 同范式）；`CommandCenter.tsx` / `TitleBar.tsx` 菜单 / 帮助入口改为从它渲染；`App.tsx:212-231` 的全局监听改为查表。<br>**b. 现有同类实现**：搜索词 `keymap\|shortcut\|accelerator\|快捷键`，目录 `desktop/src/` → **仅散落的手写字符串**，无注册表；TUI 侧**已有 canonical 范式**：`services/backend/src/cli/tui/chatChords.js`（纯叶子 + 门控 `KHY_CHAT_CHORDS` + 显式 deferred 清单）。**本提案是把 TUI 已验证的范式搬到桌面端**，不是另发明一套 |
 | 7 | **验收方式** | 命令面板中每一条展示的快捷键，按下后都必须触发对应动作；未接线的命令**不渲染**或标注禁用。见 §8 |
 
 ---
@@ -380,8 +380,8 @@ Composer 工具行右下角那一簇；技能与 MCP 在设置页。
 
 | # | 检查 | 命令 | 结果 |
 |---|---|---|---|
-| 1 | 桌面端 UI 契约（含 D6「preload↔main 通道一致」、D9 品牌合规） | `node --test apps/khyos-desktop/tests/desktopUiContract.test.cjs` | **26/26 pass**，新通道两侧齐备 |
-| 2 | 渲染层类型检查 | `tsc -p apps/khyos-desktop/tsconfig.json --noEmit` | **本次改动零新增错误**（改前 5 条关于 `modelName`/`addToast` 的报错已消失）；剩余全部是既有债，见 §10.7 |
+| 1 | 桌面端 UI 契约（含 D6「preload↔main 通道一致」、D9 品牌合规） | `node --test desktop/tests/desktopUiContract.test.cjs` | **26/26 pass**，新通道两侧齐备 |
+| 2 | 渲染层类型检查 | `tsc -p desktop/tsconfig.json --noEmit` | **本次改动零新增错误**（改前 5 条关于 `modelName`/`addToast` 的报错已消失）；剩余全部是既有债，见 §10.7 |
 | 3 | 前端设计令牌 | `npm run check:frontend-design-tokens` | `checked=333 findings=53 exit=0` —— findings 全部落在 `apps/ai-frontend` 与 `khyquant/frontend`，**新增组件零 finding** |
 | 4 | 前端体积 | `npm run check:frontend-size` | exit=2，原因是产物目录不存在（需先 `build`），**与本次改动无关** |
 | 5 | 防劣化棘轮 | `npm run check:file-ratchet` | 本机跑到 **8 分 29 秒仍未完成，已终止**（该检查器按 `GIT_BASE_REF` 比对基线，本地场景不适用，交 CI）。静态核对：HARD 指标里 `consoleCount` 由 20 → 0，`debugger` 0，无新增 `TODO/FIXME` |
@@ -437,7 +437,7 @@ Composer 工具行右下角那一簇；技能与 MCP 在设置页。
 
 | # | 检查 | 结果 |
 |---|---|---|
-| 1 | `tsc -p apps/khyos-desktop/tsconfig.json --noEmit` | **31 → 28 条**，正好少掉 `AutomationsPage.tsx` 的 3 条；`App.tsx` / `main.tsx` / `ErrorBoundary` **零新增错误** |
+| 1 | `tsc -p desktop/tsconfig.json --noEmit` | **31 → 28 条**，正好少掉 `AutomationsPage.tsx` 的 3 条；`App.tsx` / `main.tsx` / `ErrorBoundary` **零新增错误** |
 | 2 | `electron-vite build` + 在 `out/` grep 新标识符 | 见 §10.5 第 6 行的同款流程（本轮同样执行后交付） |
 
 ### 10.7 明确不做 / 遗留
@@ -450,7 +450,7 @@ Composer 工具行右下角那一簇；技能与 MCP 在设置页。
   其中 `aiSend` 那 8 条值得优先：**UI 在真实读取 `empty` / `actualAdapter` / `provider` / `fallbackReason`
   四个字段，而 preload 的契约只声明了 `ok` / `text` / `error`** —— 这是契约漂移，不是纯类型噪声。
 - **`main/menu.ts` 悬空件已闭环（2026-09-26）**：§9 待核实项 #3 已核实完毕 —— **静态 + 动态**搜索全仓
-  （`apps/khyos-desktop/src` / `tests` / `scripts`）均为**零 importer**；另实测 `globalShortcut` /
+  （`desktop/src` / `tests` / `scripts`）均为**零 importer**；另实测 `globalShortcut` /
   `before-input-event` 全仓零命中（窗口级键位在别处也没有第二条实现路径）、10 处 `menu:*` 通道零接收方。
   按 §5.2 step 4 的「二选一」取**删除**分支（§6 陷阱 #7 禁止把原生菜单装回），此前的「属维护者决策，本轮不动」已执行。
   删除前先迁移其中**唯一有文档背书**的能力：`[DESIGN-ARCH-091]` §5.1 入口①「密钥与端点管理」——
@@ -458,14 +458,14 @@ Composer 工具行右下角那一簇；技能与 MCP 在设置页。
   `renderer/shared/keymap.ts`（`Ctrl+Shift+K`）+ `TitleBar` 自绘窗口菜单 + `keymanager:openWindow` IPC；
   另恢复 `F11` 全屏 / `F12` 开发者工具两条窗口级键位（此前同样全应用无实现）。
   存证：`.khy/feedback/khyos-menu-dead-code/`（`scrub-plan.md` / `rollback.txt` / `repro-before.txt`）。
-  防复发：新增契约测试 `apps/khyos-desktop/tests/keymapContract.test.mjs`（12 条），把 §8.2 的
+  防复发：新增契约测试 `desktop/tests/keymapContract.test.mjs`（12 条），把 §8.2 的
   「每一条展示的快捷键按下都必须触发对应动作」从人工判据变成机检，并断言 `menu.ts` 不得复辟。
 
 ---
 
 ## 11. 变更日志
 
-- 2026-09-18：初版。基于 `apps/khyos-desktop` 实测（`App.tsx` / `Composer.tsx` / `EmptyState.tsx` /
+- 2026-09-18：初版。基于 `desktop` 实测（`App.tsx` / `Composer.tsx` / `EmptyState.tsx` /
   `CommandCenter.tsx` / `TitleBar.tsx` / `WorkspaceSidebar.tsx` / `main/index.ts` / `main/menu.ts` /
   `preload/index.ts` / `state/workspaceSlice.ts` / `cli/tui/chatChords.js`）与 `[DESIGN-RES-001]`/`[DESIGN-RES-002]`
   既有调研。状态：待评审，尚未编码。
@@ -484,4 +484,4 @@ Composer 工具行右下角那一簇；技能与 MCP 在设置页。
   （「密钥与端点管理」此前在运行中的应用里不可触达）与两条窗口级键位（`F11` / `F12`）。
   keymap 绑定 7 → 10，新增 `keymanager:openWindow` / `window:toggleFullScreen` / `devtools:toggle` 三个 IPC。
   新增契约测试 `tests/keymapContract.test.mjs`（12 条）把 §8.2 验收判据机检化。
-  验收：`apps/khyos-desktop` 测试 76/76 通过（含新增 12 条）。存证 `.khy/feedback/khyos-menu-dead-code/`。
+  验收：`desktop` 测试 76/76 通过（含新增 12 条）。存证 `.khy/feedback/khyos-menu-dead-code/`。

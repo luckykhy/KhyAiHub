@@ -1,7 +1,7 @@
 {
   "$schemaNote": "能力域 → 唯一实现位置登记表。schema 单一真源：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §4 B-U1。守卫脚本 check:feature-ownership 尚未落地（B-G1/B-G2 分阶段建设项），本文件当前由人工评审使用。",
   "version": 2,
-  "updated": "2026-12-29",
+  "updated": "2026-12-30",
   "status": "seeded",
   "capabilities": [
     {
@@ -470,6 +470,26 @@
       "notes": "登记 2026-11-30（[DESIGN-ARCH-232] P2 core-only）。本域是新增的聚焦基础模块，不取代 ConversationDB 的会话消息真源，也不把 TrajectoryStore/AuditLog 当任务状态。SQLite 事务覆盖本仓任务表；跨 ConversationDB、inbox 传输、轨迹/审计、原生桥与外部系统的 exactly-once 明确不作承诺。ApprovalGate/LeaseBook 只复用语义，生产 B+ 装饰器未改。当前未接入 AgentLoop、ToolEngine、聊天页、Agent 页、悬浮 runner 或 Android 服务；不得把 core-only 写成统一运行时已上线。P2 定向 Flutter 测试已通过，SQLite 真数据库与 StepX 真机仍待验证。"
     },
     {
+      "domain": "android-desktop-pet",
+      "summary": "Android 系统桌宠：原生悬浮窗、Amoo 美术资产复用、Khy 任务/审批/连接/通知/桥状态联动",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/PetOverlayService.java",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Observer",
+      "method": "self-developed",
+      "source": "美术资产来自用户提供的 Amoo 桌宠 5.9 APK（com.qiang.amoo）；用户明确允许完整复用素材。窗口、状态映射与交互实现为 Khy 自研。",
+      "aliases": [
+        "PetOverlayService",
+        "Android 桌宠",
+        "系统桌宠",
+        "Amoo 桌宠"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-30（ADR-0008）。本域只拥有系统悬浮桌宠；应用内 KhyPetOverlay 继续保留，不构成重复实现。状态真源复用 task_state.json、BridgeLinkState、BridgeService、NotificationMirrorNative；不新增协议、端口、网络权限或第二个 APK。默认关闭，悬浮窗权限收回时停止绘制。"
+    },
+    {
       "domain": "code-editor-workbench",
       "summary": "内建代码编辑器工作台（文件树 / 多标签 Monaco / 全局搜索，人与 AI 共用一块屏）",
       "canonical": "desktop/src/renderer/components/editor/EditorWorkbench.tsx",
@@ -797,6 +817,183 @@
       "forbidden": [],
       "status": "active",
       "notes": "登记 2026-12-29。手机端 ScreenPerceptionService.computeRegions 优先按可见节点分组；后端 derivePageRegions 在手机 regions 缺失时从 treeNodes 合并重叠区域，最终退化为屏幕九宫格。API 消费者无需 OCR/截图即可获得页面分布。"
+    },
+    {
+      "domain": "mobile-project-workspace",
+      "summary": "手机端本机项目工作区：项目目录沙箱、文件编辑、快照/恢复、导出与隔离预览",
+      "canonical": "apk/khy-os-client-app/lib/core/projects/project_store.dart",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Facade",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "ProjectStore",
+        "project_apply_edits",
+        "手机项目工作台",
+        "隔离预览",
+        "项目快照",
+        "ProjectPreviewActivity"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（ADR-0006 P1）。项目源码落 /sdcard/khy-os/projects/<id>，元数据/快照落 App 私有 khy-studio；路径校验、排除规则与上限在 project_contract.dart，工具注册在 project_tools.dart 并复用既有 _sendWithAgentLoop/ToolEngine。2026-12-29 PZ261A 真机已验：创建/打开项目、AI 工具链（沙箱内 project_apply_edits）改写 index.html、隔离预览、快照恢复、导出 ZIP 并核对包内 HTML；AI 编辑用本地 adb reverse 模拟 OpenAI 兼容端点验证工具闭环，非云端模型实测。"
+    },
+    {
+      "domain": "mobile-studio-sync",
+      "summary": "手机端与 PC 的项目双向同步：dev:* 控制帧做三方计划，file:* 既有帧搬运文件字节，双端持久化同步基线",
+      "canonical": "apk/khy-os-client-app/lib/core/projects/project_sync_runtime.dart",
+      "ownedLayers": [
+        "L2",
+        "L3"
+      ],
+      "pattern": "Coordinator",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "ProjectSyncExecutor",
+        "ProjectSyncProtocol",
+        "projectSync",
+        "dev:project.sync.request",
+        "dev:project.sync.pull",
+        "dev:project.sync.commit",
+        "电脑同步",
+        "mobileStudioHost"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（ADR-0006 P2）。纯三方合并算法在手机 project_sync.dart 与 PC mobileStudioHost.js 各一份镜像（由跨语言测试钉住）；执行器 ProjectSyncExecutor 负责 plan→pull→push→delete→commit→base，冲突在写入前终止。21 项 Dart 同步/桥接测试与 PC mobileStudioHost 单测通过；真机双端配对同步未实测（本机当前无已配对 PC 链路），不写成已端到端通过。"
+    },
+    {
+      "domain": "mobile-studio-session",
+      "summary": "手机项目会话单写者租约与显式交接（projectId→sessionId、TTL、持久化、过期即读）",
+      "canonical": "core/runtime/node/backend/src/services/domain/workspace/mobileStudioSession.js",
+      "ownedLayers": [
+        "L2",
+        "L3"
+      ],
+      "pattern": "Coordinator",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "createSessionLeaseService",
+        "dev:session.lease.request",
+        "dev:session.handoff",
+        "projectSessionLease",
+        "会话租约",
+        "交给电脑继续",
+        "手机继续"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（ADR-0006 P2）。PC 侧为租约权威：SESSION_LEASED 拒绝另一端获取；交接必须由当前持有方显式发起；PC 持有租约时 PC 宿主拒绝手机端同步/提交/构建写入（assertPhoneWriteAllowed）。手机端同步前先申请 phone 租约并在 UI 提供交给电脑/手机继续切换。单测覆盖租约/交接/过期/重启持久化/帧路由/写入阻断；未做真机跨端租约实测。"
+    },
+    {
+      "domain": "mobile-studio-build-host",
+      "summary": "PC 侧移动项目构建宿主：校验 Capacitor 工程、调用 khy build android、经 file:* 回传 APK 供手机校验安装",
+      "canonical": "core/runtime/node/backend/src/services/domain/workspace/mobileStudioBuildHost.js",
+      "ownedLayers": [
+        "L2",
+        "L3"
+      ],
+      "pattern": "Adapter",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "createMobileStudioBuildService",
+        "dev:build.request",
+        "dev:build.result",
+        "projectBuild",
+        "project_install",
+        "电脑构建 APK"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（ADR-0006 P3）。仅 Capacitor 工程可构建，命令显式设置 KHY_ANDROID_PROJECT 与 --output；APK 经既有 file:* 回传，手机核对 SHA-256、包名与安装签名后走既有 install_apk 并读 dumpsys 复核版本。构建宿主单测覆盖工程判定/命令/产物元数据/非 Capacitor 拒绝；手机 project_build 与 project_install 仅在单测与编译层通过，真机 PC 构建并回传安装未实测。"
+    },
+    {
+      "domain": "desktop-screen-api",
+      "summary": "电脑屏幕结构化 API：GET /api/desktop-screen/{layout,inspect,icons,windows} 返回结构化 regions/元素/桌面图标/顶层窗口，不依赖 OCR 或识图",
+      "canonical": "core/runtime/node/backend/src/routes/desktopScreen.js",
+      "ownedLayers": [
+        "L2"
+      ],
+      "pattern": "Adapter",
+      "method": "self-developed",
+      "source": "本项目既有 desktopControl 感知层（uiInspector/desktopIcons/windowController）+ desktopLayoutRegions 聚合；不引入第三方代码",
+      "aliases": [
+        "desktop_screen",
+        "desktopScreen",
+        "电脑屏幕即API",
+        "页面分布",
+        "regions",
+        "layout"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（[DESIGN-ARCH-249]）。纯只读路由，actuate 端点不在此路由暴露（RUNTIME-010）；统一委派 DesktopController 过 safetyGate，门未开时 403 + 启用指引。desktopLayoutRegions 纯函数投影 inspect 元素为 regions，无有效包围盒/密码字段不伪造。"
+    },
+    {
+      "domain": "mobile-direct-plugin-market",
+      "summary": "手机插件市场直连内置/自定义源、本地目录与来源信任管理",
+      "canonical": "apk/khy-os-client-app/lib/core/market/direct_market_client.dart",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Adapter",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "DirectMarketClient",
+        "手机直连插件市场",
+        "自定义插件源",
+        "market_sources"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-30（ADR-0007）。手机直连 StepFun/Open VSX/Kimi/MCP Registry 与自定义 khy-market-source/v1；不复刻 PC 市场装配，不写 PC 台账。"
+    },
+    {
+      "domain": "mobile-local-plugin-install",
+      "summary": "手机本地插件包下载、SHA-256 校验、安全解包、安装台账与 Skill 注册",
+      "canonical": "apk/khy-os-client-app/lib/core/market/market_package_store.dart",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Facade",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "MarketPackageStore",
+        "ManagedSkillStore",
+        "手机本地安装",
+        "插件台账"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-30（ADR-0007）。App 私有 market/ 台账；下载流式 hash、ArchiveCore 防 Zip Slip、staging→active 原子切换；Skill 并入 LocalSkillStore/builtinSkills。"
+    },
+    {
+      "domain": "mobile-quickjs-agent-plugin",
+      "summary": "手机 QuickJS 插件生产 loader、持久化 store 与 Agent plugin 工具",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/plugin/PluginManager.kt",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Adapter",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "PluginManager",
+        "FilePluginStore",
+        "plugin_invoke",
+        "khyPlugin.invoke",
+        "Agent 调用插件"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-30（ADR-0007）。复用 KhyJs/PluginHost 能力沙箱；插件入口导出 khyPlugin.invoke；不新增文件系统/凭据/桥能力。"
     }
   ],
   "rollout": {

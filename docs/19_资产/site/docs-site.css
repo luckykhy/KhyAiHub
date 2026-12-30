@@ -1,6 +1,6 @@
-/* Khy-OS 文档站样式 — 由 scripts/docs/build_docs_site.js 引用，离线自包含。
+/* Khy-OS 文档站样式 — 由 core/scripts/docs/build_docs_site.js 引用，离线自包含。
  * 面向零基础读者：大字号、宽行距、清晰层级、柔和动画。
- * 维护：改这里会影响全部生成的 HTML；改完请重跑 `node scripts/docs/build_docs_site.js`。 */
+ * 维护：改这里会影响全部生成的 HTML；改完请重跑 `node core/scripts/docs/build_docs_site.js`。 */
 
 :root {
   --ink: #1f2328;
@@ -293,7 +293,7 @@ pre code { color: inherit; background: none; padding: 0; }
 
 /* ============================================================
  * 交互组件（面向小白）：吉祥物插话 / 练习互动 / 翻卡动画 / 悬浮弹窗
- * 由 scripts/docs/build_docs_site.js 从 ```callout / ```quiz / ```flip /
+ * 由 core/scripts/docs/build_docs_site.js 从 ```callout / ```quiz / ```flip /
  * 行内 +[文字](提示) 生成；行为在 docs/19_资产/site/docs-site.js。
  * ============================================================ */
 

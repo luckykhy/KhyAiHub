@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-140] khy启动卡顿定位与首帧前置方案.md -->
 <title>[DESIGN-ARCH-140] khy 启动卡顿定位与首帧前置方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -90,7 +91,7 @@ setx KHY_AUTO_GIT_INIT off</code></pre>
 <ol><li>✗ <strong>用 spinner/进度条把 5.8 秒「装」得没那么久</strong>。<code>bootPhaseLine</code> 已经是瞬时行，它的问题不是不好看，而是<strong>会被任何输出擦掉</strong>（<code>bootPhaseLine.js:108-178</code> 的让位机制）—— 用户看到的正是「擦掉之后的长静默」。治本是把首帧提前，不是美化等待。</li><li>✗ <strong>为了动画提前而把 BootScreen 做成独立 React 根 / alt-screen</strong>。违反 <code>[DESIGN-ARCH-102]</code> P1（Gemini CLI 上线 alt-mode 一周内回滚的前车之鉴）与 P8「一条路径胜过两条」—— P0 的挂载提前复用<strong>同一个</strong> App 树与节拍真源，不开第三条根路径。</li><li>✗ <strong>把 <code>setup()</code> 当优化重点</strong>。<code>khy.js:1957-1960</code> 的注释说它 5s，实测 9ms —— 注释驱动优化会浪费一轮。优化前先跑 <code>STARTUP_PROFILE=1</code> 看真数。</li><li>✗ <strong>给 gateway 加重试次数/超时上限来「修」8 秒</strong>。它是<strong>看门狗</strong>（降级而非完成，<code>[DESIGN-ARCH-115]</code> 规则 3：超时只用于降级）；正确做法是缩短降级阈值 + 后台重试，绝不能让它变成「等满 8 秒才算就绪」。</li><li>✗ <strong>在 git 检测里加更多候选路径</strong>。E3 的病根是<strong>逐路径串行 spawn</strong>，加候选只会更慢；正确方向是「一次定案 + 缓存 + 失败早退」。</li><li>✗ <strong>用 <code>-n</code> 之类的新 env 开关做本次回滚</strong>。门预算棘轮 226/220 已 FAIL；回滚靠 <code>KHY_BOOT_SCREEN=0</code>（已存在）与 git revert。</li></ol>
 <hr>
 <h2 id="7-验收-可机器验证">7. 验收（可机器验证）<a class="anchor" href="#7-验收-可机器验证" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>#</th><th>判据</th><th>怎么测</th></tr></thead><tbody><tr><td>1</td><td>回车 → BootScreen 首帧字节 <strong>≤ 1.5s</strong>（有 git、暖缓存）</td><td>node-pty 时间戳探针（本提案的 <code>pty_probe.js</code> 手法）</td></tr><tr><td>2</td><td>动画期每一拍都有真实工作，无时长驱动空壳拍</td><td>扩 <code>startupBeatsWiring.test.js</code>：禁止 <code>setTimeout(*, N)</code> 触发 <code>beats.done</code></td></tr><tr><td>3</td><td>gateway 降级后恢复<strong>不重印横幅</strong>、不抖动</td><td>H2 门（零 <code>ESC[2J</code>）+ P2 判据（A 区字节计数不变）</td></tr><tr><td>4</td><td>git 缺失时启动时间与有 git 时差值 <strong>≤ 1s</strong></td><td>两次 PTY 对照</td></tr><tr><td>5</td><td>零新增 <code>KHY_*</code></td><td><code>node scripts/ci/check-tui-gates.js</code> 计数仍为 226</td></tr><tr><td>6</td><td>既有启动套件零回归</td><td><code>node --test services/backend/tests/cli/startupBeats.test.js tests/cli/tui/startupBeatsWiring.test.js</code> = 17 + 8 全绿</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>判据</th><th>怎么测</th></tr></thead><tbody><tr><td>1</td><td>回车 → BootScreen 首帧字节 <strong>≤ 1.5s</strong>（有 git、暖缓存）</td><td>node-pty 时间戳探针（本提案的 <code>pty_probe.js</code> 手法）</td></tr><tr><td>2</td><td>动画期每一拍都有真实工作，无时长驱动空壳拍</td><td>扩 <code>startupBeatsWiring.test.js</code>：禁止 <code>setTimeout(*, N)</code> 触发 <code>beats.done</code></td></tr><tr><td>3</td><td>gateway 降级后恢复<strong>不重印横幅</strong>、不抖动</td><td>H2 门（零 <code>ESC[2J</code>）+ P2 判据（A 区字节计数不变）</td></tr><tr><td>4</td><td>git 缺失时启动时间与有 git 时差值 <strong>≤ 1s</strong></td><td>两次 PTY 对照</td></tr><tr><td>5</td><td>零新增 <code>KHY_*</code></td><td><code>node core/scripts/ci/check-tui-gates.js</code> 计数仍为 226</td></tr><tr><td>6</td><td>既有启动套件零回归</td><td><code>node --test services/backend/tests/cli/startupBeats.test.js tests/cli/tui/startupBeatsWiring.test.js</code> = 17 + 8 全绿</td></tr></tbody></table>
 <hr>
 <h2 id="8-待核实项">8. 待核实项<a class="anchor" href="#8-待核实项" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>#</th><th>事项</th><th>影响</th></tr></thead><tbody><tr><td>1</td><td><code>replSession.js:332-638</code> 八件预热<strong>逐项</strong>耗时（现在只有总和）</td><td>决定 P0 之后还剩哪几拍值得单独优化；P0 落地后节拍表天然给出分项数据</td></tr><tr><td>2</td><td>便携盘<strong>冷缓存</strong>下的整链耗时</td><td>决定 P2 的 daemon 是否值得做；需一次冷启实测（重启后首跑）</td></tr><tr><td>3</td><td><code>reg.exe</code> 由哪个环节调用、耗时多少</td><td>沙箱黑名单拦下，本机未测；若在热路径上且 ~100ms 级，并入 P1 的 spawn 收敛</td></tr><tr><td>4</td><td><code>D:\Portable\.git</code> 是不是今天 2.67s 那次自动建的</td><td>决定 §4 第 3 步能不能直接删；<code>git -C D:\Portable log --oneline</code> 一看便知</td></tr><tr><td>5</td><td>用户那次卡死是否伴随 <code>KHY_KERNEL_AUTOBUILD</code> 的重试 spawn</td><td>若是，15:15 之后每次启动都会白付 11s；按 §4 处置后消失</td></tr></tbody></table>
@@ -99,7 +100,7 @@ setx KHY_AUTO_GIT_INIT off</code></pre>
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-23</td><td>初版。给出完整启动链与两组 PTY 实测时间线（有 git 5.83s 动画 / 无 git 20.86s 动画）；登记 E1–E6（链尾动画、gateway 8s、git 失败路径、内核预构建残留 + 306ms/次的 tasklist、任意 cwd 自动 git init、1.5s 进程地板）；方案 = P0 首帧前置（完成 115 号的 S2/D4）+ P1 四项 + P2 两项；含用户侧立即处置、6 条反模式、7 条验收与 5 项待核实</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-140] 规则与规范依托全景盘点与补全提案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-140] 规则与规范依托全景盘点与补全提案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-141] 动态工作流-运行时自演化与节点热插拔方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-141] 动态工作流：运行时自演化、节点热插拔与公平调度方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

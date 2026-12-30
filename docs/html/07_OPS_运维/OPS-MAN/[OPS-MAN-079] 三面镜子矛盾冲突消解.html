@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-079] 三面镜子矛盾冲突消解.md -->
 <title>[OPS-MAN-079] 三面镜子矛盾冲突消解 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-079-三面镜子矛盾冲突消解">[OPS-MAN-079] 三面镜子矛盾冲突消解</a></li><li class="lvl-2"><a href="#这一层在解决什么">这一层在解决什么</a></li><li class="lvl-2"><a href="#为什么不能把矛盾全丢给人">为什么不能把矛盾全丢给人</a></li><li class="lvl-2"><a href="#四种消解策略">四种消解策略</a></li><li class="lvl-2"><a href="#冲突-消解方案对照">冲突 → 消解方案对照</a></li><li class="lvl-2"><a href="#保证-继承项目章程">保证（继承项目章程）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-079-三面镜子矛盾冲突消解">[OPS-MAN-079] 三面镜子矛盾冲突消解<a class="anchor" href="#ops-man-079-三面镜子矛盾冲突消解" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件由 <code>scripts/restore-resolve.js --gen-doc</code> 确定性生成，请勿手改；<br>消解逻辑改在 <code>scripts/lib/restoreConflictResolver.js</code>，再重新生成。</p></blockquote>
+<blockquote><p>本文件由 <code>core/scripts/restore-resolve.js --gen-doc</code> 确定性生成，请勿手改；<br>消解逻辑改在 <code>core/scripts/lib/restoreConflictResolver.js</code>，再重新生成。</p></blockquote>
 <h2 id="这一层在解决什么">这一层在解决什么<a class="anchor" href="#这一层在解决什么" aria-label="锚点">#</a></h2>
 <p>还原家族已有四层，本文件是<strong>第四层</strong>：</p>
 <ol><li>三面镜子 <code>restore-check</code> / <code>verify-install</code> / <code>hydration-doctor</code>（各自诊断）；</li><li><code>restore-plan</code>（OPS-MAN-075）把三者<strong>合成</strong>为有序还原方案——默认三镜子一致；</li><li><code>restore-conflicts</code>（OPS-MAN-076）<strong>检测</strong>三镜子是否矛盾——发现硬矛盾即一刀切</li></ol>
@@ -35,7 +36,7 @@
 <ol><li><code>restore-resolve</code>（本文件）<strong>消解</strong>——把那记一刀切的红灯，升级成一套*有原则、</li></ol>
 <p>有序、安全优先*的恢复程序，并<strong>精确标出</strong>自动化在哪一步必须交人。</p>
 <p>检测只回答「矛不矛盾」；消解回答「矛盾了，agent 该怎么安全地一步步解开、到哪必须停手」。<br>这正是 khy 此前缺的 agent 创新点：系统不再只亮红灯，而是主动交出一份可自驱的恢复链。</p>
-<pre><code class="language-bash">node scripts/restore-resolve.js --json   <span class="hljs-comment"># landing agent 先读这个</span>
+<pre><code class="language-bash">node core/scripts/restore-resolve.js --json   <span class="hljs-comment"># landing agent 先读这个</span>
 <span class="hljs-comment"># autoResolvable=true → 按 moves 顺序自主消解后继续自动还原</span>
 <span class="hljs-comment"># autoResolvable=false → 跑到 firstHumanMove 即止步交人</span></code></pre>
 <h2 id="为什么不能把矛盾全丢给人">为什么不能把矛盾全丢给人<a class="anchor" href="#为什么不能把矛盾全丢给人" aria-label="锚点">#</a></h2>
@@ -52,7 +53,7 @@
 <ul><li>纯计算、零 IO、绝不抛：异常退化为「不可自动消解、须人工」（不确定不自动，安全优先）。</li><li>每条消解 action 先过危险令牌自检；命中 commit/push/rm/curl/publish 即强制交人并隐去原文。</li><li>消解器每个冲突 id 都必须与检测器 <code>_CONFLICT_RULES</code> 一一对应（有漂移守卫测试盯着）。</li><li>真 key/token 永不进包、不落盘；pip <code>khy-os</code> 与 npm <code>@khy-os/khy-os</code> 版本必须一致。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-078] khy doctor 离机还原自检.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-078] khy doctor 离机还原自检（真实原因 + 解决方法）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-080] recap 的 CJK 化.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-080] /recap 的 CJK 化：让会话回顾在中文会话下产出内容</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

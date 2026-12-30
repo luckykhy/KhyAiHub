@@ -142,7 +142,7 @@ khy ai "Hello" --adapter=newapi
 | `cli/router.js`（经 `routerDispatchOps`） | `case 'cpa'` / `case 'newapi'` 两分支 → 新 handler |
 | `cli/aliases.js` | `cpa/反代接入` → `cpa`；`newapi/新api/渠道网关` → `newapi`（对齐既有别名表风格） |
 | `apps/provider-hub/src/main/tray.ts` + `src/renderer/app.js` | `TOOLS` 常量 6→8（加 `cpa`、`newapi`；与后端 APPS 表同步，契约测试防漂移） |
-| `apps/provider-hub/scripts/acceptance.mjs` | 探测工具清单 9→11（含 cpa/newapi 的 detect 结果） |
+| `apps/provider-hub/core/scripts/acceptance.mjs` | 探测工具清单 9→11（含 cpa/newapi 的 detect 结果） |
 | `docs/00_INDEX_文档索引.md` | 本文档挂链（CP-3） |
 
 ### 3.3 明确不改（防腐边界）

@@ -16,9 +16,9 @@
 |---|------|---------|------|
 | G1 | 应用不在任何拓展根下，provides 契约发现必然落空 | `quantApp.js:19-21` 自述「khyquant 目前仍在 L4 `software/`，不在任何拓展根下」 | 每次解析都走迁移期兜底（写死 L4 磁盘路径） |
 | G2 | 核里留 25+ 个 `@deprecated` shim 空壳 | `services/backend/src/routes/strategy.js:3` 等（2026-09-03 标注「3 月后删除」，至今未删） | 核文件树含 quant 名字文件，语义上仍「内置」 |
-| G3 | 打包 entry 反向硬依赖 backend 内部 | `packaging/modules/entries/khy-quant-entry.js:343,348,352`（require backend 的 windowsSpawnHardening / cli/repl / cli/router） | 独立分发形态下无法脱离 backend 源树 |
+| G3 | 打包 entry 反向硬依赖 backend 内部 | `packaging/modules/core/entries/khy-quant-entry.js:343,348,352`（require backend 的 windowsSpawnHardening / cli/repl / cli/router） | 独立分发形态下无法脱离 backend 源树 |
 | G4 | workspace 与 CI 把前端当一等成员 | `pnpm-workspace.yaml:10`；`frontend-ci.yml:113-165` | 安装面 / 门禁面不随「可选」收缩 |
-| G5 | 路径字面量散布 10 个脚本 | `scripts/release/pip_packaging_rules.py`（~15 处）、`scripts/ruleguard/register-external-rules.js`（7 处）等 | 移动目录要同步改 ~40 处 |
+| G5 | 路径字面量散布 10 个脚本 | `core/scripts/release/pip_packaging_rules.py`（~15 处）、`core/scripts/ruleguard/register-external-rules.js`（7 处）等 | 移动目录要同步改 ~40 处 |
 
 ---
 
@@ -53,16 +53,16 @@
 |---|---|---|
 | L4 兜底路径写死在核 | `quantApp.js:50`（上溯 7 层到 `software/khyquant`）、`:76-83` | 运行时，第二真源 |
 | 25+ 个 shim 空壳 | `src/routes/*.js` 20 个、`src/models/*.js` 11 个、`src/controllers/*.js` 3 个、`src/services/*.js` ~15 个（全部 `@deprecated 2026-09-03`） | 文件树整洁性（运行时已合规） |
-| 打包 entry 反向依赖 | `packaging/modules/entries/khy-quant-entry.js:343`（windowsSpawnHardening）、`:348`（cli/repl）、`:352`（cli/router） | 反向 require backend 内部 |
+| 打包 entry 反向依赖 | `packaging/modules/core/entries/khy-quant-entry.js:343`（windowsSpawnHardening）、`:348`（cli/repl）、`:352`（cli/router） | 反向 require backend 内部 |
 | workspace 成员 | `pnpm-workspace.yaml:10` | 构建面 |
 | CI 硬挂 | `.github/workflows/frontend-ci.yml:113-165`（`khyquant-frontend` job；`:18,:26` 有 path filter） | 门禁面（已 path-filtered，可选性达标，仅路径要改） |
-| 路径字面量 ~40 处 | §0 G5 表 + `scripts/tests/check-repo-layout.test.js:221-253`（layout 检查器测试里教的是**旧 shim 写法**，需随新布局更新） | 脚本层 |
+| 路径字面量 ~40 处 | §0 G5 表 + `core/scripts/tests/check-repo-layout.test.js:221-253`（layout 检查器测试里教的是**旧 shim 写法**，需随新布局更新） | 脚本层 |
 | bootstrap 双档 mode | `src/bootstrap/state.js:16`（`'khy' | 'khyquant'`）、`setup.js:31,54`、`prefetch.js:25,42` | 运行时模式名（**不动**，见 §5） |
 | 安装标记文件 | `services/backend/.khy_quant_bootstrapped` 等 3 个；`startupFailureExplain.js:174,202` 重装指引提及 | 历史命名（**不动**，见 §5） |
 
 ### 1.4 数据目录与品牌（明确不属于「依赖」）
 
-`~/.khyquant/` 是跨三端的**用户数据契约**：`apps/ai-frontend/backendDiscovery.mjs:142`（进程发现）、`apps/provider-hub/src/main/usage.ts:41`（用量读取）、`apps/khyos-desktop/src/main/keyManager/keyStore.ts:87`（`KHYQUANT_PORTABLE_ROOT` 便携根）、`TitleBar.tsx:140`（日志路径提示）。语义由 AGENTS.md:255-266 定死。`khyquant.top` 是更新/品牌域名（`apps/khyos-desktop/package.json:100`）。**这两类与功能耦合无关，剥离不触碰。**
+`~/.khyquant/` 是跨三端的**用户数据契约**：`apps/ai-frontend/backendDiscovery.mjs:142`（进程发现）、`apps/provider-hub/src/main/usage.ts:41`（用量读取）、`desktop/src/main/keyManager/keyStore.ts:87`（`KHYQUANT_PORTABLE_ROOT` 便携根）、`TitleBar.tsx:140`（日志路径提示）。语义由 AGENTS.md:255-266 定死。`khyquant.top` 是更新/品牌域名（`desktop/package.json:100`）。**这两类与功能耦合无关，剥离不触碰。**
 
 ---
 
@@ -91,7 +91,7 @@ khy-os/（底座仓库，剥离后）
 │       ├── khy_quant/  ml/  pyproject.toml
 │       └── tests/
 ├── packaging/modules/                   # modules.json 不变（entry 文件名引用，无路径）
-└── scripts/…                            # ~40 处路径字面量同步更新（§1.3 清单）
+└── core/scripts/…                            # ~40 处路径字面量同步更新（§1.3 清单）
 
 khy-os-khyquant/（未来独立仓库形态）
 └── 仅 Phase 3 交预案，本提案不执行拆仓（理由见 §5 第 4 条）
@@ -103,7 +103,7 @@ khy-os-khyquant/（未来独立仓库形态）
 
 **① 核 → 应用（运行时，已断 90%，收尾两刀）**
 - 搬迁后 manifest 与目录同 commit 落地，`findProvider('quant-app')` 立即命中 → Phase 2 删除 L4 兜底分支（`quantApp.js:44-50,76-83`）。不删兜底 = 把 `software/khyquant` 磁盘位置永久写死在核里，下次移动再爆一次。
-- 25+ shim 的处置：**shim 已不构成依赖**（应用缺席时 `loadModule` 返回 null，启动无感）。删除它们是整洁性收益而非解耦收益，放 Phase 4 并配 CI 静态守卫（见 §3.3 契约 E）。server.js 的挂载点改直挂 `quantApp.loadModule(...)` 可省一层，但 `scripts/tests/check-repo-layout.test.js:221-253` 表明 layout 检查器仍在教旧写法，需同步改写。
+- 25+ shim 的处置：**shim 已不构成依赖**（应用缺席时 `loadModule` 返回 null，启动无感）。删除它们是整洁性收益而非解耦收益，放 Phase 4 并配 CI 静态守卫（见 §3.3 契约 E）。server.js 的挂载点改直挂 `quantApp.loadModule(...)` 可省一层，但 `core/scripts/tests/check-repo-layout.test.js:221-253` 表明 layout 检查器仍在教旧写法，需同步改写。
 
 **② 应用 → 核（反向，本次主战场）**
 - `khy-quant-entry.js:340-354` 的三处反向 require 改为**宿主能力注入**（§3.3 契约 D）：entry 不再 `require('../../../services/backend/src/cli/repl')`，而是接受宿主传入的 `{ commands, config, logger }`；无宿主时降级 standalone 形态（只起 HTTP API + 静态前端）。
@@ -156,7 +156,7 @@ khy-os-khyquant/（未来独立仓库形态）
 ## 5. 诚实边界（刻意不纳入，逐条给原因)
 
 1. **`~/.khyquant/` 数据目录不改名**——它是 ai-frontend / provider-hub / khyos-desktop 三端共同消费的用户数据契约（AGENTS.md:255-266 定死），改名 = 大爆炸，「应用剥离」与「数据目录语义」是两件事。
-2. **`khyquant.top` 域名、`KHYQUANT_PORTABLE_ROOT` env 不改**——品牌与便携布局语义，与功能依赖无关；`apps/khyos-desktop/package.json:100` 是更新通道地址，动它会断自动更新。
+2. **`khyquant.top` 域名、`KHYQUANT_PORTABLE_ROOT` env 不改**——品牌与便携布局语义，与功能依赖无关；`desktop/package.json:100` 是更新通道地址，动它会断自动更新。
 3. **bootstrap mode 字符串 `'khyquant'`（`state.js:16`）与 `.khy_quant_bootstrapped` 标记文件不改名**——运行时模式名与安装标记，历史命名不构成依赖；改名要动 setup/prefetch/startupFailureExplain 至少 4 个文件的文案与逻辑，收益为零。
 4. **不拆独立 git 仓库**——74 个 CI 检查器与自治治理体系对 `extensions/apps/khy-quant` 同样生效；拆仓即失去门禁保护，与「不越改越差」的目标相反。Phase 3 只交预案。
 5. **隔离区 37 个死代码前端文件不复活不删除**——随 `.khyos/deadcode-quarantine/05-khyquant-frontend/` 原样留在本机态，由死代码治理流程另行裁决。
@@ -198,7 +198,7 @@ khy apps --json   # 期望：khyquant 条目仍在（entry_points 协议发现�
 
 # workspace 与门禁
 pnpm install      # 期望：extensions/apps/khy-quant/frontend 成员解析成功
-node scripts/ci/check-repo-layout.js   # Phase 4 后：核内无 quant shim 违例
+node core/scripts/ci/check-repo-layout.js   # Phase 4 后：核内无 quant shim 违例
 ```
 
 关联门禁：`npm run check:changed`、`npm run check:proposal-index`（本文档非借鉴类，不登记 PROPOSAL-ARTIFACT-INDEX）、`frontend-ci.yml` 的 `khyquant-frontend` job（path filter 生效即「改 khyquant 才跑」）。
@@ -211,7 +211,7 @@ node scripts/ci/check-repo-layout.js   # Phase 4 后：核内无 quant shim 违�
 2. ~~路径字面量分布~~ **已查清**：10 个脚本 ~40 处 + `pnpm-workspace.yaml:10` + `frontend-ci.yml` 多处 + 文档 3 篇，清单见 §1.3；全部为脚本/文档层字面量，无运行时路径依赖。
 3. **25 个 shim 的第三方消费者全量清单**（Phase 4 前置）：需全仓扫 `require.*(routes/strategy|models/Trade|services/backtestEngine…)` 确认除 server.js 外还有谁点名。**不阻断 Phase 1/2**。
 4. **frontend `@khy/ui-shared` 在新路径下的 workspace 解析**（`pnpm-workspace.yaml` overrides 段未涉及 ui-shared，预计无影响，Phase 1 落地时 `pnpm install` 实测验证）。
-5. `scripts/tests/check-repo-layout.test.js:221-253` 教的旧 shim 写法与 layout 检查器本体的规则集（Phase 4 改写范围的精确清单）。
+5. `core/scripts/tests/check-repo-layout.test.js:221-253` 教的旧 shim 写法与 layout 检查器本体的规则集（Phase 4 改写范围的精确清单）。
 
 ---
 

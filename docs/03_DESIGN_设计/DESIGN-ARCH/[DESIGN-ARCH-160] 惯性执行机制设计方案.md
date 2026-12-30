@@ -242,7 +242,7 @@ S1（全部可复现）：
 ```bash
 node --test services/backend/tests/inertia/momentum.test.js      # 衰减/恢复/七类停机全分支
 node --test services/backend/tests/inertia/planSchema.test.js    # 放宽预算必拒 / 缺白名单必拒 / deny 模式先于 allow
-node scripts/ci/check-leaf-contract.js services/backend/src/services/inertia/momentum.js
+node core/scripts/ci/check-leaf-contract.js services/backend/src/services/inertia/momentum.js
 ```
 
 - 影子对照表：同一任务「虚拟停机点（S1 记录）」vs「Ralph 实际轮数消耗」，样本 ≥5。
@@ -288,7 +288,7 @@ node scripts/ci/check-leaf-contract.js services/backend/src/services/inertia/mom
 ```text
 node --test tests/inertia/{momentum,planSchema,inertialRunService}.test.js
   → # tests 47 / # pass 47 / # fail 0
-node scripts/ci/check-leaf-contract.js src/services/inertia/momentum.js
+node core/scripts/ci/check-leaf-contract.js src/services/inertia/momentum.js
   → "no violations found"（exit=0）
 语法冒烟 → inertia registered=true; sub=["run"]; handleType=function
 node --test 既有 8 文件（cli/router 系 + constants/commandSchema 系）

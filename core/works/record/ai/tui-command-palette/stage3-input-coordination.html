@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: stage3-input-coordination.md -->
+<title>阶段 3 报告 — 输入框与菜单协同 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>tui-command-palette<span class="sep">›</span>阶段 3 报告 — 输入框与菜单协同</div>
+      <header class="hero reveal"><h1>阶段 3 报告 — 输入框与菜单协同</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#阶段-3-报告-输入框与菜单协同">阶段 3 报告 — 输入框与菜单协同</a></li><li class="lvl-2"><a href="#1-输入行-菜单开着时退成一行安静的输入">1. 输入行：菜单开着时退成一行安静的输入</a></li><li class="lvl-2"><a href="#2-键盘语义-只在面板路生效-门控关-逐字节回退旧行为">2. 键盘语义（只在面板路生效；门控关 → 逐字节回退旧行为）</a></li><li class="lvl-3"><a href="#enter-的两段式">Enter 的两段式</a></li><li class="lvl-3"><a href="#esc-的两段式">Esc 的两段式</a></li><li class="lvl-2"><a href="#3-最近使用-什么时候记">3. 最近使用：什么时候记</a></li><li class="lvl-2"><a href="#4-渲染路径零-io">4. 渲染路径零 IO</a></li><li class="lvl-2"><a href="#5-参数提示模式也走面板样式">5. 参数提示模式也走面板样式</a></li><li class="lvl-2"><a href="#6-本阶段产出">6. 本阶段产出</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="阶段-3-报告-输入框与菜单协同">阶段 3 报告 — 输入框与菜单协同<a class="anchor" href="#阶段-3-报告-输入框与菜单协同" aria-label="锚点">#</a></h1>
+<blockquote><p>范围：菜单开着时输入行长什么样、按什么键会发生什么。<strong>不改命令实现本身</strong>。<br>涉及：<code>ink-components/PromptFrame.js</code>、<code>ink-components/App.js</code>、<code>ink-components/PreviewLayout.js</code>、<br><code>ink-components/appKeyHandler.js</code>、<code>cli/tui/app.js</code>。</p></blockquote>
+<h2 id="1-输入行-菜单开着时退成一行安静的输入">1. 输入行：菜单开着时退成一行安静的输入<a class="anchor" href="#1-输入行-菜单开着时退成一行安静的输入" aria-label="锚点">#</a></h2>
+<p>用户截图里的病灶是菜单左下角那串 <code>&gt;/_</code> 残影 —— 菜单正在占屏，输入行不该再跟它抢视线。</p>
+<p>菜单开着（<code>menuOpen</code>）时：</p>
+<table><thead><tr><th></th><th>平时</th><th>菜单开着</th></tr></thead><tbody><tr><td>提示符</td><td><code>&gt; </code>（绿）</td><td><strong><code>› </code></strong>（主题色，加粗）</td></tr><tr><td>光标</td><td>反白块 / 无边框时下划线</td><td><strong>反白块</strong>（下划线在无边框路径上画出来就是那个 <code>_</code> 残影）</td></tr><tr><td>框内提示（<code>[/] 命令 [Tab] 侧栏 …</code>）</td><td>显示</td><td><strong>隐藏</strong></td></tr><tr><td>MIC 徽标</td><td>显示</td><td><strong>隐藏</strong></td></tr></tbody></table>
+<p><strong>关键纪律</strong>：提示与 MIC 是在 <strong>props 层</strong>清空的（<code>App.js</code> 的 <code>_promptFrameProps</code>），不是在组件里偷改。<br><code>_promptFrameProps</code> 是账本（<code>PromptFrame.frameRowCount</code>）与 paint 共用的<strong>唯一一份</strong> ——<br>两边若看到不同的 hints/mic，<code>reserveCols</code> 就对不上 ⇒ 折行数漂移 ⇒ 帧高失真（BUG-59 家族）。<br><code>PreviewLayout</code>（宽屏 ≥122 列）另有一份 <code>_previewPromptProps</code>，按同一口径清空 ⇒ 宽/窄两条布局分支不分叉。</p>
+<h2 id="2-键盘语义-只在面板路生效-门控关-逐字节回退旧行为">2. 键盘语义（只在面板路生效；门控关 → 逐字节回退旧行为）<a class="anchor" href="#2-键盘语义-只在面板路生效-门控关-逐字节回退旧行为" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>键</th><th>面板路</th><th>旧候选列表路</th></tr></thead><tbody><tr><td>↑ / ↓</td><td>在可选项间移动（组头不可选中）</td><td>不变</td></tr><tr><td><strong>← / →</strong></td><td><strong>分组跳转</strong>（上一组 / 下一组，组头随之高亮）。<strong>键总是被面板接管</strong> —— 面板没有页，放行就会落进旧路径的「翻页」；没有相邻组时高亮不动</td><td>不变（翻页）</td></tr><tr><td><strong>PageUp / PageDown</strong></td><td><strong>整组移动</strong>（面板没有页）</td><td>不变（翻页）</td></tr><tr><td><strong>Enter</strong></td><td>命令名<strong>没写全</strong> → 先补全到高亮项（再按一次才执行）；名字已写全 → 直接执行</td><td>不变（立即执行）</td></tr><tr><td><strong>Tab</strong></td><td>补全命令名；<strong>参数提示模式下循环枚举值</strong>（只移动高亮，菜单不关）</td><td>不变</td></tr><tr><td><strong>Esc</strong></td><td><strong>先清空过滤词</strong>（退回首页分组视图），再按一次才关菜单</td><td>不变（直接关）</td></tr></tbody></table>
+<p><strong>实现位置</strong>：决策在纯函数 <code>src/cli/tui/commandPanelKeys.js::panelKeyAction</code>，<br>执行在 <code>ink-components/App.js</code> 的 <code>if (menu.active) { … }</code> 块。</p>
+<blockquote><p>⚠ <strong>本节初版写的是「实现在 <code>appKeyHandler.js</code>」—— 那是错的。</strong><br><code>appKeyHandler.js</code> <strong>真 App 从未 import 它</strong>（全仓只有它自己的测试引用），<br>于是规格里的键盘语义<strong>一条都没生效</strong>（详见阶段 4 报告 §3.1 的 D1）。<br>现在的分工是：决策（纯函数，可单测）+ 执行（React 侧句柄，必须端到端验）。</p></blockquote>
+<h3 id="enter-的两段式">Enter 的两段式<a class="anchor" href="#enter-的两段式" aria-label="锚点">#</a></h3>
+<p>判定用「命令表里逐字命中」而非「高亮项」：</p>
+<ul><li>输入的名字<strong>已是</strong>命令表里的命令 ⇒ 执行它（哪怕高亮不在它身上 —— 高亮是排序结果，不是用户意图）。</li><li>否则 ⇒ 补全到<strong>高亮项</strong>（默认就是第一条匹配），不执行。</li></ul>
+<p>补全后缓冲区变成 <code>/model </code>，菜单随之收起（或切成参数提示模式）；再按一次 Enter 才真正执行。</p>
+<p>「写全」的判定用 <code>trim()</code> 过的输入 ⇒ <code>/model </code>（补全后带尾随空格）仍算写全 ⇒ 第二次 Enter 会执行，<br>不会掉进「补全 → 补全 → 补全」的循环。首页（只打了 <code>/</code>）不算「没写全」⇒ Enter 直接执行高亮项。</p>
+<h3 id="esc-的两段式">Esc 的两段式<a class="anchor" href="#esc-的两段式" aria-label="锚点">#</a></h3>
+<p>有过滤文字（<code>/mo</code>）⇒ 先把输入退回 <code>/</code>（首页分组视图），菜单仍开着；再按一次 Esc 才关。</p>
+<h2 id="3-最近使用-什么时候记">3. 最近使用：什么时候记<a class="anchor" href="#3-最近使用-什么时候记" aria-label="锚点">#</a></h2>
+<p>命令<strong>执行时</strong>记（<code>App.js::acceptCompletionItem</code> 的 <code>kind === 'slash'</code> 分支），不是被选中时记。<br>门控关 ⇒ 不写盘（改造前没有任何持久化）。</p>
+<h2 id="4-渲染路径零-io">4. 渲染路径零 IO<a class="anchor" href="#4-渲染路径零-io" aria-label="锚点">#</a></h2>
+<p><code>recentCommandsStore</code> 的读盘发生在<strong>渲染路径</strong>里（面板首页要读最近使用）——<br>一次 <code>readFileSync</code> 就能卡住一帧（<code>cli/tui/AGENTS.md</code> §0.2 禁止渲染路径做 IO）。<br>故在 <code>cli/tui/app.js::startInkApp</code> 里<strong>预热</strong>进程内缓存，渲染时只读内存。</p>
+<h2 id="5-参数提示模式也走面板样式">5. 参数提示模式也走面板样式<a class="anchor" href="#5-参数提示模式也走面板样式" aria-label="锚点">#</a></h2>
+<p><code>/mode </code> 弹出的取值列表原先走旧的「两列 + 蓝底反色 + 匹配 N 条」样式 ——<br>参数菜单是命令面板的一部分，不能一半新一半旧。现在它同样带 <code>panelRows</code> ⇒ 走面板渲染。</p>
+<ul><li>取值来源仍是单一真源 <code>commandSchema.getMenuSubCommands()</code>（133 个命令有枚举），</li></ul>
+<p>别名命令（<code>/mode</code> → <code>persona</code>）经 <code>getCommandAliases()</code> 解析到<strong>本名</strong>再查枚举<br>  （<code>/mode </code> 的真实取值是 <code>show</code> / <code>init</code> / <code>paths</code>，不是任务书里举例的 <code>plan/act/ask</code>）。</p>
+<ul><li>参数提示模式的说明列写「这些取值属于哪条命令」，详情行给父命令的完整说明。</li></ul>
+<h2 id="6-本阶段产出">6. 本阶段产出<a class="anchor" href="#6-本阶段产出" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>文件</th><th>性质</th></tr></thead><tbody><tr><td><code>ink-components/PromptFrame.js</code></td><td>改：<code>menuOpen</code> prop → 提示符 / 光标 / 提示行；提示符包 <code>flexShrink: 0</code>（否则长输入时尾部空格被裁成「›/model」）</td></tr><tr><td><code>ink-components/App.js</code></td><td>改：<code>_promptFrameProps</code> 传 <code>menuOpen</code>、菜单开时清空 hints/MIC；执行命令时记最近使用；<strong>接线面板键盘语义</strong>（<code>panelKeyAction</code> → 执行）；Tab 在菜单开着时归菜单（不再切侧栏）</td></tr><tr><td><code>ink-components/PreviewLayout.js</code></td><td>改：宽屏分支同一口径</td></tr><tr><td><code>ink-components/appKeyHandler.js</code></td><td>改：面板路改为调用 <code>commandPanelKeys.panelKeyAction</code>（与真 App 同一份决策，不再各写一份）</td></tr><tr><td><code>cli/tui/commandPanelKeys.js</code></td><td><strong>新</strong>：面板键盘决策纯函数（零 IO、绝不抛、只决策不执行）</td></tr><tr><td><code>cli/tui/commandPanelKeys.test.js</code></td><td><strong>新</strong>：17 条决策单测（不加载 ink）</td></tr><tr><td><code>cli/tui/app.js</code></td><td>改：启动预热最近使用缓存</td></tr><tr><td><code>src/cli/helpCard.js</code></td><td>改：<code>/help &lt;cmd&gt;</code> 详情卡补一行「备注：…」—— 被剥下的 CC 备注没丢，只是不外露</td></tr></tbody></table>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../core/works/record/ai/tui-command-palette/stage2-layout-and-highlight.html"><div class="dir">← 上一篇</div><div class="ttl">阶段 2 报告 — 布局与高亮</div></a><a class="next" href="../../../../../core/works/record/ai/tui-command-palette/stage4-verification.html"><div class="dir">下一篇 →</div><div class="ttl">阶段 4 报告 — 验证与截图</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../";window.__KHY_CUR__="core/works/record/ai/tui-command-palette/stage3-input-coordination.html";</script>
+<script src="../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

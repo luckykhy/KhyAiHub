@@ -1,0 +1,5 @@
+s = open('lib/ui/screens/app_manager_screen.dart', encoding='utf-8').read()
+print('hasIcon check:', 'app.hasIcon' in s)
+print('permissions dialog:', 'app.permissions.length' in s)
+print('PopupMenuButton:', 'PopupMenuButton<String>' in s)
+print('lines:', s.count('\n'))

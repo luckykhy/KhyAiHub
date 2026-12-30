@@ -274,8 +274,8 @@ if (retryPass && retryPass.result) {
 ### 7.3 关联门禁
 
 ```bash
-node scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/cliFailureEnvelope.js
-node scripts/ci/check-tui-gates.js          # 比改动前后 counts 零漂移（新增 0 个 KHY_* token）
+node core/scripts/ci/check-leaf-contract.js services/backend/src/services/gateway/cliFailureEnvelope.js
+node core/scripts/ci/check-tui-gates.js          # 比改动前后 counts 零漂移（新增 0 个 KHY_* token）
 npm run check:changed
 ```
 
@@ -345,8 +345,8 @@ npm run check:changed
 | 语法 | `node --check` × 7 文件（4 源 + 3 测试） | **7/7 exit=0** |
 | 新用例 | `node --test tests/gateway/cliFailureEnvelopeZeroAttempt.test.js tests/gateway/preferredAdapterIssueStrict.test.js` | **18/18 绿**（Z-01..Z-13b 共 15 + P-01..P-03 共 3） |
 | 既有套件零回归 | 影子复刻 `cliFailureEnvelope.test.js` 的 **27 条断言**逐条跑（本机未装 jest，见 §8 T-5） | **27/27 绿**（含更新后的那条） |
-| 叶子契约 | `node scripts/ci/check-leaf-contract.js …/cliFailureEnvelope.js` | **PASS**（仍零 IO / 确定性 / 不读 `process.env`） |
-| 门预算棘轮 | `node scripts/ci/check-tui-gates.js --changed` | **226 unique（限 220）—— 与改动前基线一致，零漂移**；既有红，非本次引入 |
+| 叶子契约 | `node core/scripts/ci/check-leaf-contract.js …/cliFailureEnvelope.js` | **PASS**（仍零 IO / 确定性 / 不读 `process.env`） |
+| 门预算棘轮 | `node core/scripts/ci/check-tui-gates.js --changed` | **226 unique（限 220）—— 与改动前基线一致，零漂移**；既有红，非本次引入 |
 | 本 bug 直证 | 探针逐形状枚举（8 组） | 零尝试 4 组 → `[NO_ATTEMPT]` 且**渲染不含「路由: 钉选 strict」行**；对照组（有记录）行为逐字节不变 |
 
 ### 9.4 明确不做

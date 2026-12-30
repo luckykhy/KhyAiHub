@@ -35,7 +35,7 @@
 ## 验证
 
 ```
-node --test runtime/node/backend/tests/services/characterizationFpfWiring.test.js   # 10/10
-node --check runtime/node/backend/src/services/falsePositiveFixGuard.js
-node --check runtime/node/backend/src/services/agenticHarnessService.js
+node --test core/runtime/node/backend/tests/services/characterizationFpfWiring.test.js   # 10/10
+node --check core/runtime/node/backend/src/services/falsePositiveFixGuard.js
+node --check core/runtime/node/backend/src/services/agenticHarnessService.js
 ```

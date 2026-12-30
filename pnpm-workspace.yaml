@@ -1,14 +1,14 @@
 packages:
-  - runtime/substrate/platform/packages/shared
-  - runtime/substrate/platform/packages/core
-  - runtime/substrate/platform/packages/ui-shared
-  - runtime/substrate/platform/packages/plugin-sdk
-  - runtime/node/backend
-  - runtime/node/ai-backend
-  - delivery/channel/web/ai-frontend
-  - delivery/channel/web/provider-hub
-  - delivery/channel/khyquant/frontend
-  - delivery/extension/tools/khy-markdown
+  - core/runtime/substrate/platform/packages/shared
+  - core/runtime/substrate/platform/packages/core
+  - core/runtime/substrate/platform/packages/ui-shared
+  - core/runtime/substrate/platform/packages/plugin-sdk
+  - core/runtime/node/backend
+  - core/runtime/node/ai-backend
+  - web/ai-frontend
+  - web/provider-hub
+  - core/delivery/channel/khyquant/frontend
+  - core/delivery/extension/tools/khy-markdown
 
 onlyBuiltDependencies:
   - better-sqlite3
@@ -18,7 +18,7 @@ onlyBuiltDependencies:
 
 overrides:
   khy-ai-backend>@khy/shared: workspace:*
-  khy-os-backend>@khy/shared: link:runtime/node/backend/vendor/shared
+  khy-os-backend>@khy/shared: link:core/runtime/node/backend/vendor/shared
   khy-os-backend>khy-ai-backend: workspace:*
   # 可选 peerDep：后端以 try/catch 包着 require，缺包走内置回退校验器。
   # 在 workspace checkout 里解析到 live 源码（与 @khy/shared 同机制），
@@ -27,4 +27,4 @@ overrides:
   khy-os-backend>@khy/core: workspace:*
 
 patchedDependencies:
-  node-pty@1.0.0: works/patches/node-pty@1.0.0.patch
+  node-pty@1.0.0: core/works/patches/node-pty@1.0.0.patch

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-206] Khyos 文件管理器基座重构方案.md -->
 <title>[DESIGN-ARCH-206] Khyos 文件管理器基座重构 — 「AI + 人工双模」综合型系统工具 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -132,7 +133,7 @@
 <h2 id="9-分期与落地现状">9. 分期与落地现状<a class="anchor" href="#9-分期与落地现状" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>期</th><th>范围</th><th>状态</th></tr></thead><tbody><tr><td>P1</td><td>VFS 基座：路由/节点/双通道/权限分层/降级语义 + 文件管理器主界面</td><td><strong>已落地</strong></td></tr><tr><td>P2</td><td>文件操作引擎：冲突策略、属性、哈希、批量重命名、压缩解压、预览编辑、存储分析</td><td><strong>已落地</strong>（冲突策略四态、属性、哈希、文本预览、批量重命名（模板/正则）、ZIP/TAR.GZ 浏览与创建、存储分析四维度均已落地）</td></tr><tr><td>P3</td><td>AI 融合：上下文面板、计划制、四档强度、审计来源标记</td><td><strong>已落地</strong></td></tr><tr><td>P4</td><td>五大能力集成：系统管理 / 自动化 / 容器应用 / 终端</td><td><strong>已落地（容器运行时除外）</strong>：系统管理（应用管理面板 + 长按 APK 的卸载/冻结/禁用/提取信息）、自动化（操作录制器 + JSON 脚本 + 执行器 + 脚本页）、终端抽屉（CWD 与文件浏览器同步、输出可存为文件）、容器应用分区（空状态 + 诚实降级）</td></tr><tr><td>P5</td><td>安全护栏收口：白名单校验器、危险命令拒绝、审计查询界面、安全模式</td><td><strong>已落地</strong></td></tr></tbody></table>
 <h3 id="9-1-已落地的关键文件">9.1 已落地的关键文件<a class="anchor" href="#9-1-已落地的关键文件" aria-label="锚点">#</a></h3>
-<p>Dart 侧（<code>delivery/mobile/khy-os-client-app/lib/</code>）：</p>
+<p>Dart 侧（<code>core/delivery/mobile/khy-os-client-app/lib/</code>）：</p>
 <ul><li><code>core/vfs/vfs_route.dart</code>——路径文法与路由表（唯一真源）</li><li><code>core/vfs/vfs_node.dart</code>——节点模型、列表、挂载点、应用条目、空间</li><li><code>core/vfs/vfs_service.dart</code>——门面（唯一判定入口）</li><li><code>core/vfs/vfs_policy.dart</code>——安全模式、AI 强度、高级数据编辑、默认冲突策略</li><li><code>core/vfs/vfs_audit.dart</code>——操作审计与来源标记</li><li><code>core/vfs/ai_plan.dart</code> / <code>ai_safety.dart</code> / <code>ai_plan_generator.dart</code> / <code>vfs_context.dart</code>——计划制与白名单</li><li><code>core/vfs/app_manager.dart</code>——应用管理（卸载/冻结/启用/信息）</li><li><code>core/vfs/automation_script.dart</code> / <code>operation_recorder.dart</code> / <code>automation_runner.dart</code>——自动化脚本、录制器与执行器</li><li><code>core/vfs/batch_rename.dart</code>——批量重命名的规则与预检（预览与执行同一套算式）</li><li><code>core/vfs/vfs_archive.dart</code> / <code>vfs_analysis.dart</code>——归档与存储分析</li><li><code>core/vfs/local_intent_parser.dart</code>——离线意图解析（本地模式完全离线）</li><li><code>core/vfs/vfs_organization.dart</code>——书签、最近访问、标签</li><li><code>core/vfs/app_data_browser.dart</code> / <code>sqlite_inspector.dart</code>——应用私有目录的</li></ul>
 <p>结构化浏览（SharedPreferences / JSON / SQLite）</p>
 <ul><li><code>core/vfs/vfs_watcher.dart</code>——目录事件监听与「事件 → 脚本」触发</li><li><code>core/vfs/vfs_event_bus.dart</code>——原生→Dart 的唯一事件入口（按方法名分发）</li><li><code>core/vfs/vfs_copy_task.dart</code>——异步复制：进度、取消、断点续传的 Dart 侧</li><li><code>core/vfs/vfs_folder_picker</code>（UI 侧 <code>ui/widgets/vfs/vfs_folder_picker.dart</code>）——</li></ul>
@@ -145,7 +146,7 @@
 <p>「首次使用时引导教程」；原先只有一句 toast，讲不清无线调试配对那几步）</p>
 <ul><li><code>core/vfs/vfs_terminal_command.dart</code>——人工终端的命令解析与路径归一化（纯函数）</li></ul>
 <p>原生侧：<code>android/app/src/main/kotlin/com/khyos/khy_os_client/vfs/</code><br>（<code>VfsBridge.kt</code> 通道与派发、<code>VfsShell.kt</code> Shizuku 通道、<code>VfsArchive.kt</code> 归档、<br><code>VfsAnalyze.kt</code> 存储分析、<code>VfsWatcher.kt</code> 目录事件、<code>VfsCopier.kt</code> 异步复制与断点续传、<br><code>VfsCrypto.kt</code> 归档加密），以及 <code>terminal/</code>（<code>TerminalShell.kt</code> 人工终端准入策略、<br><code>ShellRunner.kt</code> 带 cwd 的进程执行），<br><code>MainActivity.kt</code> 只加几处接线（通道注册、<code>else -&gt;</code> 分支、事件通道绑定）。</p>
-<p>测试：<code>delivery/mobile/khy-os-client-app/test/vfs_*.dart</code>（路由、护栏、计划、<br>归档、录制、重命名、脚本、组织、事件、私有目录、复制、建议、终端、跨权限判据等），<br><code>android/app/src/test/java/com/khyos/khy_os_client/</code>（Shizuku 包名、容器运行时判据）。</p>
+<p>测试：<code>core/delivery/mobile/khy-os-client-app/test/vfs_*.dart</code>（路由、护栏、计划、<br>归档、录制、重命名、脚本、组织、事件、私有目录、复制、建议、终端、跨权限判据等），<br><code>android/app/src/test/java/com/khyos/khy_os_client/</code>（Shizuku 包名、容器运行时判据）。</p>
 <h3 id="9-2-应用私有目录的结构化浏览">9.2 应用私有目录的结构化浏览<a class="anchor" href="#9-2-应用私有目录的结构化浏览" aria-label="锚点">#</a></h3>
 <p>私有目录不只是「能看见文件」——这一层要回答的是「里面配了什么」。做法：</p>
 <table><thead><tr><th>文件形态</th><th>呈现方式</th><th>解析位置</th></tr></thead><tbody><tr><td><code>shared_prefs/*.xml</code></td><td>键值表（保留 int / boolean / set 等类型）</td><td>Dart 正则解析</td></tr><tr><td><code>*.json</code></td><td>键值表（嵌套用点号展开、数组用下标展开）</td><td>Dart <code>jsonDecode</code></td></tr><tr><td><code>databases/*.db</code></td><td>表名 + 列 + 行（展平成 <code>表[行].列</code>）</td><td>复制一份后用 sqflite 只读打开</td></tr><tr><td>其它</td><td>文本预览</td><td>原生 <code>read</code></td></tr></tbody></table>
@@ -399,7 +400,7 @@ key = PBKDF2WithHmacSHA256(password 的 UTF-8 字节, salt, 65536 迭代, 256 �
 <p><code>VfsBridge</code> 与 <code>VfsShell</code>）。</p>
 <ul><li><strong>Kotlin 单元测试 6 例全绿</strong>：<code>ShizukuServiceManagerTest</code> 2 例（包名是新版、</li></ul>
 <p>不是 AIDL 接口的旧包名）、<code>VfsBridgeContainerRuntimeTest</code> 4 例（空目录不算已装、<br>  <strong>用户拷进去的文件不算已装</strong>、有标记文件才算已装、根目录不存在算未装），<br>  <code>failures=0 errors=0</code>。</p>
-<blockquote><p>查产物时踩过一个坑：这个项目的 Android 构建产物<strong>不在</strong> <code>android/app/build/</code>，<br>而在 <code>delivery/mobile/khy-os-client-app/build/app/</code>（Flutter 重定向了 buildDir）。<br>在旧目录里找不到测试 class，一度以为「新增的 Kotlin 测试根本没被编译」——<br>那是查错了地方。<strong>找不到证据时先怀疑自己的观测手段，再怀疑实现。</strong></p></blockquote>
+<blockquote><p>查产物时踩过一个坑：这个项目的 Android 构建产物<strong>不在</strong> <code>android/app/build/</code>，<br>而在 <code>core/delivery/mobile/khy-os-client-app/build/app/</code>（Flutter 重定向了 buildDir）。<br>在旧目录里找不到测试 class，一度以为「新增的 Kotlin 测试根本没被编译」——<br>那是查错了地方。<strong>找不到证据时先怀疑自己的观测手段，再怀疑实现。</strong></p></blockquote>
 <ul><li>守卫：<code>check-agent-rules.js</code>（7 个 Dart 文件）通过；<code>check-change-safety.js</code></li></ul>
 <p>（10 个改动文件）<strong>无 error</strong>——只有两个 warning：环境里没有 Python<br>  （内置密钥明文检查跑不了）、改动文件数 10 超过低代价模型的阈值 8。</p>
 <ul><li><strong>APK 打包</strong>：<code>flutter build apk --release</code> 成功，产出 88.6MB 的包，并已装到设备上</li></ul>
@@ -671,7 +672,7 @@ echo $(rm -rf /)</code></pre>
 <blockquote><p><strong>本轮没有动它</strong>（理由见 §9.23.6），但必须记下来：修法是「让 App 自己的命令<br>不违反控制符政策」（改写成单行、无管道、无重定向的形态，或走一条只读专用通道），<br><strong>不是</strong>「放开原生闸门」——那道闸门挡住的是「一条允许的命令夹带第二条命令」。</p></blockquote>
 <h4 id="9-23-6-为什么这一轮不动-mainactivity-kt">9.23.6 为什么这一轮不动 <code>MainActivity.kt</code><a class="anchor" href="#9-23-6-为什么这一轮不动-mainactivity-kt" aria-label="锚点">#</a></h4>
 <p>三个理由，按分量排：</p>
-<ol><li><strong>amoo 冻结表按行号登记</strong>：<code>scripts/ci/check-amoo-package-literals.cjs</code> 把</li></ol>
+<ol><li><strong>amoo 冻结表按行号登记</strong>：<code>core/scripts/ci/check-amoo-package-literals.cjs</code> 把</li></ol>
 <p><code>MainActivity.kt:2065-2068</code>（<code>AMOON_*</code> 四个常量）<strong>逐行整文本</strong>冻结。原生那道<br>   闸门在 <code>:1208</code>，<strong>在冻结区上面</strong>——在它上面插一行，下面四行全部漂移，冻结表立刻<br>   报 <code>frozen-line-drift</code> + <code>unregistered-literal</code>。</p>
 <ol><li><strong>基线本身已经漂了</strong>（既有，非本轮造成）：冻结表登记 2065-2068，</li></ol>
 <p>HEAD 实际在 <strong>2107-2110</strong>（+42 行）；<code>Tools.java</code> 登记 1880、工作树实际 1901<br>   （+21 行，别人未提交的改动造成，HEAD 上还是 1880）；另有别人的新文件<br>   <code>AmooApexBridge.java:49</code> 带了同一字面量却未登记 → <strong>共 11 个 error</strong>。<br>   先把基线修回绿，再谈在它上面插行，否则改完也说不清是「我的改动」还是<br>   「原有的漂移」。</p>
@@ -697,7 +698,7 @@ echo $(rm -rf /)</code></pre>
 <ul><li><strong>全绿</strong>：<code>flutter test</code> 25 个套件 <strong>340 例全绿</strong>（其中护栏套件 53 例，含探针清单</li></ul>
 <p>固化的 13 条漏网 + 2 条误拦）；<code>flutter analyze</code> 本轮改动文件无 error/warning<br>  （<code>device_control.dart</code> 5 条 <code>empty_catches</code> 是既有的——HEAD 与工作树同为 6 处）。</p>
 <ul><li><strong>守卫</strong>：<code>check-repo-layout</code> 仍报 <code>extension-id-hardcode</code>（基线 0 实测 1），</li></ul>
-<p>在 <code>runtime/node/backend/**</code> ——<strong>他人域，与本轮无关</strong>；amoo 冻结表 11 个 error<br>  同理（见 §9.23.6）。</p>
+<p>在 <code>core/runtime/node/backend/**</code> ——<strong>他人域，与本轮无关</strong>；amoo 冻结表 11 个 error<br>  同理（见 §9.23.6）。</p>
 <h4 id="9-23-9-这一轮新增的判据">9.23.9 这一轮新增的判据<a class="anchor" href="#9-23-9-这一轮新增的判据" aria-label="锚点">#</a></h4>
 <ul><li><strong>判据对 ≠ 护栏在</strong>：护栏必须接在<strong>真正会执行的入口</strong>上；只让单测绿等于守空气。</li></ul>
 <p>接线层要有自己的测试（断言危险命令<strong>没到达</strong>下游），不能只测判定函数。</p>
@@ -768,7 +769,7 @@ logcat -d -t $lines 2&gt;/dev/null</code></pre>
 <p><strong>11 个 error，与改前完全一致</strong>（本轮对 <code>MainActivity.kt</code> 的改动是行数中性的，<br>  没有让冻结块再漂一格）。<code>check-repo-layout</code> 的现状见 §9.24.7。</p>
 <h4 id="9-24-6-仓库根的残留-清得掉的清掉了-清不掉的说明白">9.24.6 仓库根的残留：清得掉的清掉了，清不掉的说明白<a class="anchor" href="#9-24-6-仓库根的残留-清得掉的清掉了-清不掉的说明白" aria-label="锚点">#</a></h4>
 <p><code>check-repo-layout</code> 顺带查出一批仓库根残留。逐个查过归属与时间戳后：</p>
-<table><thead><tr><th>残留</th><th>归属</th><th>处置</th></tr></thead><tbody><tr><td><code>.khy/tmp/*.txt</code>（16 个探针/校验输出）</td><td>11-09 各执行体的临时输出</td><td><strong>清掉</strong>（可恢复）——B8 规定临时文件走 <code>works/data/khy/T4-transient/tmp/</code>，不该落在仓库根</td></tr><tr><td><code>-p</code>（空目录）</td><td>11-06，某次命令把 <code>-p</code> 当成了目录名</td><td><strong>清掉</strong></td></tr><tr><td><code>$null</code>（144 字节，装着别人 <code>delivery/brand/khyos-desktop</code> 的 git 警告）</td><td>00:33，某执行体把 <code>&gt; $null</code> 写成了字面文件名</td><td><strong>清掉</strong></td></tr><tr><td><code>.khyos/housekeeping/2026-11-09/</code></td><td><strong>带 manifest 的隔离区</strong>（「LAYOUT-004：只隔离不删除。原路撤回」）</td><td><strong>不能删</strong>：里面是已从原路径移走的文件的唯一副本（<code>agenticHarness</code>、<code>snake_shot.png</code>、<code>s3.png</code>…），删了就毁掉那些文件</td></tr><tr><td><code>vibe_images/</code>（9 张品牌壁纸与吉祥物，16MB）</td><td>11-07/11-08，某次出图流程的输出；<strong>全仓无副本</strong></td><td><strong>不擅动</strong>：唯一资产，且可能仍在被那条流程引用</td></tr><tr><td><code>NUL</code>（92 字节）</td><td>Windows 保留设备名，mavis-trash 按安全策略拒删</td><td>留着（只报 warning）</td></tr><tr><td><code>out.tmp</code>（three.js 草稿）</td><td>别人的在制品</td><td>不动</td></tr></tbody></table>
+<table><thead><tr><th>残留</th><th>归属</th><th>处置</th></tr></thead><tbody><tr><td><code>.khy/tmp/*.txt</code>（16 个探针/校验输出）</td><td>11-09 各执行体的临时输出</td><td><strong>清掉</strong>（可恢复）——B8 规定临时文件走 <code>works/data/khy/T4-transient/tmp/</code>，不该落在仓库根</td></tr><tr><td><code>-p</code>（空目录）</td><td>11-06，某次命令把 <code>-p</code> 当成了目录名</td><td><strong>清掉</strong></td></tr><tr><td><code>$null</code>（144 字节，装着别人 <code>core/delivery/brand/khyos-desktop</code> 的 git 警告）</td><td>00:33，某执行体把 <code>&gt; $null</code> 写成了字面文件名</td><td><strong>清掉</strong></td></tr><tr><td><code>.khyos/housekeeping/2026-11-09/</code></td><td><strong>带 manifest 的隔离区</strong>（「LAYOUT-004：只隔离不删除。原路撤回」）</td><td><strong>不能删</strong>：里面是已从原路径移走的文件的唯一副本（<code>agenticHarness</code>、<code>snake_shot.png</code>、<code>s3.png</code>…），删了就毁掉那些文件</td></tr><tr><td><code>core/vibe_images/</code>（9 张品牌壁纸与吉祥物，16MB）</td><td>11-07/11-08，某次出图流程的输出；<strong>全仓无副本</strong></td><td><strong>不擅动</strong>：唯一资产，且可能仍在被那条流程引用</td></tr><tr><td><code>NUL</code>（92 字节）</td><td>Windows 保留设备名，mavis-trash 按安全策略拒删</td><td>留着（只报 warning）</td></tr><tr><td><code>out.tmp</code>（three.js 草稿）</td><td>别人的在制品</td><td>不动</td></tr></tbody></table>
 <p>清完之后 <code>root-junk</code> 从 1 降到 <strong>0</strong>；<code>root-shadow-dir</code> 从 2 降到 <strong>1</strong>（只剩不能删的<br><code>.khyos</code>）；<code>layer-registry</code> 剩 1（<code>vibe_images</code>）；<code>extension-id-hardcode</code> 仍是既有的<br>他人域那一条。</p>
 <blockquote><p><strong>顺带更正上一轮的一句话</strong>：第十八轮我报「<code>check-repo-layout</code> 只剩<br><code>extension-id-hardcode</code> 一条」——那是<strong>只看了输出尾巴</strong>得出的结论（当时用了<br><code>Select-Object -Last 8</code>），实际当时还报着影子目录与根残留。<br><strong>守卫输出要读全，不能只看尾部</strong>——这跟「引用要对着原文核对」是同一条纪律。</p></blockquote>
 <h4 id="9-24-7-这一轮没做到的-如实记">9.24.7 这一轮没做到的（如实记）<a class="anchor" href="#9-24-7-这一轮没做到的-如实记" aria-label="锚点">#</a></h4>
@@ -959,7 +960,7 @@ logcat -d -t $lines 2&gt;/dev/null</code></pre>
 <p>已传的那一段丢掉重写——<strong>2 个用例当场变红</strong>（<code>ArrayComparisonFailure</code>，字节不一致）：<br>  「续传后目标与源逐字节相同，且只补写剩下的那段」与「中断时 part 与 meta 留着、<br>  下次接着来、最终仍逐字节相同」。这证明这两条断言真的在盯字节，不是摆设。</p>
 <h4 id="9-29-4-顺带补上的一个洞-守卫根本没扫原生侧">9.29.4 顺带补上的一个洞：守卫根本没扫原生侧<a class="anchor" href="#9-29-4-顺带补上的一个洞-守卫根本没扫原生侧" aria-label="锚点">#</a></h4>
 <p>这一轮跑 <code>check-agent-rules</code> 时它直接回「No target files found」——因为本轮改的是<br>Kotlin，而 <code>CODE_EXTS</code> 里只有 <code>.js/.cjs/.mjs/.ts/.tsx/.vue/.py/.json/.yaml/.yml/<br>.ps1/.sh/.bat/.cmd/.dart</code>，<strong>没有 <code>.kt</code> 也没有 <code>.java</code></strong>。</p>
-<p>后果：<code>delivery/mobile/</code> 的原生层（<code>MainActivity</code> / <code>VfsBridge</code> / <code>VfsCopier</code> /<br><code>ShellCommandPolicy</code> / <code>Tools</code> …）<strong>一条 AI 工程规则都没被扫过</strong>。不是「扫过没问题」，<br>是「没扫」，而门读到的是绿灯——这正是同一个脚本在 2026-10-26 补 <code>.dart</code> 时写下的<br>教训（「此前这份清单没有 .dart，于是整个 App 一条 AI 工程规则都没被扫过」）。</p>
+<p>后果：<code>core/delivery/mobile/</code> 的原生层（<code>MainActivity</code> / <code>VfsBridge</code> / <code>VfsCopier</code> /<br><code>ShellCommandPolicy</code> / <code>Tools</code> …）<strong>一条 AI 工程规则都没被扫过</strong>。不是「扫过没问题」，<br>是「没扫」，而门读到的是绿灯——这正是同一个脚本在 2026-10-26 补 <code>.dart</code> 时写下的<br>教训（「此前这份清单没有 .dart，于是整个 App 一条 AI 工程规则都没被扫过」）。</p>
 <p>按老规矩<strong>先实测再动门</strong>：造一份把 <code>.kt</code>/<code>.java</code> 加进清单的<strong>临时探针</strong>（不改动生产<br>脚本），扫全仓 106 个 <code>.kt</code>/<code>.java</code> 文件 → <strong>10 条命中，全在测试文件</strong>，且全是<br><code>127.0.0.1</code> 出现在断言里（原生测试写回环地址，是为了断言「回环被拦」，正是该出现的<br>地方）。生产代码<strong>零命中</strong>。</p>
 <p>处置：</p>
 <ul><li><code>CODE_EXTS</code> 补 <code>.kt</code> / <code>.java</code>；</li><li><code>isTestLikePath</code> 补 Kotlin/Java 的 <code>FooTest.kt</code> / <code>FooTest.java</code> 命名（原生测试目录</li></ul>
@@ -1193,7 +1194,7 @@ core\network\dns_resolver.dart        76 行</code></pre>
 }</code></pre>
 <p><code>RetryConfig</code> 上有 <code>circuitBreakerThreshold</code> 与 <code>circuitBreakerCooldown</code> 两个<br>字段，<code>execute</code> 也收 <code>config</code>——但这两个字段<strong>从不被读</strong>。于是「给这个操作<br>配一个更宽松的熔断」看起来支持、实际静默无效。这正是「假旋钮」：<br><strong>API 上有一个参数，代码不读它</strong>。</p>
 <p><strong>发现二：<code>RetryEngine</code> 全仓零代码调用点。</strong></p>
-<p><code>git grep</code> 确认：<code>lib/</code>、<code>test/</code>、<code>integration_test/</code> 里都没有引用，只有<br><code>docs/</code> 两份设计文档与 <code>scripts/release/canary-manifest.json</code> 提到它。<br>131 行死代码。</p>
+<p><code>git grep</code> 确认：<code>lib/</code>、<code>test/</code>、<code>integration_test/</code> 里都没有引用，只有<br><code>docs/</code> 两份设计文档与 <code>core/scripts/release/canary-manifest.json</code> 提到它。<br>131 行死代码。</p>
 <p><strong>为什么不删</strong>：设计文档（<code>[DESIGN-ARCH-187]</code>）的文件去向表与 canary<br>manifest 都登记着它，删文件可能触发守卫、也会把「计划中的基础设施」与<br>「该清理的死代码」混成一件事——那是产品决策，不是我能替用户定的。<br><strong>只修 bug + 补测试，不删。</strong></p>
 <h4 id="9-35-3-验证证据">9.35.3 验证证据<a class="anchor" href="#9-35-3-验证证据" aria-label="锚点">#</a></h4>
 <ul><li>新增 <code>test/retry_engine_test.dart</code> <strong>12 例，全绿</strong>；<code>flutter analyze</code> 零问题。</li><li><strong>红证据</strong>（实测）：把 <code>config.circuitBreakerThreshold</code> 还原成</li></ul>
@@ -1214,7 +1215,7 @@ core\network\dns_resolver.dart        76 行</code></pre>
 <p>接着上一轮的「零测试纯逻辑」清单往下走。<code>write_diff.dart</code>（215 行）是其中最<br>值得测的一个，理由有三：</p>
 <ol><li><strong>它是重新实现，不是原创</strong>。文件头自己写着：</li></ol>
 <blockquote><p>后端 / 桌面端 / 网页端共用 <code>cli/writeDiffRows.buildWriteDiffRows</code> 的行契约<br>（kind = add | del | ctx | gap | more），APK 是独立进程、不连那条链，<br>只能按同一份契约自己算一次。</p></blockquote>
-<p>参考实现 <code>runtime/node/backend/src/cli/writeDiffRows.js</code> 与规格文档<br>   <code>[DESIGN-ARCH-157] 文件修改红绿diff三端统一规格.md</code> 都在。两边算错一点，<br>   用户在手机上看到的 diff 就和桌面上不一样，<strong>而没有任何机制会发现</strong>。</p>
+<p>参考实现 <code>terminal/src/cli/writeDiffRows.js</code> 与规格文档<br>   <code>[DESIGN-ARCH-157] 文件修改红绿diff三端统一规格.md</code> 都在。两边算错一点，<br>   用户在手机上看到的 diff 就和桌面上不一样，<strong>而没有任何机制会发现</strong>。</p>
 <ol><li><strong>它有真实消费方</strong>（<code>tool_card</code> / <code>agent_screen_new</code> / <code>chat_screen_new</code>），</li></ol>
 <p>不是死代码——与上一轮的 <code>RetryEngine</code> 相反。</p>
 <ol><li>LCS + 上下文窗口 + gap 折叠这套逻辑，错了不会崩，只会**显示一个看起来</li></ol>
@@ -1252,7 +1253,7 @@ core\network\dns_resolver.dart        76 行</code></pre>
 <h3 id="9-37-第三十二轮-跨语言逐条比对-三端口径一致-这句话-一半是真的">9.37 第三十二轮：跨语言逐条比对——「三端口径一致」这句话，一半是真的<a class="anchor" href="#9-37-第三十二轮-跨语言逐条比对-三端口径一致-这句话-一半是真的" aria-label="锚点">#</a></h3>
 <h4 id="9-37-1-上一轮留的下一步">9.37.1 上一轮留的下一步<a class="anchor" href="#9-37-1-上一轮留的下一步" aria-label="锚点">#</a></h4>
 <p>§9.36 结尾写着：「没有与参考实现做逐字节比对……那需要把参考实现的输出固化<br>成一份 golden 文件——是下一步能做的事」。这一轮做它。</p>
-<p>做法：让 Node 参考实现（<code>runtime/node/backend/src/cli/writeDiffRows.js</code>，<br>v22 可直接 require）和 APK 的 Dart 实现跑<strong>同一批输入</strong>，逐条比<br><code>{kind, num, numNew}</code>。<code>text</code> 不比——两端文案本地化，不可能相同。</p>
+<p>做法：让 Node 参考实现（<code>terminal/src/cli/writeDiffRows.js</code>，<br>v22 可直接 require）和 APK 的 Dart 实现跑<strong>同一批输入</strong>，逐条比<br><code>{kind, num, numNew}</code>。<code>text</code> 不比——两端文案本地化，不可能相同。</p>
 <h4 id="9-37-2-比对结果-5-个用例-2-个-match-3-个-differ">9.37.2 比对结果：5 个用例，2 个 MATCH，3 个 DIFFER<a class="anchor" href="#9-37-2-比对结果-5-个用例-2-个-match-3-个-differ" aria-label="锚点">#</a></h4>
 <table><thead><tr><th>用例</th><th>结果</th><th>差异</th></tr></thead><tbody><tr><td><code>new_file</code></td><td><strong>MATCH</strong></td><td>—</td></tr><tr><td><code>deleted_file</code></td><td><strong>MATCH</strong></td><td>—</td></tr><tr><td><code>short_file</code>（<code>a\nb</code> → <code>a\nX</code>）</td><td>DIFFER</td><td>仅差末尾 <code>stat</code> 行</td></tr><tr><td><code>two_distant_changes</code></td><td>DIFFER</td><td>仅差末尾 <code>stat</code> 行</td></tr><tr><td><code>single_line_change</code></td><td>DIFFER</td><td>首尾各多一条 <code>gap</code> + 缺末尾 <code>stat</code></td></tr></tbody></table>
 <p><strong>行模型本身（ctx/del/add/gap 的顺序与行号）在 5 个用例里全部一致</strong>，<br>包括 <code>two_distant_changes</code> 那条 15 行的复杂序列——逐个字段相同。</p>
@@ -1477,7 +1478,7 @@ APK:  gap(1)  ctx(L2) ctx(L3) ctx(L4) del(L5) add ctx(L6) ctx(L7) ctx(L8) gap(2)
 <p>第十九轮还在这个文件里改过 6 条命令（<code>dumpsys … 2&gt;/dev/null | head -30</code><br>那类被原生闸门拒的写法）——<strong>改的是一个从未被注册的工具</strong>。那次改动本身<br>没错（合规化是对的），但它说明一件事：<strong>文件写得越完整，越容易被当成活的。</strong></p>
 <h4 id="9-44-2-三例死代码-合计-592-行">9.44.2 三例死代码，合计 592 行<a class="anchor" href="#9-44-2-三例死代码-合计-592-行" aria-label="锚点">#</a></h4>
 <table><thead><tr><th>文件</th><th>行数</th><th>状态</th></tr></thead><tbody><tr><td><code>core/tools/retry_engine.dart</code></td><td>131</td><td>第三十轮修过真 bug + 12 例测试，但零调用点</td></tr><tr><td><code>core/agent/semantic_state.dart</code></td><td>168</td><td>三个类零 import 零引用</td></tr><tr><td><code>core/tools/android_tool.dart</code></td><td>293</td><td><code>createAndroidTool()</code> 零调用点</td></tr></tbody></table>
-<p>三例都登记在 <code>scripts/release/canary-manifest.json</code> 与 <code>[DESIGN-LAY-008]</code><br>附录A 的文件去向表里——<strong>删文件会触发守卫</strong>，所以不能顺手清掉。</p>
+<p>三例都登记在 <code>core/scripts/release/canary-manifest.json</code> 与 <code>[DESIGN-LAY-008]</code><br>附录A 的文件去向表里——<strong>删文件会触发守卫</strong>，所以不能顺手清掉。</p>
 <h4 id="9-44-3-怎么处理的-不删-但让它可见">9.44.3 怎么处理的：不删，但让它可见<a class="anchor" href="#9-44-3-怎么处理的-不删-但让它可见" aria-label="锚点">#</a></h4>
 <p>删要拍板（会动守卫登记的清单），但让它们继续「看起来生效」不行——尤其<br><code>android_tool.dart</code> 描述得那么完整，下一个读代码的人（或 AI）很可能以为<br>它接着呢，然后在它上面加功能。</p>
 <p>按给 <code>mayAct</code> 的同一办法：在三个文件的头部加一段 <code>//</code> 注释，写明</p>
@@ -1711,7 +1712,7 @@ Null check operator used on a null value
 <p>同一个文件、同一时刻，<code>Get-Content</code> 先后给出<strong>两个不同的错值</strong>；且 UTF-8 中文<br>被按 ANSI 码页解码成乱码（<code>执行池</code> → <code>鎵ц姹犮€?</code>）。文件本身是纯 LF<br>（2125 个 <code>\n</code>、0 个 <code>\r</code>、无 U+2028/U+2029、无 <code>\v</code>/<code>\f</code>），<code>read</code> 工具与<br>权威值一致。</p>
 <p><strong>教训：这个环境里行级操作用 <code>read</code>/<code>edit</code>，不用 <code>Get-Content</code> 数行。</strong><br>本轮对 <code>MainActivity.kt</code>（行号被冻结的文件）的两次改动都走 <code>edit</code> 精确串匹配，<br>还原也靠 <code>git diff</code> 验证，没有踩到这个坑。</p>
 <h4 id="9-50-6-这一轮的产物">9.50.6 这一轮的产物<a class="anchor" href="#9-50-6-这一轮的产物" aria-label="锚点">#</a></h4>
-<ul><li><code>ShellCommandPolicyTest</code> 8 → <strong>9 例</strong>（新增 parity 1 例，无新文件）；</li><li>JVM 单测工作目录实证：<code>user.dir</code> = <code>delivery/mobile/khy-os-client-app/android/app</code>，</li></ul>
+<ul><li><code>ShellCommandPolicyTest</code> 8 → <strong>9 例</strong>（新增 parity 1 例，无新文件）；</li><li>JVM 单测工作目录实证：<code>user.dir</code> = <code>core/delivery/mobile/khy-os-client-app/android/app</code>，</li></ul>
 <p>故 <code>src/main/kotlin/.../MainActivity.kt</code> 直接可达（探针测试跑完即删）；</p>
 <ul><li><strong>提交清单数字修正</strong>（此前记错）：未跟踪 Kotlin 测试实际 <strong>13</strong> 个</li></ul>
 <p>（2 个顶层 + <code>vfs/</code> 下 11 个），不是 10；未跟踪 Dart 测试实际 <strong>20</strong> 个，<br>  剔除属于他人的 <code>conversation_sync_test.dart</code> 后 <strong>19</strong> 个归本轮；</p>
@@ -2106,7 +2107,7 @@ parity ： 原生有、Dart 没有 = {/}</code></pre>
 <ul><li><code>[DESIGN-ARCH-193]</code> 手机端职责划界与 amoo 原子能力复用方案（手机端职责边界）</li><li><code>[DESIGN-ARCH-196]</code> 手机侧沙箱直连通道架构选型（沙箱与容器）</li><li><code>[DESIGN-IP-001]</code> 软件著作权就绪规范（本次形态变更的登记材料影响）</li><li><code>AGENTS.md</code> 工程规则 1–4 / <code>CLAUDE.md</code> 红线 R1–R4</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-205] khyos Git 深度集成-分支能力从看得见到选得了.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-205] khyos Git 深度集成 — 分支能力从「看得见」到「选得了」</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-207] Mika与Shizuku功能归入裁定-既有实现盘点与G5后台屏重估.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-207] Mika / Shizuku 功能归入裁定 —— 既有实现盘点与 G5 后台屏重估</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

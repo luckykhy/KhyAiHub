@@ -113,7 +113,7 @@ turn 2 并行所有 Write」的子代理提示模板（ZCode `memory__extraction
    `KHY_REPLAY_LEDGER_SYNC=1` 行为与旧实现逐字节一致。
 3. 探活并行验证：预算 600ms 下 3 个慢适配器（各 3s）总耗时 ≤ ~预算+探针超时上限，
    且选中结果与串行版一致（顺序优先）。
-4. `node scripts/ci/check-agent-rules.js --changed` 全绿。
+4. `node core/scripts/ci/check-agent-rules.js --changed` 全绿。
 
 ## 5. 实施记录
 

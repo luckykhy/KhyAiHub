@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [IMPL-RPT-062] 长任务偏离与完成判据缺失-取证与方案提案-2026-09-23.md -->
 <title>长任务偏离与完成判据缺失 — 取证与方案提案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#长任务偏离与完成判据缺失-取证与方案提案">长任务偏离与完成判据缺失 — 取证与方案提案</a></li><li class="lvl-2"><a href="#一-先说结论">一、先说结论</a></li><li class="lvl-2"><a href="#二-证据">二、证据</a></li><li class="lvl-3"><a href="#2-1-三条悬挂任务-最直接的实证">2.1 三条悬挂任务（最直接的实证）</a></li><li class="lvl-3"><a href="#2-2-目标真源被指向一个迁移中消失的路径-t-020-t-021-的真正病根">2.2 目标真源被指向一个迁移中消失的路径（T-020 / T-021 的真正病根）</a></li><li class="lvl-3"><a href="#2-3-完成判据-的实证规律-有命令的验收才完成-纯散文的验收会悬挂">2.3 「完成判据」的实证规律：有命令的验收才完成，纯散文的验收会悬挂</a></li><li class="lvl-3"><a href="#2-4-bug-侧同样零留痕">2.4 Bug 侧同样零留痕</a></li><li class="lvl-3"><a href="#2-5-已有的存证机制是-完好的-只是没接到任务上">2.5 已有的存证机制是**完好的**，只是没接到任务上</a></li><li class="lvl-3"><a href="#2-6-判决器自己也在-s1-墓碑上">2.6 判决器自己也在 S1 墓碑上</a></li><li class="lvl-2"><a href="#三-根因">三、根因</a></li><li class="lvl-2"><a href="#四-办法">四、办法</a></li><li class="lvl-3"><a href="#动作-1-零成本-今天就能做-把-t-020-t-021-的判据改指真实路径">动作 1（零成本，今天就能做）：把 `T-020` / `T-021` 的判据改指真实路径</a></li><li class="lvl-3"><a href="#动作-2-核心-约-1-天-给任务加-evidence-字段-让存证有落点">动作 2（核心，约 1 天）：给任务加 `evidence` 字段，让存证有落点</a></li><li class="lvl-3"><a href="#动作-3-核心-约-1-2-天-review-done-加前置校验">动作 3（核心，约 1–2 天）：`review → done` 加前置校验</a></li><li class="lvl-3"><a href="#动作-4-真正的-防偏离-约-0-5-天-把-build-五问从-改动级-提到-任务级">动作 4（真正的&quot;防偏离&quot;，约 0.5 天）：把 BUILD 五问从&quot;改动级&quot;提到&quot;任务级&quot;</a></li><li class="lvl-2"><a href="#五-这条路别走-反模式">五、这条路别走（反模式）</a></li><li class="lvl-2"><a href="#六-如果要动手-建议的落地顺序">六、如果要动手：建议的落地顺序</a></li><li class="lvl-2"><a href="#附-本次取证的复核命令">附：本次取证的复核命令</a></li><li class="lvl-2"><a href="#七-落地记录-2026-09-23">七、落地记录（2026-09-23）</a></li><li class="lvl-2"><a href="#七-落地记录-2026-09-23-2">七、落地记录（2026-09-23）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="长任务偏离与完成判据缺失-取证与方案提案">长任务偏离与完成判据缺失 — 取证与方案提案<a class="anchor" href="#长任务偏离与完成判据缺失-取证与方案提案" aria-label="锚点">#</a></h1>
-<blockquote><p>状态：<strong>已落地（2026-09-23 当日）</strong>。落地记录见文末「七、落地记录」；交付以<br><code>.ai/hq/PROGRESS.json</code> 的 T-024（review，evidence=T-024-acceptance-gate）为准。<br>依据：2026-09-23 对 <code>.ai/hq/</code>、<code>services/backend/src/cli/</code>、<code>scripts/ci/</code> 的只读取证。<br>所有结论均可按 file:line 复核。</p></blockquote>
+<blockquote><p>状态：<strong>已落地（2026-09-23 当日）</strong>。落地记录见文末「七、落地记录」；交付以<br><code>.ai/hq/PROGRESS.json</code> 的 T-024（review，evidence=T-024-acceptance-gate）为准。<br>依据：2026-09-23 对 <code>.ai/hq/</code>、<code>services/backend/src/cli/</code>、<code>core/scripts/ci/</code> 的只读取证。<br>所有结论均可按 file:line 复核。</p></blockquote>
 <hr>
 <h2 id="一-先说结论">一、先说结论<a class="anchor" href="#一-先说结论" aria-label="锚点">#</a></h2>
 <p><strong>你以为的问题是「任务会偏离」。实测出来的问题是：任务在离开你的视野后，没有任何机制知道它已经死了。</strong></p>
@@ -129,7 +130,7 @@ _meta/SPLIT-PLAN.md                                 不存在
 <ul><li><code>baseline_metrics</code>：<strong>强制&quot;不劣化&quot;类判据有基线数字</strong>。</li></ul>
 <p><code>T-020</code> 写「jest 四数不劣化于批次前基线」，但基线数字不在任务里——<br>  <strong>&quot;不劣化于批次前&quot;这句话本身不可机器核对，因为没人记得批次前是什么数字。</strong></p>
 <h3 id="动作-3-核心-约-1-2-天-review-done-加前置校验">动作 3（核心，约 1–2 天）：<code>review → done</code> 加前置校验<a class="anchor" href="#动作-3-核心-约-1-2-天-review-done-加前置校验" aria-label="锚点">#</a></h3>
-<p>把 <code>hq hq task set &lt;ID&gt; done</code> 从裸命令改成<strong>需要附验收清算</strong>。<br>判定复用 <code>khy hq next</code> → <code>khy hq verify</code>（<strong>只读</strong>，不新增检查器、不进 <code>scripts/ci/</code>，<br>因此<strong>不触发 <code>check-wiring.js</code> 孤儿判定、不需要门引用、不新增规则 ID</strong>）。</p>
+<p>把 <code>hq hq task set &lt;ID&gt; done</code> 从裸命令改成<strong>需要附验收清算</strong>。<br>判定复用 <code>khy hq next</code> → <code>khy hq verify</code>（<strong>只读</strong>，不新增检查器、不进 <code>core/scripts/ci/</code>，<br>因此<strong>不触发 <code>check-wiring.js</code> 孤儿判定、不需要门引用、不新增规则 ID</strong>）。</p>
 <p>要点，全部是仓里既有做法的搬用：</p>
 <ol><li><strong>按 <code>acceptance</code> 分句逐条要结果</strong>。23 条任务的 <code>acceptance</code> 已用 <code>；</code> 或 <code>1) 2) 3)</code></li></ol>
 <p>分句（实测：<code>T-001</code> 5 句、<code>T-013</code> 6 句、<code>T-014</code>/<code>T-015</code> 7 句）。<br>   分句是可解析的——<code>hq command</code> 逐条打印，要求 <code>[PASS/FAIL/SKIP:理由]</code>。</p>
@@ -179,7 +180,7 @@ _meta/SPLIT-PLAN.md                                 不存在
 <p><strong>遗留</strong>：eslint 本机不可用（workspace 模块缺失，属既有环境问题，与本次改动无关；三文件 <code>node --check</code> 全过）。<br>T-024 停在 <strong>review</strong> —— done 拍板归人（这正是本机制的设计：机器可验证面闭环后，最后一格留给人的判断）。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-061] OpenCode-Zen-免鉴权通道-核实的方案-2026-09-23.html"><div class="dir">← 上一篇</div><div class="ttl">[IMPL-RPT-061] OpenCode Zen 免鉴权通道 — 核实的方案</div></a><a class="next" href="../../../../docs/html/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-063] 会话轨迹问题盘点与修复方案-2026-09-28.html"><div class="dir">下一篇 →</div><div class="ttl">会话轨迹问题盘点与修复方案</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

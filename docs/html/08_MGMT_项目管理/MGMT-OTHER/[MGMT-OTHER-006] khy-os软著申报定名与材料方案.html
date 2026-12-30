@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-OTHER-006] khy-os软著申报定名与材料方案.md -->
 <title>[MGMT-OTHER-006] khy-os 软著申报定名与材料方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -54,9 +55,9 @@
 <p><strong>同日二次订正</strong>：AI 曾在 §三.2 写下「递交前必须先 release 1.0.0 对齐工程版本」——<br><strong>该结论已于同日被人否决</strong>。登记版本与工程版本不互相绑定，详见 §三.2 现行条文。</p></blockquote>
 <p><strong>现行决定：登记版本 = <code>V1.0.0</code>。</strong></p>
 <ol><li><strong>为什么改</strong>：同日确立了「开发态/发布态」双态版本模型</li></ol>
-<p>（<code>scripts/release/version-mode.js</code>）。该模型下，<code>1.2.x</code> 是<strong>内部迭代线</strong>——<br>   随每个 AI 工作批次自动 PATCH+1，本来就该是个不断跳动的数；而第一次<strong>正式发布</strong><br>   计划为 <code>1.0.0</code>。登记版本与首次正式发布号对齐，比沿用内部迭代号更贴合<br>   「这是第一个正式版」的语义，也不会出现「登记号被内部迭代追过去」的尴尬<br>   （若沿用 V1.2.0，内部线涨到 1.2.9 之后登记的就不是最新版了）。</p>
+<p>（<code>core/scripts/release/version-mode.js</code>）。该模型下，<code>1.2.x</code> 是<strong>内部迭代线</strong>——<br>   随每个 AI 工作批次自动 PATCH+1，本来就该是个不断跳动的数；而第一次<strong>正式发布</strong><br>   计划为 <code>1.0.0</code>。登记版本与首次正式发布号对齐，比沿用内部迭代号更贴合<br>   「这是第一个正式版」的语义，也不会出现「登记号被内部迭代追过去」的尴尬<br>   （若沿用 V1.2.0，内部线涨到 1.2.9 之后登记的就不是最新版了）。</p>
 <ol><li><strong>登记版本与工程版本是两件事，不互相绑定</strong>（人 2026-10-10 明示）：</li></ol>
-<p><strong>V1.0.0 是软著申报声明，取得证书前固定不变</strong>；工程版本 <code>1.2.x</code> 是开发线<br>   （<code>scripts/release/version-mode.js</code> 的开发态下随 AI 工作批次自动 PATCH+1），<br>   独立演进。005 §九 的退回情形是「<strong>申请表与鉴别材料页眉</strong>」这两份<strong>申报材料之间</strong><br>   不一致，<strong>不是</strong>要跟工程版本对上 —— 所以申请表与页眉同印 V1.0.0 即闭合，<br>   <strong>不需要为了对齐而去动工程版本</strong>。（软件登记在 V1.0 而开发已走到 1.5 是常见状态，<br>   不构成矛盾。）</p>
+<p><strong>V1.0.0 是软著申报声明，取得证书前固定不变</strong>；工程版本 <code>1.2.x</code> 是开发线<br>   （<code>core/scripts/release/version-mode.js</code> 的开发态下随 AI 工作批次自动 PATCH+1），<br>   独立演进。005 §九 的退回情形是「<strong>申请表与鉴别材料页眉</strong>」这两份<strong>申报材料之间</strong><br>   不一致，<strong>不是</strong>要跟工程版本对上 —— 所以申请表与页眉同印 V1.0.0 即闭合，<br>   <strong>不需要为了对齐而去动工程版本</strong>。（软件登记在 V1.0 而开发已走到 1.5 是常见状态，<br>   不构成矛盾。）</p>
 <ol><li><strong>填报口径仍无强制</strong>：005 §6.1 原文为「版本号：建议 <code>V1.0</code> / <code>1.0</code> 形式」，</li></ol>
 <p>并明确「证书版本号以申请表为准…是否带『V』也以申请表为准」。<strong>没有任何条款要求<br>   首次登记必须 V1.0，也没有条款禁止</strong>——原决定选 V1.2.0 是自由的，改选 V1.0.0 同样自由。</p>
 <ol><li><strong>代价（认下来）</strong>：005 §九规定登记事项变更时<strong>版本号仅允许增加或去掉「V」</strong>。</li></ol>
@@ -110,7 +111,7 @@
 <ul><li>官方条款整理：本仓 [MGMT-OTHER-005] 软件著作权登记申请要求（中国版权保护中心，抓取日期 2026-09-20）</li><li>本地实测（2026-09-28）：<code>node bin/khy.js trajectory list</code> / <code>gateway status</code> / <code>status</code> / <code>history</code></li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-OTHER/[MGMT-OTHER-005] 软件著作权登记申请要求-官方现行标准.html"><div class="dir">← 上一篇</div><div class="ttl">[MGMT-OTHER-005] 软件著作权登记申请要求（官方现行标准）</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-OTHER/00_INDEX_MGMT-OTHER-总目录.html"><div class="dir">下一篇 →</div><div class="ttl">MGMT-OTHER</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

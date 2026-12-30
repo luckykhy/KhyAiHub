@@ -7,9 +7,9 @@
 
 > 文档编号（非规则 ID）：`[DESIGN-DELIV-002]`
 > 落点：`docs/10_规范/其它规范/`
-> 孪生件：`[DESIGN-DELIV-002] 产品任务面与交付律.html`（由 `scripts/docs/build_docs_site.js` 生成）
+> 孪生件：`[DESIGN-DELIV-002] 产品任务面与交付律.html`（由 `core/scripts/docs/build_docs_site.js` 生成）
 > 制定日期：2026-09-24
-> 规则：`PROCESS-014 可交付性基线`（执行器 `scripts/ci/check-delivery-baseline.js`）
+> 规则：`PROCESS-014 可交付性基线`（执行器 `core/scripts/ci/check-delivery-baseline.js`）
 > 上游：[`[DESIGN-DELIV-001] 可交付性判断标准`](%5BDESIGN-DELIV-001%5D%20可交付性判断标准.md)（定义"能不能交出去"，D1–D10）
 > 互补：`[DESIGN-ARCH-073]`（任务怎么跑）、`[DESIGN-PROCESS-002]`（新机制怎么升阶）
 
@@ -143,9 +143,9 @@ khyquant 量化交易终端：`quote` `data` `backtest` `market` `watch` `accoun
 | 2 | 规则条目 | 94 条（含本条） | **不许净增**：新增一条先退役一条 |
 | 3 | 逐命令手册 | `OPS-MAN` 209 篇 | 不再手写；不在 T0–T3 内的命令不配手册 |
 
-**复用既有机制，不新建**：`scripts/ci/ruleguard-baseline.json` + `check:debt-ledger`
+**复用既有机制，不新建**：`core/scripts/ci/ruleguard-baseline.json` + `check:debt-ledger`
 已有"measured → target 单调改善、逾期留 `slipped` 痕迹"的语义。
-本律的棘轮 1 由 `scripts/ci/check-delivery-baseline.js` 承担（§4 的 JSON 块是基线真源）。
+本律的棘轮 1 由 `core/scripts/ci/check-delivery-baseline.js` 承担（§4 的 JSON 块是基线真源）。
 
 > ⚠ **本文自身的张力必须写明**：`PROCESS-014` 本身就是"净增的第 94 条规则"。
 > 它被判为可接受，理由是它是**第一条指向外部的规则**——
@@ -212,7 +212,7 @@ khyquant 量化交易终端：`quote` `data` `backtest` `market` `watch` `accoun
 {
   "$schema": "khy-delivery-surface/1",
   "updated": "2026-09-24",
-  "note": "PROCESS-014 阈值与任务面单一真源。执行器 scripts/ci/check-delivery-baseline.js 只读、只记为 基线；任何数字的变更都在本块进行。",
+  "note": "PROCESS-014 阈值与任务面单一真源。执行器 core/scripts/ci/check-delivery-baseline.js 只读、只记为 基线；任何数字的变更都在本块进行。",
   "taskFacing": {
     "T0": ["khy", "resume", "deliveries", "receipts"],
     "T1": ["gateway", "model", "proxy", "pool", "channels", "session", "history", "memory", "compact"],
@@ -246,9 +246,9 @@ khyquant 量化交易终端：`quote` `data` `backtest` `market` `watch` `accoun
     "requiresUnsupportedList": true
   },
   "artifactRoot": {
-    "path": "entries/pip",
+    "path": "core/entries/pip",
     "requiredFiles": ["wheel", "sdist"],
-    "note": "2026-11-22 对齐：原值 dist 是 2026-09-29 迁移（[DESIGN-LAY-008] §12.55，方案 R-R2）前的旧口径——pip 产物的登记落点早在 BUILD-OUTPUTS.json（pip-dist / pip-build / pip-egg-info 三条）、构建脚本 scripts/release/build-pip-dist.js 与 CI（.github/workflows/dual-channel-release.yml 读 entries/pip/*.whl 与 *.tar.gz）三处就已改为 entries/pip，唯独本阈值没跟着改，导致 D2 长期对着一个空目录报 GAP（『红着的门等于没有门』）。判据本身不变：仍是『该目录下 wheel + sdist 均存在且非零字节』。"
+    "note": "2026-11-22 对齐：原值 dist 是 2026-09-29 迁移（[DESIGN-LAY-008] §12.55，方案 R-R2）前的旧口径——pip 产物的登记落点早在 BUILD-OUTPUTS.json（pip-dist / pip-build / pip-egg-info 三条）、构建脚本 core/scripts/release/build-pip-dist.js 与 CI（.github/workflows/dual-channel-release.yml 读 core/entries/pip/*.whl 与 *.tar.gz）三处就已改为 core/entries/pip，唯独本阈值没跟着改，导致 D2 长期对着一个空目录报 GAP（『红着的门等于没有门』）。判据本身不变：仍是『该目录下 wheel + sdist 均存在且非零字节』。"
   }
 }
 ```
@@ -327,6 +327,6 @@ Summary: PASS n · PARTIAL n · GAP n · 阶段 S1 只记录不阻断
 
 - 1.0.0 (2026-09-24) 初版。回应"仓库功能堆砌、交付才是最重要的"：
   补上从未有人回答的"需要支持哪些任务"（§1），并给出可持续交付律（§2–§3）。
-  规则 `PROCESS-014` 执行器 `scripts/ci/check-delivery-baseline.js`，按 `PROCESS-008` 定 S1。
+  规则 `PROCESS-014` 执行器 `core/scripts/ci/check-delivery-baseline.js`，按 `PROCESS-008` 定 S1。
   编号说明：主 PROCESS 序列为 001–011 / 013，本条顺延为 **014**；
   101/102 是另一支「决策 / 提案权」系列，未并入。

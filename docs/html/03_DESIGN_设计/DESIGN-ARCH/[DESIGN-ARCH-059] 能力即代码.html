@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-059] 能力即代码.md -->
 <title>DESIGN-ARCH-059 能力即代码（capability-as-code） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -116,10 +117,10 @@
 <table><thead><tr><th>风险</th><th>对策</th></tr></thead><tbody><tr><td>CI 无 python-docx</td><td>e2e 用 <code>import docx</code> 探活门控 skip；契约/编排测试纯 JS（注入 spawn），不依赖 python</td></tr><tr><td><code>defineTool</code> 静默丢字段</td><td><code>capability</code> 显式附加，且必须在 <code>Object.freeze</code> 之前</td></tr><tr><td>元数据泄漏给模型</td><td><code>toFunctionDef()</code> 白名单输出，<code>capability</code> 不在其中</td></tr><tr><td>任意写</td><td>输入/输出双路径 <code>validateNoPathTraversal</code>；缺省输出走 <code>*.styled.docx</code> 不覆盖源</td></tr><tr><td>中文文档样式名</td><td>样式集含本地化中文名 + 提供精确文本 <code>match</code> 选择器</td></tr><tr><td>两个测试运行器混用</td><td><code>jest.config.js</code> 按 <code>require('node:test')</code> 标记自动忽略 node:test 套件，两运行器干净分离</td></tr></tbody></table>
 <hr>
 <h2 id="七-3-tree-铁律">七、3-tree 铁律<a class="anchor" href="#七-3-tree-铁律" aria-label="锚点">#</a></h2>
-<p>仅改 canonical：<code>services/backend/src/...</code>、<code>platform/khy_platform/...</code>、<code>pyproject.toml</code>、<code>docs/...</code>。<br><code>platform/khy_os/bundled/...</code> 由 <code>setup.py BuildWithBundle</code> <strong>生成</strong>，不手改。<br>重建 wheel 传播：<code>KHY_OFFLINE_BUILD=1 bash scripts/release/build-platform-wheel.sh</code>。</p>
+<p>仅改 canonical：<code>services/backend/src/...</code>、<code>platform/khy_platform/...</code>、<code>pyproject.toml</code>、<code>docs/...</code>。<br><code>platform/khy_os/bundled/...</code> 由 <code>setup.py BuildWithBundle</code> <strong>生成</strong>，不手改。<br>重建 wheel 传播：<code>KHY_OFFLINE_BUILD=1 bash core/scripts/release/build-platform-wheel.sh</code>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-058] 细粒度权限策略与记忆主动化引擎.html"><div class="dir">← 上一篇</div><div class="ttl">DESIGN-ARCH-058 细粒度权限策略中间件 + 记忆主动化引擎 + 记忆定期蒸馏</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-060] khy 功能接线与编排总图.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-060] khy 功能接线与编排总图</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

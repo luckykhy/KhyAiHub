@@ -1,0 +1,5 @@
+# 回滚源码删除
+git checkout -- delivery/channel/mobile/khy-os-client-app/lib/core/services/device_control.dart
+
+# 回滚构建目录隔离（dest 以 manifest.json 为准）
+node -e "const fs=require('fs');const m=require('./core/works/data/khy/T4-transient/tmp/housekeeping/2026-12-30/audit-closeout-delivery-builds/manifest.json');for(const x of m.items){fs.mkdirSync(require('path').dirname(x.source),{recursive:true});fs.renameSync(x.destination,x.source)}"

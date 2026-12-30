@@ -1,29 +1,30 @@
 <!-- 文档分类: OPS-MAN-011 | 阶段: 运维 | 原路径: docs/指南/khy-os-学习指南.md -->
 # KHY OS 学习文档（中文）
 
-本文档面向想快速理解 KHY OS 代码结构、技术栈和可扩展点的人。
+本文档面向想快速理解 Khy-OS 代码结构、技术栈和可扩展点的人。
+> 更新于 2026-12-29：整篇对齐当前仓库结构（`core/runtime/` 章轴 + `core/delivery/` 交付轴）。
 
 ## 1. 学习目标
 
-你可以从这份文档了解：
+从这份文档你可以了解：
 
-- KHY OS 的整体分层
+- Khy-OS 的整体分层与业务线划分
 - 可以使用哪些技术开发、扩展和测试
 - 各类功能对应的关键目录和入口
-- 推荐的学习顺序
+- 推荐的学习顺序（从哪读起、按什么顺序）
 
 ## 2. 技术栈总览
 
-| 层级 | 技术 | 用途 | 关键目录 |
+| 层级 | 技术 | 业务用途 | 关键目录 |
 |---|---|---|---|
-| 启动层 | Python、pip、setuptools | 启动 CLI、处理首次初始化、打包分发 | `platform/khy_platform/`、`setup.py`、`pyproject.toml` |
-| 核心运行时 | Node.js、Express | CLI 分发、HTTP 服务、后台逻辑 | `runtime/node/backend/` |
-| 数据层 | Sequelize、SQLite、PostgreSQL | ORM、数据库访问、迁移与 seed | `runtime/node/backend/src/config/`、`runtime/node/backend/src/models/` |
-| AI 网关 | axios、ws、jsonwebtoken、bcryptjs、ioredis、node-cron | 统一模型适配、认证、会话、调度 | `runtime/node/backend/src/services/gateway/` |
-| 主前端 | Vue 3、Vite、Pinia、Vue Router、Element Plus、Axios | 交易 UI、管理界面、交互层 | `software/khyquant/frontend/` |
-| AI 管理前端 | Vue 3、Vite、Pinia、Element Plus、Axios | AI 管理页、网关控制台 | `apps/ai-frontend/` |
-| 部署 | Docker、docker compose、Bash、PowerShell | 本地/容器部署、验收与发布 | `docker-compose.yml`、`runtime/node/backend/Dockerfile`、`software/khyquant/frontend/Dockerfile`、`services/ai-backend/Dockerfile`、`apps/ai-frontend/Dockerfile` |
-| 测试 | Jest、curl、Shell 脚本 | 单元测试、冒烟测试、质量检查 | `unit_tests/`、`API_tests/`、`scripts/ci/` |
+| 启动层 | Python、pip、setuptools | 启动 CLI、处理首次初始化、打包分发 | `core/runtime/substrate/platform/khy_platform/`、`pyproject.toml` |
+| 核心运行时 | Node.js、Express | CLI 分发、HTTP 服务、后台逻辑 | `core/runtime/node/backend/` |
+| AI 网关 | axios、ws、jsonwebtoken | 统一模型适配、认证、会话、调度 | `core/runtime/node/backend/src/services/gateway/` |
+| 主前端 | Vue 3、Vite、Pinia、Element Plus | 交易 UI、管理界面、交互层 | `core/delivery/channel/khyquant/frontend/` |
+| AI 管理前端 | Vue 3、Vite、Pinia、Element Plus | AI 管理页、网关控制台 | `web/ai-frontend/` |
+| 桌面端 | Electron + TypeScript | 平台自带桌面宿主 | `apps/khyos-desktop/` |
+| 部署 | Docker、docker compose、Bash、PowerShell | 容器化部署、验收与发布 | `Dockerfile`、`docker-compose.yml` |
+| 测试 | Jest、node:test | 单元测试、冒烟测试、质量检查 | `core/runtime/node/backend/tests/`、`core/scripts/ci/` |
 
 ## 3. 推荐学习顺序
 
@@ -31,30 +32,28 @@
 
 1. `README.md`
 2. `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.md`
-3. `docs/03_DESIGN_设计/[DESIGN-ARCH-010] 核心架构.md`
+3. `docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-063] 对照《Claude Code 架构》一书读懂 Khy-OS.md`（按认知顺序从启动读到 Agent-as-OS 愿景）
 
 ### 3.2 再看启动链路
 
-1. `platform/khy_platform/_bootstrap.py`
-2. `platform/khy_platform/cli.py`
-3. `runtime/node/backend/bin/khy.js`
-4. `runtime/node/backend/src/cli/router.js`
-5. `runtime/node/backend/src/cli/aliases.js`
+1. `core/runtime/substrate/platform/khy_platform/cli.py`（Python 启动器）
+2. `core/runtime/node/backend/bin/khy.js`（Node CLI 入口）
+3. `core/runtime/node/backend/src/cli/router.js`（命令路由）
+4. `core/runtime/node/backend/src/cli/aliases.js`（中文/拼音别名）
 
 ### 3.3 再看业务核心
 
-1. `runtime/node/backend/src/services/gateway/aiGateway.js`
-2. `runtime/node/backend/src/services/gateway/adapters/`
-3. `runtime/node/backend/src/services/aiManagementServer.js`
-4. `runtime/node/backend/src/routes/`
+1. `core/runtime/node/backend/src/services/gateway/aiGateway.js`（网关总入口）
+2. `core/runtime/node/backend/src/services/gateway/adapters/`（供应商适配器）
+3. `core/runtime/node/backend/src/services/aiManagementServer.js`（AI 管理后端）
+4. `core/runtime/node/backend/src/routes/`（Web API）
 
 ### 3.4 再看前端与部署
 
-1. `software/khyquant/frontend/src/`
-2. `apps/ai-frontend/src/`
-3. `docker-compose.yml`
-4. `setup.py`
-5. `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-022] pip-安装布局参考.md`
+1. `web/ai-frontend/src/`（AI 管理前端）
+2. `core/delivery/channel/khyquant/frontend/src/`（量化交易前端，独立项目）
+3. `Dockerfile`、`docker-compose.yml`
+4. `pyproject.toml`（pip 打包真源）
 
 ## 4. 你可以直接用到的技术
 
@@ -65,13 +64,12 @@
 - Vue 3：页面组件与视图
 - Vite：前端开发和构建
 - Express：HTTP API
-- Sequelize：ORM 和数据库迁移
-- SQLite / PostgreSQL：数据存储
+- SQLite：数据存储（better-sqlite3）
 - Docker / docker compose：容器化部署和测试
-- Jest：单元测试
+- Jest：后端单元测试
+- node:test：Node 原生测试运行器
 - Shell / Bash / PowerShell：自动化与运维
 - WebSocket：实时通信
-- Redis / node-cron：缓存、队列、调度
 - axios：请求层
 - Element Plus：UI 组件库
 
@@ -83,10 +81,10 @@
 
 对应目录：
 
-- `runtime/node/backend/src/constants/commandSchema.js`
-- `runtime/node/backend/src/cli/aliases.js`
-- `runtime/node/backend/src/cli/handlers/`
-- `runtime/node/backend/src/cli/router.js`
+- `core/runtime/node/backend/src/constants/commandSchema.js`
+- `core/runtime/node/backend/src/cli/aliases.js`
+- `core/runtime/node/backend/src/cli/handlers/`
+- `core/runtime/node/backend/src/cli/router.js`
 
 ### 5.2 AI 适配器扩展
 
@@ -94,8 +92,8 @@
 
 对应目录：
 
-- `runtime/node/backend/src/services/gateway/adapters/`
-- `runtime/node/backend/src/services/gateway/aiGateway.js`
+- `core/runtime/node/backend/src/services/gateway/adapters/`
+- `core/runtime/node/backend/src/services/gateway/aiGateway.js`
 
 ### 5.3 前端页面扩展
 
@@ -103,8 +101,8 @@
 
 对应目录：
 
-- `software/khyquant/frontend/src/`
-- `apps/ai-frontend/src/`
+- `web/ai-frontend/src/`
+- `core/delivery/channel/khyquant/frontend/src/`
 
 ### 5.4 测试与质量门禁
 
@@ -112,14 +110,13 @@
 
 对应目录：
 
-- `unit_tests/`
-- `API_tests/`
-- `scripts/ci/`
+- `core/runtime/node/backend/tests/`
+- `core/scripts/ci/`
 
 ## 6. 学习时最重要的概念
 
 - `khy` 是平台入口，不是单一应用
-- `khyquant` 是兼容入口
+- `khyquant` 是兼容入口（独立项目，连接 Khy OS 使用）
 - 首次启动会自动做 bootstrap
 - 管理页可能从主站回退到独立会话
 - pip 包只保留运行所需边界，不包含大模型文件
@@ -130,12 +127,12 @@
 1. 给一个现有命令加一个别名
 2. 增加一个新的 gateway adapter
 3. 给一个服务补一条 Jest 测试
-4. 给 `ai-frontend` 加一个页面
-5. 修改 `setup.py` 后重新打包验证
+4. 给 `web/ai-frontend` 加一个页面
+5. 修改 `pyproject.toml` 后重新打包验证
 
 ## 8. 相关文档
 
 - `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.md`
 - `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-013] khy-os-开发者指南.md`
 - `docs/05_TEST_测试/TEST-RPT/[TEST-RPT-002] khy-os-测试指南.md`
-- `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-022] pip-安装布局参考.md`
+- `docs/06_DEPLOY_部署/DEPLOY/[DEPLOY-0101] PORTABLE.md`

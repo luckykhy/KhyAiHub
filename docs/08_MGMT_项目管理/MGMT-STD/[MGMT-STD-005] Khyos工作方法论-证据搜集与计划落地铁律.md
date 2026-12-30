@@ -6,7 +6,7 @@
 | 适用范围 | Khyos（及任何驱动 AI）**接手本仓任何非平凡任务**时的通用工作流。凡「改代码 / 加功能 / 修 bug / 发版 / 写文档」都适用 |
 | 强制级别 | 铁律（违反红线 = 改错东西 / 造重复 / 不可逆事故 / 假绿交付） |
 | 触发关键词 | 搜集证据 / 做计划 / 落地 / 方法论 / 怎么干 / 从哪下手 |
-| 上位 / 参考 | [MGMT-STD-001]（文档结构铁律）；[MGMT-STD-004]（曼孚交付方法论·下游客户交付专用）；活源真相 = 本仓 `scripts/check-*.js` 四守卫 + `services/backend/src/services/planModeService.js` + `services/backend/src/services/docsFreshness/` |
+| 上位 / 参考 | [MGMT-STD-001]（文档结构铁律）；[MGMT-STD-004]（曼孚交付方法论·下游客户交付专用）；活源真相 = 本仓 `core/scripts/check-*.js` 四守卫 + `services/backend/src/services/planModeService.js` + `services/backend/src/services/docsFreshness/` |
 | 状态 | 定稿 |
 
 ---
@@ -52,7 +52,7 @@
 3. **严禁手动维护本可派生的映射**——能从既有约定派生就派生（零维护面）。（活源锚点：`docsFreshness/docPathIndex.js` 靠解析正文既有约定派生 source→doc，不写映射表。）
 4. **严禁无门控地改既有行为**——新能力挂 `KHY_*` 门控，默认值明确，关闭 = 逐字节回退今日行为。
 5. **严禁不可逆/对外动作直接真跑**——先 dry-run 取证，再经用户确认。（活源锚点：`publish-dual.sh --dry-run` 演练全流程不上传；发版是不可逆公开动作。）
-6. **严禁落地后不验证就报完成**——三守卫 `--changed` + 测试 + 端到端，缺一不可。（活源锚点：`scripts/check-{leaf-contract,model-hardcoding,agent-rules,change-safety}.js`。）
+6. **严禁落地后不验证就报完成**——三守卫 `--changed` + 测试 + 端到端，缺一不可。（活源锚点：`core/scripts/check-{leaf-contract,model-hardcoding,agent-rules,change-safety}.js`。）
 7. **严禁把「分类了」当「穷尽了」**——不美观/覆盖类扫描要跑到穷尽（逐条命中裁定），不是找几个候选。
 8. **严禁碰不属于本任务的东西**——合并冲突文件、别人的产物、gitignored 镜像树，红线 by construction 隔离。
 9. **严禁假绿**——测试失败/步骤跳过/部分完成，如实说；「跑了但没交付」要静默截断兜底。
@@ -67,7 +67,7 @@
 ### 3.1 搜集手法（按可靠性从高到低）
 
 1. **跑真解析器**（最可靠）：要判某命令/工具/路径是否存在、解析成什么，直接调它的真解析函数看结果。例：`parseInput('/docs check')` 返回 `{command:'docs',subCommand:'check'}` 才算「命令存在且路由对」。
-2. **读真源脚本**：写 how-to 或判行为，读那个脚本照实写，不照记忆写。例：写 PDF 生成文档前读 `scripts/docs/md-to-pdf.js`，确认它「零依赖复用 vendored markdown-it + 系统 chrome」。
+2. **读真源脚本**：写 how-to 或判行为，读那个脚本照实写，不照记忆写。例：写 PDF 生成文档前读 `core/scripts/docs/md-to-pdf.js`，确认它「零依赖复用 vendored markdown-it + 系统 chrome」。
 3. **跑 grep/find 穷尽扫**：判「某特性被谁消费 / 某原词是否出现」——`grep -rn` 逐条命中，不抽样。
 4. **端到端探针**：造隔离环境（tmp 目录 / fake HOME）真跑一遍，看真实输出。
 5. **查外部权威端点**：判线上状态查真端点，不查会缓存滞后的聚合接口。例：确认 PyPI 是否已发某版本，查版本专属端点 `pypi.org/pypi/khy-os/0.1.148/json`，不信滞后的 `/khy-os/json` 聚合。
@@ -108,7 +108,7 @@
 - **薄 IO 壳**：IO/编排落单独的 runner/service，镜像已有壳（如 `precommitCheck`），fail-soft。
 - **叶子绝不 import 需模型/网络的层**——保确定性路径（pre-commit/CI）离线可跑。
 
-**活源锚点**：`scripts/check-leaf-contract.js` + `scripts/lib/leafContractGuard.js` 就是这条分层纪律的自动守卫；`docsFreshness/` 四叶子 + `docsFreshnessRunner.js` 薄壳是范例。
+**活源锚点**：`core/scripts/check-leaf-contract.js` + `core/scripts/lib/leafContractGuard.js` 就是这条分层纪律的自动守卫；`docsFreshness/` 四叶子 + `docsFreshnessRunner.js` 薄壳是范例。
 
 ---
 
@@ -188,10 +188,10 @@
 
 本文件是**方法论的成文表达**；真正的执行约束活在代码与守卫里：
 
-- 分层纪律的强制者 = `scripts/check-leaf-contract.js`（叶子契约守卫）。
-- 「不散落模型名」的强制者 = `scripts/check-model-hardcoding.js`。
-- 「状态文案要有动作/目标/进度」的强制者 = `scripts/check-agent-rules.js`。
-- 改动安全的强制者 = `scripts/check-change-safety.js`。
+- 分层纪律的强制者 = `core/scripts/check-leaf-contract.js`（叶子契约守卫）。
+- 「不散落模型名」的强制者 = `core/scripts/check-model-hardcoding.js`。
+- 「状态文案要有动作/目标/进度」的强制者 = `core/scripts/check-agent-rules.js`。
+- 改动安全的强制者 = `core/scripts/check-change-safety.js`。
 - plan-before-code 的机制层 = `services/backend/src/services/planModeService.js`。
 - 「证据派生而非手工维护」的范例 = `services/backend/src/services/docsFreshness/`。
 

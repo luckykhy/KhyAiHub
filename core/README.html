@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>core — 运行时底座与工程基础设施 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../docs/index.html"><img class="brand-mark" src="../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>core — 运行时底座与工程基础设施</div>
+      <header class="hero reveal"><h1>core — 运行时底座与工程基础设施</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#core-运行时底座与工程基础设施">core — 运行时底座与工程基础设施</a></li><li class="lvl-2"><a href="#作用">作用</a></li><li class="lvl-2"><a href="#可组合性">可组合性</a></li><li class="lvl-2"><a href="#smoke-验证记录">Smoke 验证记录</a></li><li class="lvl-2"><a href="#文件关联管理">文件关联管理</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="core-运行时底座与工程基础设施">core — 运行时底座与工程基础设施<a class="anchor" href="#core-运行时底座与工程基础设施" aria-label="锚点">#</a></h1>
+<p><code>core/</code> 是 Khy OS 的<strong>可组合底座</strong>。它提供运行时（Python 启动器 + Node.js 业务内核 + 手写 OS 内核）与工程基础设施（CI 守卫、脚本、配置模板），本身不包含任何产品面 UI。</p>
+<h2 id="作用">作用<a class="anchor" href="#作用" aria-label="锚点">#</a></h2>
+<ul><li><code>core/runtime/</code>：运行时底座<ul><li><code>boot/kernel/</code>：手写 OS 内核（调度、分页、COW fork、ELF+PE 加载）</li><li><code>substrate/platform/</code>：Python 启动器 + 共享包（<code>@khy/shared</code>、<code>@khy/plugin-sdk</code>）</li><li><code>node/</code>：全部业务逻辑（CLI、AI 网关、服务、路由、TUI、工具循环）</li></ul></li><li><code>core/scripts/</code>：构建 / CI / 运维 / 发布脚本与守卫入口</li><li><code>core/config/</code>：配置模板（<code>defaults.example.json</code>）</li></ul>
+<h2 id="可组合性">可组合性<a class="anchor" href="#可组合性" aria-label="锚点">#</a></h2>
+<p><code>core/</code> 可与任意一个或多个产品面目录组合成独立可运行项目：</p>
+<table><thead><tr><th>组合</th><th>说明</th></tr></thead><tbody><tr><td><code>core/</code> + <code>terminal/</code></td><td>纯终端（CLI/TUI）产品</td></tr><tr><td><code>core/</code> + <code>web/</code></td><td>Web 管理前端 + 后端</td></tr><tr><td><code>core/</code> + <code>apk/</code></td><td>手机 App + 后端</td></tr><tr><td><code>core/</code> + <code>desktop/</code></td><td>桌面端 + 后端</td></tr><tr><td><code>core/</code> + 多个产品面</td><td>全功能平台</td></tr></tbody></table>
+<p>组合时只需保证 <code>core/</code> 与所选产品面目录位于同一仓库根，且路径引用保持相对关系（产品面通过 <code>core/runtime/node/backend</code> 提供服务）。<code>core/</code> 内部不依赖任何产品面目录，因此可独立构建与测试。<br>&quot;</p>
+<h2 id="smoke-验证记录">Smoke 验证记录<a class="anchor" href="#smoke-验证记录" aria-label="锚点">#</a></h2>
+<ul><li>core + terminal：node terminal/bin/khy.js --version → 1.3.3 ✅</li><li>core + desktop：electron-vite build → ✓ built in 29.06s ✅</li><li>core + web：vite 启动并 transform 12 个模块；因 workspace 包 @khy/ui-shared 未链接失败（环境问题）⚠️</li><li>core + apk：本机无 JDK（winget 安装失败，错误 0x80070020），gradle 无法运行 ⚠️</li></ul>
+<h2 id="文件关联管理">文件关联管理<a class="anchor" href="#文件关联管理" aria-label="锚点">#</a></h2>
+<p>运行 <code>khy file-assoc</code>（别名 <code>khy assoc</code>）可将 KhyOS Desktop 注册为 .json/.yaml/.yml/.toml 的默认打开程序，并设置项目图标。便携安装后运行一次即可。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../core/entries/research/leviathan-readme.html"><div class="dir">← 上一篇</div><div class="ttl">LEVIATHAN · リヴァイアサン</div></a><a class="next" href="../core/RESOLUTION.html"><div class="dir">下一篇 →</div><div class="ttl">core 解析契约（可复制 / 可同级共用）</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../";window.__KHY_CUR__="core/README.html";</script>
+<script src="../docs/19_资产/site/nav-data.js"></script>
+<script src="../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

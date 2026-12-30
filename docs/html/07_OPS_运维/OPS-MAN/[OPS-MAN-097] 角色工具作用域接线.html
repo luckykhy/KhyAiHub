@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-097] 角色工具作用域接线.md -->
 <title>[OPS-MAN-097] 角色工具作用域接线（把 OPS-094 的死缝接活） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -31,9 +32,9 @@
 <h2 id="一句话">一句话<a class="anchor" href="#一句话" aria-label="锚点">#</a></h2>
 <p>OPS-094 建好了纯叶 <code>roleToolScope(role)</code> / <code>mergeRoleScopeInto(base, role)</code>，形状与<br><code>AgentTool.buildSubagentDenylist</code> 精确对齐，并在 HOW-TO-EXTEND 第 3 步写明了接线方法，<br>但<strong>故意留作后续一次 tracked-edit 轮</strong>（当时 god-file 8026 行 + 分支 blast-radius 已达<br>天花板）。结果这个叶子零生产消费者 = 花 token 学到「只读角色该剥写工具」却没人用。<br>本条执行那次接线：<code>buildSubagentDenylist</code> 新增第 4 参 <code>role</code>，在 union 点先<br><code>mergeRoleScopeInto(ownDeny, role)</code> 折入 role 作用域，再走既有 spawn-tool ∪ ceiling<br>逻辑；调用点 <code>_runStandaloneAgent</code>（<code>AgentTool/index.js</code>）把 <code>role</code> 传进去。</p>
 <h2 id="为什么现在接线-透镜十-停止造死叶-接活已有的">为什么现在接线（透镜十：停止造死叶，接活已有的）<a class="anchor" href="#为什么现在接线-透镜十-停止造死叶-接活已有的" aria-label="锚点">#</a></h2>
-<ul><li><strong>死代码铁证</strong>：<code>roleToolScope.js</code>（OPS-094 落盘）在整个 <code>runtime/node/backend/src</code></li></ul>
+<ul><li><strong>死代码铁证</strong>：<code>roleToolScope.js</code>（OPS-094 落盘）在整个 <code>core/runtime/node/backend/src</code></li></ul>
 <p>生产路径下<strong>零 require</strong>——只有它自己的 node:test 引用它。Explore 全量核实。</p>
-<ul><li><strong>arch:god 是只读门</strong>：<code>runtime/node/backend/scripts/archDebtScan.js</code> 的 <code>--god-report</code></li></ul>
+<ul><li><strong>arch:god 是只读门</strong>：<code>core/scripts/archDebtScan.js</code> 的 <code>--god-report</code></li></ul>
 <p>在 727-733 行无条件 <code>return 0</code>。因此编辑 8027 行的 god-file <code>AgentTool/index.js</code><br>  <strong>不会</strong>让 <code>npm run arch:god</code> 变红——这解除了 094 当时的接线阻塞。</p>
 <ul><li><strong>god-file 红线仍守</strong>：红线禁的是<strong>新增</strong> &gt; 2500 行文件 + 抽取须字节等价。本条只往</li></ul>
 <p>已超限的 god-file 加一个纯加性的 2 处接线（require + 一个 <code>try/mergeRoleScopeInto</code><br>  折叠 + 调用点多传一个已在作用域的实参），<strong>不新增</strong>任何超限文件、不做抽取。</p>
@@ -53,13 +54,13 @@
 <p>拉起——降级到 <code>ownDeny</code>（原行为）。</p>
 <ul><li><strong>默认不剥 Bash</strong>（继承 094 诚实边界）：只读角色仍能跑只读 shell。</li><li>红线：不自动 commit/push；真 key/token 不进包、不落盘。</li></ul>
 <h2 id="怎么验证">怎么验证<a class="anchor" href="#怎么验证" aria-label="锚点">#</a></h2>
-<pre><code>node --check runtime/node/backend/src/tools/AgentTool/index.js
+<pre><code>node --check core/runtime/node/backend/src/tools/AgentTool/index.js
 npm run test:role-tool-scope            # 18/18(12 叶单测 + 6 条 live-wire 直调 buildSubagentDenylist)
 # 3-参调用者字节等价:
-npx jest runtime/node/backend/tests/tools/AgentTool.recursionGuard.test.js     # 48/48
+npx jest core/runtime/node/backend/tests/tools/AgentTool.recursionGuard.test.js     # 48/48
 # 编排回归未动:
-npx jest runtime/node/backend/tests/services/agenticHarnessService.test.js \
-         runtime/node/backend/tests/services/agenticHarnessFalsePositiveFix.test.js   # 52/52
+npx jest core/runtime/node/backend/tests/services/agenticHarnessService.test.js \
+         core/runtime/node/backend/tests/services/agenticHarnessFalsePositiveFix.test.js   # 52/52
 npm run arch:god                        # 只读门,恒 0(编辑 god-file 不触红)
 npm run check:maintainer:safety</code></pre>
 <h2 id="how-to-extend-给下一个维护者-小模型">HOW-TO-EXTEND（给下一个维护者 / 小模型）<a class="anchor" href="#how-to-extend-给下一个维护者-小模型" aria-label="锚点">#</a></h2>
@@ -73,7 +74,7 @@ npm run check:maintainer:safety</code></pre>
 <p>pre-wire 行为。god-file 只加接线、不新增超限文件、不做抽取。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-096] 多模型类型 Provider 配置对账.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-096] 多模型类型 Provider 配置对账</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-098] 并行写冲突检测.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-098] 并行写冲突检测（多子任务改同一文件时如实告警）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

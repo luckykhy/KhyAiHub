@@ -1,11 +1,11 @@
 # [DESIGN-ARCH-181] 通道兜底（甩出）资格与披露统一策略
 
 > **状态**：**一期已实施**（2026-10-04 落地：D1 只读叶子 + 披露三件套，纯披露、零行为变更；见 §10 实施记录）｜二期（D2 接线 + D4 等价映射）、三期（D4 收紧 + D5 文案）未启动
-> **范围**：`runtime/node/backend/src/services/gateway/`（`aiGatewayGenerateMethod.js`、`aiGatewayRoutingMethods.js`、`routeFact.js`、`cliFailureEnvelope.js`、`aiGateway.js`）+ `cli/tui/` 披露面（只读消费，不改叶子契约）
+> **范围**：`core/runtime/node/backend/src/services/gateway/`（`aiGatewayGenerateMethod.js`、`aiGatewayRoutingMethods.js`、`routeFact.js`、`cliFailureEnvelope.js`、`aiGateway.js`）+ `cli/tui/` 披露面（只读消费，不改叶子契约）
 > **上游依赖**：无外部依赖（本仓自有能力的行为修正与观测增强）
 > **调研指针**：[DESIGN-ARCH-139]（钉选租约与跳过留痕 —— 本提案的**相邻正反面**：139 修「该甩不甩」，本提案修「说不清就甩」）、[DESIGN-ARCH-136]（零尝试判码）、[DESIGN-ARCH-114]（CLI 错误标准化信封）、[DESIGN-ARCH-071]（通道选择决策矩阵 —— 体例范本：把隐式裁决显式成表）、[DESIGN-ARCH-162]（模型粒度健康路由 —— 相邻面，不重叠）
 > **模板合规**：按 [DESIGN-ARCH-124] 体例；非借鉴类改动，B-P1 豁免（见 §2）
-> **路径时效**：仓正在分层迁移（旧 `services/backend` → 新 `runtime/node/backend`）。本文件全部路径按**新层**书写，实测于 2026-10-04。
+> **路径时效**：仓正在分层迁移（旧 `services/backend` → 新 `core/runtime/node/backend`）。本文件全部路径按**新层**书写，实测于 2026-10-04。
 
 ---
 
@@ -128,7 +128,7 @@
 | 桥接类（有本机进程副作用） | `PROCESS_SENSITIVE_ADAPTER_KEYS`（`:1214-1224`） | 可甩，但受两约束：①环境级判定后**不再**甩桥接类（它们同样依赖网络）；②同轮甩入桥接类的次数受 `maxTotalAttempts` 既有闸约束（不新增） |
 | 人肉 | `relay` / `clipboard` | 禁（`manualRelayAutoFallbackPolicy.js` 既有——保持） |
 
-本表落地形态：新叶子 `runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js`（纯叶子：零 IO、确定性、绝不抛、不读 env），承载 D1 表 + D2 证据聚合，供 §3.4 的消费点统一调用。
+本表落地形态：新叶子 `core/runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js`（纯叶子：零 IO、确定性、绝不抛、不读 env），承载 D1 表 + D2 证据聚合，供 §3.4 的消费点统一调用。
 
 ### D2（环境级判定提前）`environmentOutageSignal` 聚合
 
@@ -171,7 +171,7 @@ environmental: false,             // D2 结论透出
 
 - 三个既有决策点改为消费同一叶子：`:2497-2549`（S2/S3 的 `_shouldRelaxStrictPreferredOnFailure`）、`:2585-2631`（S4 解钉）、`aiGatewayRoutingMethods.js:854-990`（S5 提升前的可用性判定保留，仅把「哪些失败才值得触发提升」交给叶子）。
 - 一期**只映射、不改行为**：叶子对既有 6 处的入参映射表逐条等价复现现状判据（附等价性单测：同输入 → 同输出），二期再收紧（`bad_request` 细分、`network` 对 relay 的政策统一）。
-- **回滚面**：新增行为由调用方**可选参数**承载（`options.fallbackOwnership` 缺省 `undefined` = 启用新判定；显式传 `false` 逐字节回退今日行为——照抄 `options.networkResume` 惯例 `:2240`）。**不加新 env 门**：门预算棘轮（`scripts/ci/check-tui-gates.js` `MAX_GATES`）只减不增，且本判定属「行为修正」而非「用户可见权衡」（[DESIGN-ARCH-181] 沿 [SOURCING-001] §6.1 判据）。
+- **回滚面**：新增行为由调用方**可选参数**承载（`options.fallbackOwnership` 缺省 `undefined` = 启用新判定；显式传 `false` 逐字节回退今日行为——照抄 `options.networkResume` 惯例 `:2240`）。**不加新 env 门**：门预算棘轮（`core/scripts/ci/check-tui-gates.js` `MAX_GATES`）只减不增，且本判定属「行为修正」而非「用户可见权衡」（[DESIGN-ARCH-181] 沿 [SOURCING-001] §6.1 判据）。
   - ⚠ 实测：`check-tui-gates.js:51` 仍指向旧路径 `services/backend/src/cli/tui`，当前**已 ENOENT 崩溃**（2026-10-04 实测）——门预算无法本地核数，故本提案明确**不新增门**，把该守卫的修复登记为 §8 待核实项。
 
 ### D5（文案约束，三期）
@@ -184,7 +184,7 @@ environmental: false,             // D2 结论透出
 
 | 期 | 内容 | 回滚方式 | CI 风险 |
 |----|------|----------|---------|
-| 一期 | D1 叶子落地（只读判定，不接线）+ D3-1/D3-2/D3-3（披露三件套） | 撤 routeFact 字段消费与 notice 渲染即可；叶子无副作用 | 低：新测试用 `require('node:test')` 放 `runtime/node/backend/tests/gateway/`（CI 全量 glob 会扫到，**落地即绿**） |
+| 一期 | D1 叶子落地（只读判定，不接线）+ D3-1/D3-2/D3-3（披露三件套） | 撤 routeFact 字段消费与 notice 渲染即可；叶子无副作用 | 低：新测试用 `require('node:test')` 放 `core/runtime/node/backend/tests/gateway/`（CI 全量 glob 会扫到，**落地即绿**） |
 | 二期 | D2 环境级判定接线（级联跳过 + jitter 前置 + 信封透传）+ D4 判据收拢（等价映射） | `options.fallbackOwnership=false` 逐字节回退 | 中：改级联热路径，需先跑既有套件（`aiGateway.cascadeJitterSelfHeal.test.js` / `aiGateway.networkResume.test.js` 等）证明零回归 |
 | 三期 | D1 收紧项（`bad_request` 细分、relay 的 `network` 政策统一）+ D5 文案 | 纯判据/文案回退 | 低 |
 
@@ -202,7 +202,7 @@ environmental: false,             // D2 结论透出
 | 不新增 env 门 | 见 D4（棘轮 + 权衡判据）；回滚用 `options.fallbackOwnership` |
 | 不做「全局断网探针」（对默认网关 TCP 探测） | 无先例、跨平台行为不一；D2 的跨通道复现证据已足够判定「不必再甩远端」，探针收益不成比例（列为三期可选项，默认不做） |
 | 不改 `emitStatus` 状态帧本身 | 它是正确的即时反馈通道；本提案只补「可存留」的第二披露面，不动它 |
-| 不动 khyquant（`delivery/channel/`）的独立链路 | 它若复用同一网关则自动受益；如自建通道另案立项 |
+| 不动 khyquant（`core/delivery/channel/`）的独立链路 | 它若复用同一网关则自动受益；如自建通道另案立项 |
 | 不修 `check-tui-gates.js` 的旧路径崩溃 | 超范围，登记 §8；本提案不依赖它 |
 
 ---
@@ -229,16 +229,16 @@ environmental: false,             // D2 结论透出
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。
 # 叶子单测（node:test，落地即绿；CI 的 test:node 全量 glob 会扫到）
-node --test runtime/node/backend/tests/gateway/fallbackEligibilityPolicy.test.js
-node --test runtime/node/backend/tests/gateway/environmentOutageSignal.test.js   # 若拆文件
+node --test core/runtime/node/backend/tests/gateway/fallbackEligibilityPolicy.test.js
+node --test core/runtime/node/backend/tests/gateway/environmentOutageSignal.test.js   # 若拆文件
 
 # 等价性单测（D4 一期承诺：叶子对既有 6 处判据的映射逐条等价）
 # - 输入同 {errorType, adapterKey, pin, attempts} 快照 → 叶子决策 === 改造前分支结果
 
 # 零回归（既有套件，先跑）
-node --test runtime/node/backend/tests/gateway/aiGateway.cascadeJitterSelfHeal.test.js
-node --test runtime/node/backend/tests/gateway/aiGateway.networkResume.test.js
-node --test runtime/node/backend/tests/gateway/cliFailureEnvelope.test.js   # jest 风格:影子跑纪律,见实施技能 §8.2
+node --test core/runtime/node/backend/tests/gateway/aiGateway.cascadeJitterSelfHeal.test.js
+node --test core/runtime/node/backend/tests/gateway/aiGateway.networkResume.test.js
+node --test core/runtime/node/backend/tests/gateway/cliFailureEnvelope.test.js   # jest 风格:影子跑纪律,见实施技能 §8.2
 
 # 复现验收（一期落地后,人工核对）
 #  A. 单通道故障可甩:首选 A 故障(server_error)、B 可用 → 成功;回合后出现 notice 行
@@ -249,7 +249,7 @@ node --test runtime/node/backend/tests/gateway/cliFailureEnvelope.test.js   # je
 #  D. 用户钉选不变:userPinned + 通道故障 → 硬失败 + PINNED 元原因判码(139 语义不回退)
 
 # 关联门禁
-node scripts/ci/check-leaf-contract.js runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js
+node core/scripts/ci/check-leaf-contract.js core/runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js
 #   ⚠ check-tui-gates 当前因旧路径 ENOENT 崩溃(§8-2),本提案不依赖
 ```
 
@@ -262,11 +262,11 @@ node scripts/ci/check-leaf-contract.js runtime/node/backend/src/services/gateway
 | # | 事项 | 阻断什么 | 状态 |
 |---|------|----------|------|
 | 1 | 用户症状发生的具体面（TUI / 桌面端 / HTTP 面），决定 notice 落点优先级 | 不阻断设计（一期覆盖 TUI notice + 信封 + routeFact 三面） | 开放，建议实施前向用户确认一次 |
-| 2 | `scripts/ci/check-tui-gates.js:51` 仍指旧路径 `services/backend/src/cli/tui`，**实测 ENOENT 崩溃** ⇒ 门预算无法核 | 不阻断本提案（已选「不加门」）；阻断**任何**打算新增 env 门的并行提案 | 已实测确认（2026-10-04），修复另案 |
-| 3 | 分层迁移后 `DESIGN-ARCH` 引用行号的有效期（本文件行号实测于 `runtime/node/backend` 新版） | 不阻断；实施时以当日源码为准复核 | 开放 |
+| 2 | `core/scripts/ci/check-tui-gates.js:51` 仍指旧路径 `services/backend/src/cli/tui`，**实测 ENOENT 崩溃** ⇒ 门预算无法核 | 不阻断本提案（已选「不加门」）；阻断**任何**打算新增 env 门的并行提案 | 已实测确认（2026-10-04），修复另案 |
+| 3 | 分层迁移后 `DESIGN-ARCH` 引用行号的有效期（本文件行号实测于 `core/runtime/node/backend` 新版） | 不阻断；实施时以当日源码为准复核 | 开放 |
 | 4 | `bad_request` 细分所需样本（端点语义 vs 请求语义）从 `routeFact.cascade` 积累 | 阻断三期收紧项 | 待一/二期上线后 |
 | 5 | `PROCESS_SENSITIVE_ADAPTER_KEYS` 是否应补 `openclaw` 类新桥接适配器 | 不阻断；D1 目的地表按集合 SSOT 引用，集合自身变更自动跟随 | 开放 |
-| 6 | `scripts/ci/check-no-emoji.js` 的 `RUNTIME_SOURCE_RE` 未随分层迁移更新（列表只有旧前缀 `services/` `apps/` `scripts/`…，**无 `^runtime/`**）⇒ `runtime/node/backend/src/**` 整体不在 emoji 观察器管辖内。实测（2026-10-04）：本期 10 个相关文件 `isJudged` 全 `skip`；同内容换旧前缀 `services/` 即 `JUDGED`。旁证：该文件的 EXEMPT 表与离线 SCENARIOS 都已更新为新层路径，唯独管辖正则漏改。附带超集扫描（原始码位、含注释）得 8 处彩色码位，逐行对拍 HEAD 确认为**既有注释**文字（彩色码位 U+26A0+U+FE0F / U+1F9E0 / U+23F3 / U+1F50D / U+2753 / U+1F4AD），本期零引入，且注释行本就会被 `codePartOf` 剥离 | 不阻断本提案（观察器 S1 非阻断期）；阻断「新层 emoji 治理」的完整性——**在新层改文件时，「守卫没报」≠「守卫查过」** | 已实测确认（2026-10-04）。修复另案：给 `RUNTIME_SOURCE_RE` 补 `^runtime/` 前缀，且**先全量盘点**新层命中再开门（否则可能一次全红） |
+| 6 | `core/scripts/ci/check-no-emoji.js` 的 `RUNTIME_SOURCE_RE` 未随分层迁移更新（列表只有旧前缀 `services/` `apps/` `core/scripts/`…，**无 `^runtime/`**）⇒ `core/runtime/node/backend/src/**` 整体不在 emoji 观察器管辖内。实测（2026-10-04）：本期 10 个相关文件 `isJudged` 全 `skip`；同内容换旧前缀 `services/` 即 `JUDGED`。旁证：该文件的 EXEMPT 表与离线 SCENARIOS 都已更新为新层路径，唯独管辖正则漏改。附带超集扫描（原始码位、含注释）得 8 处彩色码位，逐行对拍 HEAD 确认为**既有注释**文字（彩色码位 U+26A0+U+FE0F / U+1F9E0 / U+23F3 / U+1F50D / U+2753 / U+1F4AD），本期零引入，且注释行本就会被 `codePartOf` 剥离 | 不阻断本提案（观察器 S1 非阻断期）；阻断「新层 emoji 治理」的完整性——**在新层改文件时，「守卫没报」≠「守卫查过」** | 已实测确认（2026-10-04）。修复另案：给 `RUNTIME_SOURCE_RE` 补 `^runtime/` 前缀，且**先全量盘点**新层命中再开门（否则可能一次全红） |
 
 ---
 
@@ -283,7 +283,7 @@ node scripts/ci/check-leaf-contract.js runtime/node/backend/src/services/gateway
 
 | 文件 | 内容 | ratchet HARD（`maxFuncLines` = 最大括号跨度） |
 |---|---|---|
-| `runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js`（新增，376 行） | D1 判定表 + D2 证据聚合（纯叶子：零 IO / 确定性 / 绝不抛 / 不读 env）；导出 `classifyFailureOwnership` / `probeEnvironmentOutage` / `decideFallback` / `classifyDestination` / `strictRelaxQualifies` 等 | 新文件 caps 全绿（跨度 47/300，嵌套 4/6） |
+| `core/runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js`（新增，376 行） | D1 判定表 + D2 证据聚合（纯叶子：零 IO / 确定性 / 绝不抛 / 不读 env）；导出 `classifyFailureOwnership` / `probeEnvironmentOutage` / `decideFallback` / `classifyDestination` / `strictRelaxQualifies` 等 | 新文件 caps 全绿（跨度 47/300，嵌套 4/6） |
 | `.../services/gateway/routeFact.js` | D3-1：`cascade` / `switchedFrom` / `switchReason` / `environmental` 四字段 + 两条不变式 + `formatCascadeNotice()`（notice 文案源） | 32 → 31（-1） |
 | `.../services/gateway/cliFailureEnvelope.js` | D3-3：白名单码 × environmental 透出 → title/hint 首条变体；顺带抽出 `_withRegistryFacts` 压低跨度 | 72 → 66（-6） |
 | `.../cli/aiChatCore.js` | D3-2 转发链①：chat 成功返回**同行合并** `routeFact: result.routeFact \|\| null` | 4749 → 4751（+2，归因见 10.5-1） |
@@ -338,14 +338,14 @@ node scripts/ci/check-leaf-contract.js runtime/node/backend/src/services/gateway
 
 ```bash
 cd D:/Portable/khy-os
-node --test runtime/node/backend/tests/gateway/fallbackEligibilityPolicy.test.js
-node --test runtime/node/backend/tests/gateway/routeFact.cascade.test.js
-node --test runtime/node/backend/tests/gateway/cliFailureEnvelopeEnvironmental.test.js
-node --test runtime/node/backend/tests/gateway/fallbackDisclosureWiring.test.js
-node scripts/ci/check-leaf-contract.js runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js
-node scripts/ci/check-agent-rules.js <6 个源文件>          # 实测: 6 file(s) scanned, passed
+node --test core/runtime/node/backend/tests/gateway/fallbackEligibilityPolicy.test.js
+node --test core/runtime/node/backend/tests/gateway/routeFact.cascade.test.js
+node --test core/runtime/node/backend/tests/gateway/cliFailureEnvelopeEnvironmental.test.js
+node --test core/runtime/node/backend/tests/gateway/fallbackDisclosureWiring.test.js
+node core/scripts/ci/check-leaf-contract.js core/runtime/node/backend/src/services/gateway/fallbackEligibilityPolicy.js
+node core/scripts/ci/check-agent-rules.js <6 个源文件>          # 实测: 6 file(s) scanned, passed
 
 # ⚠ check-file-ratchet.js 本机整跑会「扫描 0 个改动文件」假通过（base ref=HEAD~1，未提交改动不可见）
-#   ⇒ 本机验收用「复刻指标算法对 git show HEAD:<file> 比」（算法源=scripts/ci/check-file-ratchet.js），
+#   ⇒ 本机验收用「复刻指标算法对 git show HEAD:<file> 比」（算法源=core/scripts/ci/check-file-ratchet.js），
 #   本期实测：5 个被改文件 HARD 4 绿，aiChatCore +2 归因为并行会话（10.5-1）
 ```

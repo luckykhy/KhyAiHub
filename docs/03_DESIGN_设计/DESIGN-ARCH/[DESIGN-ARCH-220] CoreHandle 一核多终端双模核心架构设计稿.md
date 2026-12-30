@@ -7,7 +7,7 @@
 - 落盘：按 D10，本稿折叠为 `[DESIGN-ARCH-220]`；落盘前重测编号，被占顺延
 - 输入：`.khyos/refactor-drafts/{layout,dual,assets,rules}-facts.json`、`refactor-001-coupling.md`、`decisions-v2.md`，以及 §0.2 的本会话实跑
 - 产品意图优先级：**仓库实测 > 2026-11-16 产品意图 > 方案原文**
-- 层级真源：`scripts/ci/check-repo-layout.js:111-121`（LAYERS 9 键）、:123-165（CROSSCUTTING 6 键）。
+- 层级真源：`core/scripts/ci/check-repo-layout.js:111-121`（LAYERS 9 键）、:123-165（CROSSCUTTING 6 键）。
 
 **本轮（v2）关闭的 6 项（逐条对应评审意见，明细在 §16.2）**
 
@@ -30,44 +30,44 @@
 
 | # | 命令 | 读数 |
 |---|---|---|
-| C1 | `node scripts/ci/check-repo-layout.js --json` | 有 error：**root-whitelist 11、root-shadow-dir 2、root-junk 52、layer-registry 6**；warning：root-uncatalogued 80、dangling-task 101、cross-layer-require **37**、domain-direction **199**（消息拆分：d3-purity 37 / d2-no-reach-into-d1 159 / no-reach-into-archive 3）、functional-unit 277、entry-buffer **2415**。baseline 文件值：`cross-layer-require 37`、`domain-direction 199`、`dangling-task 101`、`functional-unit 290`、`entry-buffer 2470` → **三条零余量、entry-buffer 余量 55** |
-| C2 | `node scripts/ci/check-repo-layout.js --list=entry-buffer` | 2439 行，其中 **101 行命中 `runtime/substrate/platform/packages/{shared,plugin-sdk,ui-shared}`**（理由文案：「从所在目录到 runtime/substrate/platform 边界内找不到 khy.module.json」）→ 证明该根**已在** entry-buffer 扫描面内 |
-| C3 | `node scripts/ci/check-core-layers.js --json` | **exit 1**，12 findings（**10 error**）：`core-budget-lines` L1 `toolUseLoopCore.js` 30629 > 30175（超 1.50%，容差 1%）；4 个 V0 视觉入口超预算（App.tsx 59/37、AppLayout 33/18、Composer 16/11、Transcript 18/17）；`visual-lazy-regression`（App.tsx 的 ToolExecutionPanel 不再懒加载）；2 条 `inversion-lazy` warning |
-| C4 | `git grep -n -I -E services/gateway/aiGateway -- runtime/node/backend/src` | **75 处 / 56 文件** |
-| C5 | 同上 `-- runtime/node/backend/tests` | **191 处 / 124 文件** |
+| C1 | `node core/scripts/ci/check-repo-layout.js --json` | 有 error：**root-whitelist 11、root-shadow-dir 2、root-junk 52、layer-registry 6**；warning：root-uncatalogued 80、dangling-task 101、cross-layer-require **37**、domain-direction **199**（消息拆分：d3-purity 37 / d2-no-reach-into-d1 159 / no-reach-into-archive 3）、functional-unit 277、entry-buffer **2415**。baseline 文件值：`cross-layer-require 37`、`domain-direction 199`、`dangling-task 101`、`functional-unit 290`、`entry-buffer 2470` → **三条零余量、entry-buffer 余量 55** |
+| C2 | `node core/scripts/ci/check-repo-layout.js --list=entry-buffer` | 2439 行，其中 **101 行命中 `core/runtime/substrate/platform/packages/{shared,plugin-sdk,ui-shared}`**（理由文案：「从所在目录到 core/runtime/substrate/platform 边界内找不到 khy.module.json」）→ 证明该根**已在** entry-buffer 扫描面内 |
+| C3 | `node core/scripts/ci/check-core-layers.js --json` | **exit 1**，12 findings（**10 error**）：`core-budget-lines` L1 `toolUseLoopCore.js` 30629 > 30175（超 1.50%，容差 1%）；4 个 V0 视觉入口超预算（App.tsx 59/37、AppLayout 33/18、Composer 16/11、Transcript 18/17）；`visual-lazy-regression`（App.tsx 的 ToolExecutionPanel 不再懒加载）；2 条 `inversion-lazy` warning |
+| C4 | `git grep -n -I -E services/gateway/aiGateway -- core/runtime/node/backend/src` | **75 处 / 56 文件** |
+| C5 | 同上 `-- core/runtime/node/backend/tests` | **191 处 / 124 文件** |
 | C6 | node 遍历 backend/src 内 `require(` 命中 `services/gateway/` 或 `../gateway/` 或 `./gateway/` | **321 处 / 134 文件**（宽口径：含 adapters/protocolConverter/方法分片） |
 | C7 | 同上，只算方法分片 + `gateway/adapters/` + `gateway/protocolConverter` | **59 处 / 32 文件** |
-| C8 | `git grep -n -I -E gateway/aiGateway -- delivery apps` | 15 行，其中**真实 require 站点 6 处 / 5 文件**：`delivery/channel/khyquant/tools/imageDetect.js:169`、`tools/imageOcr.js:101,160`、`tools/recognizeImage.js:84`、`tools/videoAnalyze.js:292`、`services/strategyRecommender.js:259`；其余 9 行是 `apps/khyos-desktop/docs/**` 与 `delivery/extension/scripts/khy-desktop-rd/**` 的文档/HTML。实测 `delivery/channel/khyquant/services/gateway/` 目录清单**不含 aiGateway.js** → 这 6 处指向的文件不存在，且全部包在 `try{...}catch`（`imageOcr.js:100`、`strategyRecommender.js:258-261`）里静默降级 |
+| C8 | `git grep -n -I -E gateway/aiGateway -- delivery apps` | 15 行，其中**真实 require 站点 6 处 / 5 文件**：`core/delivery/channel/khyquant/tools/imageDetect.js:169`、`tools/imageOcr.js:101,160`、`tools/recognizeImage.js:84`、`tools/videoAnalyze.js:292`、`services/strategyRecommender.js:259`；其余 9 行是 `desktop/docs/**` 与 `core/delivery/extension/scripts/khy-desktop-rd/**` 的文档/HTML。实测 `core/delivery/channel/khyquant/services/gateway/` 目录清单**不含 aiGateway.js** → 这 6 处指向的文件不存在，且全部包在 `try{...}catch`（`imageOcr.js:100`、`strategyRecommender.js:258-261`）里静默降级 |
 | C9 | node 遍历 backend/src 内 `eventLog` 写入点 | `coordinator/processAgent.js:347`、`coordinator/taskBoard.js:323`、`observability/cpuProfiler.js:167`、`observability/eventLoopMonitor.js:160`、`observability/slowRequest.js:230`、`services/usageTracker.js:177`（`.append`）；`tasks/largeTaskRuntimeStore.js:1812` 是 `eventLog.snapshot(...)` |
 | C10 | node 遍历 backend/src 内含 `sessions.db` 的行 | 35 行；**触库方**为 `services/sessionSearchIndex.js`、`services/sessionGroupService.js`（:4-10 自述「分组与成员关系只存在后端 SQLite（sessions.db）」、:28 require sessionSearchIndex）、`services/dbHealthService.js:217-218,229,254-255`、`services/domain/backup/backup/{restoreService.js:22,311,477,487, sqliteHotCopy.js:17, backupAssetPlan.js:13-15,314}`。实测 `services/sessionPersistence.js` **不含** `sessions.db` 字样（0 处）→ 它只写 JSONL/JSON 主副本，库文件由上述模块打开 |
-| C11 | `node -e` 读 `runtime/node/backend/src/services/tokenUsageService.js` | :27 `const USAGE_FILE = path.join(os.homedir(), '.khyquant', 'token_usage.json')`；全文**不 require dataHome**（实测 `requires dataHome? false`） |
+| C11 | `node -e` 读 `core/runtime/node/backend/src/services/tokenUsageService.js` | :27 `const USAGE_FILE = path.join(os.homedir(), '.khyquant', 'token_usage.json')`；全文**不 require dataHome**（实测 `requires dataHome? false`） |
 | C12 | `node -e` 读 `aiGatewayGenerateMethod.js:6108-6117` | `usageTracker.record({ sessionId, model, provider, inputTokens, outputTokens, durationMs, cached, success })` —— **无 coreId 字段** |
-| C13 | `dir` 列 `runtime/node/ai-backend/src/services/gateway` | `adapters, aiGateway.js, appLaunchInterceptor.js, dataPlaneEnforcer.js, oauthManager.js, pluginChain.js, protocolConverter, proxyServer.js, rateLimiter.js, relayPage.js, tlsSidecar, ...` → ai-backend **自带整套第二网关**；`FEATURE-OWNERSHIP.json` capabilities[0]/[1] 已把 `runtime/node/ai-backend/src/services/gateway/aiGateway.js` 与 `.../services/tokenUsageService.js` 登记为 forbidden |
-| C14 | `node -e` 读 `works/ship/npm/package.json`、`works/ship/modules/modules.json` | npm 清单 `files` = `["bin/","bundled/","scripts/postinstall-compress.js","scripts/install/enable-fs-compression.sh"]`；`modules.json` 全文不含 `plugin-sdk` → **`@khy/plugin-sdk` 不在任何发布面** |
-| C15 | `node -e` 读 `docs/10_规范/registry/RULES-REGISTRY.json` | `TOOLING-012`（exec=`check-core-layers.js`）paths 只有 `runtime/node/backend/{src,bin}/**` + 该脚本 + CORE-LAYERS.json，findings 32 项**无** core-boundary-import；`LAYOUT-001`（exec=`check-repo-layout.js`）findings 9 项、paths **已含** `runtime/substrate/platform/**`、`runtime/node/**`、`apps/**`、`delivery/**`；`COMMS-001`（exec=`validate-protocol-contracts.js`）findings **0** 项、paths 含 `backend/src/contracts/**` |
-| C16 | `node -e` 读 `check-version-sync.js:57-68` | G2 三源 = `runtime/node/ai-backend/package.json`、`.../packages/shared/package.json`、`.../packages/plugin-sdk/package.json` → **ai-backend 不在 substrate 下** |
+| C13 | `dir` 列 `core/runtime/node/ai-backend/src/services/gateway` | `adapters, aiGateway.js, appLaunchInterceptor.js, dataPlaneEnforcer.js, oauthManager.js, pluginChain.js, protocolConverter, proxyServer.js, rateLimiter.js, relayPage.js, tlsSidecar, ...` → ai-backend **自带整套第二网关**；`FEATURE-OWNERSHIP.json` capabilities[0]/[1] 已把 `core/runtime/node/ai-backend/src/services/gateway/aiGateway.js` 与 `.../services/tokenUsageService.js` 登记为 forbidden |
+| C14 | `node -e` 读 `core/works/ship/npm/package.json`、`core/works/ship/modules/modules.json` | npm 清单 `files` = `["bin/","bundled/","core/scripts/postinstall-compress.js","core/scripts/install/enable-fs-compression.sh"]`；`modules.json` 全文不含 `plugin-sdk` → **`@khy/plugin-sdk` 不在任何发布面** |
+| C15 | `node -e` 读 `docs/10_规范/registry/RULES-REGISTRY.json` | `TOOLING-012`（exec=`check-core-layers.js`）paths 只有 `core/runtime/node/backend/{src,bin}/**` + 该脚本 + CORE-LAYERS.json，findings 32 项**无** core-boundary-import；`LAYOUT-001`（exec=`check-repo-layout.js`）findings 9 项、paths **已含** `core/runtime/substrate/platform/**`、`core/runtime/node/**`、`apps/**`、`core/delivery/**`；`COMMS-001`（exec=`validate-protocol-contracts.js`）findings **0** 项、paths 含 `backend/src/contracts/**` |
+| C16 | `node -e` 读 `check-version-sync.js:57-68` | G2 三源 = `core/runtime/node/ai-backend/package.json`、`.../packages/shared/package.json`、`.../packages/plugin-sdk/package.json` → **ai-backend 不在 substrate 下** |
 
 ### 0.2 v2 本会话复核（2026-11-16，命令与读数逐条可复算）
 
 | # | 命令 | 读数 |
 |---|---|---|
-| V1 | `node scripts/ci/check-core-layers.js` | **exit≠0**；11 条 ❌：`core-budget-lines` ×2（`toolUseLoopCore.js` 30629>30175、`aiGateway.js` **71833>71078**）、`visual-budget-files/lines` ×8（App/AppLayout/Composer/Transcript）、`visual-lazy-regression` ×1；另有 `inversion-lazy` ×2 warning（`AgentTool/index.js → cli/ai.js`、`toolUseLoopCore.js → cli/toolPrefaceVoice.js`） |
-| V2 | `node scripts/ci/check-rollout-stage.js` | **exit 0**；`Summary: 0 error(s), 44 warning(s)`；其中 `core-layers-guard` 报 `rollout-stage-authority-drift`：「声明阶段权威是 scripts/ci/check-core-layers.js 的 STAGE 常量，但文件里找不到该常量」；完整档探针复算 `check-repo-layout.js --json` → `counts.domain-direction=199 / counts.functional-unit=277 / counts.entry-buffer=**2416**` |
-| V3 | `node scripts/ci/check-delivery-baseline.js --json` | `stage=S1`；`counts {PASS:7, GAP:5}`；findings 5 条全 warning，含 `delivery-surface-ratchet-breach`：**routerCommands=249/245 · aliasEntries=595/591 · handlerFiles=167/155 · ruleCount=101/94** |
-| V4 | `node scripts/ci/check-version-sync.js` | **exit 0**（本批不改 10 源，D1） |
-| V5 | `node scripts/ci/check-ssot-data.js` | **exit 0** |
+| V1 | `node core/scripts/ci/check-core-layers.js` | **exit≠0**；11 条 ❌：`core-budget-lines` ×2（`toolUseLoopCore.js` 30629>30175、`aiGateway.js` **71833>71078**）、`visual-budget-files/lines` ×8（App/AppLayout/Composer/Transcript）、`visual-lazy-regression` ×1；另有 `inversion-lazy` ×2 warning（`AgentTool/index.js → cli/ai.js`、`toolUseLoopCore.js → cli/toolPrefaceVoice.js`） |
+| V2 | `node core/scripts/ci/check-rollout-stage.js` | **exit 0**；`Summary: 0 error(s), 44 warning(s)`；其中 `core-layers-guard` 报 `rollout-stage-authority-drift`：「声明阶段权威是 core/scripts/ci/check-core-layers.js 的 STAGE 常量，但文件里找不到该常量」；完整档探针复算 `check-repo-layout.js --json` → `counts.domain-direction=199 / counts.functional-unit=277 / counts.entry-buffer=**2416**` |
+| V3 | `node core/scripts/ci/check-delivery-baseline.js --json` | `stage=S1`；`counts {PASS:7, GAP:5}`；findings 5 条全 warning，含 `delivery-surface-ratchet-breach`：**routerCommands=249/245 · aliasEntries=595/591 · handlerFiles=167/155 · ruleCount=101/94** |
+| V4 | `node core/scripts/ci/check-version-sync.js` | **exit 0**（本批不改 10 源，D1） |
+| V5 | `node core/scripts/ci/check-ssot-data.js` | **exit 0** |
 | V6 | `dir /b runtime\substrate\platform\packages` | `moonbit-plugin-sdk、plugin-sdk、shared、ui-shared` —— **无 core** |
 | V7 | `if exist scripts\ci\check-core-boundary.js` | **ABSENT**（本重构新增物） |
 | V8 | `if exist docs\10_规范\registry\KNOWN-EXCEPTIONS.json` | **ABSENT**（D6 新立载体） |
-| V9 | `node -e` 读 `works/ship/npm/package.json` | `name=@khy-os/khy-os 1.2.2`；`files=["bin/","bundled/","scripts/postinstall-compress.js","scripts/install/enable-fs-compression.sh"]`；**无 `dependencies` 键**（v1 C14 记作 `{}`，实测是缺键，效果相同） |
-| V10 | `node -e` 数 `pnpm-lock.yaml` importers | **7 个**：`.`、`delivery/channel/khyquant/frontend`、`delivery/web/ai-frontend`、`delivery/web/provider-hub`、`runtime/node/ai-backend`、`runtime/node/backend`、`runtime/substrate/platform/packages/shared`；而 `pnpm-workspace.yaml` packages 实测 **9 项**（含 `ui-shared`、`plugin-sdk`）→ **ui-shared / plugin-sdk 的 importer 本就缺失**（对齐 D1；`assets-facts.json:165` 的「9 个 importer 与 9 包一一对应」实测不成立，以本行为准） |
-| V11 | `node -e` require.resolve 探针（根 / `packages` / `packages/shared` / `runtime/node/backend` / `runtime/node/ai-backend`） | **zod 五处全部 NOT RESOLVABLE**；**semver 五处全部可解析**（`D:\Portable\khy-os\node_modules\semver\semver.js`）= 幻影依赖（对齐 D9） |
-| V12 | `node -e` 读 `scripts/ci/check-rollout-stage.js:157-169` | `pickKey`（**157–169**）在 **:165-167** 对 `cur === null \|\| cur === undefined \|\| typeof cur === 'object'` 直接返回「`${key} 不是标量读数`」；`:135-154` 的 `normalizeSamplesSource` 只接受 `scripts/` 下执行器 + 非空 `key` |
+| V9 | `node -e` 读 `core/works/ship/npm/package.json` | `name=@khy-os/khy-os 1.2.2`；`files=["bin/","bundled/","core/scripts/postinstall-compress.js","core/scripts/install/enable-fs-compression.sh"]`；**无 `dependencies` 键**（v1 C14 记作 `{}`，实测是缺键，效果相同） |
+| V10 | `node -e` 数 `pnpm-lock.yaml` importers | **7 个**：`.`、`core/delivery/channel/khyquant/frontend`、`core/delivery/web/ai-frontend`、`core/delivery/web/provider-hub`、`core/runtime/node/ai-backend`、`core/runtime/node/backend`、`core/runtime/substrate/platform/packages/shared`；而 `pnpm-workspace.yaml` packages 实测 **9 项**（含 `ui-shared`、`plugin-sdk`）→ **ui-shared / plugin-sdk 的 importer 本就缺失**（对齐 D1；`assets-facts.json:165` 的「9 个 importer 与 9 包一一对应」实测不成立，以本行为准） |
+| V11 | `node -e` require.resolve 探针（根 / `packages` / `packages/shared` / `core/runtime/node/backend` / `core/runtime/node/ai-backend`） | **zod 五处全部 NOT RESOLVABLE**；**semver 五处全部可解析**（`D:\Portable\khy-os\node_modules\semver\semver.js`）= 幻影依赖（对齐 D9） |
+| V12 | `node -e` 读 `core/scripts/ci/check-rollout-stage.js:157-169` | `pickKey`（**157–169**）在 **:165-167** 对 `cur === null \|\| cur === undefined \|\| typeof cur === 'object'` 直接返回「`${key} 不是标量读数`」；`:135-154` 的 `normalizeSamplesSource` 只接受 `core/scripts/` 下执行器 + 非空 `key` |
 | V13 | `node -e` 读 `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | `rollout.mechanisms` 共 **40** 条；仅 3 条声明 `samples.source`：`domain-direction-guard`（`counts.domain-direction`）、`functional-unit-guard`（`counts.functional-unit`）、`entry-buffer-guard`（`counts.entry-buffer`），**key 全为 `counts.*`、`rules` 全为 `[]`** |
-| V14 | `node -e` 读 `scripts/ci/check-agent-rules.js:621-622` | `isSourceOfTruth = normPath.endsWith('constants/serviceDefaults.js') \|\| normPath.endsWith('lib/core/config/endpoint_defaults.dart')` —— **白名单按路径后缀**，只豁免这两个文件 |
-| V15 | `node -e` 读 `scripts/ci/check-repo-layout.js` | LAYERS 9 键 `:111-121`；`WORKSPACE_ROOTS` `:310-322`（11 条，**无 core、无 ui-shared、无 plugin-sdk**）；domain-direction 扫描 `git grep -E "require\(['\"]\."` `:1617`（只认相对 require）；entry-buffer 只扫 `.js/.cjs/.mjs`（`:1699-1700`）且每源文件要求同目录 `*.test.js` |
-| V16 | `node -e` 读 `scripts/ci/check-version-sync.js:38-82,:91-110` | `VERSION_SPECS` 10 源、`VERSION_GROUPS` 3 组**硬编码**；G2 = ai-backend + shared + plugin-sdk（组内字节一致） |
-| V17 | `node -e` 读 `scripts/ruleguard/lib/run.js:337,345` | 阻断判定 = `finding.strength === 'blocking' && finding.severity === 'error'`（`:345`；`:337` 是抑制无效分支） |
+| V14 | `node -e` 读 `core/scripts/ci/check-agent-rules.js:621-622` | `isSourceOfTruth = normPath.endsWith('constants/serviceDefaults.js') \|\| normPath.endsWith('lib/core/config/endpoint_defaults.dart')` —— **白名单按路径后缀**，只豁免这两个文件 |
+| V15 | `node -e` 读 `core/scripts/ci/check-repo-layout.js` | LAYERS 9 键 `:111-121`；`WORKSPACE_ROOTS` `:310-322`（11 条，**无 core、无 ui-shared、无 plugin-sdk**）；domain-direction 扫描 `git grep -E "require\(['\"]\."` `:1617`（只认相对 require）；entry-buffer 只扫 `.js/.cjs/.mjs`（`:1699-1700`）且每源文件要求同目录 `*.test.js` |
+| V16 | `node -e` 读 `core/scripts/ci/check-version-sync.js:38-82,:91-110` | `VERSION_SPECS` 10 源、`VERSION_GROUPS` 3 组**硬编码**；G2 = ai-backend + shared + plugin-sdk（组内字节一致） |
+| V17 | `node -e` 读 `core/scripts/ruleguard/lib/run.js:337,345` | 阻断判定 = `finding.strength === 'blocking' && finding.severity === 'error'`（`:345`；`:337` 是抑制无效分支） |
 
 **结构性失明（沿用 v1 读源码确认，本会话未复读该段，标注为 v1 读数）**
 
@@ -75,12 +75,12 @@
 |---|---|---|
 | `check-repo-layout.js:1617` | domain-direction 的扫描是 `git grep -E "require\(['\"]\."`（**本会话复读确认**） | **只认相对 require**；ESM `import` 与裸包名说明符（`@khy/core`）完全不进判据 |
 | `check-repo-layout.js:1699,1700`（本会话复读确认） | `SOURCE_UNIT_EXT_RE = /\.(?:[cm]?js)$/`、`COLOCATED_TEST_EXTS = ['.test.js','.test.cjs','.test.mjs']` | entry-buffer 只扫 `.js/.cjs/.mjs`；`.ts/.d.ts` 不扫；每个被扫源文件**必须**有同名同目录 `*.test.js` |
-| `check-repo-layout.js:1862-1900,1923-1928,1965-1971,1972-1976,2046-2064`（v1 读数） | 扫描范围 = `coreDomains`(D1,D2,D3) 的落地 roots；找不到治理 `khy.module.json` → `manifest-missing`；manifest 缺 `README.md` 或非整数 `fanIn` → `promotion-incomplete`；缺同目录测试 → `promotion-incomplete`；**超基线即 warning→error** | 在 `runtime/substrate/platform` 下新建包 = 直接落进 entry-buffer；余量 = 2470 − 2416 = **54**（本会话读数） |
+| `check-repo-layout.js:1862-1900,1923-1928,1965-1971,1972-1976,2046-2064`（v1 读数） | 扫描范围 = `coreDomains`(D1,D2,D3) 的落地 roots；找不到治理 `khy.module.json` → `manifest-missing`；manifest 缺 `README.md` 或非整数 `fanIn` → `promotion-incomplete`；缺同目录测试 → `promotion-incomplete`；**超基线即 warning→error** | 在 `core/runtime/substrate/platform` 下新建包 = 直接落进 entry-buffer；余量 = 2470 − 2416 = **54**（本会话读数） |
 | `check-core-layers.js:151,185,213-223,339`（v1 读数） | `nodeFiles = walk(SRC) + walk(BACKEND/bin)`；边收集 `if (!spec.startsWith('.')) continue`；`coldClosure(root)` 对不在 nodeFiles 的 root 返回空集 | **新增 packages/core 的文件与包名依赖对它全盲**；给它加 perRoot 预算会得到恒 0 的绿灯 |
 
 ### 0.3 本会话未运行 / 不可运行
 
-- **未直接运行** `node scripts/ci/check-repo-layout.js --json`（`entry-buffer=2416 / domain-direction=199 / functional-unit=277` 来自 V2 的完整档探针输出，不是我直接跑的 JSON）。
+- **未直接运行** `node core/scripts/ci/check-repo-layout.js --json`（`entry-buffer=2416 / domain-direction=199 / functional-unit=277` 来自 V2 的完整档探针输出，不是我直接跑的 JSON）。
 - 未运行：`npm run rules:gate`、`test:delivery-baseline`、`docs:verify`、`check:data-layout`、`check:core-boundary`（不存在）。
 - `check-core-layers`（V1）与 `check-rollout-stage`（V2）已由脚本本体运行，读数如上。
 - **本稿不宣称任何门禁「绿」**：V4/V5 的 exit 0 是读数事实，不等于仓库整体合规（V1 exit≠0、V3 四项越界同在案）。
@@ -91,7 +91,7 @@
 
 ### 1.1 结论（推荐方案）
 
-**推荐：`runtime/substrate/platform/packages/core` = 新 workspace 包 `@khy/core`，一个包四个可解析子路径
+**推荐：`core/runtime/substrate/platform/packages/core` = 新 workspace 包 `@khy/core`，一个包四个可解析子路径
 （`./contracts`、`./client`、`./locator-host`、`./server`），外加 §2.2 的 `./contracts/core-env`。**
 
 同包不拆两包的理由：① 生态态要求 `npm i @khy/core` 一次拿到 embedded(`./server`) 与 attached(`./client`)；
@@ -115,14 +115,14 @@ package.json 无 `scripts`、零依赖）同型，是本仓唯一可照抄的先
 
 | 候选 | 判定 | 依据 |
 |---|---|---|
-| **(a) `runtime/substrate/platform/packages/core`** | **采纳（附 §1.1 合规三件套）** | 已被 LAYERS 的 L1 键 `runtime/substrate/platform` 覆盖（`check-repo-layout.js:113`，V15），不新增顶层目录、不触发 `layer-registry`；同目录已有四个 workspace 包（`dir /b` 实测 V6：moonbit-plugin-sdk/plugin-sdk/shared/ui-shared）；`LAYOUT-001` 的 paths 已含该路径（C15）。代价：entry-buffer 扫描面内，须按 §1.1 付合规件 |
-| (b) `runtime/node/core` | 不采纳 | ① 不在任何 DOMAIN-DEPS roots 内（`DOMAIN-DEPS.json:53-60` 只列 backend 的四个子目录）→ 域方向盲区；② 反而**躲开** entry-buffer（D1 根不覆盖它）——这是躲判据不是好设计；③ 需同改 D1.roots + WORKSPACE_ROOTS + workspace 三处，登记成本不低于 (a) |
+| **(a) `core/runtime/substrate/platform/packages/core`** | **采纳（附 §1.1 合规三件套）** | 已被 LAYERS 的 L1 键 `core/runtime/substrate/platform` 覆盖（`check-repo-layout.js:113`，V15），不新增顶层目录、不触发 `layer-registry`；同目录已有四个 workspace 包（`dir /b` 实测 V6：moonbit-plugin-sdk/plugin-sdk/shared/ui-shared）；`LAYOUT-001` 的 paths 已含该路径（C15）。代价：entry-buffer 扫描面内，须按 §1.1 付合规件 |
+| (b) `core/runtime/node/core` | 不采纳 | ① 不在任何 DOMAIN-DEPS roots 内（`DOMAIN-DEPS.json:53-60` 只列 backend 的四个子目录）→ 域方向盲区；② 反而**躲开** entry-buffer（D1 根不覆盖它）——这是躲判据不是好设计；③ 需同改 D1.roots + WORKSPACE_ROOTS + workspace 三处，登记成本不低于 (a) |
 | (c) 新增顶层 `packages/` | 不采纳 | `layout-facts.json:124-125` 判 `packages/core` = `needs-registry-change`（顶层 `packages/` 从未存在）；新建要同改 `[DESIGN-LAY-005] §1` 表 + LAYERS + DOMAIN-DEPS + ROOT_CATALOG 四处，且与「共享包已登记在 substrate」形成第二落点（`:132-138` 判 duplicate） |
 
 ### 1.3 与三张登记表的一致性（按 D1 裁决改写）
 
 - **LAYERS**：L1 键覆盖，无需改名册。
-- **DOMAIN-DEPS**：**不改**。`runtime/substrate/platform` 现属 D1（`:53-60`），core 落其下**自动**进入 D1 判据面；
+- **DOMAIN-DEPS**：**不改**。`core/runtime/substrate/platform` 现属 D1（`:53-60`），core 落其下**自动**进入 D1 判据面；
   **严禁**加 D3.roots（D1 rationale：`enforced[0] d3-purity` 会立刻自相矛盾）。v1 §1.3 的「contracts → D3」两条新 roots 作废。
   contracts 的零依赖不再靠域机制兜底，改由 §13.3 的 `core-boundary-import` 判（三形态；contracts 子树同在 `packages/core/**` 内）。
 - **CORE-LAYERS**：L0 预算 9 文件/3757 行、L1 三根预算、入口顶层 require 预算 6/999 —— 因
@@ -132,13 +132,13 @@ package.json 无 `scripts`、零依赖）同型，是本仓唯一可照抄的先
 
 | 文件 | 改动 |
 |---|---|
-| `pnpm-workspace.yaml:1-10` + 根 `package.json` 的 `workspaces`（现 9 项，`assets-facts.json:164`） | 追加 `runtime/substrate/platform/packages/core` |
+| `pnpm-workspace.yaml:1-10` + 根 `package.json` 的 `workspaces`（现 9 项，`assets-facts.json:164`） | 追加 `core/runtime/substrate/platform/packages/core` |
 | `pnpm-lock.yaml`（现 **7 个 importer**，V10） | 同批再生 core 的 importer；**顺带补 `ui-shared`/`plugin-sdk` 两个存量缺口**。本机实测无 `pnpm`/`corepack`（D1），须在有 pnpm 的机器执行——在此之前「档 1 可独立安装」只到设计契约层 |
-| `scripts/ci/check-repo-layout.js:310-322` WORKSPACE_ROOTS | 追加 core，**同批补 `ui-shared`/`plugin-sdk` 两个既有缺口**（否则跨包深引用判据对它们失明，前科见 :302-309 注释） |
-| `runtime/node/backend/package.json` + `pnpm-workspace.yaml` overrides | **声明双件套（S1 必做）**：backend `dependencies` 加 `"@khy/core": "workspace:*"`（或 `"*"`，`.npmrc` 已 `link-workspace-packages=true`），并在 `pnpm-workspace.yaml` overrides 加 `khy-os-backend>@khy/core: workspace:*` —— 沿 `@khy/plugin-sdk` 先例（backend `peerDependencies["@khy/plugin-sdk"]="*"` + `peerDependenciesMeta.optional:true`；同文件 overrides 同名 `workspace:*`；`.npmrc` 之 `link-workspace-packages=true` 只作用于**已声明**依赖、`auto-install-peers=false` 不代装）。**只进 workspace/importer 不产生可解析链接** → `serviceDefaults` 的 `require('@khy/core/contracts/core-env')` 会 MODULE_NOT_FOUND（本会话实测 backend package.json 无 `@khy/core` 任何声明） |
-| `apps/khyos-desktop/package.json` | desktop **不在** pnpm workspace（`pnpm-workspace.yaml` 9 项不含 `apps/`）：renderer/host 消费 `@khy/core/{contracts,client,locator-host}`，须在自身 `devDependencies` 声明 `"@khy/core": "file:../../runtime/substrate/platform/packages/core"`（npm 侧解析，dev/build 期）。安装包能否随带属 B8 打包验证项（electron-vite 默认外部化 `dependencies`，而 `build.files` 实测只有 `out/**`、`resources/**`，`dual-facts.json:81-83`），本稿不承诺 |
-| `scripts/ci/check-agent-rules.js:621-622` | 把 `packages/core/src/contracts/core-env.js` 加入 `isSourceOfTruth` 白名单（**S1 必做**，见 §4.1；v1 §1.3 的「仅当…时同批改」条件句删除） |
-| `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 机制条目**按执行器分登**（§13.5 映射表）：`core-boundary-guard` → `check-core-boundary.js`；`terminal-manifest-guard` → `scripts/ci/check-manifests.js`（D2）；`suite-assembly-guard` 的执行器随 Suite 稿（222）落地时再登，**执行器与 `counts` 键未定前不登**。全部 `stage:'S1'`、`rules:[]`、`samples.source.key=counts.<id>`（标量） |
+| `core/scripts/ci/check-repo-layout.js:310-322` WORKSPACE_ROOTS | 追加 core，**同批补 `ui-shared`/`plugin-sdk` 两个既有缺口**（否则跨包深引用判据对它们失明，前科见 :302-309 注释） |
+| `core/runtime/node/backend/package.json` + `pnpm-workspace.yaml` overrides | **声明双件套（S1 必做）**：backend `dependencies` 加 `"@khy/core": "workspace:*"`（或 `"*"`，`.npmrc` 已 `link-workspace-packages=true`），并在 `pnpm-workspace.yaml` overrides 加 `khy-os-backend>@khy/core: workspace:*` —— 沿 `@khy/plugin-sdk` 先例（backend `peerDependencies["@khy/plugin-sdk"]="*"` + `peerDependenciesMeta.optional:true`；同文件 overrides 同名 `workspace:*`；`.npmrc` 之 `link-workspace-packages=true` 只作用于**已声明**依赖、`auto-install-peers=false` 不代装）。**只进 workspace/importer 不产生可解析链接** → `serviceDefaults` 的 `require('@khy/core/contracts/core-env')` 会 MODULE_NOT_FOUND（本会话实测 backend package.json 无 `@khy/core` 任何声明） |
+| `desktop/package.json` | desktop **不在** pnpm workspace（`pnpm-workspace.yaml` 9 项不含 `apps/`）：renderer/host 消费 `@khy/core/{contracts,client,locator-host}`，须在自身 `devDependencies` 声明 `"@khy/core": "file:../../core/runtime/substrate/platform/packages/core"`（npm 侧解析，dev/build 期）。安装包能否随带属 B8 打包验证项（electron-vite 默认外部化 `dependencies`，而 `build.files` 实测只有 `out/**`、`resources/**`，`dual-facts.json:81-83`），本稿不承诺 |
+| `core/scripts/ci/check-agent-rules.js:621-622` | 把 `packages/core/src/contracts/core-env.js` 加入 `isSourceOfTruth` 白名单（**S1 必做**，见 §4.1；v1 §1.3 的「仅当…时同批改」条件句删除） |
+| `docs/10_规范/registry/FEATURE-OWNERSHIP.json` | 机制条目**按执行器分登**（§13.5 映射表）：`core-boundary-guard` → `check-core-boundary.js`；`terminal-manifest-guard` → `core/scripts/ci/check-manifests.js`（D2）；`suite-assembly-guard` 的执行器随 Suite 稿（222）落地时再登，**执行器与 `counts` 键未定前不登**。全部 `stage:'S1'`、`rules:[]`、`samples.source.key=counts.<id>`（标量） |
 | `docs/10_规范/registry/API-SURFACE.json` | `CORE_*`/`CAPABILITY_*` 错误码 13 个（§3.4） |
 | `docs/10_规范/registry/DATA-LOCATIONS.json` + `DATA-SSOT.json` | `core.lock` / `locator.json` / 事件日志条目（§6.3） |
 | `package.json` + `.github/workflows/pr-gate.yml` | `check:core-boundary` 别名 + pr-gate 步骤（D3；S1 恒 exit 0，只记录） |
@@ -154,8 +154,8 @@ package.json 无 `scripts`、零依赖）同型，是本仓唯一可照抄的先
 ### 2.1 包名结论：沿用 `@khy/*`，包名 `@khy/core`
 
 `@khy/shared`/`@khy/plugin-sdk` 已在 workspace 与 G2 轨道（`check-version-sync.js:62-68`）；
-`@khy-os/*` 只出现在 `works/ship/npm/package.json:2`、一个仓内不存在的可选 peer
-（`runtime/node/backend/package.json:166`）与根 `package.json:218` 的
+`@khy-os/*` 只出现在 `core/works/ship/npm/package.json:2`、一个仓内不存在的可选 peer
+（`core/runtime/node/backend/package.json:166`）与根 `package.json:218` 的
 `install:mobile --filter @khy-os/mobile-companion`（成员不在 workspace）——三处见
 `assets-facts.json:151`。改作用域要动 G2 三源 + `pnpm-workspace.yaml` overrides +
 backend 的 `file:./vendor/shared`，破坏性大、收益为零。
@@ -163,7 +163,7 @@ backend 的 `file:./vendor/shared`，破坏性大、收益为零。
 ### 2.2 导出面（契约 · 按 CH-1/CH-2 改写）
 
 ```jsonc
-// runtime/substrate/platform/packages/core/package.json
+// core/runtime/substrate/platform/packages/core/package.json
 {
   "name": "@khy/core",
   "type": "commonjs",
@@ -184,7 +184,7 @@ backend 的 `file:./vendor/shared`，破坏性大、收益为零。
 
 - **不引入编译步骤**：源码是 `.js`（JSDoc 类型）+ 手写 `.d.ts`，与 `@khy/plugin-sdk`（无 `scripts`、零依赖、纯 JS）同型。
   理由：仓内**没有**任何 schema→TS 或 TS→JS 的 codegen（`dual-facts.json:151`），若 core 需要 tsc，就必须按 LAYOUT-005
-  把产物登记进 `entries/<producer>` + `BUILD-OUTPUTS.json`——那是另一刀，且与 CH-4「不新增构建产物」直接冲突（§14.2）。
+  把产物登记进 `core/entries/<producer>` + `BUILD-OUTPUTS.json`——那是另一刀，且与 CH-4「不新增构建产物」直接冲突（§14.2）。
 - **封闭 exports + `types` 条件**：深导入 = `ERR_PACKAGE_PATH_NOT_EXPORTED`（v1 :152-153 的结论保留）；
   `.d.ts` 只在 `types` 条件下暴露，不会被运行时解析。
 - **`./locator-host` 是唯一允许 `node:` 的解析面**（CH-1）：文件 `src/locator-host.js`，不放 `src/client/` 目录内——
@@ -216,7 +216,7 @@ backend 的 `file:./vendor/shared`，破坏性大、收益为零。
 ## 3 CoreHandle 契约
 
 落点：`packages/core/src/contracts/`（`.js` + 手写 `.d.ts` + zod schema `.js`，每 `.js` 配同目录测试）。
-JSON Schema 镜像落 `runtime/node/backend/src/contracts/core/`（该目录已在 `COMMS-001` paths 内，C15），
+JSON Schema 镜像落 `core/runtime/node/backend/src/contracts/core/`（该目录已在 `COMMS-001` paths 内，C15），
 两侧一致性由测试钉住（先例：`plugin-sdk` ↔ loader 回退校验器，`plugin-sdk/index.js:9-13`）。
 
 ### 3.1 顶层句柄
@@ -252,7 +252,7 @@ export interface CoreGateway {
   onStatus(cb: (s: GatewayStatus) => void): Unsubscribe;
 }
 // GenerateRequest = { prompt: string; options?: Record<string, unknown> }
-// —— 与现存 host 侧形状兼容（apps/khyos-desktop/src/host/index.ts:120-122）
+// —— 与现存 host 侧形状兼容（desktop/src/host/index.ts:120-122）
 
 export interface CoreEvents {
   publish(e: Omit<CoreEvent, 'seq' | 'ts'>): Promise<CoreEvent>;
@@ -332,7 +332,7 @@ export class CoreError extends Error { code: CoreErrorCode; retryable: boolean; 
 
 `packages/core/src/contracts/schemas/{core-handle,event,data-ref,session,capability,plugin,error}.schema.js`
 + 同名 `*.schema.test.js`（entry-buffer 的 colocated 判据）。桌面端 zod 早已声明
-（`apps/khyos-desktop/package.json:52`）但全仓 0 处 import（`dual-facts.json:150` 的「本仓未使用」与 `:269-270` 的 `zod_import_files=0` 实测）；core 自带依赖，
+（`desktop/package.json:52`）但全仓 0 处 import（`dual-facts.json:150` 的「本仓未使用」与 `:269-270` 的 `zod_import_files=0` 实测）；core 自带依赖，
 不改其它包。版本按 D9 精确锁（§2.2）。
 
 ---
@@ -394,7 +394,7 @@ export function obtainCoreNode(opts: ObtainCoreNodeOptions): Promise<CoreHandle>
    - 端口无响应/连接拒绝 → 视为无核心，进入第 5 步；
    - 有响应但指纹不符（`coreId`/`protocolVersion`/`pid` 任一不匹配 locator）→ **判 `CORE_PROTOCOL_MISMATCH`
      并终止**，绝不进入第 5 步（否则会对「别人占着的端口」起第二个 core）；
-   - **禁止端口区间扫描**（现存反例 `apps/khyos-desktop/src/main/remote/index.ts:219-239` 扫 base..base+3）；
+   - **禁止端口区间扫描**（现存反例 `desktop/src/main/remote/index.ts:219-239` 扫 base..base+3）；
 5. **embedded 回退（仅 `obtainCoreNode` 实现）**：仅当 `mode:'embedded'` 或 `allowSpawn===true`。
    **先按 §8#1 的四段定位顺序拿到实现**（显式注入 > 宿主传入的 bundled 入口 > `node_modules/@khy/core` >
    诚实报错 `CORE_LOCATOR_FAILED`），再抢锁（§4.2）；抢到 → 进程内起 core server（`127.0.0.1` + 临时端口）；
@@ -412,13 +412,13 @@ export function obtainCoreNode(opts: ObtainCoreNodeOptions): Promise<CoreHandle>
 - **浏览器安全**：`readCoreEnv()` 首行 `if (typeof process === 'undefined' || !process.env) return {}` ——
   浏览器/worker 返回空对象而不是 ReferenceError。browser-safety 扫描因此把该文件作为**守卫式豁免**
   （判据：`typeof process` 守卫必须是函数体首条语句），不再需要 v1 的「client 内唯一豁免 coreEnv.js」口径。
-- **backend 消费**：`runtime/node/backend/src/constants/serviceDefaults.js` 只 `require('@khy/core/contracts/core-env')`；
+- **backend 消费**：`core/runtime/node/backend/src/constants/serviceDefaults.js` 只 `require('@khy/core/contracts/core-env')`；
   **可解析前提** = §1.3 登记表里的 backend 依赖声明（`dependencies` 或 optional peer）与 `pnpm-workspace.yaml` override——
   只进 workspace/importer 不产生链接，今日 backend 无 `@khy/core` 任何声明；
-  **禁止**跨层相对 require 上跳（`packages/core` 在 `runtime/substrate/platform/...`，相对路径逃出包根、同时命中
+  **禁止**跨层相对 require 上跳（`packages/core` 在 `core/runtime/substrate/platform/...`，相对路径逃出包根、同时命中
   `check-repo-layout.js:1617` 的 domain-direction 与 `:302` 的跨 workspace 深引用），**禁止**深导入
   `@khy/core/src/...`（封闭 exports 拒绝为 `ERR_PACKAGE_PATH_NOT_EXPORTED`，v1 :152-153）。
-- **白名单硬前置（S1 必做，不是可选）**：`scripts/ci/check-agent-rules.js:621-622` 的 `isSourceOfTruth` 只豁免
+- **白名单硬前置（S1 必做，不是可选）**：`core/scripts/ci/check-agent-rules.js:621-622` 的 `isSourceOfTruth` 只豁免
   `constants/serviceDefaults.js` 与 `endpoint_defaults.dart` 两个后缀（V14 实测）；`core-env.js` 内含端点/端口默认值，
   必须同批加入豁免，否则 RUNTIME-001 立即判 error。v1 §1.3 表里「仅当 KHY_CORE_* 真源改到 core 时同批改」的模糊条件句删除。
 
@@ -499,7 +499,7 @@ export interface CoreHealthResponse {
 
 | 迁入 | 现状落点（实测） | 备注 |
 |---|---|---|
-| 网关主入口 + 方法分片 | `runtime/node/backend/src/services/gateway/aiGateway.js`（:2646 `new AIGateway()`、:2685 导出单例）、`aiGateway{Generate,Cooldown,Model,Routing}Method(s).js`（本会话实测四文件合计 **12105** 行：Generate 7034 + Cooldown 1098 + Model 1702 + Routing 2271；v1 :410 的「7034」是**单文件**读数，被误当合计） | 先工厂化再搬 |
+| 网关主入口 + 方法分片 | `core/runtime/node/backend/src/services/gateway/aiGateway.js`（:2646 `new AIGateway()`、:2685 导出单例）、`aiGateway{Generate,Cooldown,Model,Routing}Method(s).js`（本会话实测四文件合计 **12105** 行：Generate 7034 + Cooldown 1098 + Model 1702 + Routing 2271；v1 :410 的「7034」是**单文件**读数，被误当合计） | 先工厂化再搬 |
 | 适配器族 | `gateway/adapters/`（本会话实测目录 71 项 = 70 个 `.js` + 0 子目录；`CORE-LAYERS.json:506` 登记的 68 是陈旧值）、`protocolConverter/`、`tlsSidecar/` | 引用面见 §5.4 口径 |
 | 计量（**只搬契约与定价叶子**） | `usageTracker.js:30-41` 的 `TOKEN_PRICING` 表并入 `tokenPricing.js` 叶子；`tokenUsageService.js` 的落盘/计量面收敛进 core（UsageStore）。**`services/usageTracker.js` 模块本体留 backend**（§6.1 ③、R20） | 按 D4：收敛先行（schema `writerId`/`coreId`、落点改解析家、三份定价副本收敛到同一叶子）；收敛前单实例验收一律报 `metering-dual-writer` |
 | 熔断/路由 | `gateway/{routingMode,autoModelRouting,autoModelSelect,keySelector,gatewayErrorClassifier,gatewayConstants}`、`rateLimiter`、`sequentialQueue`、`routeLatencyStore`、`cacheEconomyStore` | `aiGatewayCooldownMethods.js:4-16` 自述 mixin 内含 timers/账户池持久化 |
@@ -510,24 +510,24 @@ export interface CoreHealthResponse {
 
 ### 5.2 留在宿主的适配（不迁）
 
-终端 UI（TUI/`src/cli`、desktop renderer、两个 Vue 前端）；pty（`apps/khyos-desktop/src/main/ptyHost.ts`）；
+终端 UI（TUI/`src/cli`、desktop renderer、两个 Vue 前端）；pty（`desktop/src/main/ptyHost.ts`）；
 桌面 KeyManager 的 masking/reveal/审计 UX（`keyManager/keyStore.ts:4-12`）；设备车道
 （amoon/amoo/agentbus）；`gateway/relayPage.js:100` 内嵌浏览器模板资产（整体作模板搬运，
-`refactor-001-coupling.md:309-310`）；`works/ship`、`scripts/ci`、`docs/`（仓库私有，core 不得依赖）。
+`refactor-001-coupling.md:309-310`）；`core/works/ship`、`core/scripts/ci`、`docs/`（仓库私有，core 不得依赖）。
 
 ### 5.3 单份保证 + 现存第二套的处置
 
 - **core 侧单份**：熔断/冷却/`_detectCache`(60s)/`_contextWindowCache` 挂 core 的 gateway 实例；
   embedded 直通通、attached RPC 到同一实例。
-- **第二套网关（实测存在，不在本刀内合并）**：`runtime/node/ai-backend/src/services/gateway/`
+- **第二套网关（实测存在，不在本刀内合并）**：`core/runtime/node/ai-backend/src/services/gateway/`
   整套自带 `aiGateway.js`+adapters+protocolConverter+tlsSidecar+relayPage.js（C13），
   `FEATURE-OWNERSHIP.json` capabilities[0]/[1] 已把 ai-backend 的 `aiGateway.js` 与
   `tokenUsageService.js` 登记为 **forbidden**，且 ai-backend **不在 DOMAIN-DEPS 任何 roots 内**
   → 域方向判据对它全盲。结论：B1 **不吞并** ai-backend（它是 pip wheel 捆绑的独立服务，
   G2 轨道第 1 源），但必须把它列为「网关唯一出口」的已知例外并登记（D6 的 `KNOWN-EXCEPTIONS.json` 载体，
-  本会话实测 ABSENT，V8），且 §13.3-2 的入站扫描显式覆盖 `runtime/node/ai-backend`，防止第三套。
+  本会话实测 ABSENT，V8），且 §13.3-2 的入站扫描显式覆盖 `core/runtime/node/ai-backend`，防止第三套。
   **网关切分为可发布子集单列 B8 工程**（D1）。
-- **终端直连（实测 6 处/5 文件，C8）**：`delivery/channel/khyquant/tools/{imageDetect.js:169,
+- **终端直连（实测 6 处/5 文件，C8）**：`core/delivery/channel/khyquant/tools/{imageDetect.js:169,
   imageOcr.js:101,160,recognizeImage.js:84,videoAnalyze.js:292}`、
   `services/strategyRecommender.js:259`。它们写的 `../services/gateway/aiGateway` 在 khyquant 内
   **不存在对应文件** → 现靠 try/catch 静默降级。处置：改经 `CoreHandle.gateway`
@@ -627,7 +627,7 @@ export type CoreEventType =
 | 1 | 用户级 `getDataHome()` 五级链 | `dataHome.js:1-13` | 留 core，成为唯一解析器 |
 | 2 | 项目级 `getProjectDataHome()` 默认 `<appRoot>/works/data/khy` | `dataHome.js:504-518` | 同上 |
 | 3 | legacy `getLegacyDataHome()` = `~/.khyquant` | `dataHome.js:11-13` | 只读兼容，不再新增写入 |
-| 4 | 桌面 KeyManager 手工镜像 | `apps/khyos-desktop/src/main/keyManager/keyStore.ts:40-99`（自承「mirrors utils/dataHome.js」） | 删除该解析，改由 `CorePaths`（§3.1 `paths`）下发 |
+| 4 | 桌面 KeyManager 手工镜像 | `desktop/src/main/keyManager/keyStore.ts:40-99`（自承「mirrors utils/dataHome.js」） | 删除该解析，改由 `CorePaths`（§3.1 `paths`）下发 |
 | 5 | 计量落盘直写 homedir | `tokenUsageService.js:27`（实测不 require dataHome，C11） | 按 D4：改解析家 + 加 `writerId`/`coreId`，保留 legacy 双读；同批登记 DATA-LOCATIONS/DATA-SSOT |
 | 6 | `sessions.db` 索引路径回退 homedir | `sessionSearchIndex.js:31-40` | 失败不再静默回退，改为 `session.search = degraded` + 原因 |
 
@@ -658,7 +658,7 @@ export type CoreEventType =
 
 | # | 耦合点 | 抽象（接口 / 落点） | 判据 |
 |---|---|---|---|
-| 1 | host 按仓库相对路径 require 后端（`apps/khyos-desktop/src/host/index.ts:70-74,126-132`；安装包 `build.files` 只有 `out/**`、`resources/**`，`dual-facts.json:81-83`）。档 2 装机态**没有** `node_modules/@khy/core`（发行包 files 实测 = `bin/`+`bundled/`+两脚本，V9） | `CoreLocator` 接口留 `./client/locator.js`（零 `node:`）；Node-only 定位器 = `./locator-host`（`src/locator-host.js`）。**定位顺序（首个命中即停）**：① 显式注入（`bundledEntry` / `resolveEmbedded({entry})`）→ ② 宿主传入的 bundled 入口（档 2：works/ship 的 `bundled/` 面或 pip wheel 内既有路径）→ ③ `node_modules/@khy/core` → ④ 诚实报错 `CORE_LOCATOR_FAILED`。**不新增构建产物**（不改 BUILD-OUTPUTS、不新增 `entries/<producer>`） | 无工作树 + 注入 bundled 入口下 embedded 可起；三者全无时诚实报错（§9 文案），不扫仓库路径 |
+| 1 | host 按仓库相对路径 require 后端（`desktop/src/host/index.ts:70-74,126-132`；安装包 `build.files` 只有 `out/**`、`resources/**`，`dual-facts.json:81-83`）。档 2 装机态**没有** `node_modules/@khy/core`（发行包 files 实测 = `bin/`+`bundled/`+两脚本，V9） | `CoreLocator` 接口留 `./client/locator.js`（零 `node:`）；Node-only 定位器 = `./locator-host`（`src/locator-host.js`）。**定位顺序（首个命中即停）**：① 显式注入（`bundledEntry` / `resolveEmbedded({entry})`）→ ② 宿主传入的 bundled 入口（档 2：core/works/ship 的 `bundled/` 面或 pip wheel 内既有路径）→ ③ `node_modules/@khy/core` → ④ 诚实报错 `CORE_LOCATOR_FAILED`。**不新增构建产物**（不改 BUILD-OUTPUTS、不新增 `core/entries/<producer>`） | 无工作树 + 注入 bundled 入口下 embedded 可起；三者全无时诚实报错（§9 文案），不扫仓库路径 |
 | 2 | `resolveBackendSrc()` 缺文件即 throw（`remote/index.ts:46-57`） | 同 `locator-host`（`obtainCoreNode`）；webRemote 转为 core 的 attached 消费者 | 删除 `KHY_OS_DIR` 后 attached 可用 |
 | 3 | 网关导出进程级单例（`aiGateway.js:2646,2685`） | `createGateway(options)` 工厂 + `CoreGateway`（`./server/gateway`） | 同进程两实例熔断互不影响 |
 | 4 | 浏览器不可内嵌（1478 模块 / 523360 行，`dual-facts.json:95-98`） | **不重写**：web 只 attach（`client` 走显式 endpoint + `fetch` 探活，§4.0） | web 产物无 `node:` 导入 |
@@ -731,7 +731,7 @@ events `subscribe → publish → ack → replay(since)` 单调；`plugin.change
 |---|---|---|
 | 锁 | `core.lock` 存在、`pid` 存活、`heartbeatAt` 新鲜、`epoch` 单调 | §4.2 |
 | 端口 | `GET /core/health` 的 `coreId`+`protocolVersion`+`pid` 与 locator **逐字段一致**（§4.5） | §4.5 新端点 |
-| 计量 | 计量文件新增记录的 `writerId` 只有一个来源且等于锁值；**收敛完成前本证一律报 `metering-dual-writer`，不得报 `single`** | D4：① schema 加 `writerId`/`coreId`（现状落盘顶层只有 `daily`/`monthlyTotals`，decisions-v2 实测）；② 两份活跃写者（backend / ai-backend 的 `tokenUsageService.js`）+ 一份休眠写者（`delivery/channel/khyquant/services/tokenUsageService.js`）收敛；③ 三份定价副本（`ai-backend:18-30`、`usageTracker.js:30-41`、`khyquant:18-31`）并入 `tokenPricing.js` 叶子；④ `usageTracker.record` 入参加 `coreId`（C12 实测现无该字段）；⑤ `tokenUsageService.js:27` 的 homedir 直写改为解析家（C11） |
+| 计量 | 计量文件新增记录的 `writerId` 只有一个来源且等于锁值；**收敛完成前本证一律报 `metering-dual-writer`，不得报 `single`** | D4：① schema 加 `writerId`/`coreId`（现状落盘顶层只有 `daily`/`monthlyTotals`，decisions-v2 实测）；② 两份活跃写者（backend / ai-backend 的 `tokenUsageService.js`）+ 一份休眠写者（`core/delivery/channel/khyquant/services/tokenUsageService.js`）收敛；③ 三份定价副本（`ai-backend:18-30`、`usageTracker.js:30-41`、`khyquant:18-31`）并入 `tokenPricing.js` 叶子；④ `usageTracker.record` 入参加 `coreId`（C12 实测现无该字段）；⑤ `tokenUsageService.js:27` 的 homedir 直写改为解析家（C11） |
 
 负例：第二次 `obtainCoreNode({allowSpawn:true})` → `CORE_LOCKED`，不产生第二个锁/端口/计量来源。
 
@@ -739,17 +739,17 @@ events `subscribe → publish → ack → replay(since)` 单调；`plugin.change
 
 | 门（命令） | 当前实测 | 通过口径 |
 |---|---|---|
-| `node scripts/ci/check-repo-layout.js --json` | v1 C1 有 error 4 类（root-whitelist 11 / root-shadow-dir 2 / root-junk 52 / layer-registry 6）；本会话 V2 的完整档探针复算 `entry-buffer=2416`、`domain-direction=199`、`functional-unit=277`（我未直接运行该 JSON，读数来自探针） | 不新增 error；**entry-buffer 保持 2416**（合规三件套齐全即不升）；domain-direction/cross-layer-require 不得 +1（零余量，新增即 error） |
-| `node scripts/ci/check-core-layers.js --json` | **本会话 V1 实跑 exit≠0**：11 ❌（含 `core-budget-lines` toolUseLoopCore 30629>30175、aiGateway 71833>71078；`visual-lazy-regression` 1 条）+ `inversion-lazy` 2 warning | 不新增 error 条目；既有超标**不由本刀负责**，但本刀不得使其变大。**新守卫不寄生于它**（D3；V2 已报 core-layers-guard authority-drift） |
-| `node scripts/ci/check-core-boundary.js --json` | **ABSENT**（V7，本重构新增物） | 0 error（S1 恒 exit 0）；`counts` 键名与 §13.5 契约逐字一致；`--changed` 可运行 |
+| `node core/scripts/ci/check-repo-layout.js --json` | v1 C1 有 error 4 类（root-whitelist 11 / root-shadow-dir 2 / root-junk 52 / layer-registry 6）；本会话 V2 的完整档探针复算 `entry-buffer=2416`、`domain-direction=199`、`functional-unit=277`（我未直接运行该 JSON，读数来自探针） | 不新增 error；**entry-buffer 保持 2416**（合规三件套齐全即不升）；domain-direction/cross-layer-require 不得 +1（零余量，新增即 error） |
+| `node core/scripts/ci/check-core-layers.js --json` | **本会话 V1 实跑 exit≠0**：11 ❌（含 `core-budget-lines` toolUseLoopCore 30629>30175、aiGateway 71833>71078；`visual-lazy-regression` 1 条）+ `inversion-lazy` 2 warning | 不新增 error 条目；既有超标**不由本刀负责**，但本刀不得使其变大。**新守卫不寄生于它**（D3；V2 已报 core-layers-guard authority-drift） |
+| `node core/scripts/ci/check-core-boundary.js --json` | **ABSENT**（V7，本重构新增物） | 0 error（S1 恒 exit 0）；`counts` 键名与 §13.5 契约逐字一致；`--changed` 可运行 |
 | `npm run check:version-sync` | 本会话 V4 **exit 0** | 本批不改 10 源（D1）→ 维持 exit 0；不得新增第 11 源 |
 | `npm run check:delivery` | 本会话 V3：`stage=S1`、PASS 7 / GAP 5、四项棘轮越界（249/245、595/591、167/155、101/94）、finding `delivery-surface-ratchet-breach`（warning） | 不新增 CLI 命令/别名/handler/规则（D5/D3） |
 | `npm run check:ssot-data` | 本会话 V5 **exit 0** | 新增 `core.lock`/`locator.json`/事件日志已登记，无影子副本 |
-| `node scripts/ci/check-rollout-stage.js` | 本会话 V2 **0 error / 44 warning**（含 core-layers-guard authority-drift） | 三条新机制条目不得新增 error；其 `samples.source.key` 必须可复算为标量（§13.5） |
+| `node core/scripts/ci/check-rollout-stage.js` | 本会话 V2 **0 error / 44 warning**（含 core-layers-guard authority-drift） | 三条新机制条目不得新增 error；其 `samples.source.key` 必须可复算为标量（§13.5） |
 
 ### 10.5 协议契约
 
-CoreHandle 的 `hello/health/events/abort` 真实帧进 `scripts/ci/validate-protocol-contracts.js`
+CoreHandle 的 `hello/health/events/abort` 真实帧进 `core/scripts/ci/validate-protocol-contracts.js`
 FIXTURES（`COMMS-001` 的 `exec.findings` 实测 0 项 → 本批补名并 `npm run docs:rules-cards` 重生成规则卡）。
 
 ---
@@ -758,13 +758,13 @@ FIXTURES（`COMMS-001` 的 `exec.findings` 实测 0 项 → 本批补名并 `npm
 
 | # | 方案假设 | 实测 | 结论 |
 |---|---|---|---|
-| 1 | `services/backend` 承载后端 | `runtime/node/backend`（LAYERS :114；`DOMAIN-DEPS.json:53-60`） | 旧名 |
+| 1 | `services/backend` 承载后端 | `core/runtime/node/backend`（LAYERS :114；`DOMAIN-DEPS.json:53-60`） | 旧名 |
 | 2 | 顶层 `packages/` | 从未存在（`layout-facts.json:124-126`；`assets-facts.json:154`） | 不建 |
 | 3 | `kernel/platform/software/tools/extensions` | 已方案 P 物理化（`layout-facts.json:163-186`） | 禁止重建 |
 | 4 | `apps/{cli,ai-frontend,electron,flutter-android,provider-hub}` | `apps/` 只有 khyos-desktop（`assets-facts.json:153`）；`apps/electron` 判 illegal（`layout-facts.json:148-150`） | 五条全落空 |
 | 5 | composer 是包 | 只有 UI 组件目录（`layout-facts.json:128-130`） | 不建 |
 | 6 | suite 是新板块 | 全仓无该概念（`assets-facts.json:85-89`）；`apps/suite` = needs-registry-change（`layout-facts.json:160-162`） | 落点按 D8（方案 α），须人批准 |
-| 7 | 每端 `khy.terminal.json` | 全仓 0 个；端矩阵真源 `entries/entries.json:9-15` | 按 D2：清单为编写真源、投影为生成物 |
+| 7 | 每端 `khy.terminal.json` | 全仓 0 个；端矩阵真源 `core/entries/entries.json:9-15` | 按 D2：清单为编写真源、投影为生成物 |
 | 8 | 「任务管理器只有一个核心进程」 | Electron main + fork host + daemon + aiManagementServer 可并存（`dual-facts.json:153-177`） | 改为**锁 + epoch** 不变式（§4.2） |
 | 9 | web 可内嵌 core | 不可行（`dual-facts.json:95-98,155-159`） | web 只 attach |
 | 10 | 契约已有守卫 | fixture 门 + 空转的 json-schemas（`dual-facts.json:121-128`） | 补真实帧 |
@@ -803,7 +803,7 @@ FIXTURES（`COMMS-001` 的 `exec.findings` 实测 0 项 → 本批补名并 `npm
 不做：终端 UI（TUI/renderer/Vue）、终端专属业务（pty、KeyManager reveal UX、设备车道 amoon/amoo/agentbus、
 khyquant 交易业务）、**任务编排与任务板的模块本体（`coordinator/processAgent.js`、`coordinator/taskBoard.js`、
 `tasks/largeTaskRuntimeStore.js`）与观测采样的模块本体（`observability/{cpuProfiler,eventLoopMonitor,slowRequest}.js`）**、
-仓库私有件（`works/`、`scripts/`、`docs/`、`entries/` 数据）。
+仓库私有件（`works/`、`core/scripts/`、`docs/`、`core/entries/` 数据）。
 **例外（不属「不做」）**：`observability/eventBus.js` 与 `eventLog.js` 按 §6.1 迁入 core——它们是事件面本体，
 不是观测采样；§13.3-4 的黑名单只点名四个具体模块，不含这两个文件。
 
@@ -818,7 +818,7 @@ khyquant 交易业务）、**任务编排与任务板的模块本体（`coordina
 > `createSecurityAudit` 由 server 面常驻导出（`:222`）。据此把「安全内核实现」补进上面的「负责」清单；
 > **终端侧安全 UX**（KeyManager reveal UX 等）仍属宿主职责，本条款不放宽这一半。
 
-### 13.3 机判（四条判据 + 机判子档；执行器 = 新增独立守卫 `scripts/ci/check-core-boundary.js`）
+### 13.3 机判（四条判据 + 机判子档；执行器 = 新增独立守卫 `core/scripts/ci/check-core-boundary.js`）
 
 > **v1 §13.3 的「新增 finding 进 check-repo-layout.js、挂 LAYOUT-001」整体作废**（D3）：
 > 不寄生 `check-core-layers.js`（V1 exit≠0；V2 报 authority-drift），也不寄生 `check-repo-layout.js`。
@@ -828,15 +828,15 @@ khyquant 交易业务）、**任务编排与任务板的模块本体（`coordina
 
 | # | 判据（finding id） | 覆盖什么 | 判据细节 |
 |---|---|---|---|
-| 1 | `core-boundary-import` | core 的**出站**依赖 | `packages/core/**` 内出现对 `runtime/node/backend`、`apps/`、`delivery/`、`works/`、`scripts/`、`docs/` 的引用（**三形态都匹配**：`require(['"].`、`import … from ['"]`、裸 `@khy/` 包名）；迁移期例外白名单只允许经 `@khy/core/contracts/core-env` 的 backend 消费面 |
-| 2 | `terminal-direct-gateway-import` | 终端**入站**绕过与第三套网关 | `apps/**`、`delivery/**`、`runtime/node/ai-backend/**` 内出现对 `services/gateway/aiGateway`（相对或包名）的引用 → 基线棘轮，初始基线 = 实测 6 处（C8），只降不升 |
-| 3 | `core-not-in-entry-closure` | L0/L1 预算的零余量 | `bin/khy.js` 与三个 L1 根的闭包内**不得**出现 `packages/core/**`（含经 `@khy/core` 的裸包名边）；守卫内直接复用 `scripts/lib/requireGraph.js`（本会话与 V6/V7/V8 同一命令实测 `REQUIROGRAPH=EXISTS`），不再挂 `check-core-layers.js` |
+| 1 | `core-boundary-import` | core 的**出站**依赖 | `packages/core/**` 内出现对 `core/runtime/node/backend`、`apps/`、`core/delivery/`、`works/`、`core/scripts/`、`docs/` 的引用（**三形态都匹配**：`require(['"].`、`import … from ['"]`、裸 `@khy/` 包名）；迁移期例外白名单只允许经 `@khy/core/contracts/core-env` 的 backend 消费面 |
+| 2 | `terminal-direct-gateway-import` | 终端**入站**绕过与第三套网关 | `apps/**`、`core/delivery/**`、`core/runtime/node/ai-backend/**` 内出现对 `services/gateway/aiGateway`（相对或包名）的引用 → 基线棘轮，初始基线 = 实测 6 处（C8），只降不升 |
+| 3 | `core-not-in-entry-closure` | L0/L1 预算的零余量 | `bin/khy.js` 与三个 L1 根的闭包内**不得**出现 `packages/core/**`（含经 `@khy/core` 的裸包名边）；守卫内直接复用 `core/scripts/lib/requireGraph.js`（本会话与 V6/V7/V8 同一命令实测 `REQUIROGRAPH=EXISTS`），不再挂 `check-core-layers.js` |
 | 4 | `core-skin-into-server` | 终端业务反向塞进 core + 职责漂移 | `packages/core/src/**` 内出现 `node-pty`、`ink`、`readline`、`@khy/ui-shared`、`*Page.js` 模板资产、`document.`/`window.` 宿主 API；**并**出现 `coordinator/`、`tasks/largeTaskRuntimeStore`、`observability/{cpuProfiler,eventLoopMonitor,slowRequest}` 的模块路径或同名文件（CH-3 机判） |
 | 子档 A | `core-client-node-free` | CH-1 | `src/contracts/**` + `src/client/**` 0 处 `node:` 内置、0 处未守卫 `process.env.`；`src/locator-host.js` 是**唯一**允许 `node:` 的源文件且必须至少 require 一个（非空壳）；`src/client/**`、`src/contracts/**` 内不得出现 `locator-host` 字面量 |
 | 子档 B | `core-env-single-source` | CH-2 | `KHY_CORE_*` 的键名/默认值只出现在 `packages/core/src/contracts/core-env.js`；其它 `packages/core/src/**` 文件出现字面量 → warning；backend 内出现上跳 core 的相对路径（`../*substrate/platform/packages/core*`）→ warning |
 | 子档 T6 | `net-exception-expired` | D6 | 读 `docs/10_规范/registry/KNOWN-EXCEPTIONS.json`（V8 实测 ABSENT）：命中条目的 `target` 放行，`expiry` 已过打印 warning；**例外表与消费者未同批落地前 T6 不判绿** |
 | 子档 metering | `metering-dual-writer` | D4/D5 | 单实例验收的计量证：收敛完成（两份活跃写者 + 一份休眠写者 + 三份定价副本 + schema `writerId`/`coreId`）之前一律报本 finding，**不得报 single**；本子档不新建 CLI 命令（D5） |
-| 子档 C | `terminal-cross-reference` | 产品意图 5 | 终端之间不直接引用、不点对点通信，只经 CoreHandle：`apps/**`、`delivery/**` 内出现**跨终端引用**（另一端的源码目录、其 workspace 包名如 `quant-trading-frontend` / `khy-ai-frontend`、或另一端的构建产物路径）→ warning 棘轮（基线 = S1 首跑实测值，只降不升）；白名单 = `@khy/core/*`、终端自身源码与自身产物。**边界**：本子档只判**静态引用**；「不点对点通信」由 §10.2 的契约测试兜底（终端入口只持有 `CoreHandle` 句柄） |
+| 子档 C | `terminal-cross-reference` | 产品意图 5 | 终端之间不直接引用、不点对点通信，只经 CoreHandle：`apps/**`、`core/delivery/**` 内出现**跨终端引用**（另一端的源码目录、其 workspace 包名如 `quant-trading-frontend` / `khy-ai-frontend`、或另一端的构建产物路径）→ warning 棘轮（基线 = S1 首跑实测值，只降不升）；白名单 = `@khy/core/*`、终端自身源码与自身产物。**边界**：本子档只判**静态引用**；「不点对点通信」由 §10.2 的契约测试兜底（终端入口只持有 `CoreHandle` 句柄） |
 
 > D3 点名的「两个子档」= 子档 T6 + 子档 metering；子档 A/B/C 是评审项 1/2 与产品意图 5 的机判落点，
 > 同属这一个执行器（不另立脚本），与 D3「全进新增 `check-core-boundary.js`」同向。
@@ -866,8 +866,8 @@ khyquant 交易业务）、**任务编排与任务板的模块本体（`coordina
 
 | 机制 | `executorStage.file` / `constant` | `samples.source` |
 |---|---|---|
-| `core-boundary-guard` | `scripts/ci/check-core-boundary.js` / `GUARD_STAGE`（脚本内必须有字面 `const GUARD_STAGE = 'S1'`，否则 V2 同款的 `rollout-stage-authority-drift` 会复现） | `{ "script": "scripts/ci/check-core-boundary.js", "args": ["--json"], "key": "counts.checks-run" }`（样本键 = 单次运行断言数；违规读数键见下方 counts 契约） |
-| `terminal-manifest-guard` | `scripts/ci/check-manifests.js` / 脚本内自报阶段常量（D2 的 S1 执行器） | `{ "script": "scripts/ci/check-manifests.js", "args": ["--json"], "key": "counts.checks-run" }` —— 键名已由 `[DESIGN-ARCH-221]` §5.2/§5.3 钉死为断言计数 `checks-run`；在该脚本 `--json` 落地前**不登记 `samples.source`**（自填 observed 只触发 `rollout-stage-samples-declared-only`，S1 可接受） |
+| `core-boundary-guard` | `core/scripts/ci/check-core-boundary.js` / `GUARD_STAGE`（脚本内必须有字面 `const GUARD_STAGE = 'S1'`，否则 V2 同款的 `rollout-stage-authority-drift` 会复现） | `{ "script": "core/scripts/ci/check-core-boundary.js", "args": ["--json"], "key": "counts.checks-run" }`（样本键 = 单次运行断言数；违规读数键见下方 counts 契约） |
+| `terminal-manifest-guard` | `core/scripts/ci/check-manifests.js` / 脚本内自报阶段常量（D2 的 S1 执行器） | `{ "script": "core/scripts/ci/check-manifests.js", "args": ["--json"], "key": "counts.checks-run" }` —— 键名已由 `[DESIGN-ARCH-221]` §5.2/§5.3 钉死为断言计数 `checks-run`；在该脚本 `--json` 落地前**不登记 `samples.source`**（自填 observed 只触发 `rollout-stage-samples-declared-only`，S1 可接受） |
 | `suite-assembly-guard` | 随 Suite 稿（222）落地时定 | 同左——**执行器与 `counts` 键未定前不登记该机制条目**（不登记即不判，不编造 key） |
 
 **`key` 必须是标量（评审项 5 的硬判据）**
@@ -912,8 +912,8 @@ khyquant 交易业务）、**任务编排与任务板的模块本体（`coordina
 
 ### 14.2 发布前置（D1 通道 (a) + CH-4 不新增构建产物）
 
-- 实测（V9）：`works/ship/npm/package.json` 的 `files` 只有 `bin/`、`bundled/`、两个 install/compress 脚本，
-  **无 `dependencies` 键**；`works/ship/modules/modules.json` 全文不含 `plugin-sdk`（C14）
+- 实测（V9）：`core/works/ship/npm/package.json` 的 `files` 只有 `bin/`、`bundled/`、两个 install/compress 脚本，
+  **无 `dependencies` 键**；`core/works/ship/modules/modules.json` 全文不含 `plugin-sdk`（C14）
   → **`@khy/plugin-sdk` 目前根本不是可安装产物**。
 - 决策（D1 通道 (a)）：S7 同批把两个包各自排出发布面 ——
   ① `@khy/core`：以**包根源码**直接 npm publish（无编译产物；`files` 里不得出现 `dist/`；
@@ -930,7 +930,7 @@ khyquant 交易业务）、**任务编排与任务板的模块本体（`coordina
 clientVersion })`（`./client`，只 attach）；Node 宿主需 auto/embedded：`obtainCoreNode({ mode:'auto'|'embedded',
 endpoint?, allowSpawn?, bundledEntry? })`（`./locator-host`）；③ 所有 AI/会话/事件/插件只经六成员。
 仓外终端**无需任何仓内登记**；成为本仓端时按 D2 改为「写本端 `khy.terminal.json` + 重跑生成器」
-（投影 `entries/entries.json` 由生成器产生，不手改）。
+（投影 `core/entries/entries.json` 由生成器产生，不手改）。
 
 ### 14.4 最小第三方插件（三步）
 
@@ -952,7 +952,7 @@ endpoint?, allowSpawn?, bundledEntry? })`（`./locator-host`）；③ 所有 AI/
 - 版本：**`@khy/core` 不并入 G2**（D1，§2.3）；起步版本与轨道归组由人拍板（§15-1）；
   `protocolVersion` 相等才可连；`coreVersion` 按 `enginesKhy` 区间（先例 `plugin-loader/index.js:245-248`）；
   `protocolVersion` 升版 = MAJOR，走人批准（`PROCESS-005`/R-2a）。
-- 禁止依赖：`works/`、`scripts/`、`docs/`、`apps/`、`delivery/`、`@khy/shared`（未发布）——由 §13.3-1 拦。
+- 禁止依赖：`works/`、`core/scripts/`、`docs/`、`apps/`、`core/delivery/`、`@khy/shared`（未发布）——由 §13.3-1 拦。
 
 ---
 
@@ -967,7 +967,7 @@ endpoint?, allowSpawn?, bundledEntry? })`（`./locator-host`）；③ 所有 AI/
 6. `apps/suite` 注册表变更（D8：LAYERS `apps` 释义 + `[DESIGN-LAY-005] §1` 表）须人批准——属 Suite 稿（222）范围，
    不在本稿机判内。
 7. `KNOWN-EXCEPTIONS.json` 的条目 schema 与首条条目（D6；本会话实测 ABSENT，V8）——落表须人/owner 给 `owner` 与 `expiry`。
-8. `apps/khyos-desktop` 的 `@khy/core` file: 链接在 electron-builder 打包链里能否随安装包在场
+8. `desktop` 的 `@khy/core` file: 链接在 electron-builder 打包链里能否随安装包在场
    （electron-vite 默认外部化 `dependencies`，而 `build.files` 实测只有 `out/**`、`resources/**`，`dual-facts.json:81-83`）
    ——B8 打包验证项，S1 前须实测；未验前本稿只固化 `bundledEntry` 注入点，不承诺安装包形态。
 
@@ -1007,17 +1007,17 @@ endpoint?, allowSpawn?, bundledEntry? })`（`./locator-host`）；③ 所有 AI/
 | **R18**（评审项 1 / CH-1） | `resolveEmbedded()` 不再放 `./client/locator.js`：`CoreLocator` 接口与 `obtainCore` 编排留 `./client`（零 `node:`），Node-only 定位器新增显式子路径 `./locator-host`（文件 `src/locator-host.js`，不在 `src/client/` 目录内）。**入口也一分为二**：`obtainCore()` 只 attach（不读文件、不 spawn、签名不含 mode/bundledEntry/allowSpawn），`obtainCoreNode()` 是 `auto`/`embedded` 的唯一入口——§4.1 签名、§4.4、§10.2、§10.3、§12 S3、§14.3、§14.5① 全部同步，不再有 `obtainCore({mode:'embedded'})` 残留。v1 §8#1 的「`CoreLocator.resolveEmbedded()`（`./client/locator.js`）」与 §14.5「client 内 0 处 node: 除 coreEnv.js」作废。**测试同时覆盖两面**：`browser-safety.test.js`（client/contracts 0 处 node:、0 处未守卫 process.env.、client 内不得出现 locator-host 字面量）与 `locator-host.test.js`（Node 可 require、四函数可调用、至少一个 node: 内置） | §2.2（exports + 浏览器安全三道）、§4.0（新）、§4.1（双签名 + 算法归属）、§4.4、§8#1、§10.2（新测试表）、§10.3、§12 S3、§14.3、§14.5 | 新增守卫 `check-core-boundary.js` 子档 `core-client-node-free`（契约见 §13.5）+ `node --test packages/core/test/{browser-safety,locator-host}.test.js`；`git grep -n "obtainCore({mode:'embedded'\|obtainCore({allowSpawn" packages/core` = 0。本会话基线：`check-core-boundary.js` 实测 ABSENT（V7），故该判据今日不可运行 |
 | **R19**（评审项 2 / CH-2） | `KHY_CORE_*` 真源从 `client/coreEnv.js` 改挂**已显式 exports 的 contracts 子路径** `@khy/core/contracts/core-env`；backend `constants/serviceDefaults.js` 只从该子路径 `require`，禁止跨层相对上跳（会命中 `check-repo-layout.js:1617` + `:302-309`）与深导入（封闭 exports → `ERR_PACKAGE_PATH_NOT_EXPORTED`，v1 :152-153）；`readCoreEnv()` 加 `typeof process` 守卫（import 期零副作用）。**可解析性同批补齐**：§1.3 登记表新增 backend 的依赖声明 + `pnpm-workspace.yaml` override（沿 `@khy/plugin-sdk` 双件套先例）与 desktop 的 file: 声明——只进 workspace/importer 不产生链接，`require` 会 MODULE_NOT_FOUND。白名单（`check-agent-rules.js:621-622`，V14 实测只认两个后缀）改为 **S1 必做**，不再是条件句 | §2.2、§4.1（环境变量纪律整段重写）、§1.3（登记表三行：backend 声明/desktop 声明/白名单）、§12 S1、§14.5 | 子档 `core-env-single-source`（`KHY_CORE_*` 写入面唯一 + backend 无上跳相对路径）+ `node --test packages/core/test/core-env.test.js`（无 process → `{}`；import 期零副作用）；实施批在 backend 目录跑 `node -e "require.resolve('@khy/core/contracts/core-env')"` 必须可解析（今日实测 backend 无 `@khy/core` 任何声明）。`npm run check:agent-rules --changed` 不得因 core-env.js 新增 error（白名单同批） |
 | **R20**（评审项 3 / CH-3） | 删除 v1 §6.1 ②「coordinator/tasks/observability 三者本体也在 core 职责内、随 S5 一起搬」。改为：`eventBus.js`+`eventLog.js` **本体**迁入 core（写者唯一）；C9 的 7 个写点**只改调用面**（迁移期走 backend 侧 eventLog 门面 re-export，S5 改 `coreEvents.publish()`），`coordinator/processAgent.js`、`coordinator/taskBoard.js`、`observability/{cpuProfiler,eventLoopMonitor,slowRequest}.js`、`services/usageTracker.js`、`tasks/largeTaskRuntimeStore.js` 的模块本体留 backend。§5.1 的计量行同步改为「只搬定价叶子与契约」；§13.1 收窄为点名式并写明「统筹 = 经事件/能力面协调，不靠承载任务板」，不与产品意图 1 相抵；eventBus/eventLog 属事件面本体、不在黑名单 | §6.1、§5.1（计量行）、§12 S5 ①、§13.1、§13.3-4 | `check-core-boundary.js` 的 `core-skin-into-server` 增判 `coordinator/`、`tasks/largeTaskRuntimeStore`、`observability/{cpuProfiler,eventLoopMonitor,slowRequest}` 路径（§13.3-4，**只点名四个模块，不含 eventBus/eventLog**）+ `core-responsibility.test.js` 断言 §13.1 名单与 `packages/core/src/server` 目录一致 |
-| **R21**（评审项 4 / CH-4） | `resolveEmbedded` 从「只认 node_modules」改为四段定位顺序：**显式注入 > 宿主传入的 bundled 入口 > `node_modules/@khy/core` > 诚实报错 `CORE_LOCATOR_FAILED`**；新增 `ObtainCoreNodeOptions.bundledEntry`（路径或已加载模块对象）；§8#1 判据从「无工作树目录下 embedded 仍可起」改为「注入 bundled 入口后可起；三者全无时诚实报错」；**不新增构建产物**（不改 `BUILD-OUTPUTS.json`、不新增 `entries/<producer>`），bundled 入口只指向既有发行面（V9 实测 `files` 含 `bundled/`） | §4.0、§4.1 第 5 步、§8#1、§9（新行）、§3.4（新错误码）、§14.5（两个发布自足性测试） | `node --test packages/core/test/locator-order.test.js`（四场景，`obtainCoreNode`）+ `git diff --stat entries/ docs/10_规范/registry/BUILD-OUTPUTS.json` 为空 + §9 报错文案三段断言 |
-| **R22**（评审项 5） | 明写机制登记契约：`samples.source.key` 一律 `counts.<finding-id>`（标量），`--json` 的 `counts` 键名全列（§13.5 给出逐键契约）；禁止 `key:"findings"`——`check-rollout-stage.js:157-169` 的 `pickKey` 在 :165-167 对 `typeof === 'object'` 判「不是标量读数」；既有合法先例（V13）三条 key 全为 `counts.*`、`rules` 全为 `[]`。**每条机制钉在自己的执行器上**：`core-boundary-guard` → `check-core-boundary.js`；`terminal-manifest-guard` → `scripts/ci/check-manifests.js`（D2）；`suite-assembly-guard` 的执行器/键未定前不登记该条目——不把三条机制硬塞进一个 `--json`，否则后两条必报 samples-unverified | §13.5、§1.3（机制行）、§12 S1 | `node scripts/ci/check-rollout-stage.js` 完整档：**已登记**机制 0 条 `rollout-stage-samples-unverified`（`suite-assembly-guard` 不登记即不判）；`node -e` 断言各机制 `key` 匹配 `/^counts\.[a-z-]+$/` 且与各自 `samples.source.script` 的 `--json` 键对得上；`check-core-boundary.js --json` 的 `counts` 键与 §13.5 契约逐字一致 |
-| **R23**（评审项 6） | §13.3 执行器从「进 `check-repo-layout.js` 挂 `LAYOUT-001`」改为**新增独立 `scripts/ci/check-core-boundary.js`**：`const GUARD_STAGE='S1'`、S1 恒 exit 0、`--changed`/`--json`、finding 一律 `severity:'warning'`、不进 `LAYOUT-001` 的 `--promote` 名单、不新增规则 ID（ruleCount 101/94 已越界，V3）。§1.3/§12 S1 登记件同步（删 RULES-REGISTRY 补 findings、删 G2 行、删 DOMAIN-DEPS 行；加 `check:core-boundary` 别名 + pr-gate 步骤）。理由随文记录：V1 `check-core-layers.js` exit≠0；V2 报 `core-layers-guard` 的 `rollout-stage-authority-drift` | §13.3、§13.5、§1.3、§12 S1、§10.4（新行）、§16 | `node scripts/ci/check-core-boundary.js --json` exit 0；脚本源码含字面 `const GUARD_STAGE = 'S1'`（与 FEATURE-OWNERSHIP `executorStage.constant` 一致，防 authority-drift）；`git grep -n "check-core-boundary" scripts/ci/check-core-layers.js scripts/ci/check-repo-layout.js` = 0；`node scripts/ci/check-rollout-stage.js` 已登记机制 0 error（`suite-assembly-guard` 未登记即不判） |
-| **R24**（D1） | v1 §2.3（并入 G2 + 改 label）与 :750 作废：**不并入 G2、不改 `check-version-sync.js` 的 10 源、不改 AGENTS.md 版本同步节**；core 起步版本与归组人拍板。§10.4 的 version-sync 行改为「维持 exit 0（本会话 V4）」。实测依据：`check-version-sync.js:38-82/:91-110` 硬编码组（V16） | §2.3、§14.5、§10.4、§1.3、§15-1 | `node scripts/ci/check-version-sync.js` 仍 exit 0 且 `VERSION_SPECS` 长度不变（10）；`git diff --stat scripts/ci/check-version-sync.js AGENTS.md` 为空 |
-| **R25**（D9） | v1 :142 的 `"zod": "^3.24.0"` 改为精确三段 `"X.Y.Z"`（不用 `^`），implementation 期以 `pnpm add` 可得的最新稳定版固化；新增 conformance：自 `packages/core` 包根 `require.resolve('zod')` 必须可解析；拒绝 `semver`（V11：semver 五处可解析而均未声明 = 幻影依赖） | §2.2、§3.5、§14.5、§10.2 | 包根 `node -e "require.resolve('zod',{paths:['runtime/substrate/platform/packages/core']})"`（实施期）；`git diff` 中 core/package.json 的 zod 值无 `^`/`~`；lockfile 有 zod（须在有 pnpm 的机器再生） |
+| **R21**（评审项 4 / CH-4） | `resolveEmbedded` 从「只认 node_modules」改为四段定位顺序：**显式注入 > 宿主传入的 bundled 入口 > `node_modules/@khy/core` > 诚实报错 `CORE_LOCATOR_FAILED`**；新增 `ObtainCoreNodeOptions.bundledEntry`（路径或已加载模块对象）；§8#1 判据从「无工作树目录下 embedded 仍可起」改为「注入 bundled 入口后可起；三者全无时诚实报错」；**不新增构建产物**（不改 `BUILD-OUTPUTS.json`、不新增 `core/entries/<producer>`），bundled 入口只指向既有发行面（V9 实测 `files` 含 `bundled/`） | §4.0、§4.1 第 5 步、§8#1、§9（新行）、§3.4（新错误码）、§14.5（两个发布自足性测试） | `node --test packages/core/test/locator-order.test.js`（四场景，`obtainCoreNode`）+ `git diff --stat core/entries/ docs/10_规范/registry/BUILD-OUTPUTS.json` 为空 + §9 报错文案三段断言 |
+| **R22**（评审项 5） | 明写机制登记契约：`samples.source.key` 一律 `counts.<finding-id>`（标量），`--json` 的 `counts` 键名全列（§13.5 给出逐键契约）；禁止 `key:"findings"`——`check-rollout-stage.js:157-169` 的 `pickKey` 在 :165-167 对 `typeof === 'object'` 判「不是标量读数」；既有合法先例（V13）三条 key 全为 `counts.*`、`rules` 全为 `[]`。**每条机制钉在自己的执行器上**：`core-boundary-guard` → `check-core-boundary.js`；`terminal-manifest-guard` → `core/scripts/ci/check-manifests.js`（D2）；`suite-assembly-guard` 的执行器/键未定前不登记该条目——不把三条机制硬塞进一个 `--json`，否则后两条必报 samples-unverified | §13.5、§1.3（机制行）、§12 S1 | `node core/scripts/ci/check-rollout-stage.js` 完整档：**已登记**机制 0 条 `rollout-stage-samples-unverified`（`suite-assembly-guard` 不登记即不判）；`node -e` 断言各机制 `key` 匹配 `/^counts\.[a-z-]+$/` 且与各自 `samples.source.script` 的 `--json` 键对得上；`check-core-boundary.js --json` 的 `counts` 键与 §13.5 契约逐字一致 |
+| **R23**（评审项 6） | §13.3 执行器从「进 `check-repo-layout.js` 挂 `LAYOUT-001`」改为**新增独立 `core/scripts/ci/check-core-boundary.js`**：`const GUARD_STAGE='S1'`、S1 恒 exit 0、`--changed`/`--json`、finding 一律 `severity:'warning'`、不进 `LAYOUT-001` 的 `--promote` 名单、不新增规则 ID（ruleCount 101/94 已越界，V3）。§1.3/§12 S1 登记件同步（删 RULES-REGISTRY 补 findings、删 G2 行、删 DOMAIN-DEPS 行；加 `check:core-boundary` 别名 + pr-gate 步骤）。理由随文记录：V1 `check-core-layers.js` exit≠0；V2 报 `core-layers-guard` 的 `rollout-stage-authority-drift` | §13.3、§13.5、§1.3、§12 S1、§10.4（新行）、§16 | `node core/scripts/ci/check-core-boundary.js --json` exit 0；脚本源码含字面 `const GUARD_STAGE = 'S1'`（与 FEATURE-OWNERSHIP `executorStage.constant` 一致，防 authority-drift）；`git grep -n "check-core-boundary" core/scripts/ci/check-core-layers.js core/scripts/ci/check-repo-layout.js` = 0；`node core/scripts/ci/check-rollout-stage.js` 已登记机制 0 error（`suite-assembly-guard` 未登记即不判） |
+| **R24**（D1） | v1 §2.3（并入 G2 + 改 label）与 :750 作废：**不并入 G2、不改 `check-version-sync.js` 的 10 源、不改 AGENTS.md 版本同步节**；core 起步版本与归组人拍板。§10.4 的 version-sync 行改为「维持 exit 0（本会话 V4）」。实测依据：`check-version-sync.js:38-82/:91-110` 硬编码组（V16） | §2.3、§14.5、§10.4、§1.3、§15-1 | `node core/scripts/ci/check-version-sync.js` 仍 exit 0 且 `VERSION_SPECS` 长度不变（10）；`git diff --stat core/scripts/ci/check-version-sync.js AGENTS.md` 为空 |
+| **R25**（D9） | v1 :142 的 `"zod": "^3.24.0"` 改为精确三段 `"X.Y.Z"`（不用 `^`），implementation 期以 `pnpm add` 可得的最新稳定版固化；新增 conformance：自 `packages/core` 包根 `require.resolve('zod')` 必须可解析；拒绝 `semver`（V11：semver 五处可解析而均未声明 = 幻影依赖） | §2.2、§3.5、§14.5、§10.2 | 包根 `node -e "require.resolve('zod',{paths:['core/runtime/substrate/platform/packages/core']})"`（实施期）；`git diff` 中 core/package.json 的 zod 值无 `^`/`~`；lockfile 有 zod（须在有 pnpm 的机器再生） |
 | **R26**（D1） | v1 §1.1/§1.3 的「contracts → D3 新 roots + 双 manifest」作废：**DOMAIN-DEPS 不改、严禁加 D3**（`d3-purity` 禁止 D3→D1/D2/D4/D5）；合规件从「四件套」收敛为「三件套」（1 manifest domain=D1 + 1 README + 同目录测试）；contracts 零依赖改由 `core-boundary-import` + 子档 B 判 | §1.1、§1.3、§13.4 | `git diff --stat docs/10_规范/registry/DOMAIN-DEPS.json` 为空；`find` 断言 `packages/core` 只有 1 份 `khy.module.json`；`check-core-boundary --json` 的 `core-boundary-import` 计数为 0 |
-| **R27**（D4/D5） | `verify-single` 不是命令而是 finding 名：§4.4 明写「不开新 CLI 命令（D5）」，§10.3 计量证改为「收敛完成前一律报 `metering-dual-writer`，不得报 single」，并列出 D4 的收敛面（两份活跃写者 + khyquant 休眠写者 + 三份定价副本 + `writerId`/`coreId`） | §4.4、§10.3、§5.1（计量行）、§13.3（子档 metering） | `check-core-boundary --json` 的 `counts['metering-dual-writer']`（§13.5）+ `git diff --stat runtime/node/backend/src/cli/{aliases.js,router.js}` 为空（未加命令） |
-| **R28**（D10） | 本稿编号归 **220**（落盘前重测，被占顺延）；§0 与头部写明；不预改 `entries.json:7` 与 `[DESIGN-ARCH-117]` 头注（实施期步骤 6，人批留痕） | 头部、§16 | 落盘当天重跑 DESIGN-ARCH 编号实测；`git diff --stat entries/entries.json` 为空（本稿不动） |
+| **R27**（D4/D5） | `verify-single` 不是命令而是 finding 名：§4.4 明写「不开新 CLI 命令（D5）」，§10.3 计量证改为「收敛完成前一律报 `metering-dual-writer`，不得报 single」，并列出 D4 的收敛面（两份活跃写者 + khyquant 休眠写者 + 三份定价副本 + `writerId`/`coreId`） | §4.4、§10.3、§5.1（计量行）、§13.3（子档 metering） | `check-core-boundary --json` 的 `counts['metering-dual-writer']`（§13.5）+ `git diff --stat terminal/src/cli/{aliases.js,router.js}` 为空（未加命令） |
+| **R28**（D10） | 本稿编号归 **220**（落盘前重测，被占顺延）；§0 与头部写明；不预改 `entries.json:7` 与 `[DESIGN-ARCH-117]` 头注（实施期步骤 6，人批留痕） | 头部、§16 | 落盘当天重跑 DESIGN-ARCH 编号实测；`git diff --stat core/entries/entries.json` 为空（本稿不动） |
 | **R29**（D1 通道 (a) + CH-4） | §14.2 按 D1 改写：`@khy/plugin-sdk` 补 `files`/`exports`/`publishConfig` 并与 `@khy/core` 同批 npm 发布；core 以包根源码发布、`files` 不得含 `dist/`、**不新增 BUILD-OUTPUTS 条目**；档 2 由 `bundled/` + pip wheel 承担；网关切分单列 B8；§12 S7 同步 | §14.2、§12 S7、§14.1 | `node -e` 读两份 `package.json` 的 `files`（无 `dist/`）；`git diff --stat docs/10_规范/registry/BUILD-OUTPUTS.json` 为空；`npm pack --dry-run` 的文件清单（实施期） |
 | **R30**（D6 引用） | §4.1 写死 `KHY_CORE_*` 的仲裁顺序（用户显式 env > suite 注入 > 默认），与 D6 的 `AI_MGMT_HOST` 原则同构；§13.3 的 T6 子档读 `KNOWN-EXCEPTIONS.json`（V8 实测 ABSENT），例外表未落地前 T6 不判绿 | §4.1、§13.3（子档 T6）、§15-7 | `KNOWN-EXCEPTIONS.json` 存在性与 schema（实施期）；`check-core-boundary --json` 的 `counts['net-exception-expired']` |
-| **R31**（复核轮修正，2026-11-17） | 复核 6 条逐条闭合：① embedded 旧口径残留——`obtainCore()` 拆为只 attach、`obtainCoreNode()` 独占 auto/embedded，§4.1 双签名 + 算法归属 + §4.4/§10.2/§10.3/§12 S3/§14.3/§14.5① 同步（R18）；② backend/desktop 缺依赖声明——§1.3 增 backend 声明 + override 双件套（沿 plugin-sdk 先例，`.npmrc` 实测 link-workspace-packages=true / auto-install-peers=false）与 desktop file: 声明，§15-8 记打包验证项（R19）；③ usageTracker 一处自相矛盾——§5.1 计量行改为「只搬定价叶子与契约、本体留 backend」；④ 机制三条硬塞一个执行器——§13.5 改为按执行器分登，`terminal-manifest-guard` 归 `check-manifests.js`（D2），未定执行器的 `suite-assembly-guard` 不登记（R22）；⑤ §13.1 与 §6.1 字面冲突 + 产品意图 5 无机判——§13.1 收窄点名式（eventBus/eventLog 显式列为例外）、新增子档 C `terminal-cross-reference`；⑥ 四处小失真——分片合计改 12105（四文件实测）、requireGraph 引用改为「V6/V7/V8 同一命令实测」，zod 引用改 `dual-facts.json:150/:269-270`、adapters 改「目录实测 71 项（70 .js）、登记 68 陈旧」、V12 行号改 157–169/135–154 | §1.3、§2.2、§3.5、§4.0、§4.1、§4.4、§5.1、§6.1、§10.2、§10.3、§12、§13.1、§13.3、§13.5、§14.3、§14.5、§15、§0.2 | 复核后重测命令与读数：`node -e` 读四份 `aiGateway*Method(s).js` = 7034/1098/1702/2271（合计 12105）；`dir gateway/adapters` 71 项（70 `.js`、0 目录）；`node -e` 读 `runtime/node/backend/package.json` = `peerDependencies["@khy/plugin-sdk"]="*"` + `peerDependenciesMeta.optional:true`、`dependencies` 无 `@khy/core`；`.npmrc` 含 `link-workspace-packages=true` 与 `auto-install-peers=false`；`dual-facts.json:150`/`:269-270` 为 zod 的 0 import 读数；`node -e` 扫描本稿：`obtainCore({mode:'embedded'` / `obtainCore({allowSpawn` 仅出现在 R18/R31 的「作废」叙述里（无签名用法） |
+| **R31**（复核轮修正，2026-11-17） | 复核 6 条逐条闭合：① embedded 旧口径残留——`obtainCore()` 拆为只 attach、`obtainCoreNode()` 独占 auto/embedded，§4.1 双签名 + 算法归属 + §4.4/§10.2/§10.3/§12 S3/§14.3/§14.5① 同步（R18）；② backend/desktop 缺依赖声明——§1.3 增 backend 声明 + override 双件套（沿 plugin-sdk 先例，`.npmrc` 实测 link-workspace-packages=true / auto-install-peers=false）与 desktop file: 声明，§15-8 记打包验证项（R19）；③ usageTracker 一处自相矛盾——§5.1 计量行改为「只搬定价叶子与契约、本体留 backend」；④ 机制三条硬塞一个执行器——§13.5 改为按执行器分登，`terminal-manifest-guard` 归 `check-manifests.js`（D2），未定执行器的 `suite-assembly-guard` 不登记（R22）；⑤ §13.1 与 §6.1 字面冲突 + 产品意图 5 无机判——§13.1 收窄点名式（eventBus/eventLog 显式列为例外）、新增子档 C `terminal-cross-reference`；⑥ 四处小失真——分片合计改 12105（四文件实测）、requireGraph 引用改为「V6/V7/V8 同一命令实测」，zod 引用改 `dual-facts.json:150/:269-270`、adapters 改「目录实测 71 项（70 .js）、登记 68 陈旧」、V12 行号改 157–169/135–154 | §1.3、§2.2、§3.5、§4.0、§4.1、§4.4、§5.1、§6.1、§10.2、§10.3、§12、§13.1、§13.3、§13.5、§14.3、§14.5、§15、§0.2 | 复核后重测命令与读数：`node -e` 读四份 `aiGateway*Method(s).js` = 7034/1098/1702/2271（合计 12105）；`dir gateway/adapters` 71 项（70 `.js`、0 目录）；`node -e` 读 `core/runtime/node/backend/package.json` = `peerDependencies["@khy/plugin-sdk"]="*"` + `peerDependenciesMeta.optional:true`、`dependencies` 无 `@khy/core`；`.npmrc` 含 `link-workspace-packages=true` 与 `auto-install-peers=false`；`dual-facts.json:150`/`:269-270` 为 zod 的 0 import 读数；`node -e` 扫描本稿：`obtainCore({mode:'embedded'` / `obtainCore({allowSpawn` 仅出现在 R18/R31 的「作废」叙述里（无签名用法） |
 
 ---
 
@@ -1025,7 +1025,7 @@ endpoint?, allowSpawn?, bundledEntry? })`（`./locator-host`）；③ 所有 AI/
 
 - 方案原文 A2/A3/A5 的准确语义（v1 与本会话均未读到原文；`refactor-001-coupling.md:341-342` 自述未读）。
 - `aiManagementServer.js` 全路由表（3883 行，`dual-facts.json:278`）；本稿只用其导出面（:10）与端口逻辑（:3538-3573）。
-- `delivery/mobile`（Flutter）的 core 接入形态——不在任何 facts 扫描根内（`assets-facts.json:173`）。
+- `core/delivery/mobile`（Flutter）的 core 接入形态——不在任何 facts 扫描根内（`assets-facts.json:173`）。
 - `[DESIGN-ARCH-219]` 全文（本会话只经 decisions-v2 引用其行号）；子档编号里只有 `T6` 由 D6 点名，A/B/C 与 metering 的编号按本稿定义（内容以本稿为准）。
 - `check-repo-layout.js` 的 entry-buffer 具体读数：本会话未直接运行其 `--json`（V2 的探针输出给了 `2416/199/277`）。
 - 桌面安装包如何携带 core 的打包细节（extraResources/asarUnpack）——属 B8/实施期，本稿只固化 `bundledEntry` 注入点。

@@ -15,7 +15,7 @@ status: active
 ssot: "CLAUDE.md#二行为准则-b1b3（B4/B5）"
 formerly: 无
 owner: governance-team
-enforcement: "runtime/node/backend/src/services/contextCompressor.js"
+enforcement: "core/runtime/node/backend/src/services/contextCompressor.js"
 ---
 
 # [PROCESS-007] 引导式搜索与压缩保留清单
@@ -25,7 +25,7 @@ enforcement: "runtime/node/backend/src/services/contextCompressor.js"
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：CLAUDE.md#二行为准则-b1b3（B4/B5）。
 
 ## 约束

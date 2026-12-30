@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-125] readFile特殊文件读前防护·接线.md -->
 <title>[OPS-MAN-125] readFile 特殊文件（FIFO/套接字/设备）读前防护 · 接线（让 khy 不再因读到会阻塞的非常规文件而永久卡死） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-125-readfile-特殊文件-fifo-套接字-设备-读前防护-接线-让-khy-不再因读到会阻塞的非常规文件而永久卡死">[OPS-MAN-125] readFile 特殊文件（FIFO/套接字/设备）读前防护 · 接线（让 khy 不再因读到会阻塞的非常规文件而永久卡死）</a></li><li class="lvl-2"><a href="#这一层闭合什么-按-文件类型-拦下会永久阻塞的读">这一层闭合什么：按「文件类型」拦下会永久阻塞的读</a></li><li class="lvl-2"><a href="#为什么可以安全地在读之前判定">为什么可以安全地在读之前判定</a></li><li class="lvl-2"><a href="#修法-isdirectory-特判之后-detectfile-二进制守卫之前插入类型拦截">修法：isDirectory 特判之后、detectFile / 二进制守卫之前插入类型拦截</a></li><li class="lvl-2"><a href="#三层守卫顺序-都在内容读取之前-逐层放行到下一层">三层守卫顺序（都在内容读取之前，逐层放行到下一层）</a></li><li class="lvl-2"><a href="#门控-fail-soft">门控 / fail-soft</a></li><li class="lvl-2"><a href="#恒久红线">恒久红线</a></li><li class="lvl-2"><a href="#验证">验证</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-125-readfile-特殊文件-fifo-套接字-设备-读前防护-接线-让-khy-不再因读到会阻塞的非常规文件而永久卡死">[OPS-MAN-125] readFile 特殊文件（FIFO/套接字/设备）读前防护 · 接线（让 khy 不再因读到会阻塞的非常规文件而永久卡死）<a class="anchor" href="#ops-man-125-readfile-特殊文件-fifo-套接字-设备-读前防护-接线-让-khy-不再因读到会阻塞的非常规文件而永久卡死" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件为手写维护文档（此层是工具接线，无 <code>--gen-doc</code> 生成器）。承接 OPS-MAN-121 / OPS-MAN-123。<br>判定逻辑改在 <code>runtime/node/backend/src/tools/specialFileReadGuard.js</code>（纯叶·零 IO·绝不抛），<br>接线改在 <code>runtime/node/backend/src/tools/readFile.js</code> 的 <code>execute</code>。</p></blockquote>
+<blockquote><p>本文件为手写维护文档（此层是工具接线，无 <code>--gen-doc</code> 生成器）。承接 OPS-MAN-121 / OPS-MAN-123。<br>判定逻辑改在 <code>core/runtime/node/backend/src/tools/specialFileReadGuard.js</code>（纯叶·零 IO·绝不抛），<br>接线改在 <code>core/runtime/node/backend/src/tools/readFile.js</code> 的 <code>execute</code>。</p></blockquote>
 <h2 id="这一层闭合什么-按-文件类型-拦下会永久阻塞的读">这一层闭合什么：按「文件类型」拦下会永久阻塞的读<a class="anchor" href="#这一层闭合什么-按-文件类型-拦下会永久阻塞的读" aria-label="锚点">#</a></h2>
 <p>OPS-121 给读工具接了「二进制读前拒绝」，OPS-123 又把二进制路由到已存在的提取器。但仍有<br>一类<strong>会让进程永久卡死</strong>的目标从所有守卫下溜过去：<strong>非常规文件</strong>——命名管道（FIFO）、<br>UNIX 域套接字、字符设备（如 <code>/dev/random</code>）、块设备。</p>
 <p>它们的共同特征让每一道既有守卫都失效：</p>
@@ -72,7 +73,7 @@ npm run <span class="hljs-built_in">test</span>:readfile-format-route      <span
 <span class="hljs-comment">#   常规文本文件 → 不受影响,照常读出。</span></code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-124] OCR成功路径向用户透明告知用了OCR.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-124] OCR 成功路径：向用户透明告知「用了 OCR」</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-126] OCR成功路径确定性脚注兜底告知用了OCR.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-126] OCR 成功路径——确定性脚注兜底告知「用了 OCR」</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

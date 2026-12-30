@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [OPS-MAN-082] 三面镜子还原收敛与防循环.md -->
 <title>[OPS-MAN-082] 三面镜子还原收敛与防循环 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -27,7 +28,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-082-三面镜子还原收敛与防循环">[OPS-MAN-082] 三面镜子还原收敛与防循环</a></li><li class="lvl-2"><a href="#这一层在解决什么">这一层在解决什么</a></li><li class="lvl-2"><a href="#为什么开环规划不够-真实的-agent-失败模式">为什么开环规划不够（真实的 agent 失败模式）</a></li><li class="lvl-2"><a href="#四种单步判定与停止条件">四种单步判定与停止条件</a></li><li class="lvl-2"><a href="#判定优先级-安全优先-宁可早停不可空转">判定优先级（安全优先，宁可早停不可空转）</a></li><li class="lvl-2"><a href="#保证-继承项目章程">保证（继承项目章程）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-082-三面镜子还原收敛与防循环">[OPS-MAN-082] 三面镜子还原收敛与防循环<a class="anchor" href="#ops-man-082-三面镜子还原收敛与防循环" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件由 <code>scripts/restore-converge.js --gen-doc</code> 确定性生成，请勿手改；<br>判定逻辑改在 <code>scripts/lib/restoreConvergenceVerifier.js</code>，再重新生成。</p></blockquote>
+<blockquote><p>本文件由 <code>core/scripts/restore-converge.js --gen-doc</code> 确定性生成，请勿手改；<br>判定逻辑改在 <code>core/scripts/lib/restoreConvergenceVerifier.js</code>，再重新生成。</p></blockquote>
 <h2 id="这一层在解决什么">这一层在解决什么<a class="anchor" href="#这一层在解决什么" aria-label="锚点">#</a></h2>
 <p>还原家族已有四层，本文件是<strong>第五层（收官层）</strong>：</p>
 <ol><li>三面镜子 <code>restore-check</code> / <code>verify-install</code> / <code>hydration-doctor</code>（各自诊断，<strong>看</strong>）；</li><li><code>restore-plan</code>（OPS-MAN-075）把三者合成为有序还原方案（<strong>排序</strong>）；</li><li><code>restore-conflicts</code>（OPS-MAN-076）检测三镜子是否互相矛盾（<strong>矛盾</strong>）；</li><li><code>restore-resolve</code>（OPS-MAN-079）把矛盾升级成有序恢复链，标出何处交人（<strong>走出</strong>）；</li><li><code>restore-converge</code>（本文件）在 agent <strong>执行</strong>每一步、重探到新快照后，判定这一步</li></ol>
@@ -39,7 +40,7 @@
 <p>（这正是 khy 自己内存里反复出现的「khy 卡住」「idle-watchdog 被自身心跳续命」的<br>  同一自驱失败模式——只是<strong>还原层此前没人守</strong>。）</p>
 <ul><li><strong>倒退未被察觉</strong>：某个 move 反而让状态变差（冒出新 blocker），agent 却继续往下走。</li><li><strong>已收敛却不收手</strong>：还原其实已完成（三镜子全绿），agent 仍机械地跑剩余 move。</li></ul>
 <p>本层取<strong>前后两个镜子快照</strong> + <strong>刚尝试的 move</strong>，判定这一步的性质并给出停止条件。</p>
-<pre><code class="language-bash">node scripts/restore-converge.js --json   <span class="hljs-comment"># 自驱 agent 的闭环用这个</span>
+<pre><code class="language-bash">node core/scripts/restore-converge.js --json   <span class="hljs-comment"># 自驱 agent 的闭环用这个</span>
 <span class="hljs-comment"># 每步：执行前采 before → 执行一步 → 重探采 after →</span>
 <span class="hljs-comment">#       verifyConvergence({before, after, move, stallCount})</span></code></pre>
 <h2 id="四种单步判定与停止条件">四种单步判定与停止条件<a class="anchor" href="#四种单步判定与停止条件" aria-label="锚点">#</a></h2>
@@ -53,7 +54,7 @@
 <ul><li>只<strong>读快照做判定</strong>，绝不触 IO、绝不执行 move——执行副作用永不进本叶子。</li><li>任何回传给 agent 的 action 文本先过危险令牌自检；命中 commit/push/rm/curl/publish 即隐去。</li><li>真 key/token 永不进包、不落盘；pip <code>khy-os</code> 与 npm <code>@khy-os/khy-os</code> 版本必须一致。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-081] npm 渠道 Node 版本预检.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-081] npm 渠道 Node 版本预检：消除与 pip 渠道的离机还原矛盾</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-083] 依赖感知波次调度.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-083] 依赖感知波次调度（拆任务 → 有序并行）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

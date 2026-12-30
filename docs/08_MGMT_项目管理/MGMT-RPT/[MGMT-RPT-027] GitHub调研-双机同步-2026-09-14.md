@@ -1,6 +1,6 @@
 # GitHub 调研 — 双机流水线与指挥部状态同步板块 — 2026-09-14
 
-> 每日板块轮转调研（索引 5/12）：khy-os 双机同步板块（`scripts/sync/export-sync.{sh,bat}`、`import-sync.{sh,bat}`、`mirror-sync.js`、`scripts/lib/mirrorSyncQueue.js`、指挥部 `khy-os-hq/scripts/sync.py` + `autopull.bat`）对标 GitHub 开源双仓/双机同步工具，寻找可借鉴点。
+> 每日板块轮转调研（索引 5/12）：khy-os 双机同步板块（`core/scripts/sync/export-sync.{sh,bat}`、`import-sync.{sh,bat}`、`mirror-sync.js`、`core/scripts/lib/mirrorSyncQueue.js`、指挥部 `khy-os-hq/core/scripts/sync.py` + `autopull.bat`）对标 GitHub 开源双仓/双机同步工具，寻找可借鉴点。
 
 ## 调研对象
 
@@ -8,9 +8,9 @@ khy-os 双机同步板块现状（三套并存机制）：
 
 | 机制 | 位置 | 形态 |
 |---|---|---|
-| 离线 bundle 传输 | `scripts/sync/export-sync.sh/.bat` + `import-sync.sh/.bat` | 本机 `git add -A && commit` → `git bundle create` → 文件搬到另一台 → `git bundle verify` + `fetch` + `merge --ff-only`；支持 `--merge`/`--dry-run`/`--no-commit` |
-| 镜像推送 + 补推队列 | `scripts/sync/mirror-sync.js` + `scripts/lib/mirrorSyncQueue.js` | post-commit hook 推 origin+gitee，失败分类 network/auth/diverged/unknown，欠账落 `.khy/sync/mirror-queue.json`，45s 空闲窗口软杀（滑动超时），凭据抹除；`--non-interactive`/`--strict`/`--json`；GitHub Actions 兜底 |
-| 双仓 pull/push 门禁 | 指挥部 `khy-os-hq/scripts/sync.py`（Windows 计划任务 `khy-hq-autopull` 每 10 分钟） | `--ff-only` 拉取、hq_check 全绿才允许推、`--clean-only`/`--push-only` 无人值守模式、`--status` 只读方向报告、并行 fetch、自动分支合并建议 |
+| 离线 bundle 传输 | `core/scripts/sync/export-sync.sh/.bat` + `import-sync.sh/.bat` | 本机 `git add -A && commit` → `git bundle create` → 文件搬到另一台 → `git bundle verify` + `fetch` + `merge --ff-only`；支持 `--merge`/`--dry-run`/`--no-commit` |
+| 镜像推送 + 补推队列 | `core/scripts/sync/mirror-sync.js` + `core/scripts/lib/mirrorSyncQueue.js` | post-commit hook 推 origin+gitee，失败分类 network/auth/diverged/unknown，欠账落 `.khy/sync/mirror-queue.json`，45s 空闲窗口软杀（滑动超时），凭据抹除；`--non-interactive`/`--strict`/`--json`；GitHub Actions 兜底 |
+| 双仓 pull/push 门禁 | 指挥部 `khy-os-hq/core/scripts/sync.py`（Windows 计划任务 `khy-hq-autopull` 每 10 分钟） | `--ff-only` 拉取、hq_check 全绿才允许推、`--clean-only`/`--push-only` 无人值守模式、`--status` 只读方向报告、并行 fetch、自动分支合并建议 |
 
 **短板（5 条）**：
 
@@ -39,7 +39,7 @@ khy-os 双机同步板块现状（三套并存机制）：
 
 **khy-os 现状差在哪**：`sync.py --status` 只读两仓 ahead/behind/dirty，不含 mirror 队列欠账、manifest 校验、上次同步时间。三套机制状态割裂。
 
-**改哪些文件**：新增 `scripts/sync/sync-status.js`（Node，纯读），聚合 `git rev-list --left-right`（两仓 ahead/behind）+ `.khy/sync/mirror-queue.json`（欠账）+ manifest（哈希一致性），输出统一表格 / `--json`。
+**改哪些文件**：新增 `core/scripts/sync/sync-status.js`（Node，纯读），聚合 `git rev-list --left-right`（两仓 ahead/behind）+ `.khy/sync/mirror-queue.json`（欠账）+ manifest（哈希一致性），输出统一表格 / `--json`。
 
 ### 2. 同步清单 manifest：状态真源完整性（P0）
 
@@ -85,7 +85,7 @@ khy-os 双机同步板块现状（三套并存机制）：
 
 | # | 行动 | 优先级 | 工作量 |
 |---|---|---|---|
-| 1 | 统一状态视图 `scripts/sync/sync-status.js`（两仓 ahead/behind/dirty + 队列欠账 + manifest 一致性，表格/`--json`） | P0 | 半天 |
+| 1 | 统一状态视图 `core/scripts/sync/sync-status.js`（两仓 ahead/behind/dirty + 队列欠账 + manifest 一致性，表格/`--json`） | P0 | 半天 |
 | 2 | 同步清单 manifest：export 写 `manifest.json`（HEAD SHA/commit 列表/关键文件 sha256/ts），import 校验 | P0 | 半天 |
 | 3 | 增量 delta：export 记 `last-sync-ref`，`rev-list --count` 为 0 时跳过 bundle | P0 | 2 小时 |
 | 4 | 导入前冲突预检 `--preview`（rev-list + 文件交集） | P1 | 半天 |
@@ -106,7 +106,7 @@ khy-os 双机同步板块现状（三套并存机制）：
 ### 已实现条目（3 条 P0 + 1 条 P1 顺带）
 
 **P0-1 统一状态视图 `sync-status.js`（Syncthing /git-town / multi-gitter 模式）** — ✓ 已实现
-- 新增 `scripts/sync/sync-status.js`（Node，纯读、零写操作）：聚合三套机制的状态为一张表——
+- 新增 `core/scripts/sync/sync-status.js`（Node，纯读、零写操作）：聚合三套机制的状态为一张表——
   - 两仓 `ahead/behind/dirty`（`git rev-list --left-right --count` + `status --porcelain`），detached / 无上游时诚实报 0
   - `.khy/sync/mirror-queue.json` 镜像补推队列欠账条数与逐条明细（复用 `mirrorSyncQueue.describeQueue`）
   - `manifest.json` 一致性校验（见 P0-2）
@@ -130,15 +130,15 @@ khy-os 双机同步板块现状（三套并存机制）：
 
 | 文件 | 类型 | 说明 |
 |---|---|---|
-| `scripts/sync/sync-status.js` | 新增 | 统一只读状态视图（两仓 ahead/behind/dirty + 队列欠账 + manifest 校验），`--json`/`--manifest-dir`，仓库发现走 env 不写死路径 |
-| `scripts/sync/export-sync.bat` | 改 | P0-3 增量 delta（`.last-sync-ref` + `rev-list --count` 0 则跳过）+ P0-2 写 `manifest.json` |
-| `scripts/sync/import-sync.bat` | 改 | P0-2 manifest 完整性预检（`git cat-file -e` 逐条，缺失即拒绝）+ P1 本地 tip 预览 |
+| `core/scripts/sync/sync-status.js` | 新增 | 统一只读状态视图（两仓 ahead/behind/dirty + 队列欠账 + manifest 校验），`--json`/`--manifest-dir`，仓库发现走 env 不写死路径 |
+| `core/scripts/sync/export-sync.bat` | 改 | P0-3 增量 delta（`.last-sync-ref` + `rev-list --count` 0 则跳过）+ P0-2 写 `manifest.json` |
+| `core/scripts/sync/import-sync.bat` | 改 | P0-2 manifest 完整性预检（`git cat-file -e` 逐条，缺失即拒绝）+ P1 本地 tip 预览 |
 
 ### 检查结果
 
-- `node -e "require('./scripts/sync/sync-status.js')"`：✓ 加载成功
-- `node scripts/sync/sync-status.js`：✓ 正常输出（当前环境 khy-os 为 detached、无上游，诚实报 0/0/0；镜像队列空；manifest 未找到）
-- `node scripts/sync/sync-status.js --json`：✓ 机器可读输出
+- `node -e "require('./core/scripts/sync/sync-status.js')"`：✓ 加载成功
+- `node core/scripts/sync/sync-status.js`：✓ 正常输出（当前环境 khy-os 为 detached、无上游，诚实报 0/0/0；镜像队列空；manifest 未找到）
+- `node core/scripts/sync/sync-status.js --json`：✓ 机器可读输出
 - `.bat` 文件为 Windows 批处理，本环境无法直接执行验证；语法沿用原脚本既有模式（`setlocal enabledelayedexpansion` + `!VAR!` 延迟展开 + `for /f` + `^` 转义），与文件其余部分风格一致
 
 ### 未实现项（标「待人工决策」，P1/P2）

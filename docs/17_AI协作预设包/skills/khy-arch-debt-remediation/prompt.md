@@ -19,8 +19,8 @@
 
 | 维度 | 实测值 | 判词 |
 |---|---|---|
-| 治理代码 : 产品代码 | scripts/ 94,250 行 + docs md 191,503 行 vs backend 生产 855,937 行 | **1 : 3** |
-| CI 守卫脚本 | `scripts/ci/` 123 个 / 37,353 行；根 `check:*` 159 个 | 治理在替产品上班 |
+| 治理代码 : 产品代码 | core/scripts/ 94,250 行 + docs md 191,503 行 vs backend 生产 855,937 行 | **1 : 3** |
+| CI 守卫脚本 | `core/scripts/ci/` 123 个 / 37,353 行；根 `check:*` 159 个 | 治理在替产品上班 |
 | 上帝文件 | **31 个** > 2500 行；`replSession.js` 14,606 行 | R4 红线在涨高 |
 | 分层纯度 | **202 处** D3→D1 逆向依赖（`constants/` 反向 require 运行时） | 契约只活在 JSON 里 |
 | 巨型环 | require 图最大强连通分量 **213 节点**（执行 P0-A 后；原为 214） | 「单边杠杆砍 90 节点」叙事**已被实测否掉**（只 −1） |
@@ -53,7 +53,7 @@
   （SCC 节点数 / 行数 / 守卫计数 / 体积）。"应该好了"不算数。
 
 - **R-A5 对外可见的判断归人**：CC 模式的产品定性、flag 的批量废弃、
-  第三方代码（`entries/apk-unpack/`、`entries/research/`）的去留、
+  第三方代码（`core/entries/apk-unpack/`、`core/entries/research/`）的去留、
   基线阈值调整——**都要人点头**。AI 只出决策材料。
 
 - **R-A6 诚实收尾**：没跑过的检查不要说成跑过；跳过的要说清为什么跳过；
@@ -83,19 +83,19 @@ docs 索引），并行派必然冲突。
 
 ```bash
 # 1) 上帝文件排名 + 现成拆分缝
-npm --prefix runtime/node/backend run arch:god
+npm --prefix core/runtime/node/backend run arch:god
 
 # 2) 巨型环与单边杠杆（找最高 ROI 的接缝）
 npm run check:cycle-deps
 
 # 3) 架构债是否超出基线
-node runtime/node/backend/scripts/archDebtScan.js
+node core/scripts/archDebtScan.js
 
 # 4) 层级 / 根目录 / 索引
-node scripts/ci/check-repo-layout.js
+node core/scripts/ci/check-repo-layout.js
 
 # 5) 改动安全性
-node scripts/ci/check-change-safety.js --changed
+node core/scripts/ci/check-change-safety.js --changed
 ```
 
 **当前实测基线**（2026-11-25，仓库既有状态，非本次整改引入）：
@@ -108,7 +108,7 @@ node scripts/ci/check-change-safety.js --changed
 ## 最高 ROI 的一刀（先记住这个）
 
 ```
-runtime/node/backend/src/services/healEscalationService.js:487
+core/runtime/node/backend/src/services/healEscalationService.js:487
   const { handleRestore } = require('../cli/handlers/publish');
 ```
 
@@ -134,7 +134,7 @@ runtime/node/backend/src/services/healEscalationService.js:487
 ## 体积档：ZCode 的那张表你没抄
 
 参照物**就在你自己的仓库里**：
-`apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档.md`
+`desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档.md`
 
 | | ZCode | KhyAiHub（实测 2026-11-26） |
 |---|---|---|
@@ -155,7 +155,7 @@ runtime/node/backend/src/services/healEscalationService.js:487
 | **P0-B** | 分支收口 | 3 道门 exit 0 | 中偏高 |
 | **P0-C** | CC 模式定案 | 接真网关，或不再自称产品 | 中（需人拍板） |
 | **P1-A** | flag 盘点 | **先定分母口径**（注册表实登 547+，env 读取 1,274 个名字；<br>原卡「3,160 个字面量 / 覆盖率 1.8%」已被实测否掉） | 低 |
-| **P1-B** | 守卫瘦身 | scripts/ci 123→≤20 | 中 |
+| **P1-B** | 守卫瘦身 | core/scripts/ci 123→≤20 | 中 |
 | **P1-C** | 文档真源化 | **先定 services/backend 的分流判据**（docs/ 下 .md 就有 2,587 处 / 462 文件，<br>原卡「29 处」严重低估）；机械全改会毁掉历史迁移记录 | 低-中 |
 | **P1-D** | 仓库清仓 | 123MB 吉祥物 / 5.2MB patch / 第三方代码 | 中（需人拍板） |
 | **P2-A** | SCC 进 CI | **巨环已是 archDebtScan 的 R3 阻断项**（197 成员基线，现 214）——<br>这是"补齐既有基线"不是"新建门"，验收标准须重写 | 低 |
@@ -190,7 +190,7 @@ runtime/node/backend/src/services/healEscalationService.js:487
 绕法（不改仓库代码）：
 
 ```powershell
-node --require <一个把 fs.writeFileSync 包上重试的垫片> scripts/docs/build_docs_site.js
+node --require <一个把 fs.writeFileSync 包上重试的垫片> core/scripts/docs/build_docs_site.js
 ```
 
 若你在本机做 P1-C（文档真源化），改完 md 后用上面的方式生成 html 孪生，

@@ -46,16 +46,16 @@
 （与 `commit-msg` 钩子的白名单一致；描述用中文、不超过 72 字符）。
 `scope` 建议用 area-id。
 
-> 提交信息由仓库自带的 `commit-msg` 钩子强制（`core.hooksPath` 指向 `works/build/githooks`）：
-> `scripts/ci/check-commit-message.js` 硬拦类型/格式不合规、描述超 72 字符与 AI 署名尾注，
-> `scripts/ci/check-version-bump-approval.js` 硬拦未附 `version-bump-approved-by:` 的 MINOR/MAJOR 版本递增。
+> 提交信息由仓库自带的 `commit-msg` 钩子强制（`core.hooksPath` 指向 `core/works/build/githooks`）：
+> `core/scripts/ci/check-commit-message.js` 硬拦类型/格式不合规、描述超 72 字符与 AI 署名尾注，
+> `core/scripts/ci/check-version-bump-approval.js` 硬拦未附 `version-bump-approved-by:` 的 MINOR/MAJOR 版本递增。
 > 没有引入 commitlint / husky 这类第三方工具；`layer:` / `reason:` / `blast:` 三行 trailer 目前只提示、不阻断。
 
 ---
 
 ## 3. 改动规模限制（这是硬门禁，不是建议）
 
-`scripts/ci/check-change-safety.js` 在 PR 门禁里运行，阈值如下（源码即真源）：
+`core/scripts/ci/check-change-safety.js` 在 PR 门禁里运行，阈值如下（源码即真源）：
 
 | 条件 | 等级 | 是否阻断合并 |
 | --- | --- | --- |
@@ -78,42 +78,42 @@ PR 里留下建议拆分的提示。
 
 ```bash
 # 1) 变更安全（与 CI 阻断项完全一致的调用方式）
-node scripts/ci/check-change-safety.js --changed --promote=sensitive-paths
+node core/scripts/ci/check-change-safety.js --changed --promote=sensitive-paths
 
 # 2) 想看完整的严格结论（含所有建议项）
-node scripts/ci/check-change-safety.js --changed --strict-warnings
+node core/scripts/ci/check-change-safety.js --changed --strict-warnings
 
 # 3) 多生态版本同步（三条版本轨道共 10 个真源，组内必须一致）
-node scripts/ci/check-version-sync.js
+node core/scripts/ci/check-version-sync.js
 
 # 4) AI 协作规则 / 叶子模块契约
-node scripts/ci/check-agent-rules.js --changed
-node scripts/ci/check-leaf-contract.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-leaf-contract.js --changed
 
 # 5) 全仓 JS 语法（约 4700 个文件，本地耗时可达数分钟）
-node scripts/ci/check-node-syntax.js
+node core/scripts/ci/check-node-syntax.js
 
 # 6) 变更到的 Python 文件语法（纯标准库 py_compile，无需 pip install）
-python scripts/ci/check-python-syntax.py <改动的 .py 文件...>
+python core/scripts/ci/check-python-syntax.py <改动的 .py 文件...>
 
 # 7) 后端代码风格与测试
-cd runtime/node/backend
+cd core/runtime/node/backend
 npx eslint <你改动或新增的文件...> --max-warnings 0   # 新增文件必须零问题，见 §5
 npm test
 npm run test:node
 
-# 8) 前端（改了 delivery/channel/web/ai-frontend 或 delivery/channel/khyquant/frontend 时）
-cd delivery/channel/web/ai-frontend && npm test && npm run test:node   # vitest 14 文件 / 162 用例 + node:test
-npm run build --prefix delivery/channel/web/ai-frontend
-node scripts/ci/check-frontend-size.js                 # 产物体积对比基线（报告态）
+# 8) 前端（改了 web/ai-frontend 或 core/delivery/channel/khyquant/frontend 时）
+cd web/ai-frontend && npm test && npm run test:node   # vitest 14 文件 / 162 用例 + node:test
+npm run build --prefix web/ai-frontend
+node core/scripts/ci/check-frontend-size.js                 # 产物体积对比基线（报告态）
 
 # 9) 依赖体积预算（动了任何 package.json 就跑一次，见 §11）
-node scripts/ci/check-dependency-size.js               # 报告态：包数 / 体积 / 最大依赖 Top15
+node core/scripts/ci/check-dependency-size.js               # 报告态：包数 / 体积 / 最大依赖 Top15
 ```
 
 **工具链现状请勿误信旧文档**：
 
-- JavaScript：ESLint 9（flat config，`runtime/node/backend/eslint.config.js`）+ Prettier，已配置可用。
+- JavaScript：ESLint 9（flat config，`core/runtime/node/backend/eslint.config.js`）+ Prettier，已配置可用。
 - Python：CI 中只有 `py_compile` 语法检查。**flake8 / black 并未配置**（仓库内不存在
   `.flake8`、`setup.cfg`、`tox.ini`，`pyproject.toml` 里也没有对应段落）。
 - Shell：**没有** shellcheck 配置。
@@ -124,7 +124,7 @@ node scripts/ci/check-dependency-size.js               # 报告态：包数 / �
 
 ## 5. 代码风格棘轮（为什么你的新文件比老文件要求更严）
 
-`runtime/node/backend/src` 现存 3417 个 lint 问题（428 errors + 2989 warnings，覆盖 2246 个
+`core/runtime/node/backend/src` 现存 3417 个 lint 问题（428 errors + 2989 warnings，覆盖 2246 个
 文件中的 1060 个）。全量 `--max-warnings 0` 在可预见期内不可能通过，所以门禁按文件状态分级：
 
 | 文件在本 PR 中的状态 | 要求 | 是否阻断 |
@@ -144,9 +144,9 @@ node scripts/ci/check-dependency-size.js               # 报告态：包数 / �
 
 ```bash
 # 给某个区域分配维护者：编辑 .github/maintainers.json 的 areaOwners，然后
-node scripts/maintenance/gen-codeowners.js
+node core/scripts/maintenance/gen-codeowners.js
 # 映射表新增/删除了 area：
-node scripts/maintenance/gen-codeowners.js --sync-roster
+node core/scripts/maintenance/gen-codeowners.js --sync-roster
 ```
 
 请**不要手改 `.github/CODEOWNERS`** —— `codeowners.yml` 工作流会检测漂移并失败。
@@ -174,8 +174,8 @@ node scripts/maintenance/gen-codeowners.js --sync-roster
 详见 [`.github/rulesets/README.md`](rulesets/README.md)。
 
 **体积与性能**：任何影响产物体积的改动，请在 PR 描述里附
-`node scripts/ci/check-frontend-size.js` 的前后对比。基线在
-[`scripts/ci/frontend-size-baseline.json`](../scripts/ci/frontend-size-baseline.json)，
+`node core/scripts/ci/check-frontend-size.js` 的前后对比。基线在
+[`core/scripts/ci/frontend-size-baseline.json`](../scripts/ci/frontend-size-baseline.json)，
 确认增长可接受后用 `--update` 更新基线，并在 PR 里说明理由。
 
 **贡献者分级**（约定，用于判断该找谁审查；GitHub 权限本身由仓库 Settings 决定）
@@ -218,8 +218,8 @@ node scripts/maintenance/gen-codeowners.js --sync-roster
 本项目支持无远端的 bundle 交换（`.bat` 与 `.sh` 双平台配对）：
 
 ```bash
-scripts/sync/export-sync.sh                                  # Windows: scripts\sync\export-sync.bat
-scripts/sync/import-sync.sh --bundle <file> --merge           # Windows: import-sync.bat
+core/scripts/sync/export-sync.sh                                  # Windows: scripts\sync\export-sync.bat
+core/scripts/sync/import-sync.sh --bundle <file> --merge           # Windows: import-sync.bat
 scripts\sync\merge-contributions.bat <bundle1> <bundle2> ...  # 多人合入（仅 .bat）
 ```
 
@@ -233,15 +233,15 @@ scripts\sync\merge-contributions.bat <bundle1> <bundle2> ...  # 多人合入（�
 - [`docs/07_OPS_运维/OPS-MAN/[OPS-MAN-061] 发布门禁.md`](../docs/07_OPS_运维/) — 发布前必须通过的检查
 - [`.github/workflows/dual-channel-release.yml`](workflows/dual-channel-release.yml) — npm + PyPI 双通道自动化
 
-贡献者只需注意一点：**改动版本号时多处必须同步**，以 `node scripts/ci/check-version-sync.js`
+贡献者只需注意一点：**改动版本号时多处必须同步**，以 `node core/scripts/ci/check-version-sync.js`
 的结论为准（仓库存在三条独立版本轨道：主包 `khy-os`、`ai-backend` 生态、浏览器 UI 包，共 10 个真源；
 分组清单见 `AGENTS.md`「版本同步」一节），PR 门禁会校验。
 
 变更日志写在根目录 [`CHANGELOG.md`](../CHANGELOG.md)。发版时预置条目：
 
 ```bash
-node scripts/release/changelog-new.js <version>
-node scripts/release/changelog-new.js --check   # 校验顶部版本 == pyproject 版本
+node core/scripts/release/changelog-new.js <version>
+node core/scripts/release/changelog-new.js --check   # 校验顶部版本 == pyproject 版本
 ```
 
 ---
@@ -258,10 +258,10 @@ node scripts/release/changelog-new.js --check   # 校验顶部版本 == pyprojec
 
 | 场景 | 命令 | 实测规模 | 装什么 | 放错的后果 |
 | --- | --- | --- | --- | --- |
-| **生产（自建服务端）** | `npm run install:prod` | **465 包 / 85.4 MB / 15.1 s** | 只有 `runtime/node/backend` 的运行时闭包 | 运行时依赖被写进 devDependencies → 用户机器上 `MODULE_NOT_FOUND`，且只在走到那条代码路径时才炸 |
+| **生产（自建服务端）** | `npm run install:prod` | **465 包 / 85.4 MB / 15.1 s** | 只有 `core/runtime/node/backend` 的运行时闭包 | 运行时依赖被写进 devDependencies → 用户机器上 `MODULE_NOT_FOUND`，且只在走到那条代码路径时才炸 |
 | **核心开发** | `npm run install:core` | **955 包 / 146.8 MB / 24.5 s** | 后端、AI 后端和共享包的 dev + prod | 前端命令需要先补对应 profile |
 | **前端开发** | `npm run install:frontend` | **706 包 / 236.5 MB / 21.3 s** | 两个 Web 前端及其 Vite/Vitest/Workbox 闭包 | 未安装前端 profile 时不能构建前端 |
-| **移动端开发** | `npm run install:mobile` | **0 个 workspace 成员** | 过滤目标 `@khy-os/mobile-companion` 已不在 `pnpm-workspace.yaml`；移动端现为 Flutter 项目 `delivery/channel/mobile/khy-os-client-app/`，不经 npm 安装 | 该 profile 现在没有可装的包 |
+| **移动端开发** | `npm run install:mobile` | **0 个 workspace 成员** | 过滤目标 `@khy-os/mobile-companion` 已不在 `pnpm-workspace.yaml`；移动端现为 Flutter 项目 `apk/khy-os-client-app/`，不经 npm 安装 | 该 profile 现在没有可装的包 |
 | **全量兼容** | `npm run install:all` | **1313 包 / 322.2 MB / 34.2 s** | 全部 workspace 成员的 dev + prod | 日常只跑后端时会白装前端工具 |
 | **构建** | 开发安装后跑构建脚本 | 同开发 | 构建机需要 esbuild / vite / babel，但**产物里不带它们** | 把构建工具写进 dependencies → 同上 |
 | **测试** | 同开发 | 同开发 | jest / vitest / supertest | 测试依赖进 dependencies → 同上 |
@@ -285,11 +285,11 @@ esbuild 打好的 6 份模块 bundle（`dist/modules/<模块>/bundle.mjs`，`--p
 | `peerDependencies` + `peerDependenciesMeta.optional` | 代码里 try/catch 包着 require 的可选能力，**默认一个字节都不装** | better-sqlite3、node-llama-cpp、`@opentelemetry/*` |
 
 最后一格是本仓库降体积的主力机制：**「能被 require 的东西必须有名字」，但有名字不等于要装。**
-`runtime/node/backend/package.json` 现有 16 个这样的可选 peer（`runtime/substrate/platform/packages/shared` 另有 1 个）。
+`core/runtime/node/backend/package.json` 现有 16 个这样的可选 peer（`core/runtime/substrate/platform/packages/shared` 另有 1 个）。
 生效前提是 [`.npmrc`](../.npmrc) 的 `auto-install-peers=false` —— 打开它这一格就退化成普通依赖，
 17 个包连同它们的平台二进制矩阵会全部装进来。新增可选能力时照抄这个套路，并且在 require
 失败的分支里打印中文、可照做的安装提示 —— 参考
-[`runtime/node/backend/src/observability/otel.js`](../runtime/node/backend/src/observability/otel.js)
+[`core/runtime/node/backend/src/observability/otel.js`](../runtime/node/backend/src/observability/otel.js)
 与 [`browser/engine.js`](../runtime/node/backend/src/services/domain/desktop/browser/engine.js)。
 
 `check-dependency-size.js` 会单独列出可选 peer 的数量与增删名单，但**不把它计入硬预算** ——
@@ -297,7 +297,7 @@ esbuild 打好的 6 份模块 bundle（`dist/modules/<模块>/bundle.mjs`，`--p
 
 > **只声明不安装，就必须自己验证解析得到。** `playwright` / `playwright-core` 长期没有出现在
 > 任何 manifest 里，靠前端 `@playwright/test` 提升上来的传递副本碰巧被解析到；pnpm 严格布局
-> 一上线，`require.resolve('playwright')` 从 `runtime/node/backend` 直接 `MODULE_NOT_FOUND`，而
+> 一上线，`require.resolve('playwright')` 从 `core/runtime/node/backend` 直接 `MODULE_NOT_FOUND`，而
 > try/catch 把它咽掉了 —— 能力静默失效，没有任何诊断输出。**判断标准不是「装上了吗」，
 > 而是「从要 require 它的那个包的目录解析得到吗」。**
 
@@ -310,12 +310,12 @@ esbuild 打好的 6 份模块 bundle（`dist/modules/<模块>/bundle.mjs`，`--p
 ### 11.3 体积预算
 
 ```bash
-node scripts/ci/check-dependency-size.js            # 报告态，永远 exit 0
-node scripts/ci/check-dependency-size.js --strict   # 超预算 exit 1
-node scripts/ci/check-dependency-size.js --update   # 确认代价可接受后重写基线
+node core/scripts/ci/check-dependency-size.js            # 报告态，永远 exit 0
+node core/scripts/ci/check-dependency-size.js --strict   # 超预算 exit 1
+node core/scripts/ci/check-dependency-size.js --update   # 确认代价可接受后重写基线
 ```
 
-基线：[`scripts/ci/dependency-size-baseline.json`](../scripts/ci/dependency-size-baseline.json)。
+基线：[`core/scripts/ci/dependency-size-baseline.json`](../scripts/ci/dependency-size-baseline.json)。
 
 - **包数是硬预算**：从 `package-lock.json` 推导，任何机器同一份锁文件算出同一个数，
   多一个包就是超预算，不吃容差。
@@ -330,7 +330,7 @@ node scripts/ci/check-dependency-size.js --update   # 确认代价可接受后�
 合计 29.0 MB，但 `pnpm dedupe --check` exit 0 —— 一份都收敛不掉，它们全是不同依赖方的
 semver 区间真正要求的版本，不是可以合并的冗余。最大一项是 `@esbuild/win32-x64` 9.5 MB
 （0.21.5 + 0.25.12）：0.25.12 是根 devDep `esbuild`，给发布打包器
-[`works/ship/build/esbuild-modules.js`](../works/ship/build/esbuild-modules.js) 用；0.21.5 是
+[`core/works/ship/build/esbuild-modules.js`](../works/ship/build/esbuild-modules.js) 用；0.21.5 是
 `vite@5` 自己钉的。要合并只能升 vite 大版本或用 override 把 vite 的 esbuild 跨 4 个 minor
 拽到 0.25 —— 两者都在动前端构建工具链，而收益是 9.5 MB 的**开发期**磁盘（发布产物不含
 node_modules，终端用户一个字节都不受影响）。**先跑 `pnpm dedupe --check`；它说没得收敛，
@@ -348,7 +348,7 @@ npm run clean:apply    # 真删
 （跑出来的现场，不可再生）一律不碰**，登记表里出现这些路径脚本会直接 exit 2 拒绝运行。
 
 运行时残留（应用日志、sqlite 的 wal/shm、kernel 的 .o 与磁盘镜像）归
-`scripts/maintenance/slim-down.{sh,bat}` 管，两边不重叠。
+`core/scripts/maintenance/slim-down.{sh,bat}` 管，两边不重叠。
 
 **仓库外的三个缓存才是开发机上最大的几个数，而它们不属于本仓库，`clean` 一律不碰。**
 它们在用户目录下、被机器上所有项目共享，删它们会拖慢别的项目的安装 —— 所以只登记、

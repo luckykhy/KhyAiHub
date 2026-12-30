@@ -103,7 +103,7 @@
 
 > 原则:每阶段一小步,先教学(讲清 opencode 机制与 khy-os 对应)、再设计(本文更新/细化)、再实现、再验收。
 > 所有改动遵守 khy-os 工程规则(零硬编码 / 状态透明 / 活动超时 / 无滚动区),改动后跑
-> `node scripts/check-agent-rules.js --changed` + 既有单测。
+> `node core/scripts/check-agent-rules.js --changed` + 既有单测。
 
 | 阶段 | 内容 | 输出 | 验收 |
 |---|---|---|---|

@@ -1,7 +1,7 @@
 # [OPS-MAN-086] 还原轨迹日志
 
-> 本文件由 `scripts/restore-trace.js --gen-doc` 确定性生成，请勿手改；
-> 判定 / 回放逻辑改在 `scripts/lib/restoreTraceJournal.js`，再重新生成。
+> 本文件由 `core/scripts/restore-trace.js --gen-doc` 确定性生成，请勿手改；
+> 判定 / 回放逻辑改在 `core/scripts/lib/restoreTraceJournal.js`，再重新生成。
 
 ## 这一层在补什么缝（一个可复现的真实缺陷）
 
@@ -22,9 +22,9 @@ verifyConvergence({ before, after, move, stallCount })
 `verifyConvergence({ stallCount })`——循环计数终于跨进程连上了。
 
 ```bash
-node scripts/restore-trace.js record        # 跑一次判定并落轨迹
-node scripts/restore-trace.js --stall-count  # 下次 converge 该带的 stallCount
-node scripts/restore-trace.js --json         # 恢复中的 agent 读它接着干
+node core/scripts/restore-trace.js record        # 跑一次判定并落轨迹
+node core/scripts/restore-trace.js --stall-count  # 下次 converge 该带的 stallCount
+node core/scripts/restore-trace.js --json         # 恢复中的 agent 读它接着干
 ```
 
 ## stallCount 回放规则（与 restore-converge 逐字对齐）

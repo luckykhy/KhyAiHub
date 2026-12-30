@@ -95,12 +95,12 @@
 > 2. 向后兼容：新增环境变量默认 off
 > 3. JS 风格：2 空格缩进、单引号、分号、CommonJS
 > 4. 不改 `platform/khy_platform/__init__.py`
-> 5. 改完必跑 `python scripts/hq_check.py`
+> 5. 改完必跑 `python core/scripts/hq_check.py`
 > 6. 布局计算使用 `effectiveCols.js` 和 `viewportHeight.js` 作为 SSOT
 >
 > **回填**：
 > ```bash
-> python scripts/update_status.py task T-079-01 done --note "PromptFrame 输入框增强：宽度 cols-1、高度限制、IME 跟随、Shell 模式、粘贴折叠、Prompt 历史"
+> python core/scripts/update_status.py task T-079-01 done --note "PromptFrame 输入框增强：宽度 cols-1、高度限制、IME 跟随、Shell 模式、粘贴折叠、Prompt 历史"
 > ```
 
 ---
@@ -167,12 +167,12 @@
 > 2. 向后兼容：新增环境变量默认 off
 > 3. JS 风格：2 空格缩进、单引号、分号、CommonJS
 > 4. 不改 `platform/khy_platform/__init__.py`
-> 5. 改完必跑 `python scripts/hq_check.py`
+> 5. 改完必跑 `python core/scripts/hq_check.py`
 > 6. 流式归一化只用于全宽文本块：表格、边框等精确布局仍使用硬换行
 >
 > **回填**：
 > ```bash
-> python scripts/update_status.py task T-079-04 done --note "StreamingBlock 流式输出增强：反阶梯架构、高度预算、归一化缓存、Markdown 流式渲染"
+> python core/scripts/update_status.py task T-079-04 done --note "StreamingBlock 流式输出增强：反阶梯架构、高度预算、归一化缓存、Markdown 流式渲染"
 > ```
 
 ---
@@ -237,12 +237,12 @@
 > 2. 向后兼容：`KHY_TABLE_BORDERS` 默认 `minimal`
 > 3. JS 风格：2 空格缩进、单引号、分号、CommonJS
 > 4. 不改 `platform/khy_platform/__init__.py`
-> 5. 改完必跑 `python scripts/hq_check.py`
+> 5. 改完必跑 `python core/scripts/hq_check.py`
 > 6. 表格宽度计算使用 `padToWidth()` 而非 `.length`
 >
 > **回填**：
 > ```bash
-> python scripts/update_status.py task T-079-06 done --note "输出表格无框模式：空白对齐、CJK 宽度计算、环境变量切换"
+> python core/scripts/update_status.py task T-079-06 done --note "输出表格无框模式：空白对齐、CJK 宽度计算、环境变量切换"
 > ```
 
 ---
@@ -253,7 +253,7 @@
 2. **向后兼容**：所有增强都在环境变量门控下，默认 off
 3. **JS 风格**：2 空格缩进、单引号、分号、CommonJS
 4. **不改 `platform/khy_platform/__init__.py`**
-5. **改完必跑** `python scripts/hq_check.py`
+5. **改完必跑** `python core/scripts/hq_check.py`
 6. **软换行只用于全宽文本块**：表格、边框等需要精确布局的组件仍使用硬换行
 
 ---
@@ -265,7 +265,7 @@
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：14 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # 全量检查
-python scripts/hq_check.py
+python core/scripts/hq_check.py
 
 # 单组件测试
 node services/backend/src/cli/tui/ink-components/PromptFrame.js

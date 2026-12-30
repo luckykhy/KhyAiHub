@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-FE-003] 前端快速参考卡.md -->
 <title>[DESIGN-FE-003] 前端快速参考卡（实测对齐版） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -91,7 +92,7 @@ npm run check:frontend-size            <span class="hljs-comment"># 体积基线
 npm run frontend:fix-colors            <span class="hljs-comment"># 预览硬编码颜色（:apply 修复）</span>
 npm run frontend:fix-var               <span class="hljs-comment"># CSS 变量声明检查（:apply 修复）</span>
 npm run frontend:cleanup-console       <span class="hljs-comment"># console 残留清理</span>
-node scripts/ci/check-agent-rules.js --changed   <span class="hljs-comment"># 全仓红线</span>
+node core/scripts/ci/check-agent-rules.js --changed   <span class="hljs-comment"># 全仓红线</span>
 npm run lint                           <span class="hljs-comment"># 各前端目录内（error 硬 0）</span></code></pre>
 <hr>
 <h2 id="已知缺口-只降不升-细则见-fe-001-12">已知缺口（只降不升，细则见 FE-001 §12）<a class="anchor" href="#已知缺口-只降不升-细则见-fe-001-12" aria-label="锚点">#</a></h2>
@@ -103,7 +104,7 @@ npm run lint                           <span class="hljs-comment"># 各前端目
 <p><em>本参考卡由 khy-os 前端方向维护</em></p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/DESIGN-FE/[DESIGN-FE-002] 前端组件库规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-FE-002] 前端组件库规范</div></a><a class="next" href="../../../../docs/html/10_规范/DESIGN-FE/[DESIGN-FE-004] 前端 CSS 与样式架构规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-FE-004] 前端 CSS 与样式架构规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

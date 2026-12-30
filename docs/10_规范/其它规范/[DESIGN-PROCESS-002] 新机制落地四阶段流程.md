@@ -120,7 +120,7 @@ cp -r .khy/{skills,agents,hooks.json,permissions.json,settings.json} .khy/backup
 
 | 红线 | 守卫 | 状态 |
 | --- | --- | --- |
-| PP-1 / PP-2 / PP-3 | `scripts/ci/check-rollout-stage.js` | **已建**（规则 `PROCESS-008`，2026-09-18） |
+| PP-1 / PP-2 / PP-3 | `core/scripts/ci/check-rollout-stage.js` | **已建**（规则 `PROCESS-008`，2026-09-18） |
 | PP-4 | 同上的 `rollout-stage-no-rollback` | **已建**（warning 级，2026-09-18） |
 | PP-6 | 同上的 `rollout-stage-jump` | **已建**（2026-09-18） |
 | PP-5（争议样本未裁决） | 无 | 人工评审——争议收敛本就无法机械判定 |

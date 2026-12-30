@@ -135,10 +135,10 @@ const server = app.listen(PORT, AI_MGMT_HOST, () => { ... });
 ### 2.1 CI 全绿
 
 ```text
-[✓] node scripts/ci/check-agent-rules.js    8 文件零违规
-[✓] node scripts/ci/check-version-sync.js   4+2 版本轨道一致
-[✓] node scripts/ci/check-gov-rules.js      GOV-MOD-004 / GOV-TOOL-004 / 005 通过
-[✓] node scripts/ci/check-repo-layout.js    无结构发现（074 + LAN-FIREWALL 索引齐全）
+[✓] node core/scripts/ci/check-agent-rules.js    8 文件零违规
+[✓] node core/scripts/ci/check-version-sync.js   4+2 版本轨道一致
+[✓] node core/scripts/ci/check-gov-rules.js      GOV-MOD-004 / GOV-TOOL-004 / 005 通过
+[✓] node core/scripts/ci/check-repo-layout.js    无结构发现（074 + LAN-FIREWALL 索引齐全）
 [✓] node --check <8 个代码文件>             零语法错误
 ```
 

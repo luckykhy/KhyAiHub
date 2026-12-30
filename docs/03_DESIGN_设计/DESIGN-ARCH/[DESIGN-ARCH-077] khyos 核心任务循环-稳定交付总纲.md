@@ -313,7 +313,7 @@ prop（TUI）仍可取回完整输出，信息不丢失。
 > 进程退出码仍是 0**，`--output-format json` 仍报 `subtype:"success"` / `is_error:false`——
 > 与一次完全成功的运行**逐字节无区别**。用 `&&` 或 CI step 判交付的调用方因此拿到假绿：
 > 没做完的任务被当成已交付。这是**已登记的契约决策**（改退出码/is_error 属 json 契约变更，
-> 理由见 `runtime/node/backend/src/utils/flagRegistry/index.js` 该条的注释），不是漏改。
+> 理由见 `core/runtime/node/backend/src/utils/flagRegistry/index.js` 该条的注释），不是漏改。
 >
 > 要如实判定，显式打开：
 >
@@ -358,7 +358,7 @@ prop（TUI）仍可取回完整输出，信息不丢失。
 | 6 | 步骤锚点（每步快照） | `services/backend/src/services/stepAnchorStore.js:332 createAnchor()` / `:440 listAnchors()` / `:478 restoreAnchor()` / `:555 verifyRestore()` | **只写**（见下「够不到」） |
 | 7 | 锚点门控 | `services/backend/src/services/flagRegistry.js:3780`（`KHY_STEP_ANCHOR`，default-on，off=CANON）；`:3777` 注释「只写锚点 + 旁路台账，**绝不自动还原**」 | 默认开 |
 | 8 | 锚点只读投影 | `planModeService.js:2173 formatAnchorSummary()`，挂 `cli/tui/ink-components/App.js:3679`（TUI 默认路径）与 `cli/replSession.js:8284`（REPL） | 只报事实，不承诺能力 |
-| 9 | 爆炸半径闸 | `scripts/ci/check-agent-feedback.js:555-563`（`changes.length >= 4 \|\| buckets.size >= 3` → `fix-blast-radius`，归属 `RUNTIME-007`） | **只记录** |
+| 9 | 爆炸半径闸 | `core/scripts/ci/check-agent-feedback.js:555-563`（`changes.length >= 4 \|\| buckets.size >= 3` → `fix-blast-radius`，归属 `RUNTIME-007`） | **只记录** |
 | 10 | 删除分片闸 | `check-agent-feedback.js:535-539`（一次删 >10 文件 → `delete-needs-sharding`，归属 `RUNTIME-009`） | 能拦 |
 | 11 | 交付门 | `services/backend/src/services/deliveryGate.js:507 evaluateDelivery()` → `:551` verdict（pass/warn/fail）、`:497`（未知 check 类型 → **判 fail**） | 能拦 |
 | 12 | 验收判据 | `services/backend/src/services/acceptanceCriteria.js` | 空 criteria → 最小兜底 |
@@ -377,7 +377,7 @@ prop（TUI）仍可取回完整输出，信息不丢失。
 
 `taskScale` 的**消费方全部落在提示词层**：`cli/ai.js` / `aiChatCore.js` / `aiContextFlow.js` /
 `aiGatewayGenerateHelpers.js` / `aiMessageBuilder.js` / `aiRequestAnalysis.js`；
-`scripts/**`、`apps/**`、`software/**` 下**零消费方**（唯一命中 `scripts/ci/check-prompt-taxonomy.js:446`
+`core/scripts/**`、`apps/**`、`software/**` 下**零消费方**（唯一命中 `core/scripts/ci/check-prompt-taxonomy.js:446`
 是校验提示词段的 `dependsOn`，仍属提示词层）。
 
 ⇒ **闸这边完全不看档位**：爆炸半径闸只数「本次改动几个文件 / 几个顶层目录」，交付门只看验收判据。
@@ -542,7 +542,7 @@ grep -nE "_state = |executePlanSteps|maxStepRetry|requiresHumanGateStep|KHY_PLAN
   services/backend/src/services/planModeService.js
 
 # 3) 锚点回退是否仍零入口（期望：只有注释 + 定义 + 导出，无生产调用）
-git grep -n "restoreToStep\|restoreAnchor\|getLastAnchorRun" -- 'services/**' 'scripts/**' 'apps/**' 'software/**' \
+git grep -n "restoreToStep\|restoreAnchor\|getLastAnchorRun" -- 'services/**' 'core/scripts/**' 'apps/**' 'software/**' \
   | grep -v "/tests/" | grep -v "stepAnchorStore.js"
 
 # 4) worktree 与 taskId 是否接线（期望：3 个调用点均不传 taskId）
@@ -553,7 +553,7 @@ sed -n '715,760p' services/backend/src/tools/AgentTool/index.js
 grep -n "static toolName" services/backend/src/tools/AgentTool/index.js
 
 # 6) 爆炸半径闸的判据
-sed -n '553,564p' scripts/ci/check-agent-feedback.js
+sed -n '553,564p' core/scripts/ci/check-agent-feedback.js
 
 # 7) 交付门的裁决三态与未知 check 的处置
 grep -nE "evaluateDelivery|const verdict|Unknown check" services/backend/src/services/deliveryGate.js
@@ -564,9 +564,9 @@ git grep -n "formatAnchorSummary" -- 'services/**' 'apps/**' | grep -v "/tests/"
 # 9) HQ 租约字段
 grep -nE "claimed_by|lease_expires|120 分钟" .ai/hq/PROGRESS.json | head -5
 
-# 10) 档位是否影响闸强度（期望：消费方全在 cli/ 提示词层，scripts/apps/software 下无消费方）
+# 10) 档位是否影响闸强度（期望：消费方全在 cli/ 提示词层，core/scripts/apps/software 下无消费方）
 git grep -n "taskScale" -- 'services/backend/src/**' | grep -v "/tests/" | grep -v "taskScale.js:"
-git grep -n "taskScale" -- 'scripts/**' 'apps/**' 'software/**' | grep -v "/tests/"
+git grep -n "taskScale" -- 'core/scripts/**' 'apps/**' 'software/**' | grep -v "/tests/"
 
 # 11) 两条 finding 的规则归属
 node -e "const j=require('./docs/10_规范/registry/RULES-REGISTRY.json');for(const r of j.rules){const s=JSON.stringify(r);if(s.includes('check-agent-feedback'))console.log(r.id,r.priority,r.gate,r.name)}"
@@ -606,7 +606,7 @@ node -e "const j=require('./docs/10_规范/registry/RULES-REGISTRY.json');for(co
 | 13 | `KHY_PLAN_CONTINUOUS` 路径刻意不接锚点 | 读 `planModeService.js:1211-1217` |
 | 14 | 锚点用**全计划目标集**（累积式 manifest） | 读 `planModeService.js:1198-1205` / `:1227-1231` |
 | 15 | **没有任何闸读档位**：`taskScale` 消费方全在提示词层 | §9.1 命令 10 |
-| 16 | `fix-blast-radius` 归属 `RUNTIME-007`；`delete-needs-sharding` 归属 `RUNTIME-009` | 读 `RULES-REGISTRY.json` 中 `exec.script === scripts/ci/check-agent-feedback.js` 的三条目 |
+| 16 | `fix-blast-radius` 归属 `RUNTIME-007`；`delete-needs-sharding` 归属 `RUNTIME-009` | 读 `RULES-REGISTRY.json` 中 `exec.script === core/scripts/ci/check-agent-feedback.js` 的三条目 |
 
 ### 11.2 仅主张（未实测，标出补测方式）
 

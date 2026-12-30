@@ -227,4 +227,4 @@ capability: {
 
 仅改 canonical：`services/backend/src/...`、`platform/khy_platform/...`、`pyproject.toml`、`docs/...`。
 `platform/khy_os/bundled/...` 由 `setup.py BuildWithBundle` **生成**，不手改。
-重建 wheel 传播：`KHY_OFFLINE_BUILD=1 bash scripts/release/build-platform-wheel.sh`。
+重建 wheel 传播：`KHY_OFFLINE_BUILD=1 bash core/scripts/release/build-platform-wheel.sh`。

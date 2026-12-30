@@ -35,10 +35,10 @@
 
 | 事实 | 证据 |
 |---|---|
-| 记忆文件 IO 的单一真源是 `memdir/memdir.js`，对外 7 个操作：加载提示段、写、读、删、更新索引、搜索、列举 | `runtime/node/backend/src/memdir/memdir.js:1-12`、`:1202-1228` |
-| 索引名与体量上限是常量：`MEMORY.md` / 200 行 / 25 000 字节 | `runtime/node/backend/src/memdir/paths.js:24-26` |
+| 记忆文件 IO 的单一真源是 `memdir/memdir.js`，对外 7 个操作：加载提示段、写、读、删、更新索引、搜索、列举 | `core/runtime/node/backend/src/memdir/memdir.js:1-12`、`:1202-1228` |
+| 索引名与体量上限是常量：`MEMORY.md` / 200 行 / 25 000 字节 | `core/runtime/node/backend/src/memdir/paths.js:24-26` |
 | 记忆家解析器：`KHY_MEMORY_DIR` → 统一家（门控 `KHY_MEMORY_UNIFIED_HOME`，默认开）= `resolveDataPath('memory')` → `<dataHome>/T1-domains/memory/memory`；便携态由 `getDataHome()` 自身落在 `getProjectDataHome()`，记忆家随之留在包内（2026-11-26 起便携与常规装同一地址，扁平 `getProjectDataHome()/memory` 特判已删）→ 门控关 → 项目数据家下 `memory/` → `~/.claude/memory` 迁移回退 | `paths.js:86-126`、`:71-79`；`utils/dataHome.js:416-424`、`:156-158` |
-| 落盘真源在 `utils/dataHome.js`：`memory → T1-domains/memory/memory`、`sessions → T1-domains/sessions/sessions`、`conversations → T1-domains/sessions/conversations` | `runtime/node/backend/src/utils/dataHome.js:46-47`、`:53` |
+| 落盘真源在 `utils/dataHome.js`：`memory → T1-domains/memory/memory`、`sessions → T1-domains/sessions/sessions`、`conversations → T1-domains/sessions/conversations` | `core/runtime/node/backend/src/utils/dataHome.js:46-47`、`:53` |
 | 便携态下 `works/data/khy/memory` 与 `works/data/khy/T1-domains/memory/memory` **是同一份物理目录**（前者是 Junction） | 实测 `powershell -NoProfile -Command "Get-Item 'works\data\khy\memory' \| Select-Object LinkType,Target"` → `LinkType: Junction`，`Target: ...\T1-domains\memory\memory` |
 | 三条正交轴：`type`（语义种类）/ `tier`（保留层）/ `stage`（衰减状态机） | `services/memoryTier.js:25-32`（tier）、`services/memoryLifecycle.js:26-56`（stage）、`memdir.js:333`（type 注释） |
 | 「信息更新」有确定性决策：同名 supersede / 正文未变 skip / 不同主题 insert，合并时取更持久层 | `memoryTier.js:156-177`、`:199-203` |
@@ -68,7 +68,7 @@
 **D1 — 记忆 frontmatter 解析不认 CRLF，导入的外部 Markdown 会「写入成功但看不见」。**
 
 ```
-> node -e "const m=require('./runtime/node/backend/src/memdir/memdir');
+> node -e "const m=require('./core/runtime/node/backend/src/memdir/memdir');
   const lf='---\nname: role\ndescription: d\ntype: user\n---\n\nbody';
   const crlf=lf.replace(/\n/g,'\r\n');
   console.log('LF  ->',JSON.stringify(m.parseFrontmatter(lf).frontmatter));
@@ -84,9 +84,9 @@ name/description 权重上恒为 0、在列举/画像页里没有标题。任何
 
 **D2 — 恢复脚本硬编码 `.khy/memory`，与落点真源不同源，并已产出仓库根影子目录。**
 
-`scripts/memory/restore-memory.js:21-23` 写死 `MEMORY_DIR = ROOT_DIR/.khy/memory`；
+`core/scripts/memory/restore-memory.js:21-23` 写死 `MEMORY_DIR = ROOT_DIR/.khy/memory`；
 而真源是 `utils/dataHome.js:53`（`T1-domains/memory/memory`）。实测
-`node scripts/ci/check-repo-layout.js` 报 `root-shadow-dir`：
+`node core/scripts/ci/check-repo-layout.js` 报 `root-shadow-dir`：
 「仓库根出现 1 个影子数据目录（CLAUDE.md §二 B8）… 删掉它们，并修掉制造它的 cwd 相对写者：.khy」。
 实测该目录当前只有 `key_manager_audit.jsonl` 与 `settings.json`（`Get-ChildItem .khy`），
 即「另有写者也在往仓库根写」——D2 只是其中一处，但它是**记忆域自己**的那一处。
@@ -129,18 +129,18 @@ tmp+rename 落盘。它不经过 `memoryWriteSafety`、不写 `MEMORY.md`、不�
 
 | # | 借鉴点 | 本仓目标文件（真实路径） | 建议改什么（函数级） | APK 侧依据 | 优先级 | 代价 | 受哪条规则约束 |
 |---|---|---|---|---|---|---|---|
-| 1 | 记忆权威源唯一 | `runtime/node/backend/src/services/memoryBridge.js` | 把 `:48-63` 的目录壳、`:101-144` 自写搜索、`:193-260` 裸写，改为委托 `memdir.saveMemory` / `selectRelevantMemories` / `localMemoryRecall`；按 RUNTIME-009 三档搓 | UM-03、UM-04 | 高 | 中 | `RUNTIME-009`（删有文档背书的代码）、`[DESIGN-MEM-001]`、`[DESIGN-ARCH-097]` |
-| 2 | 导入收件箱六要件 | `runtime/node/backend/src/memdir/paths.js` | `getMemoryFilePath:178` 白名单正则（拒绝 `..`、Windows 保留名、ADS）；越界返回 null 由调用方报错 | ING-03、SEC-POS-02、UM-06 | 高 | 低 | `RUNTIME-002`（错误消息具体化）、`LAYOUT-007` |
-| 3 | 归属可溯源 | `runtime/node/backend/src/memdir/memdir.js` | `saveMemory:344` 增 `options.source/sourceHash/importedAt` 三键写进 frontmatter；`_safeWriteFileSync:206` 在 rename 前后补 fsync | ING-03（ownership journal）、SEC-POS-02（AtomicFile+fsync） | 高 | 低 | `RUNTIME-001`（零硬编码）、`MEM` 域规范 |
-| 4 | 外部 Markdown 必须能读 | `runtime/node/backend/src/memdir/memdir.js` | `parseFrontmatter:43` 先归一 CRLF 再解析；失败返回 `parseError` | UM-06、ING-06（失败要有可见原因） | 高 | 低 | `RUNTIME-002` |
-| 5 | 导入落点走解析器 | `scripts/memory/restore-memory.js` | `:21-23` 改 `utils/dataHome.getDataDir('memory')`；`.archive` 同源 | ING-03、SEC-POS-02 | 高 | 低 | `LAYOUT-007`、`RUNTIME-001` |
-| 6 | 一页画像 | `runtime/node/backend/src/cli/handlers/persona.js` | switch 增 `about`：读 `memdir.listMemories:547` 中 `type=user` + `learningProfile.getLevel:82` + `usageHabitService` 的 responsePreferences，渲染单页（不写盘） | UM-14、F07 | 高 | 低 | `RUNTIME-002`；新增功能先过规则 6（需求五问） |
-| 7 | 三轴显式反馈 | `runtime/node/backend/src/services/preferenceSignals.js` | 新增纯叶 `detectExplicitFeedback(text)`（accuracy/helpfulness/timing）；与 `:247 detectPreferenceSignal` 并列，宁 null 不猜 | UM-10、UM-24 | 高 | 低 | 规则 6；`[DESIGN-MEM-007]` MR-B（写入方式） |
-| 8 | 引导里给记忆一个位置（且可关闭） | `runtime/node/backend/src/services/domain/onboarding/onboarding/onboardingPlan.js` | `STEP_META:54` / `STEP_ORDER:64` 增 `memory`；薄壳 `cli/handlers/onboarding.js` 委托 `learningProfile.setLevel:98` + 显式 `KHY_DISABLE_MEMORY` | UM-08、UM-09（反面） | 高 | 低 | `RUNTIME-010`（授权须显式授予）、`PROCESS-008`（新步骤按阶段） |
-| 9 | 导入三态与诚实降级 | `runtime/node/backend/src/services/domain/network/externalApps/appModelImporter.js` | `discover:89` 返回 `state: ok/stale/reauth/unsupported`；CLI 按态给修复命令 | F09 | 中 | 低 | `RUNTIME-002` §2.2 |
-| 10 | 工具清单可自描述 | `runtime/node/backend/src/services/tool/toolSpec.js` | 增 `toManifestEntry()`（version/enabled/parent/executorType）；`memoryBridge.js:257` 的 `write_memory` risk 与真实副作用对齐（现为 LOW） | ING-01、F14；`riskGate.js:1-17` 已消费静态 risk | 中 | 中 | `RUNTIME-010` A2-4（声明面收窄须有执行面） |
-| 11 | 导入阶段对用户明示 | `runtime/node/backend/src/services/memoryOpsNotice.js` | 增 `formatImportNotice({stage})` 两态成对；`memdir.saveMemory` 返回 `phase` 与 `reason` | ING-06、UM-15 | 中 | 中 | `[DESIGN-MEM-008]` V5；`RUNTIME-003`（活动式超时） |
-| 12 | 可删就要可导出 | `runtime/node/backend/src/services/userProfile.js` | `exportProfile:379` 的 bundle 并入 memdir 记忆（Markdown 原样 + `index.json` 清单）；输出到 T3/用户指定目录 | UM-17、UM-16 | 中 | 中 | `LAYOUT-007`（T3 只追加）、`SECURITY` 域 |
+| 1 | 记忆权威源唯一 | `core/runtime/node/backend/src/services/memoryBridge.js` | 把 `:48-63` 的目录壳、`:101-144` 自写搜索、`:193-260` 裸写，改为委托 `memdir.saveMemory` / `selectRelevantMemories` / `localMemoryRecall`；按 RUNTIME-009 三档搓 | UM-03、UM-04 | 高 | 中 | `RUNTIME-009`（删有文档背书的代码）、`[DESIGN-MEM-001]`、`[DESIGN-ARCH-097]` |
+| 2 | 导入收件箱六要件 | `core/runtime/node/backend/src/memdir/paths.js` | `getMemoryFilePath:178` 白名单正则（拒绝 `..`、Windows 保留名、ADS）；越界返回 null 由调用方报错 | ING-03、SEC-POS-02、UM-06 | 高 | 低 | `RUNTIME-002`（错误消息具体化）、`LAYOUT-007` |
+| 3 | 归属可溯源 | `core/runtime/node/backend/src/memdir/memdir.js` | `saveMemory:344` 增 `options.source/sourceHash/importedAt` 三键写进 frontmatter；`_safeWriteFileSync:206` 在 rename 前后补 fsync | ING-03（ownership journal）、SEC-POS-02（AtomicFile+fsync） | 高 | 低 | `RUNTIME-001`（零硬编码）、`MEM` 域规范 |
+| 4 | 外部 Markdown 必须能读 | `core/runtime/node/backend/src/memdir/memdir.js` | `parseFrontmatter:43` 先归一 CRLF 再解析；失败返回 `parseError` | UM-06、ING-06（失败要有可见原因） | 高 | 低 | `RUNTIME-002` |
+| 5 | 导入落点走解析器 | `core/scripts/memory/restore-memory.js` | `:21-23` 改 `utils/dataHome.getDataDir('memory')`；`.archive` 同源 | ING-03、SEC-POS-02 | 高 | 低 | `LAYOUT-007`、`RUNTIME-001` |
+| 6 | 一页画像 | `terminal/src/cli/handlers/persona.js` | switch 增 `about`：读 `memdir.listMemories:547` 中 `type=user` + `learningProfile.getLevel:82` + `usageHabitService` 的 responsePreferences，渲染单页（不写盘） | UM-14、F07 | 高 | 低 | `RUNTIME-002`；新增功能先过规则 6（需求五问） |
+| 7 | 三轴显式反馈 | `core/runtime/node/backend/src/services/preferenceSignals.js` | 新增纯叶 `detectExplicitFeedback(text)`（accuracy/helpfulness/timing）；与 `:247 detectPreferenceSignal` 并列，宁 null 不猜 | UM-10、UM-24 | 高 | 低 | 规则 6；`[DESIGN-MEM-007]` MR-B（写入方式） |
+| 8 | 引导里给记忆一个位置（且可关闭） | `core/runtime/node/backend/src/services/domain/onboarding/onboarding/onboardingPlan.js` | `STEP_META:54` / `STEP_ORDER:64` 增 `memory`；薄壳 `cli/handlers/onboarding.js` 委托 `learningProfile.setLevel:98` + 显式 `KHY_DISABLE_MEMORY` | UM-08、UM-09（反面） | 高 | 低 | `RUNTIME-010`（授权须显式授予）、`PROCESS-008`（新步骤按阶段） |
+| 9 | 导入三态与诚实降级 | `core/runtime/node/backend/src/services/domain/network/externalApps/appModelImporter.js` | `discover:89` 返回 `state: ok/stale/reauth/unsupported`；CLI 按态给修复命令 | F09 | 中 | 低 | `RUNTIME-002` §2.2 |
+| 10 | 工具清单可自描述 | `core/runtime/node/backend/src/services/tool/toolSpec.js` | 增 `toManifestEntry()`（version/enabled/parent/executorType）；`memoryBridge.js:257` 的 `write_memory` risk 与真实副作用对齐（现为 LOW） | ING-01、F14；`riskGate.js:1-17` 已消费静态 risk | 中 | 中 | `RUNTIME-010` A2-4（声明面收窄须有执行面） |
+| 11 | 导入阶段对用户明示 | `core/runtime/node/backend/src/services/memoryOpsNotice.js` | 增 `formatImportNotice({stage})` 两态成对；`memdir.saveMemory` 返回 `phase` 与 `reason` | ING-06、UM-15 | 中 | 中 | `[DESIGN-MEM-008]` V5；`RUNTIME-003`（活动式超时） |
+| 12 | 可删就要可导出 | `core/runtime/node/backend/src/services/userProfile.js` | `exportProfile:379` 的 bundle 并入 memdir 记忆（Markdown 原样 + `index.json` 清单）；输出到 T3/用户指定目录 | UM-17、UM-16 | 中 | 中 | `LAYOUT-007`（T3 只追加）、`SECURITY` 域 |
 
 ---
 
@@ -157,7 +157,7 @@ tmp+rename 落盘。它不经过 `memoryWriteSafety`、不写 `MEMORY.md`、不�
 **验收**：
 ```bash
 # 1) CRLF 与 LF 必须解析出同一份 frontmatter
-node -e "const m=require('./runtime/node/backend/src/memdir/memdir');\
+node -e "const m=require('./core/runtime/node/backend/src/memdir/memdir');\
 const lf='---\nname: r\ntype: user\n---\n\nb';\
 const a=m.parseFrontmatter(lf).frontmatter, b=m.parseFrontmatter(lf.replace(/\n/g,'\r\n')).frontmatter;\
 console.log(JSON.stringify(a)===JSON.stringify(b))"   # 期望 true
@@ -166,13 +166,13 @@ console.log(JSON.stringify(a)===JSON.stringify(b))"   # 期望 true
 #    （实现后可直接断言 getMemoryFilePath 返回 null）
 
 # 3) 影子目录不再被脚本制造
-node scripts/ci/check-repo-layout.js   # root-shadow-dir 不再由 restore-memory 触发
+node core/scripts/ci/check-repo-layout.js   # root-shadow-dir 不再由 restore-memory 触发
 ```
 
 回归门（本仓真实测试入口是 jest，`package.json` 的 `test` 即 `jest`；`node --test` 跑 jest 风格的用例会报
 `beforeAll is not defined`，实测已排除）：
 ```bash
-cd runtime/node/backend && node D:/Portable/khy-os/node_modules/jest/bin/jest.js tests/memdirRelevance.test.js
+cd core/runtime/node/backend && node D:/Portable/khy-os/node_modules/jest/bin/jest.js tests/memdirRelevance.test.js
 # 实测：PASS，Tests: 10 passed, 10 total
 ```
 
@@ -309,16 +309,16 @@ cd runtime/node/backend && node D:/Portable/khy-os/node_modules/jest/bin/jest.js
 
 | 层 | 命令 | 判据 |
 |---|---|---|
-| 结构守卫 | `node scripts/ci/check-repo-layout.js` | 不新增 finding（编辑级：`root-shadow-dir` / `docs-index-complete` 不得因本文变法） |
-| 文档守卫 | `node scripts/ci/check-agent-docs.js` | `0 error` |
-| 记忆召回回归 | `cd runtime/node/backend && node D:/Portable/khy-os/node_modules/jest/bin/jest.js tests/memdirRelevance.test.js` | 全绿（实测基线 10/10） |
+| 结构守卫 | `node core/scripts/ci/check-repo-layout.js` | 不新增 finding（编辑级：`root-shadow-dir` / `docs-index-complete` 不得因本文变法） |
+| 文档守卫 | `node core/scripts/ci/check-agent-docs.js` | `0 error` |
+| 记忆召回回归 | `cd core/runtime/node/backend && node D:/Portable/khy-os/node_modules/jest/bin/jest.js tests/memdirRelevance.test.js` | 全绿（实测基线 10/10） |
 | 记忆写安全 | 同上，`tests/memdirSafeWrite.test.js`、`tests/memoryWriteSafety.test.js` | 全绿 |
 | 记忆过期 | 同上，`tests/memdirStaleness.test.js`、`tests/memoryStaleness.test.js` | 全绿 |
 | 项目记忆契约 | 同上，`tests/projectMemoryContract.test.js` | 全绿 |
 | 阶段一 D1 | 本文件 §4.1 的 CRLF 断言 | `true` |
 | 阶段二导入 | 四种素材（超限/类型/CRLF/正常） | `phase` 与 `reason` 成对、正常项可被召回 |
 
-> 说明：以上 jest 用例的**存在**已实测（`runtime/node/backend/tests/`），其中
+> 说明：以上 jest 用例的**存在**已实测（`core/runtime/node/backend/tests/`），其中
 > `memdirRelevance.test.js` 由本次分析实跑通过（10 passed / 0 failed）。其余用例本次**未逐个运行**，
 > 落地时应作为回归门一并跑。
 
@@ -330,11 +330,11 @@ cd runtime/node/backend && node D:/Portable/khy-os/node_modules/jest/bin/jest.js
    本轮只读了 `memoryBridge.js` 本身，**没有**做调用点全量扫描。
 2. `KHY_MEMORY_IMPORT_MAX_BYTES` 的合理默认值：Today 的 50MB 在字节码里**没有**字面常量（ING-06 已声明），
    不能拿它当依据；本仓应由使用者裁决。
-3. `[DESIGN-MEM-001]` 落点漂移的订正范围（是否连带改 `scripts/memory/clear-memory.js`）未核。
+3. `[DESIGN-MEM-001]` 落点漂移的订正范围（是否连带改 `core/scripts/memory/clear-memory.js`）未核。
 4. 记忆导出物是否应加密：`works/data/khy/credentials` 有权限保全要求（`DATA-LOCATIONS.protected`），
    记忆没有；是否需要同等保护待裁决。
 5. 本文新增的文档孪生（`docs/html/.../[DESIGN-MEM-009] ....html`）本次**未生成**——
-   生成器 `scripts/docs/build_docs_site.js` 是全站重建（会重写数千个孪生与 `nav-data.js`），
+   生成器 `core/scripts/docs/build_docs_site.js` 是全站重建（会重写数千个孪生与 `nav-data.js`），
    超出本次改动授权范围；落地时按常规 `docs:build` 一并生成。
 
 ---

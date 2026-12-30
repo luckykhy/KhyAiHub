@@ -61,18 +61,18 @@
 
 | 文件 | 修改内容 |
 |------|----------|
-| runtime/node/backend/src/bridge/bridgeServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| runtime/node/backend/src/services/aiManagementServer.js | 添加 SIGTERM handler + /ready 端点 + WEBHOOK_MAX_RETRIES + VIRUS_SCAN_ENABLED |
-| runtime/node/backend/src/services/domain/messaging/mcp/mcpHttpServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| runtime/node/backend/src/services/gateway/adapters/webRelayAdapter.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| runtime/node/backend/src/services/gateway/proxyServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| runtime/node/backend/src/services/gateway/traffic-stream.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| runtime/node/backend/src/services/daemonEntry.js | 添加 drain/DB close 注释 + /api/ready 端点 |
-| runtime/node/backend/src/services/aiManagementGatewayAdmin.js | 添加 WEBHOOK_MAX_RETRIES 常量 |
-| scripts/ci/check-auth-session.js | 修复 AUTH-002 假阳性（只检测 express-session） |
-| scripts/ci/check-api-contracts.js | 修复 API-002 假阳性（只检测 @deprecated 注释） |
-| scripts/ci/check-notify-webhook.js | 修复 NOTIFY-001 检测（匹配包含 maxRetries 的变量名） |
-| scripts/ci/check-upload-safety.js | 修复 UPLOAD-001 检测（匹配包含 virus/scan 的变量名） |
+| core/runtime/node/backend/src/bridge/bridgeServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| core/runtime/node/backend/src/services/aiManagementServer.js | 添加 SIGTERM handler + /ready 端点 + WEBHOOK_MAX_RETRIES + VIRUS_SCAN_ENABLED |
+| core/runtime/node/backend/src/services/domain/messaging/mcp/mcpHttpServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| core/runtime/node/backend/src/services/gateway/adapters/webRelayAdapter.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| core/runtime/node/backend/src/services/gateway/proxyServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| core/runtime/node/backend/src/services/gateway/traffic-stream.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| core/runtime/node/backend/src/services/daemonEntry.js | 添加 drain/DB close 注释 + /api/ready 端点 |
+| core/runtime/node/backend/src/services/aiManagementGatewayAdmin.js | 添加 WEBHOOK_MAX_RETRIES 常量 |
+| core/scripts/ci/check-auth-session.js | 修复 AUTH-002 假阳性（只检测 express-session） |
+| core/scripts/ci/check-api-contracts.js | 修复 API-002 假阳性（只检测 @deprecated 注释） |
+| core/scripts/ci/check-notify-webhook.js | 修复 NOTIFY-001 检测（匹配包含 maxRetries 的变量名） |
+| core/scripts/ci/check-upload-safety.js | 修复 UPLOAD-001 检测（匹配包含 virus/scan 的变量名） |
 
 ---
 
@@ -125,7 +125,7 @@
 
 ## 基线系统
 
-基线文件: `scripts/ci/code-standards.baseline.json`
+基线文件: `core/scripts/ci/code-standards.baseline.json`
 
 **工作原理**:
 1. CI gate 统计每个规则的发现数
@@ -155,13 +155,13 @@ npm run check:all-standards
 npm run check:changed
 
 # 运行单个检查
-node scripts/ci/check-code-standards.js
-node scripts/ci/check-ops-health.js
-node scripts/ci/check-upload-safety.js
+node core/scripts/ci/check-code-standards.js
+node core/scripts/ci/check-ops-health.js
+node core/scripts/ci/check-upload-safety.js
 # ... 等 11 个脚本
 
 # 查看 baseline 状态
-cat scripts/ci/code-standards.baseline.json
+cat core/scripts/ci/code-standards.baseline.json
 ```
 
 ---
@@ -183,4 +183,4 @@ cat scripts/ci/code-standards.baseline.json
 - [规范总目录](../../10_规范/00_INDEX_规范-总目录.md)
 - [规范目录总入口（含情景速查）](../../10_规范/00_INDEX_规范-总目录.md)
 - [标准执行指南]([OPS-MAN-203] standards-enforcement.md)
-- [质量门禁阶段](../../../scripts/quality-gate/lib/qualityGateStages.js)
+- [质量门禁阶段](../../../core/scripts/quality-gate/lib/qualityGateStages.js)

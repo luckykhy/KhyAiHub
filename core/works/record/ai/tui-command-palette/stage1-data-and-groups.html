@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: stage1-data-and-groups.md -->
+<title>阶段 1 报告 — 数据与分组 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>tui-command-palette<span class="sep">›</span>阶段 1 报告 — 数据与分组</div>
+      <header class="hero reveal"><h1>阶段 1 报告 — 数据与分组</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#阶段-1-报告-数据与分组">阶段 1 报告 — 数据与分组</a></li><li class="lvl-2"><a href="#1-命令注册表新增字段">1. 命令注册表新增字段</a></li><li class="lvl-2"><a href="#2-分组与-最近使用">2. 分组与「最近使用」</a></li><li class="lvl-2"><a href="#3-排序">3. 排序</a></li><li class="lvl-2"><a href="#4-说明清洗">4. 说明清洗</a></li><li class="lvl-2"><a href="#5-最近使用的持久化">5. 最近使用的持久化</a></li><li class="lvl-2"><a href="#6-本阶段产出">6. 本阶段产出</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="阶段-1-报告-数据与分组">阶段 1 报告 — 数据与分组<a class="anchor" href="#阶段-1-报告-数据与分组" aria-label="锚点">#</a></h1>
+<blockquote><p>任务：khy-os TUI 的 <code>/</code> 命令菜单从「模糊匹配候选列表」改造为「命令面板」。<br>本阶段只做<strong>数据侧</strong>：分组、最近使用、排序、说明清洗、弃用标记。<br>门控：<code>KHY_MENU_PANEL</code>（默认开；显式 <code>0/false/off/no</code> → 回退改造前的候选列表，逐字节不变）。</p></blockquote>
+<h2 id="1-命令注册表新增字段">1. 命令注册表新增字段<a class="anchor" href="#1-命令注册表新增字段" aria-label="锚点">#</a></h2>
+<p>真源：<code>runtime/node/backend/src/constants/commandSchema.js</code>（<code>getBuiltinSlashCommands()</code> 额外产出四个字段）。</p>
+<table><thead><tr><th>字段</th><th>含义</th><th>取值</th></tr></thead><tbody><tr><td><code>panelCategory</code></td><td>面板分组（与既有 <code>category</code> <strong>并存</strong>：<code>category</code> 供着色，<code>panelCategory</code> 供分组）</td><td><code>session</code> / <code>model</code> / <code>gateway</code> / <code>security</code> / <code>tool</code> / <code>system</code> / <code>help</code></td></tr><tr><td><code>keywords</code></td><td>关键字（用户打中文也能命中，如「模型」「记忆」）</td><td>字符串数组</td></tr><tr><td><code>shortcut</code></td><td>快捷键列（可选，如 <code>M-P</code>）</td><td>字符串</td></tr><tr><td><code>deprecated</code></td><td>废弃命令标记（默认隐藏，输入全名才出现）</td><td>布尔</td></tr></tbody></table>
+<p>配套导出：<code>getPanelCategory()</code> / <code>getPanelMeta()</code> / <code>PANEL_CATEGORY_GROUPS</code> / <code>PANEL_CATEGORY_HEADER</code> / <code>PANEL_COMMAND_META</code>。</p>
+<p><strong>类目表（实测 260 条全覆盖，无重复、无遗漏）</strong>：</p>
+<table><thead><tr><th>类目</th><th>组头</th><th>条数</th></tr></thead><tbody><tr><td><code>session</code></td><td>会话</td><td>41</td></tr><tr><td><code>model</code></td><td>模型与通道</td><td>22</td></tr><tr><td><code>gateway</code></td><td>网关</td><td>16</td></tr><tr><td><code>security</code></td><td>权限与模式</td><td>16</td></tr><tr><td><code>tool</code></td><td>工具与扩展</td><td>119</td></tr><tr><td><code>system</code></td><td>系统</td><td>43</td></tr><tr><td><code>help</code></td><td>帮助</td><td>3</td></tr></tbody></table>
+<blockquote><p>刻意不动 <code>inferCategory()</code> 的语义 —— 那是既有的着色分类；面板分组另立一摊，避免外溢。</p></blockquote>
+<h2 id="2-分组与-最近使用">2. 分组与「最近使用」<a class="anchor" href="#2-分组与-最近使用" aria-label="锚点">#</a></h2>
+<p>纯模型落在 <code>runtime/node/backend/src/cli/tui/commandPanelModel.js</code>（零 IO、绝不抛）：</p>
+<ul><li><code>buildHomeRows(items, recents)</code> → 首页行：先「最近使用」段（最多 3 条），再按 <code>PANEL_CATEGORY_GROUPS</code> 的组头顺序铺类目段，每组预览 4 条，其余折叠成「…更多 n 条」。</li><li><strong>最近使用的命令从它自己的类目里搬走</strong>（同一屏不出现两条一样的 <code>/model</code>）。</li><li><code>buildFilteredRows(items, limit=12)</code> → 过滤后一条命令一行，超出折叠成「…还有 n 条，继续输入以缩小范围」。</li><li>行与条目<strong>分离</strong>：<code>rows</code> 里混着组头/更多/提示行，它们<strong>不可选中</strong>；<code>items</code> 只含可选项，且与行序 1:1 —— 否则 ↑↓ 会停在组头上。</li></ul>
+<p>实测：<code>/</code> → 27 个可选项 / 40 行；<code>/mo</code> → 11 项；<code>/s</code> → 12 项（到上限）。</p>
+<h2 id="3-排序">3. 排序<a class="anchor" href="#3-排序" aria-label="锚点">#</a></h2>
+<p><code>runtime/node/backend/src/cli/repl/slashCommandFilter.js</code> 拆出 <code>scoreSlashCommands()</code>（只给分不排序），<br><code>rankSlashCommands()</code> 行为<strong>逐字节不变</strong>（经典 REPL 仍在用）。<br>面板侧排序在 <code>useCompletions.js::_panelRanked()</code>：<strong>相关度优先 → 面板类目序 → 关键字命中</strong>。</p>
+<p>关键字命中排在相关度之后：用户打的是命令名片段就该先看到命令名，中文关键字（「模型」「记忆」）是补充而不是主力。<br>拉丁字母单字符噪声太大（沿用 <code>rankSlashCommands</code> 的低置信档门控），中文不受限。</p>
+<h2 id="4-说明清洗">4. 说明清洗<a class="anchor" href="#4-说明清洗" aria-label="锚点">#</a></h2>
+<p>新叶子 <code>runtime/node/backend/src/cli/commandDescription.js</code>：</p>
+<pre><code class="language-js"><span class="hljs-title function_">splitDescription</span>(desc) → { clean, note }   <span class="hljs-comment">// note = 被剥下的开发者备注</span>
+<span class="hljs-title function_">cleanDescription</span>(desc) → clean</code></pre>
+<p>规则：找到「Claude Code」标记 → 切掉它所在的括号组（或到下一个分隔符为止的那一段），<br>括号里若在标记之前还有正经内容（<code>（可按版本/数量，…）</code>）则保留那一截。</p>
+<p><strong>实测（260 条全表）</strong>：64 条带备注 → 清洗后 <strong>0 条变空</strong>；备注形态 60+ 种全被同一规则覆盖。<br>本阶段后补的两处修正：</p>
+<ul><li>备注在括号外时，只吃到<strong>下一个分隔符</strong>为止 —— <code>对齐 Claude Code /model：切换模型</code> 里的「：切换模型」是用户说明，不能被吞（否则该命令说明为空）。</li><li>真实表里有 8 条原文括号不成对 ⇒ 备注按配平截断（<code>/help</code> 详情里显示半个括号比不显示更糟）。</li></ul>
+<h2 id="5-最近使用的持久化">5. 最近使用的持久化<a class="anchor" href="#5-最近使用的持久化" aria-label="锚点">#</a></h2>
+<p><code>runtime/node/backend/src/cli/tui/recentCommandsStore.js</code>，照搬 <code>services/gateway/recentModelsStore.js</code> 的先例：<br>落盘 <code>&lt;dataHome&gt;/recent_commands.json</code>，原子 temp→rename，存 5 条（面板显示 3 条），fail-soft。</p>
+<ul><li>位置随数据家走（<code>KHY_DATA_HOME</code> 可改数据家），<strong>不另设文件级 env 开关</strong> —— 门控 token 是稀缺资源</li></ul>
+<p>（<code>scripts/ci/check-tui-gates.js</code> 棘轮只降不升），数据家已经是全局覆盖点。</p>
+<ul><li>测试隔离走函数入参（<code>readRecentCommands(file)</code> / <code>pushRecentCommand(cmd, file)</code>），不占门控额度。</li></ul>
+<h2 id="6-本阶段产出">6. 本阶段产出<a class="anchor" href="#6-本阶段产出" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>文件</th><th>性质</th></tr></thead><tbody><tr><td><code>src/constants/commandSchema.js</code></td><td>改：新增面板元数据段</td></tr><tr><td><code>src/cli/commandDescription.js</code></td><td>新增：说明清洗纯叶子</td></tr><tr><td><code>src/cli/tui/commandPanelModel.js</code></td><td>新增：面板纯模型</td></tr><tr><td><code>src/cli/tui/recentCommandsStore.js</code></td><td>新增：最近使用存储</td></tr><tr><td><code>src/cli/repl/slashCommandFilter.js</code></td><td>改：拆出 <code>scoreSlashCommands</code></td></tr><tr><td><code>src/cli/tui/slashMenuFilter.js</code></td><td>改：新增 <code>slashMenuCommandEntries</code>（记忆键带 <code>panel:</code> 前缀，不与旧路径 LRU 串味）</td></tr><tr><td><code>src/cli/tui/hooks/useCompletions.js</code></td><td>改：数据侧分流（面板路 / 候选列表路）</td></tr></tbody></table>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../core/works/record/ai/tui-command-palette/stage0-locate.html"><div class="dir">← 上一篇</div><div class="ttl">阶段 0：定位（只读）</div></a><a class="next" href="../../../../../core/works/record/ai/tui-command-palette/stage2-layout-and-highlight.html"><div class="dir">下一篇 →</div><div class="ttl">阶段 2 报告 — 布局与高亮</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../";window.__KHY_CUR__="core/works/record/ai/tui-command-palette/stage1-data-and-groups.html";</script>
+<script src="../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

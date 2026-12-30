@@ -10,10 +10,10 @@ khy-os 版本治理板块现状（与 028 相比的增量）：
 
 | 组件 | 位置 | 机制 |
 |---|---|---|
-| 版本同步 | `scripts/ci/check-version-sync.js` | 三轨道 10 真源 + **semver 合法性校验**（028 P0-1）+ `KHY_VERSION_SYNC_ROOT` fixture 根（028 P0-3），纯函数 `runMain` 已可被聚合视图复用 |
-| 统一治理视图 | `scripts/ci/check-gov-status.js` | 版本三轨道 + 规则覆盖率 + 抑制台账 + 治理接线，表格/`--json`（028 P0-2） |
-| 智能体规则 | `scripts/ci/check-agent-rules.js` | 五规则静态扫描（硬编码端点/生产域名/绝对路径、含糊状态、硬超时、DECSTBM、死循环）；`scripts/tests/check-agent-rules.test.js` 已有 Rule 1/1b/1c/3/4 + scope 的 fixture 回归（028 后补齐） |
-| 规则绑定层 | `scripts/ruleguard/` | `run`/`coverage`/`apply`/`manifest` 四子命令；`ledger.js`（violations.jsonl 追加台账 + 旋转 + 抑制）+ `baseline.js`（棘轮）+ `coverage.js`（覆盖率报告 + 阻断红线） |
+| 版本同步 | `core/scripts/ci/check-version-sync.js` | 三轨道 10 真源 + **semver 合法性校验**（028 P0-1）+ `KHY_VERSION_SYNC_ROOT` fixture 根（028 P0-3），纯函数 `runMain` 已可被聚合视图复用 |
+| 统一治理视图 | `core/scripts/ci/check-gov-status.js` | 版本三轨道 + 规则覆盖率 + 抑制台账 + 治理接线，表格/`--json`（028 P0-2） |
+| 智能体规则 | `core/scripts/ci/check-agent-rules.js` | 五规则静态扫描（硬编码端点/生产域名/绝对路径、含糊状态、硬超时、DECSTBM、死循环）；`core/scripts/tests/check-agent-rules.test.js` 已有 Rule 1/1b/1c/3/4 + scope 的 fixture 回归（028 后补齐） |
+| 规则绑定层 | `core/scripts/ruleguard/` | `run`/`coverage`/`apply`/`manifest` 四子命令；`ledger.js`（violations.jsonl 追加台账 + 旋转 + 抑制）+ `baseline.js`（棘轮）+ `coverage.js`（覆盖率报告 + 阻断红线） |
 
 **短板（3 条，本轮新观察；028 已落地项不再列）**：
 
@@ -41,7 +41,7 @@ khy-os 版本治理板块现状（与 028 相比的增量）：
 
 **khy-os 现状差在哪**：`check-agent-rules.js` 的 findings 结构在内存里是规整的 `{severity, rule, file, line, message, snippet}`，但 `printFindings` 只渲染人类行；`main()` 不解析 `--json`。
 
-**改哪些文件**：`scripts/ci/check-agent-rules.js`（`printFindings` 加 JSON 分支；`main()` 解析 `--json` 标志；人类输出默认逐字节不变）。注意 `--strict-warnings` 与 exit 码语义保持不变。
+**改哪些文件**：`core/scripts/ci/check-agent-rules.js`（`printFindings` 加 JSON 分支；`main()` 解析 `--json` 标志；人类输出默认逐字节不变）。注意 `--strict-warnings` 与 exit 码语义保持不变。
 
 ### 2. 台账聚合 + SARIF 导出：ruleguard `ledger` 子命令（P0，028 遗留 P1 升级）
 
@@ -49,7 +49,7 @@ khy-os 版本治理板块现状（与 028 相比的增量）：
 
 **khy-os 现状差在哪**：`violations.jsonl` 有 append 无读侧；`activeSuppressions` 只给覆盖报告供数；没有一条命令能聚合「按规则/文件/门计数 + 活跃抑制 + 超基线项」，更没有 SARIF。
 
-**改哪些文件**：`scripts/ruleguard/lib/ledger.js`（加 `aggregate`：byRule/byFile/byGate 计数 + byCommit 趋势序列，纯函数，`KHY_RULEGUARD_LEDGER` fixture 沿用）；`scripts/ruleguard/index.js`（加 `ledger` 子命令：人类表格 / `--json` / `--sarif`，零写操作）。
+**改哪些文件**：`core/scripts/ruleguard/lib/ledger.js`（加 `aggregate`：byRule/byFile/byGate 计数 + byCommit 趋势序列，纯函数，`KHY_RULEGUARD_LEDGER` fixture 沿用）；`core/scripts/ruleguard/index.js`（加 `ledger` 子命令：人类表格 / `--json` / `--sarif`，零写操作）。
 
 ### 3. 覆盖率消费台账历史：趋势段（P0，028 遗留 P1）
 
@@ -57,7 +57,7 @@ khy-os 版本治理板块现状（与 028 相比的增量）：
 
 **khy-os 现状差在哪**：`coverage.renderCoverage` 只报点值；台账历史（violations.jsonl 按 ts/commit 记录）躺着没人读。
 
-**改哪些文件**：`scripts/ruleguard/lib/coverage.js`（`buildCoverage` 加 `trend`：从台账按 commit 分组的最近违规序列 + 环比升降，纯读、台账缺失时静默跳过）；`renderCoverage` 渲染趋势段。
+**改哪些文件**：`core/scripts/ruleguard/lib/coverage.js`（`buildCoverage` 加 `trend`：从台账按 commit 分组的最近违规序列 + 环比升降，纯读、台账缺失时静默跳过）；`renderCoverage` 渲染趋势段。
 
 ## 落地建议（排序）
 
@@ -83,49 +83,49 @@ khy-os 版本治理板块现状（与 028 相比的增量）：
 ### 已实现条目（3 条 P0）
 
 **P0-1 check-agent-rules `--json` 机器可读输出（eslint `--format json` / semgrep `--json` 模式）** — 已实现
-- `scripts/ci/check-agent-rules.js` 新增 `printFindingsJson`：`{summary:{errors,warnings,filesScanned,skipped[]}, findings:[{severity,rule,file,line,message,snippet}]}` 结构化输出；`main()` 解析 `--json`。
+- `core/scripts/ci/check-agent-rules.js` 新增 `printFindingsJson`：`{summary:{errors,warnings,filesScanned,skipped[]}, findings:[{severity,rule,file,line,message,snippet}]}` 结构化输出；`main()` 解析 `--json`。
 - 人类输出与 exit 码语义**逐字节不变**（`--strict-warnings`、exit 2「没扫成」契约保持）；`--json` 时 `[SKIP ]` 通知并入 `summary.skipped`（机器可读侧不丢覆盖面信息）。
 
 **P0-2 ruleguard `ledger` 子命令：台账聚合 + SARIF 导出（Checkov / MegaLinter 模式，028 遗留 P1 升级落地）** — 已实现
-- `scripts/ruleguard/lib/ledger.js` 新增 `aggregate(repoRoot)`（byRule/byFile/byGate 计数 + byCommit 时间序趋势序列 + 时间跨度，纯读，空台账返回空聚合）与 `toSarif(records)`（SARIF 2.1.0：rules 去重、blocking→error/advisory→warning、`suppressed` 旗标、URI 反斜杠归一、零 IO 纯函数）。
-- `scripts/ruleguard/index.js` 新增 `commandLedger`：`ledger`（别名 `trend`）子命令，人类表格（按规则/文件/门 Top-N + ASCII 趋势条）/ `--json` / `--sarif` 三出口；`--sarif` 进 parseArgs；usage 同步登记。
+- `core/scripts/ruleguard/lib/ledger.js` 新增 `aggregate(repoRoot)`（byRule/byFile/byGate 计数 + byCommit 时间序趋势序列 + 时间跨度，纯读，空台账返回空聚合）与 `toSarif(records)`（SARIF 2.1.0：rules 去重、blocking→error/advisory→warning、`suppressed` 旗标、URI 反斜杠归一、零 IO 纯函数）。
+- `core/scripts/ruleguard/index.js` 新增 `commandLedger`：`ledger`（别名 `trend`）子命令，人类表格（按规则/文件/门 Top-N + ASCII 趋势条）/ `--json` / `--sarif` 三出口；`--sarif` 进 parseArgs；usage 同步登记。
 
 **P0-3 coverage 趋势段（MegaLinter/Backstage 记分卡模式，028 遗留 P1 落地）** — 已实现
-- `scripts/ruleguard/lib/coverage.js` 新增 `ledgerTrend(repoRoot)`：台账最近两期（按 commit 分组）环比 `{prev,last,delta,direction,byCommit}`，纯读、台账缺失/单期/不可读 → `null` 静默跳过（趋势是软指标，绝不抛、绝不阻）；`buildCoverage` 结果带 `trend` 字段（`--json` 自动带出），`renderCoverage` 渲染 `违规趋势（台账最近两期）：↑/↓/→ prev → last（±delta）` 段。
+- `core/scripts/ruleguard/lib/coverage.js` 新增 `ledgerTrend(repoRoot)`：台账最近两期（按 commit 分组）环比 `{prev,last,delta,direction,byCommit}`，纯读、台账缺失/单期/不可读 → `null` 静默跳过（趋势是软指标，绝不抛、绝不阻）；`buildCoverage` 结果带 `trend` 字段（`--json` 自动带出），`renderCoverage` 渲染 `违规趋势（台账最近两期）：↑/↓/→ prev → last（±delta）` 段。
 
 ### 改动文件清单
 
 | 文件 | 类型 | 说明 |
 |---|---|---|
-| `scripts/ci/check-agent-rules.js` | 改 | P0-1 `--json` 机器可读输出（`printFindingsJson` + main 分支 + usage 注释） |
-| `scripts/ruleguard/lib/ledger.js` | 改 | P0-2 `aggregate` + `toSarif` 纯函数，导出扩展 |
-| `scripts/ruleguard/index.js` | 改 | P0-2 `ledger`/`trend` 子命令（人类/`--json`/`--sarif`）+ `--sarif` 参数 + usage |
-| `scripts/ruleguard/lib/coverage.js` | 改 | P0-3 `ledgerTrend` + buildCoverage `trend` 字段 + renderCoverage 趋势段 |
+| `core/scripts/ci/check-agent-rules.js` | 改 | P0-1 `--json` 机器可读输出（`printFindingsJson` + main 分支 + usage 注释） |
+| `core/scripts/ruleguard/lib/ledger.js` | 改 | P0-2 `aggregate` + `toSarif` 纯函数，导出扩展 |
+| `core/scripts/ruleguard/index.js` | 改 | P0-2 `ledger`/`trend` 子命令（人类/`--json`/`--sarif`）+ `--sarif` 参数 + usage |
+| `core/scripts/ruleguard/lib/coverage.js` | 改 | P0-3 `ledgerTrend` + buildCoverage `trend` 字段 + renderCoverage 趋势段 |
 
 ### 检查结果
 
 | 检查 | 结果 |
 |---|---|
 | 夹具驱动功能验证（`KHY_RULEGUARD_LEDGER` 指向合成台账，真源零触碰） | **16/16 全过**：aggregate 计数/序列；SARIF 版本/规则去重/suppressed/level/URI 归一；趋势 up/缺台账 null；`ledger --json` 干净运行 |
-| `node scripts/ci/check-agent-rules.js --changed --json`（真实） | ✓ JSON 可解析：0 error / 7 warning（存量文件）/ 265 文件 |
-| `node scripts/ruleguard/index.js ledger`（真实台账） | ✓ 聚合 26 条（6 规则 / 按文件 / 按门 / 趋势条） |
-| `node scripts/ruleguard/index.js ledger --sarif`（真实台账） | ✓ SARIF 2.1.0：6 rules / 26 results |
-| `node scripts/ruleguard/index.js coverage`（真实） | ✓ 全绿；台账仅 1 个 commit → 趋势段如实静默（单期无环比） |
-| `node --test scripts/tests/check-agent-rules.test.js` | 37/37 通过 |
-| `node --test scripts/tests/coverage-gate.test.js check-rules-registry.test.js check-gov-rules.test.js` | 28/28 通过 |
-| `node scripts/ci/check-agent-rules.js <四个改动文件>` | 零违规 |
+| `node core/scripts/ci/check-agent-rules.js --changed --json`（真实） | ✓ JSON 可解析：0 error / 7 warning（存量文件）/ 265 文件 |
+| `node core/scripts/ruleguard/index.js ledger`（真实台账） | ✓ 聚合 26 条（6 规则 / 按文件 / 按门 / 趋势条） |
+| `node core/scripts/ruleguard/index.js ledger --sarif`（真实台账） | ✓ SARIF 2.1.0：6 rules / 26 results |
+| `node core/scripts/ruleguard/index.js coverage`（真实） | ✓ 全绿；台账仅 1 个 commit → 趋势段如实静默（单期无环比） |
+| `node --test core/scripts/tests/check-agent-rules.test.js` | 37/37 通过 |
+| `node --test core/scripts/tests/coverage-gate.test.js check-rules-registry.test.js check-gov-rules.test.js` | 28/28 通过 |
+| `node core/scripts/ci/check-agent-rules.js <四个改动文件>` | 零违规 |
 
 ### 未实现项（待人工决策 / 留后续：1 条）
 
 - ~~**P1 check-gov-status 接线 PR gate**~~：**已于 2026-10-10 经人工点头接入门**（见下补记）。
-- 说明：上轮（028）落地时报告的「check-agent-rules 无 fixture 回归」短板现已由 `scripts/tests/check-agent-rules.test.js`（37 条，Rule 1/1b/1c/3/4 + scope）覆盖，本轮调研时已确认并从短板清单移除。
+- 说明：上轮（028）落地时报告的「check-agent-rules 无 fixture 回归」短板现已由 `core/scripts/tests/check-agent-rules.test.js`（37 条，Rule 1/1b/1c/3/4 + scope）覆盖，本轮调研时已确认并从短板清单移除。
 
 ### 接线补记（2026-10-10，人工点头）：check-gov-status 进 PR gate
 
 > 核实：`check:gov-status` 脚本条目已在 `package.json`（本轮前已被补），缺的只是 PR gate 一步。
 
 - `.github/workflows/pr-gate.yml` `contract-checks` 作业：在 `Check governance rules` 之后新增
-  **`Check governance status (aggregate)`** 步骤（`node scripts/ci/check-gov-status.js`）——
+  **`Check governance status (aggregate)`** 步骤（`node core/scripts/ci/check-gov-status.js`）——
   一表读全版本三轨道 + semver 合法性 + 规则覆盖率 + 抑制台账 + 治理接线；exit 1 只对阻断
   红线（版本不匹配 / 非 semver / P0 未执行 / 死指针 / 接线缺口），软指标只报不阻，与 coverage 步骤同口径。
 

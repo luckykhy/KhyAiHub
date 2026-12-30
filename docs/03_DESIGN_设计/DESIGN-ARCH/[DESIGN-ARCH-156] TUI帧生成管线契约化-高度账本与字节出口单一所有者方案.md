@@ -240,11 +240,11 @@ cd services/backend && node -e "const s=require('./src/cli/tui/frameDivergence')
 | 判据 | 命令 | 期望 |
 |---|---|---|
 | 三元组可读 | `KHY_TUI_DIAG_H=1 node services/backend/bin/khy.js`（对话至触发一次 resize） | 每帧一行，含 `planned` / `ink` / `rewriters[]`；稳态差值 ≤1 |
-| H1 恒成立（属性测试） | `node services/backend/scripts/run-ink-tui-tests.js framePlan` | 随机 `rows×shares×overlay` 组合下 `plannedLive ≤ rows-1` 无一例外 |
+| H1 恒成立（属性测试） | `node services/backend/core/scripts/run-ink-tui-tests.js framePlan` | 随机 `rows×shares×overlay` 组合下 `plannedLive ≤ rows-1` 无一例外 |
 | 账本==屏幕 | 同上，80×24 / 120×40 / 200×60 三档 | `registry.total` 与帧内实测差 0；补全框、任务清单、spinner 三项**分别**断言（历史三次事故项） |
 | 无静默尾切 | 生成中连续 5 帧 | `tailCut` 为 `null`；若不为 null，同一行必须有 `overflow.reason` |
 | resize 快照 | 序列 `120→80→200→119→120`（`[DESIGN-ARCH-102]` §4.6 判据） | 末态快照 == 冷渲染快照；`repaint: 'full'` 只在 cols 变化帧出现 |
-| 门控收敛 | `node scripts/ci/check-tui-gates.js` | `cli/tui` 唯一 token 数下降 ≥6 |
+| 门控收敛 | `node core/scripts/ci/check-tui-gates.js` | `cli/tui` 唯一 token 数下降 ≥6 |
 | 逐字节回退 | `KHY_FRAME_PLAN=0` 跑同一对话脚本 | 与改前字节流一致（差分空） |
 | 不越界写屏 | `grep -rn "process.stdout.write\|process.stderr.write" src/cli/tui` | 出口层命中仅 `frameWriter.js`；非像素写入（OSC/DECSET/锚点）逐项对得上 §3.6 名单 |
 

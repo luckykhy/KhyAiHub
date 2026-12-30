@@ -1,7 +1,7 @@
 # [OPS-MAN-090] 还原导航器
 
-> 本文件由 `scripts/restore-navigate.js --gen-doc` 确定性生成，请勿手改；
-> 导航逻辑改在 `scripts/lib/restoreNavigator.js`，再重新生成。
+> 本文件由 `core/scripts/restore-navigate.js --gen-doc` 确定性生成，请勿手改；
+> 导航逻辑改在 `core/scripts/lib/restoreNavigator.js`，再重新生成。
 
 ## 这一层闭合什么：完整，却不简单
 
@@ -18,7 +18,7 @@ agent 或人，面对 10 条命令，**得不到一个统一裁决，更没有�
 ```
 
 ```bash
-node scripts/restore-navigate.js --json   # 陌生机器上的自驱 agent 读它决定下一步
+node core/scripts/restore-navigate.js --json   # 陌生机器上的自驱 agent 读它决定下一步
 ```
 
 ## 决策序：安全优先(木桶短板，最危险的先说话)

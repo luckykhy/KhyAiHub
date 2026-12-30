@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-149] TUI选区复制携带ANSI残留修复方案.md -->
 <title>[DESIGN-ARCH-149] TUI选区复制携带ANSI残留修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -67,7 +68,7 @@
 <pre><code>node --test services/backend/tests/cli/tui/selection{,DisplayCol,AnchorDrift,Relocate}.test.js
 → # tests 56 / # pass 54 / # fail 2（D-02、D-04，[DESIGN-ARCH-132] 已知红）</code></pre>
 <p>实施后：<strong>≥54 绿、失败仍恰为 D-02/D-04 两条、零新增红</strong>。</p>
-<ol><li>新增 <code>services/backend/tests/cli/tui/selectionPlainCopy.test.js</code>（<code>node:test</code> 风格，<strong>禁 jest 全局</strong> —— node --test glob 会扫走，落地即红）：<ul><li>带色行 <code>'\x1b[38;2;97;175;239m1.\x1b[0m 正文'</code> 上 <code>extractText</code> 产出不含 <code>\x1b</code> / <code>[38;2</code> / <code>[0m</code> 残片；</li><li><code>charColForDisplay</code> 指针停在可见首字符 → 下标 0（不被序列字节顶走）；</li><li>纯 ASCII / 纯中文行回归恒等（DC-02/DC-03 原断言复刻）；</li><li>畸形输入（null 行、非字符串）不抛（S-31/S-32 纪律复刻）。</li></ul></li><li><code>node scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js</code> → no violations。</li><li><code>node scripts/ci/check-tui-gates.js</code> → <code>KHY_*</code> token 计数零漂移（本案不加门）。</li><li>人工端到端：TUI 内让模型输出带 <code>**粗体**</code> 与有序列表的 markdown → 鼠标拖选 → 粘贴至记事本 → 不得出现 <code>[38;2;</code> <code>[1m</code> <code>[36m</code> 等残片。</li><li>CI 覆盖说明（如实限制）：<code>test:node</code> 会跑到新增用例；<code>test:tui</code>（ink 真帧）不在 CI 内，本案不依赖它。</li></ol>
+<ol><li>新增 <code>services/backend/tests/cli/tui/selectionPlainCopy.test.js</code>（<code>node:test</code> 风格，<strong>禁 jest 全局</strong> —— node --test glob 会扫走，落地即红）：<ul><li>带色行 <code>'\x1b[38;2;97;175;239m1.\x1b[0m 正文'</code> 上 <code>extractText</code> 产出不含 <code>\x1b</code> / <code>[38;2</code> / <code>[0m</code> 残片；</li><li><code>charColForDisplay</code> 指针停在可见首字符 → 下标 0（不被序列字节顶走）；</li><li>纯 ASCII / 纯中文行回归恒等（DC-02/DC-03 原断言复刻）；</li><li>畸形输入（null 行、非字符串）不抛（S-31/S-32 纪律复刻）。</li></ul></li><li><code>node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js</code> → no violations。</li><li><code>node core/scripts/ci/check-tui-gates.js</code> → <code>KHY_*</code> token 计数零漂移（本案不加门）。</li><li>人工端到端：TUI 内让模型输出带 <code>**粗体**</code> 与有序列表的 markdown → 鼠标拖选 → 粘贴至记事本 → 不得出现 <code>[38;2;</code> <code>[1m</code> <code>[36m</code> 等残片。</li><li>CI 覆盖说明（如实限制）：<code>test:node</code> 会跑到新增用例；<code>test:tui</code>（ink 真帧）不在 CI 内，本案不依赖它。</li></ol>
 <h2 id="8-待核实项">8. 待核实项<a class="anchor" href="#8-待核实项" aria-label="锚点">#</a></h2>
 <ul><li><del>「selection.js 是否已登记为能力域」</del> —— <strong>已当场查清</strong>：<code>FEATURE-OWNERSHIP.json</code> 无此域、<code>modules.json</code> 不含 TUI 文件；结论已写进 §2，不动摇提案（零借鉴 ⇒ B-P2 本就不触发）。</li><li>无其余待核实项。premise 级问题（CI 扫描范围、红探针与 CI 的冲突）已按 6.3 的实测结论消化进 §4。</li></ul>
 <h2 id="9-变更日志">9. 变更日志<a class="anchor" href="#9-变更日志" aria-label="锚点">#</a></h2>
@@ -80,14 +81,14 @@
 <h3 id="10-3-验收实测-基线对照">10.3 验收实测（基线对照）<a class="anchor" href="#10-3-验收实测-基线对照" aria-label="锚点">#</a></h3>
 <pre><code>node --test tests/cli/tui/selection{,DisplayCol,AnchorDrift,Relocate,PlainCopy}.test.js
 → # tests 65 / # pass 63 / # fail 2</code></pre>
-<ul><li>失败恰为 <strong>D-02 / D-04</strong>（[DESIGN-ARCH-132] 既有红），零新增失败；基线 54 绿全数保留 + 新增 9 条全绿。</li><li><code>node scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js</code> → <strong>passed, no violations</strong>。</li></ul>
+<ul><li>失败恰为 <strong>D-02 / D-04</strong>（[DESIGN-ARCH-132] 既有红），零新增失败；基线 54 绿全数保留 + 新增 9 条全绿。</li><li><code>node core/scripts/ci/check-leaf-contract.js services/backend/src/cli/tui/selection.js</code> → <strong>passed, no violations</strong>。</li></ul>
 <h3 id="10-4-门禁红归因-check-tui-gates-229-227-非本案引入">10.4 门禁红归因（check-tui-gates 229 &gt; 227，非本案引入）<a class="anchor" href="#10-4-门禁红归因-check-tui-gates-229-227-非本案引入" aria-label="锚点">#</a></h3>
 <p>逐文件 <code>git show HEAD:&lt;f&gt;</code> 与工作树做 <code>KHY_*</code> token 集合差：<strong><code>selection.js</code> 为 <code>+[] -[]</code></strong>（零漂移）。超标 token 全部来自并行会话的新门：<code>KHY_ALT_SCREEN</code>(mouseButtons) / <code>KHY_TERM_FALLBACK_ROWS</code>(ccLayout) / <code>KHY_UI_LANG</code>(HistorySearchOverlay) / <code>KHY_PROGRESS_PACED</code>·<code>KHY_REDUCED_MOTION</code>·<code>KHY_TUI_LOW_POWER</code>(ProgressBar) / <code>KHY_CC_OVERLAY_FIT</code> / <code>KHY_PERMISSION_NOTICE</code> / <code>KHY_TUI_CONSOLE_LOG</code> / <code>KHY_WATCHDOG_*</code> / <code>KHY_CARD_CLICK</code> / <code>KHY_L2_SESSION_ALLOW</code> / <code>KHY_INLINE_TRANSCRIPT</code> 等（另有 <code>KHY_USER_MSG_FG</code>、<code>KHY_VIM_PASTE_CAP</code> 为<strong>搬家</strong>非净增，<code>KHY_MOUSE_BUTTONS</code> 从 app.js 移除为净减）。<strong>未代为棘轮基线</strong> —— 227→229 的账由加门的会话自己结算。</p>
 <h3 id="10-5-明确不做">10.5 明确不做<a class="anchor" href="#10-5-明确不做" aria-label="锚点">#</a></h3>
 <ul><li>markdownRenderer 着色、<code>ccClipboard</code>、<code>_fp</code> 指纹、跨软换行 <code>\n</code>、D-02/D-04 —— 均见 §5 诚实边界，实施期未越界。</li><li>生效方式：<code>services/backend</code> 为源码直跑（非桌面端构建产物），<strong>重启 TUI 会话即生效</strong>，无需重建 <code>out/</code>。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-148] README漏斗式重设计与真源指针化方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-148] README 漏斗式重设计与真源指针化方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-150] 模型设置页排版减负与配置动线重设计.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-150] 模型设置页排版减负与配置动线重设计</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

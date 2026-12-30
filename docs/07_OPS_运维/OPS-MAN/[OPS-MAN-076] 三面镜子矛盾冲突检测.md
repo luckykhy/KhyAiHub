@@ -1,7 +1,7 @@
 # [OPS-MAN-076] 三面镜子矛盾冲突检测
 
-> 本文件由 `scripts/restore-conflicts.js --gen-doc` 确定性生成，请勿手改；
-> 规则改在 `scripts/lib/restoreConflictDetector.js` 的 `_CONFLICT_RULES`，再重新生成。
+> 本文件由 `core/scripts/restore-conflicts.js --gen-doc` 确定性生成，请勿手改；
+> 规则改在 `core/scripts/lib/restoreConflictDetector.js` 的 `_CONFLICT_RULES`，再重新生成。
 
 ## 这份检测是干什么的
 
@@ -17,7 +17,7 @@ khyos 有三面独立还原镜子，探同一批事实却走不同代码路径�
 在 agent 信任方案、开始自动还原**之前**，先问「三面镜子彼此一致吗？」。
 
 ```bash
-node scripts/restore-conflicts.js --json   # landing agent 先读这个
+node core/scripts/restore-conflicts.js --json   # landing agent 先读这个
 # safeToAutodrive=false（有硬矛盾）→ agent 必须停下：重探或升级交人
 ```
 

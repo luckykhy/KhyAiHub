@@ -3,11 +3,11 @@
 
 <!-- IMPL-STATUS: done -->
 <!-- IMPL-DRIFT-AUDIT: 2026-10-19 · DOCS-007 自举：本文所述机制已实现 -->
-> **标记依据**：本文规范的是 scripts/ci/check-doc-numbers.js，该脚本已落地并接入 ruleguard（DOCS-007 / doc-numbers-guard / S1 观察者），反向验证通过（注入 MAX_GATES=999 → 计数 0→1 并正确指认真值 237）。
+> **标记依据**：本文规范的是 core/scripts/ci/check-doc-numbers.js，该脚本已落地并接入 ruleguard（DOCS-007 / doc-numbers-guard / S1 观察者），反向验证通过（注入 MAX_GATES=999 → 计数 0→1 并正确指认真值 237）。
 # [DESIGN-DOC-006] 文档数值主张校验规范
 
 > **规则 ID**：`DOCS-007`　**域**：DOCS　**门档**：pr　**优先级**：P1
-> **执行面**：`scripts/ci/check-doc-numbers.js`（S1 观察者，恒 exit 0）
+> **执行面**：`core/scripts/ci/check-doc-numbers.js`（S1 观察者，恒 exit 0）
 > **本文是语义真源**；机器可读登记在 `docs/10_规范/registry/RULES-REGISTRY.json`
 > 与 `docs/10_规范/registry/FEATURE-OWNERSHIP.json`。
 >
@@ -84,7 +84,7 @@
 
 ### 4.1 不执行文档里的任何命令
 
-文档写 `node scripts/foo.js` 就跑它，等于**让一份文档获得执行权**——
+文档写 `node core/scripts/foo.js` 就跑它，等于**让一份文档获得执行权**——
 那不是校验，是攻击面。需重跑才能得到的读数（如 `archDebtScan` 的 R1/R3、
 `check-tui-gates` 的 token 计数）须由**白名单注册表**显式登记后才可跑，
 不在本条射程。
@@ -129,7 +129,7 @@
 ## 六、落地阶段与升阶
 
 `STAGE = 'S1'`：观察者，只记录不阻断、恒 exit 0（`[DESIGN-PROCESS-002]` PP-1）。
-升阶须同时改三处：`scripts/ci/check-doc-numbers.js` 的 `STAGE`、
+升阶须同时改三处：`core/scripts/ci/check-doc-numbers.js` 的 `STAGE`、
 `RULES-REGISTRY.json` 中 `DOCS-007` 的 `severity`、`FEATURE-OWNERSHIP.json`
 中 `doc-numbers-guard` 的 `stage`。一次一阶（PP-6），**由人决定**。
 

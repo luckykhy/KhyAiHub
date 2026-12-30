@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-063] 对照《Claude Code 架构》一书读懂 Khy-OS.md -->
 <title>[DESIGN-ARCH-063] 对照《Claude Code 架构》一书读懂 Khy-OS · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -34,12 +35,12 @@
 <hr>
 <h2 id="0-书目录-khy-阅读路径速查表">0. 书目录 → khy 阅读路径速查表<a class="anchor" href="#0-书目录-khy-阅读路径速查表" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>书章节</th><th>讲的是</th><th>khy 对应实现(真源)</th><th>深读文档</th></tr></thead><tbody><tr><td>第1章 架构总览与启动</td><td>分层架构、入口分流、启动主流程</td><td><code>bin/khy.js</code>(身份分流/快速路径)+ <code>src/bootstrap/*</code> + <code>serviceLifecyclePolicy.js</code></td><td>[DESIGN-ARCH-010] 核心架构、[DESIGN-ARCH-012] 工具延迟加载、[DESIGN-ARCH-062] 生命周期边界</td></tr><tr><td>第2章 REPL</td><td>交互会话层、命令系统、工具系统、执行闭环</td><td><code>src/cli/repl.js</code> + <code>src/cli/tui/</code>(官方 Ink)+ <code>src/cli/router.js</code> + <code>src/tools/</code> + <code>src/services/queryEngine.js</code>→<code>toolUseLoop.js</code></td><td>[DESIGN-ARCH-017] 元工具系统、[DESIGN-ARCH-021] 巨型环反转、[DESIGN-ARCH-060] 接线与编排总图</td></tr><tr><td>第3章 上下文/记忆/扩展/治理</td><td>系统 Prompt、文件记忆、上下文压缩、扩展与治理</td><td><code>src/constants/prompts.js</code> + <code>src/services/compact/</code> + <code>MEMORY.md</code>/<code>memdir/</code> + <code>src/services/mcp/</code>+<code>cli/plugins.js</code> + <code>flagRegistry.js</code>+7 守卫</td><td>[DESIGN-ARCH-025] 元规划与约束注入、[DESIGN-ARCH-020] 架构债治理、[DESIGN-ARCH-062]</td></tr><tr><td>第4章 Prompt 工程与 Agent 行为</td><td>负向指令、元 Prompt、验证 Agent、工具级/角色 Prompt、装配优先级</td><td><code>src/constants/prompts.js</code>(各 section 函数)+ <code>src/agents/built-in/</code> + <code>src/services/cliAgentRunner.js</code></td><td>[DESIGN-ARCH-018] Agent 提示词复用、[DESIGN-ARCH-016] 显示规范、[DESIGN-OTHER-003] 提示词结构图</td></tr><tr><td>第5章 Agent 即操作系统</td><td>从工具进化为 OS 的愿景</td><td><code>kernel/</code>(MoonBit 微内核)+ 后台任务 + <code>daemon*</code> + <code>bridge/</code> + 多 Agent 编排</td><td>[DESIGN-ARCH-007/008] 微内核与系统边界、[DESIGN-ARCH-001] 移动智能体协议</td></tr><tr><td>附录 术语表</td><td>术语对照</td><td>见本文 §6 khy 术语对照</td><td>—</td></tr></tbody></table>
-<blockquote><p>⚠ <strong>本文顺带纠正</strong>若干在旧对比文档([MGMT-RPT-019])里已过期的说法(书写于更早,khy 已迭代):<br>① queryEngine 的 <strong>V2 状态机已删除</strong>,现为 legacy loop + 可选 harness 双路;<br>② 全仓只有 <strong>一个</strong> <code>KHY_DEFER_TOOLS</code> defer 门,不存在复数 defer 门族;<br>③ TUI 已切<strong>官方 <code>ink</code> 包</strong>(经 <code>inkRuntime.js</code> CJS 桥接),旧自研 Flux/VirtualScreen 已移除;<br>④ 守卫是 <strong>7 个</strong> <code>scripts/check-*.js</code>,不止「三守卫」。以本文为准。</p></blockquote>
+<blockquote><p>⚠ <strong>本文顺带纠正</strong>若干在旧对比文档([MGMT-RPT-019])里已过期的说法(书写于更早,khy 已迭代):<br>① queryEngine 的 <strong>V2 状态机已删除</strong>,现为 legacy loop + 可选 harness 双路;<br>② 全仓只有 <strong>一个</strong> <code>KHY_DEFER_TOOLS</code> defer 门,不存在复数 defer 门族;<br>③ TUI 已切<strong>官方 <code>ink</code> 包</strong>(经 <code>inkRuntime.js</code> CJS 桥接),旧自研 Flux/VirtualScreen 已移除;<br>④ 守卫是 <strong>7 个</strong> <code>core/scripts/check-*.js</code>,不止「三守卫」。以本文为准。</p></blockquote>
 <hr>
 <h2 id="第1章-架构总览与启动-khy-的入口分流与冷启动">第1章 架构总览与启动 —— khy 的入口分流与冷启动<a class="anchor" href="#第1章-架构总览与启动-khy-的入口分流与冷启动" aria-label="锚点">#</a></h2>
 <h3 id="1-2-系统层次架构与模块">1.2 系统层次架构与模块<a class="anchor" href="#1-2-系统层次架构与模块" aria-label="锚点">#</a></h3>
 <p>CC 分「入口分流 / 交互会话 / 查询编排 / 工具 / 治理」若干层。khy 同构但落在 <code>services/backend/</code>:</p>
-<ul><li><strong>入口分流层</strong> <code>bin/khy.js</code>(~1600 行):唯一可执行入口,决定「轻身份 <code>khy</code> / 全栈 <code>khyquant</code>」。</li><li><strong>交互会话层</strong> <code>src/cli/</code>(<code>repl.js</code> + <code>tui/</code> + <code>router.js</code> + <code>handlers/</code>)。</li><li><strong>查询编排层</strong> <code>src/services/queryEngine.js</code> → <code>src/services/toolUseLoop.js</code>。</li><li><strong>工具层</strong> <code>src/tools/</code>(约定式自动发现,~90+ 工具)。</li><li><strong>治理层</strong> <code>src/services/flagRegistry.js</code> + <code>serviceLifecyclePolicy.js</code> + <code>scripts/check-*.js</code>。</li></ul>
+<ul><li><strong>入口分流层</strong> <code>bin/khy.js</code>(~1600 行):唯一可执行入口,决定「轻身份 <code>khy</code> / 全栈 <code>khyquant</code>」。</li><li><strong>交互会话层</strong> <code>src/cli/</code>(<code>repl.js</code> + <code>tui/</code> + <code>router.js</code> + <code>handlers/</code>)。</li><li><strong>查询编排层</strong> <code>src/services/queryEngine.js</code> → <code>src/services/toolUseLoop.js</code>。</li><li><strong>工具层</strong> <code>src/tools/</code>(约定式自动发现,~90+ 工具)。</li><li><strong>治理层</strong> <code>src/services/flagRegistry.js</code> + <code>serviceLifecyclePolicy.js</code> + <code>core/scripts/check-*.js</code>。</li></ul>
 <p>深读:[DESIGN-ARCH-010] 核心架构、[DESIGN-ARCH-014] 模式图谱。</p>
 <h3 id="1-3-入口分流层与-khy-的启动">1.3 入口分流层与 khy 的启动<a class="anchor" href="#1-3-入口分流层与-khy-的启动" aria-label="锚点">#</a></h3>
 <ul><li><strong>双身份分流</strong>:身份识别 <code>bin/khy.js:856-868</code> —— 优先 <code>env KHYQUANT_INVOKED_AS</code> → <code>basename(argv[1])</code></li></ul>
@@ -56,7 +57,7 @@
 <h3 id="1-5-把复杂度交给工程化系统-khy-的三层生命周期">1.5 把复杂度交给工程化系统:khy 的三层生命周期<a class="anchor" href="#1-5-把复杂度交给工程化系统-khy-的三层生命周期" aria-label="锚点">#</a></h3>
 <p>CC 强调「用工程化系统吸收复杂度」。khy 的具体承载是 <strong><code>serviceLifecyclePolicy.js</code></strong>——把「谁常驻、谁启动跑一次、<br>谁按需惰性载入」显式化为<strong>单一真源</strong>,消除隐式散落:</p>
 <ul><li><code>resident</code>(常驻,需 shutdown 取消)/ <code>startup-oneshot</code>(启动跑一次)/ <code>on-demand</code>(首用惰性,永不进同步冷启动)。</li><li>注册表 <code>serviceLifecyclePolicy.js:14-17</code>(tier 定义)、<code>:55-186</code>(条目);主门 <code>KHY_LIFECYCLE_POLICY</code>(默认开,进 flagRegistry);</li></ul>
-<p>守卫 <code>scripts/check-lifecycle-policy.js</code> 防漂移。</p>
+<p>守卫 <code>core/scripts/check-lifecycle-policy.js</code> 防漂移。</p>
 <p>深读:[DESIGN-ARCH-062] khyos 后台常驻与按需加载生命周期边界(本条的专篇)。</p>
 <hr>
 <h2 id="第2章-repl-khy-的交互会话层与执行闭环">第2章 REPL —— khy 的交互会话层与执行闭环<a class="anchor" href="#第2章-repl-khy-的交互会话层与执行闭环" aria-label="锚点">#</a></h2>
@@ -111,7 +112,7 @@
 <p>CC 强调「扩展要能被治理:启用可控、执行可控」。khy 的治理三件套:</p>
 <ul><li><strong>启用治理:门控 + 登记</strong> <code>src/services/flagRegistry.js</code>(<code>FLAGS</code> 表 <code>:65</code>;新 <code>KHY_*</code> 门<strong>必须</strong>登记,未登记保守放行 <code>:21</code>)。</li></ul>
 <p>默认开、<code>=0/off/false/no</code> 时<strong>逐字节</strong>回退 legacy。</p>
-<ul><li><strong>执行治理:守卫</strong>(<strong>更正:7 个</strong>,不止三个)<code>scripts/check-*.js</code> = <code>check-leaf-contract</code> / <code>check-agent-rules</code> /</li></ul>
+<ul><li><strong>执行治理:守卫</strong>(<strong>更正:7 个</strong>,不止三个)<code>core/scripts/check-*.js</code> = <code>check-leaf-contract</code> / <code>check-agent-rules</code> /</li></ul>
 <p><code>check-change-safety</code> / <code>check-flag-registry</code> / <code>check-lifecycle-policy</code> / <code>check-model-hardcoding</code> / <code>check-tool-contract</code>。</p>
 <ul><li><strong>生命周期治理</strong> <code>serviceLifecyclePolicy.js</code> + <code>check-lifecycle-policy.js</code>(见 §1.5)。</li><li><strong>元数据新鲜度</strong>:<code>.ai/</code>(MAP/CONTEXT/GUARDS)由 <code>khy metadata refresh</code> + git pre-commit 钩子确定性保鲜。</li></ul>
 <p>深读:[DESIGN-ARCH-020] 架构债治理报告、[DESIGN-ARCH-062] 生命周期边界。</p>
@@ -149,7 +150,7 @@
 <p>这是 khy 命名里 &quot;OS&quot; 的由来。书讲愿景,khy 已落若干<strong>具体子系统</strong>:</p>
 <ul><li><strong>微内核(C/MoonBit)</strong>:仓库根 <code>kernel/</code>(<code>kernel/moonbit/lib/khy_kernel/main.mbt</code>、<code>Dockerfile.kernel-build</code>),</li></ul>
 <p>插件 SDK <code>platform/packages/moonbit-plugin-sdk/khy_sys.mbt</code>;backend 内 wasm 模块 <code>wasm-context/</code>/<code>wasm-chain/</code>/<br>  <code>wasm-indicators/</code>。深读 [DESIGN-ARCH-007] 微内核-ipc-moonbit、[DESIGN-ARCH-008] moonbit-系统边界。</p>
-<ul><li><strong>后台任务(进程即调度单元)</strong>:<code>src/services/backgroundTaskSpec.js</code>(纯叶子)+ <code>runtime/node/backend/scripts/task-runner.js</code>(分离执行</li></ul>
+<ul><li><strong>后台任务(进程即调度单元)</strong>:<code>src/services/backgroundTaskSpec.js</code>(纯叶子)+ <code>core/scripts/task-runner.js</code>(分离执行</li></ul>
 <p>进程,<code>khy tasks run</code> 每任务一个 detached 子进程,关掉 REPL 也存活)+ <code>backgroundTaskLauncher.js</code>(launch/stop/<br>  tailLogs)+ 复用持久化 <code>src/tasks/largeTaskRuntimeStore.js</code> 状态机。这是 khy「让 Agent 拥有后台进程」的最新一块。</p>
 <ul><li><strong>守护进程(daemon)</strong>:<code>src/services/daemonEntry.js</code>/<code>daemonManager.js</code>/<code>daemonSpawnLocation.js</code> + <code>cli/handlers/daemon.js</code>。</li><li><strong>移动协作(bridge)</strong>:<code>src/bridge/</code>(<code>bridgeServer.js</code>/<code>mobilePage.js</code>/<code>bridgeAuth.js</code>),让手机接入同一个 Agent OS。</li></ul>
 <p>深读 [DESIGN-ARCH-001] khy-移动智能体协议。</p>
@@ -158,7 +159,7 @@
 <blockquote><p>定位说明:khy 把「网关(多供应商路由)+ 工具面 + 记忆 + 治理 + 后台进程 + 内核」当成一台面向 Agent 的操作系统来<br>建;CC 侧更聚焦编码助手体验。二者共享 Agent-as-OS 的工程直觉,落点不同。</p></blockquote>
 <hr>
 <h2 id="6-khy-术语对照-对应书-附录-术语表">6. khy 术语对照(对应书「附录 术语表」)<a class="anchor" href="#6-khy-术语对照-对应书-附录-术语表" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>书/CC 术语</th><th>khy 对应</th><th>位置</th></tr></thead><tbody><tr><td>入口分流</td><td>双身份识别(khy/khyquant)</td><td><code>bin/khy.js:856-868</code></td></tr><tr><td>System Prompt 装配</td><td><code>assembleSystemPrompt</code> + 按需 section</td><td><code>prompts.js:2157/:823</code></td></tr><tr><td>文件记忆(CLAUDE.md/memory)</td><td><code>MEMORY.md</code> + <code>memdir/</code></td><td><code>prompts.js:1052</code>、<code>src/memdir/</code></td></tr><tr><td>上下文压缩(compact)</td><td><code>compact/index.js</code> compact 家族</td><td><code>:75/:124/:215</code></td></tr><tr><td>工具注册</td><td>约定式自动发现</td><td><code>src/tools/index.js:57-67</code></td></tr><tr><td>工具面按角色裁剪</td><td><code>toolProfile</code>(minimal/coding/analysis/verification)</td><td><code>src/tools/toolProfile.js</code></td></tr><tr><td>查询循环</td><td><code>queryEngine</code>→<code>toolUseLoop</code>(V2 已移除)</td><td><code>queryEngine.js:14-21/:241</code></td></tr><tr><td>内置 Agent(Explore/Plan/General)</td><td><code>src/agents/built-in/*</code> + <code>cliAgentRunner</code> 角色</td><td><code>agents/built-in/</code>、<code>cliAgentRunner.js</code></td></tr><tr><td>扩展治理</td><td>flagRegistry + 7 守卫 + lifecyclePolicy</td><td><code>flagRegistry.js</code>、<code>scripts/check-*.js</code></td></tr><tr><td>MCP/插件</td><td><code>services/mcp/</code> + <code>cli/plugins.js</code></td><td><code>plugins.js:37</code></td></tr><tr><td>Agent 即 OS</td><td>内核 + 后台任务 + daemon + bridge + 编排</td><td><code>kernel/</code>、<code>backgroundTask*</code>、<code>bridge/</code></td></tr></tbody></table>
+<table><thead><tr><th>书/CC 术语</th><th>khy 对应</th><th>位置</th></tr></thead><tbody><tr><td>入口分流</td><td>双身份识别(khy/khyquant)</td><td><code>bin/khy.js:856-868</code></td></tr><tr><td>System Prompt 装配</td><td><code>assembleSystemPrompt</code> + 按需 section</td><td><code>prompts.js:2157/:823</code></td></tr><tr><td>文件记忆(CLAUDE.md/memory)</td><td><code>MEMORY.md</code> + <code>memdir/</code></td><td><code>prompts.js:1052</code>、<code>src/memdir/</code></td></tr><tr><td>上下文压缩(compact)</td><td><code>compact/index.js</code> compact 家族</td><td><code>:75/:124/:215</code></td></tr><tr><td>工具注册</td><td>约定式自动发现</td><td><code>src/tools/index.js:57-67</code></td></tr><tr><td>工具面按角色裁剪</td><td><code>toolProfile</code>(minimal/coding/analysis/verification)</td><td><code>src/tools/toolProfile.js</code></td></tr><tr><td>查询循环</td><td><code>queryEngine</code>→<code>toolUseLoop</code>(V2 已移除)</td><td><code>queryEngine.js:14-21/:241</code></td></tr><tr><td>内置 Agent(Explore/Plan/General)</td><td><code>src/agents/built-in/*</code> + <code>cliAgentRunner</code> 角色</td><td><code>agents/built-in/</code>、<code>cliAgentRunner.js</code></td></tr><tr><td>扩展治理</td><td>flagRegistry + 7 守卫 + lifecyclePolicy</td><td><code>flagRegistry.js</code>、<code>core/scripts/check-*.js</code></td></tr><tr><td>MCP/插件</td><td><code>services/mcp/</code> + <code>cli/plugins.js</code></td><td><code>plugins.js:37</code></td></tr><tr><td>Agent 即 OS</td><td>内核 + 后台任务 + daemon + bridge + 编排</td><td><code>kernel/</code>、<code>backgroundTask*</code>、<code>bridge/</code></td></tr></tbody></table>
 <hr>
 <h2 id="怎么用这条阅读线">怎么用这条阅读线<a class="anchor" href="#怎么用这条阅读线" aria-label="锚点">#</a></h2>
 <ul><li><strong>新人/换 AI 接手</strong>:按第1→5 章顺序读本文,每节点开「深读」链进对应 DESIGN 文档,即可从启动一路读到愿景。</li><li><strong>想改某处</strong>:先在速查表定位子系统与真源文件,再看该处的专篇 DESIGN-ARCH,最后遵 [DESIGN-ARCH-060] 的</li></ul>
@@ -167,7 +168,7 @@
 <p>承 [DESIGN-ARCH-010] 核心架构、[DESIGN-ARCH-060] 接线与编排总图;与 [MGMT-RPT-019] CC-vs-khy 对比互补<br>(那篇逐维度对比优劣,本篇按书目录做认知导览并校正其过期事实)。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-062] khyos 后台常驻与按需加载生命周期边界.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-062] khyos 后台常驻与按需加载生命周期边界</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-064] khyos 后端请求生命周期与逻辑关系图.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-064] khyos 后端请求生命周期与逻辑关系图</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

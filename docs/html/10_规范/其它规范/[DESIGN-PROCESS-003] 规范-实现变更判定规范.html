@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-PROCESS-003] 规范-实现变更判定规范.md -->
 <title>[DESIGN-PROCESS-003] 规范-实现变更判定规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -48,7 +49,7 @@
 <p>不一致只有四种归宿，而<strong>仓库目前没有一份文档写清这四种怎么选</strong>：改规范、改实现、双改、显式接受偏差。本规范就是这份判据。</p>
 <hr>
 <h2 id="1-核心定义-先定词-再定规则">1. 核心定义（先定词，再定规则）<a class="anchor" href="#1-核心定义-先定词-再定规则" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>术语</th><th>定义</th></tr></thead><tbody><tr><td><strong>规范</strong></td><td>具名的约束性文本，至少含 <code>constraint</code>（约束）与 <code>scope</code>（适用范围）。本仓形态为：规则卡（<code>RULES-REGISTRY.json</code> 条目）、规范文档（<code>docs/10_规范/**</code>）、工程红线（<code>AGENTS.md</code> / <code>CLAUDE.md</code>）、协议契约（schema / 常量表）。</td></tr><tr><td><strong>规范实现</strong></td><td>使规范<strong>真的生效</strong>的载体，本仓共五种：① 守卫/检查器（<code>scripts/ci/*.js</code>）；② 真源登记表（<code>docs/10_规范/registry/*.json</code>）；③ 运行时闸门（<code>riskGate.js</code> / <code>toolCallingPermissions.js</code> 等）；④ 生成器（<code>gen-rules-cards.js</code> / <code>build_docs_site.js</code> 等）；⑤ 测试断言（<code>scripts/tests/**</code>）。</td></tr><tr><td><strong>不一致（Divergence）</strong></td><td>规范文本所描述的「应有行为」与实现实际产生的「实有行为」之间存在可观测差异。<strong>注意</strong>：<code>docs/</code> 文档与 <code>.html</code> 孪生件不同步、生成物与生成器不同步，属<strong>产物过期</strong>，不是不一致 —— 处置是「重跑生成器」，不走本规范。</td></tr><tr><td><strong>真源（Authority）</strong></td><td>在一处不一致中，<strong>哪一边被裁定为权威</strong>。裁决后的另一边即为「须修正方」。<strong>真源不是永久属性</strong>，它由本规范按场景裁决，并须登记。</td></tr><tr><td><strong>偏差（Accepted Deviation）</strong></td><td>经裁决<strong>明确接受</strong>的不一致，必须带：接受人、理由、到期日、收敛条件。<strong>什么都不写的「暂时不管」不算偏差，算漏裁</strong>。</td></tr></tbody></table>
+<table><thead><tr><th>术语</th><th>定义</th></tr></thead><tbody><tr><td><strong>规范</strong></td><td>具名的约束性文本，至少含 <code>constraint</code>（约束）与 <code>scope</code>（适用范围）。本仓形态为：规则卡（<code>RULES-REGISTRY.json</code> 条目）、规范文档（<code>docs/10_规范/**</code>）、工程红线（<code>AGENTS.md</code> / <code>CLAUDE.md</code>）、协议契约（schema / 常量表）。</td></tr><tr><td><strong>规范实现</strong></td><td>使规范<strong>真的生效</strong>的载体，本仓共五种：① 守卫/检查器（<code>core/scripts/ci/*.js</code>）；② 真源登记表（<code>docs/10_规范/registry/*.json</code>）；③ 运行时闸门（<code>riskGate.js</code> / <code>toolCallingPermissions.js</code> 等）；④ 生成器（<code>gen-rules-cards.js</code> / <code>build_docs_site.js</code> 等）；⑤ 测试断言（<code>core/scripts/tests/**</code>）。</td></tr><tr><td><strong>不一致（Divergence）</strong></td><td>规范文本所描述的「应有行为」与实现实际产生的「实有行为」之间存在可观测差异。<strong>注意</strong>：<code>docs/</code> 文档与 <code>.html</code> 孪生件不同步、生成物与生成器不同步，属<strong>产物过期</strong>，不是不一致 —— 处置是「重跑生成器」，不走本规范。</td></tr><tr><td><strong>真源（Authority）</strong></td><td>在一处不一致中，<strong>哪一边被裁定为权威</strong>。裁决后的另一边即为「须修正方」。<strong>真源不是永久属性</strong>，它由本规范按场景裁决，并须登记。</td></tr><tr><td><strong>偏差（Accepted Deviation）</strong></td><td>经裁决<strong>明确接受</strong>的不一致，必须带：接受人、理由、到期日、收敛条件。<strong>什么都不写的「暂时不管」不算偏差，算漏裁</strong>。</td></tr></tbody></table>
 <hr>
 <h2 id="2-触发场景-四类-附判定标准">2. 触发场景（四类，附判定标准）<a class="anchor" href="#2-触发场景-四类-附判定标准" aria-label="锚点">#</a></h2>
 <blockquote><p>触发场景决定<strong>入口</strong>，判定标准决定<strong>改哪边</strong>。两件事分开看，不要混在一句话里。</p></blockquote>
@@ -104,7 +105,7 @@
 <blockquote><p><strong>P3 强调顺序</strong>：Q1 不通过（约束不该存在）却继续问 Q2/Q3 是无效劳动；Q2 不通过（不可判定）却继续问 Q3 会导致「给流程纪律硬造守卫」这一类错误。</p></blockquote>
 <h3 id="4-2-四条分支流程">4.2 四条分支流程<a class="anchor" href="#4-2-四条分支流程" aria-label="锚点">#</a></h3>
 <h4 id="分支-a-改实现-最常见">分支 A — 改实现（最常见）<a class="anchor" href="#分支-a-改实现-最常见" aria-label="锚点">#</a></h4>
-<ol><li><strong>锁定期望</strong>：把规范条文转成<strong>一条或多条</strong>可测断言（放 <code>scripts/tests/**</code>）。</li><li><strong>取证 RED</strong>：先让断言失败，存证到 <code>.khyos/diag/&lt;case&gt;.txt</code>（<code>RUNTIME-007</code> 修复先复现）。</li><li><strong>迁移实施</strong>：按 <code>[DESIGN-SOURCING-001]</code> B-L2 三步：① 标记旧实现（<code>@deprecated</code> + 指向新位置）→ ② 迁调用方 → ③ 删旧实现。<strong>每步单独可回滚</strong>。</li><li><strong>双向验证</strong>：守卫在「改动前快照」与「改动后」各跑一次，确认<strong>只有目标 finding 变化</strong>。</li><li><strong>接 CP-3 四件事</strong>（若同时动了规范文本）：命名 / 回写索引 / 生成孪生件 / 重生成规则卡。</li></ol>
+<ol><li><strong>锁定期望</strong>：把规范条文转成<strong>一条或多条</strong>可测断言（放 <code>core/scripts/tests/**</code>）。</li><li><strong>取证 RED</strong>：先让断言失败，存证到 <code>.khyos/diag/&lt;case&gt;.txt</code>（<code>RUNTIME-007</code> 修复先复现）。</li><li><strong>迁移实施</strong>：按 <code>[DESIGN-SOURCING-001]</code> B-L2 三步：① 标记旧实现（<code>@deprecated</code> + 指向新位置）→ ② 迁调用方 → ③ 删旧实现。<strong>每步单独可回滚</strong>。</li><li><strong>双向验证</strong>：守卫在「改动前快照」与「改动后」各跑一次，确认<strong>只有目标 finding 变化</strong>。</li><li><strong>接 CP-3 四件事</strong>（若同时动了规范文本）：命名 / 回写索引 / 生成孪生件 / 重生成规则卡。</li></ol>
 <h4 id="分支-b-改规范">分支 B — 改规范<a class="anchor" href="#分支-b-改规范" aria-label="锚点">#</a></h4>
 <ol><li><strong>定目标态</strong>：写清「规范改成什么」——不是删掉约束，而是<strong>换成准确的约束</strong>（含新的 <code>scope</code>）。</li><li><strong>走元规则 §4.3 全套</strong>：版本号 bump（§4.4 语义）+ 追加版本记录（<strong>追加，不覆盖</strong>）+ 破坏性修订须含兼容期 + <strong>权力缩减必须说明替代路径</strong>。</li><li><strong>登记裁决理由</strong>：在规范正文写明「<strong>为何改规范而非改实现</strong>」，引用 Q3 的消费面证据（哪些代码在消费实现侧真源）。<strong>这一条是本规范的强制项</strong>，否则将来无法复核。</li><li><strong>同步实现侧的「让路」动作</strong>：若规范收紧/放宽导致守卫 <code>paths</code>/阈值须跟随，一并改，并跑 <code>check:rules</code> 双向可达。</li><li><strong>重生成规则卡</strong>：<code>npm run docs:rules-cards</code>（<strong>卡禁止手改</strong>）。</li></ol>
 <h4 id="分支-c-双改">分支 C — 双改<a class="anchor" href="#分支-c-双改" aria-label="锚点">#</a></h4>
@@ -144,7 +145,7 @@
 <h2 id="7-可落地的执行步骤">7. 可落地的执行步骤<a class="anchor" href="#7-可落地的执行步骤" aria-label="锚点">#</a></h2>
 <h3 id="7-1-一次性落地-把本规范接进仓库">7.1 一次性落地（把本规范接进仓库）<a class="anchor" href="#7-1-一次性落地-把本规范接进仓库" aria-label="锚点">#</a></h3>
 <blockquote><p>按顺序执行；每步有验收命令。</p></blockquote>
-<table><thead><tr><th>步骤</th><th>动作</th><th>验收</th></tr></thead><tbody><tr><td>1</td><td>落盘本规范文档 + <code>.html</code> 孪生件</td><td><code>docs:verify</code> 不报本文件</td></tr><tr><td>2</td><td>登记规则 <code>PROCESS-011</code> 进 <code>RULES-REGISTRY.json</code>（含三元字段、<code>gate=manual</code>、同步 <code>meta.ruleCount</code>）</td><td><code>npm run check:rules</code> 绿</td></tr><tr><td>3</td><td>本文件第 3 行附近的 <code>&lt;!-- RULES-REGISTRY: PROCESS-011 --&gt;</code> 标记行与登记表 <code>ssot</code> <strong>双向可达</strong></td><td><code>npm run check:rules</code> 绿</td></tr><tr><td>4</td><td>治理总纲 <code>[DESIGN-GOV-001]</code> §8 GOV-PROCESS 板块补一行（指路，不复制正文）</td><td><code>node scripts/ci/check-gov-rules.js</code> 绿</td></tr><tr><td>5</td><td>回写 <code>docs/10_规范/其它规范/00_INDEX_其它规范-总目录.md</code></td><td><code>check:layout</code> 的 <code>docs-index-complete</code> 绿</td></tr><tr><td>6</td><td>重生成规则卡 <code>npm run docs:rules-cards</code></td><td><code>npm run check:rules</code> 绿（卡与登记表逐字节一致）</td></tr></tbody></table>
+<table><thead><tr><th>步骤</th><th>动作</th><th>验收</th></tr></thead><tbody><tr><td>1</td><td>落盘本规范文档 + <code>.html</code> 孪生件</td><td><code>docs:verify</code> 不报本文件</td></tr><tr><td>2</td><td>登记规则 <code>PROCESS-011</code> 进 <code>RULES-REGISTRY.json</code>（含三元字段、<code>gate=manual</code>、同步 <code>meta.ruleCount</code>）</td><td><code>npm run check:rules</code> 绿</td></tr><tr><td>3</td><td>本文件第 3 行附近的 <code>&lt;!-- RULES-REGISTRY: PROCESS-011 --&gt;</code> 标记行与登记表 <code>ssot</code> <strong>双向可达</strong></td><td><code>npm run check:rules</code> 绿</td></tr><tr><td>4</td><td>治理总纲 <code>[DESIGN-GOV-001]</code> §8 GOV-PROCESS 板块补一行（指路，不复制正文）</td><td><code>node core/scripts/ci/check-gov-rules.js</code> 绿</td></tr><tr><td>5</td><td>回写 <code>docs/10_规范/其它规范/00_INDEX_其它规范-总目录.md</code></td><td><code>check:layout</code> 的 <code>docs-index-complete</code> 绿</td></tr><tr><td>6</td><td>重生成规则卡 <code>npm run docs:rules-cards</code></td><td><code>npm run check:rules</code> 绿（卡与登记表逐字节一致）</td></tr></tbody></table>
 <h3 id="7-2-日常使用-发现不一致时">7.2 日常使用（发现不一致时）<a class="anchor" href="#7-2-日常使用-发现不一致时" aria-label="锚点">#</a></h3>
 <p><strong>最小操作序列</strong>（人类维护者）：</p>
 <pre><code class="language-powershell"><span class="hljs-comment"># P1 取证：把不一致写成可复现的一行</span>
@@ -168,14 +169,14 @@ npm run rules:manifest                            <span class="hljs-comment"># �
 <h2 id="9-复现命令">9. 复现命令<a class="anchor" href="#9-复现命令" aria-label="锚点">#</a></h2>
 <pre><code class="language-powershell"><span class="hljs-comment"># 本规范自身的接线验收</span>
 npm run check:rules                          <span class="hljs-comment"># 登记表 ↔ 真源标记行 双向可达</span>
-node scripts/ci/check<span class="hljs-literal">-gov-rules</span>.js           <span class="hljs-comment"># 十板块 + 三元字段 + 权力-约束配对</span>
+node core/scripts/ci/check<span class="hljs-literal">-gov-rules</span>.js           <span class="hljs-comment"># 十板块 + 三元字段 + 权力-约束配对</span>
 npm run check:layout <span class="hljs-literal">--</span> <span class="hljs-literal">--list</span>=docs<span class="hljs-literal">-index-complete</span>   <span class="hljs-comment"># 判「新增」不判存量全红</span>
 npm run rules:coverage                       <span class="hljs-comment"># 覆盖率与红线（记得另看 unenforced/orphans）</span>
 npm run docs:rules<span class="hljs-literal">-cards</span>                     <span class="hljs-comment"># 规则卡重生成</span>
 
 <span class="hljs-comment"># 本规范关注的三个体检指标</span>
 npm run rules:manifest                       <span class="hljs-comment"># T1 类残留</span>
-node scripts/ci/check<span class="hljs-literal">-rollout-stage</span>.js <span class="hljs-literal">--explain</span>   <span class="hljs-comment"># T3-e 类漂移</span></code></pre>
+node core/scripts/ci/check<span class="hljs-literal">-rollout-stage</span>.js <span class="hljs-literal">--explain</span>   <span class="hljs-comment"># T3-e 类漂移</span></code></pre>
 <hr>
 <h2 id="10-未决问题">10. 未决问题<a class="anchor" href="#10-未决问题" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>编号</th><th>问题</th><th>现状</th><th>建议</th></tr></thead><tbody><tr><td>OPEN-1</td><td>本规范是否需要<strong>机械执行器</strong>？</td><td>暂定 <code>gate=manual</code>（与 <code>PROCESS-006</code> 同档）。T1/T2/T3 的「机械判定标准」列已尽量结构化，但四问裁决本质是<strong>判断</strong>，不适合机械</td><td>落地 3 个月后按 <code>[DESIGN-PROCESS-002]</code> 评估：可机械化的子集 = 「T1 类残留数」「T3-e 漂移数」「deviation 四字段齐全性」，这三个<strong>可能</strong>值得建 S1 观察器</td></tr><tr><td>OPEN-2</td><td><code>deviation</code> 条目的<strong>统一落点</strong>应选哪里？</td><td>候选：① 就近 <code>registry/*.json</code>；② 新建 <code>registry/DIVERGENCES.json</code>；③ <code>[DESIGN-GOV-001]</code> §11 风格的表格</td><td>建议 ③ 起步（零新建成本、人工可读），条目数 &gt;20 后再考虑迁移到 ②</td></tr><tr><td>OPEN-3</td><td>「偏差到期自动升级」由谁执行？</td><td>依赖 §7.3 季度体检</td><td>并入 <code>[MGMT-STD-008]</code> §4.5 时明确责任人</td></tr><tr><td>OPEN-4</td><td>T4-a（上游新版）的<strong>采用范围</strong>裁决权归谁</td><td>现由 <code>[DESIGN-QUAL-002]</code> 的接入面覆盖，但范围裁决无明文</td><td>与 <code>[DESIGN-SOURCING-001]</code> B-P3 决策权限对齐后补</td></tr></tbody></table>
@@ -184,7 +185,7 @@ node scripts/ci/check<span class="hljs-literal">-rollout-stage</span>.js <span c
 <table><thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>v1.0</td><td>2026-09-22</td><td>首版。四类触发场景 T1–T4、四问决策规则 Q1–Q4、决策矩阵、四归宿、七步主流程与四条分支、八条防呆约束、三指标体检。登记规则 <code>PROCESS-011</code></td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-PROCESS-002] 新机制落地四阶段流程.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-PROCESS-002] 新机制落地四阶段流程</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-PROMPT-001] Prompt Engineering 规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-PROMPT-001] Prompt Engineering 规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

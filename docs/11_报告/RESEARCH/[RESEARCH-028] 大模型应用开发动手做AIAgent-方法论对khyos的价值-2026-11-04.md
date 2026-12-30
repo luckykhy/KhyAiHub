@@ -2,7 +2,7 @@
 
 > 评估日期：2026-11-04（2026-11-05 按独立审读意见修订）
 > 被评估书：《大模型应用开发：动手做 AI Agent》，黄佳著，人民邮电出版社 2024 年，290 页，7 个实战案例
-> 对照仓库：khy-os（`runtime/node/backend/`，分支 `feat/thinking-fold-20261103`，2026-11-04 状态）
+> 对照仓库：khy-os（`core/runtime/node/backend/`，分支 `feat/thinking-fold-20261103`，2026-11-04 状态）
 >
 > **证据分级标记**（全文通用）：
 > 【书】= 书中原文/页码（来自本次 ask 提供的逐章评估记录照录，**未回翻原书**）；
@@ -56,8 +56,8 @@
 
 三条先决事实决定了大部分评估结论，均已实跑核实：
 
-1. **不引入 LangChain / LlamaIndex / openai 直依赖**。【跑】`Select-String runtime/node/backend/package.json -Pattern 'langchain|llama|openai'` 仅命中 `node-llama-cpp`（:177 依赖、:219 配置）。【评】ch3 评估记录同结论。仓内仅存兼容垫片 `routes/chain.js`（echo/template/react-parse 三链，【跑】实测 161 行）与 `toolCalling.js` 的 chain_run 工具，均非框架依赖。
-2. **主循环是自研单循环**。【仓】`runtime/node/backend/src/services/tool/toolUseLoopCore.js:826`（`runToolUseLoop`），配影子 FSM `toolLoopPhases.js:23-33, 87-89`；仓内概念文档直接把该循环命名为 ReAct（`docs/02_CONCEPTS_概念入门/CONCEPT/[CONCEPT-03] 什么是ToolLoop-工具循环.md:105`）。【跑】对 `runtime/node/backend/src` 全量搜 `Thought:` 零命中——交替思考由原生 tool_use 块与供应商 thinking 块承载，不是文本协议。
+1. **不引入 LangChain / LlamaIndex / openai 直依赖**。【跑】`Select-String core/runtime/node/backend/package.json -Pattern 'langchain|llama|openai'` 仅命中 `node-llama-cpp`（:177 依赖、:219 配置）。【评】ch3 评估记录同结论。仓内仅存兼容垫片 `routes/chain.js`（echo/template/react-parse 三链，【跑】实测 161 行）与 `toolCalling.js` 的 chain_run 工具，均非框架依赖。
+2. **主循环是自研单循环**。【仓】`core/runtime/node/backend/src/services/tool/toolUseLoopCore.js:826`（`runToolUseLoop`），配影子 FSM `toolLoopPhases.js:23-33, 87-89`；仓内概念文档直接把该循环命名为 ReAct（`docs/02_CONCEPTS_概念入门/CONCEPT/[CONCEPT-03] 什么是ToolLoop-工具循环.md:105`）。【跑】对 `core/runtime/node/backend/src` 全量搜 `Thought:` 零命中——交替思考由原生 tool_use 块与供应商 thinking 块承载，不是文本协议。
 3. **工具面规模**。【跑】`node -e "require('./src/tools').count()"` → **193**；`getNonDeferredTools()` 为 Map、`size` → **154**（与【评】调研记录一致；复核员复跑 `getAll().size=193`、`has('Evals')=true` 亦相符）。
 
 > 第 5 章（Agent 2：Function Calling）在本次评估记录中 **items 为空**（chapter 字段为 "test"），未产生任何评估条目。本报告不对第 5 章下任何结论；书中该章方法（函数调用）已由第 2/3/4/6/7 章的同主题条目覆盖（见 §2 主题 D）。
@@ -123,12 +123,12 @@
 | H | H5 fire 自动生成 CLI | 【书】page-0277 | 自建 CLI 体系（router/aliases/handlers 三步）+ PROCESS-014 命令面棘轮（命令 245/别名 591/handler 155 只降不升）明令冻结新增命令 | 暂不适用 | 引入 Python CLI 生成器既跨语言又与命令面棘轮冲突 | 不落地 | 纯负收益 |
 | I 宏观叙事与行业图景 | I1 L1–L5 五层级（Tool→Intelligence） | 【书】page-0006 | khyos 已在 L4 且要件齐备（主循环做任务拆分/工具选择/进度控制 + harness 续跑；人类侧有计划批准门 + 工具审批）；L5「完全无须人类监督」与审批/熔断设计相反 | 低 | 阶梯是定位话术；khyos 监督机制比书中描述更硬 | 不落地；若要对外说明定位，在 CONCEPT-01 四特征卡后补一段 L1–L5 定位，声明 khyos 为 L4 | 零代码；风险是变成宣传话术，需人工把关 |
 | I | I2 四象限分层图（提示工程/RAG/微调/Agent） | 【书】page-0005 | 四格全部有实现且权重与书中相反（本仓实际权重是上下文工程 > 微调） | 低 | 该图是全书目录地图而非可迁移方法 | 若在概念文档中引用，需在 CONCEPT-11/CONCEPT-25 注明本仓实际权重，避免误导出「先微调再 RAG」的实施顺序 | 纯文档 |
-| I | I3 Gartner 成熟度曲线与 8 项预测 | 【书】page-0027–0028、0040 | 预期管理靠可执行守卫（规则 2 + check-agent-rules + 规则 12「度量必须有一根表针朝外」） | 低 | 通用预期管理修辞；多个预测时间点在 2026-11 已到期或临近 | 不落地；若借用，只在 `works/record/ai/hq/ROADMAP.md` 叙述层标注所处阶段 | 无 |
+| I | I3 Gartner 成熟度曲线与 8 项预测 | 【书】page-0027–0028、0040 | 预期管理靠可执行守卫（规则 2 + check-agent-rules + 规则 12「度量必须有一根表针朝外」） | 低 | 通用预期管理修辞；多个预测时间点在 2026-11 已到期或临近 | 不落地；若借用，只在 `core/works/record/ai/hq/ROADMAP.md` 叙述层标注所处阶段 | 无 |
 | I | I4 五行业效能提升清单 | 【书】page-0037–0038 | khyos 是平台而非垂直产品；可对应的是流程自动化（orchestrationService DAG + workflow 画布） | 低 | 领域清单是需求灵感库不是方法 | 若做产品规划，五域的「挑战」列可作 khyquant 垂直场景的需求检查单（非本仓核心循环；khyquant 视角的整体评估见 §4.5） | 无 |
 | I | I5 Life 3.0 与三种核心能力 | 【书】page-0019 | khyos 的对应物是可证伪的能力自知体系而非世界观类比（【仓】`selfCapabilityRegistry.js:279-286` 20 个能力域各带 evidenceAnchors + `selfCapabilityVerifier.js:1-25` 运行时核验） | 低 | 立论修辞无工程载荷 | 不落地 | 无 |
 | I | I6 周鸿祎/傅盛商业判断 | 【书】page-0039 | 平台/垂直分工已在 AGENTS.md 立论（khyquant 是独立项目、连接 Khy OS 使用） | 低 | 商业判断不产生工程改动 | 不落地 | 无 |
 | I | I7 七类 Agent 划分与两篇综述 | 【书】page-0281–0282 | 覆盖工具与助手两类；自描述机制靠 selfCapabilityRegistry 做能力版图 | 低 | 外部 taxonomy 不改变其缺口判定 | 可作文档对照表补一节「khyos 覆盖七类中的哪几类」 | 零 |
-| I | I8 未来六个创新方向 | 【书】page-0284 | 逐条对照：人机混合/伦理内化（规则化）/神经-符号混合（answerVerifier + ruleguard）/持续进化（skillLearning + memoryDreaming）已有对应物；多模态与「伦理进训练目标」空着 | 中 | 六方向中四条已有 khyos 对应物、一条规模不匹配（隐私三项）、真正空着的是多模态感知；作为整体它是路线图输入而非可执行方法 | 落到 `works/record/ai/hq/ROADMAP.md`；单点优先把 answerVerifier 与 ruleguard 判据显式产品化为「符号层」组件文档与 API；多模态先人工确认现状再决定是否立项 | 路线图归档近零；符号层显式化约数天；多模态若立项是大工程（未评估） |
+| I | I8 未来六个创新方向 | 【书】page-0284 | 逐条对照：人机混合/伦理内化（规则化）/神经-符号混合（answerVerifier + ruleguard）/持续进化（skillLearning + memoryDreaming）已有对应物；多模态与「伦理进训练目标」空着 | 中 | 六方向中四条已有 khyos 对应物、一条规模不匹配（隐私三项）、真正空着的是多模态感知；作为整体它是路线图输入而非可执行方法 | 落到 `core/works/record/ai/hq/ROADMAP.md`；单点优先把 answerVerifier 与 ruleguard 判据显式产品化为「符号层」组件文档与 API；多模态先人工确认现状再决定是否立项 | 路线图归档近零；符号层显式化约数天；多模态若立项是大工程（未评估） |
 | I | I9 数据与智能解绑 / 「猿人期」判断 | 【书】page-0287–0288 | 去中心化有实体（A2A 双向 + A2ARegistry）；「猿人期」的谨慎对应诚实收尾机制（answerVerifier + crossModelVerify S1 + evals 桩被注释自陈） | 低 | 后记是宏观判断而非工程方法；唯一可操作派生点是 A2A executor（见 E3），但补它是产品决策，不源于本书 | 不按本书动作 | 零 |
 | I | I10 开源社区集体智慧 | 【书】page-0233、0265、0284 | 已制度化：SubAgentOrchestrator ported from OpenClaw（【仓】`subAgentOrchestrator.js:6` 注明）、skillLearningService 学技能 + 威胁扫描、上游 vendored 逐字入库 + sha256 漂移校验、[DESIGN-SOURCING-001] 借鉴真源 | 低 | 态度已落地为纪律；真正的风险面在威胁扫描器误报（skillThreatPatterns 空串 bug，实跑记录见 §6.2 #6），那不是本书方法论能补的 | 若要跟进生态，优先修 skillThreatScanner 误报而非读更多论文 | 零 |
 | J 具身智能与物理世界 | J1 具身智能概念与 Gemini 节点 | 【书】page-0036、0043 | 纯软件运行时（Python 启动器 + Node 后端 + Vue 前端）；四透镜未记录任何机器人/硬件/传感器执行载体；训练侧无 RL/模仿学习链路 | 暂不适用 | 无物理执行器载体也不在平台规划面；书中依赖的强化学习/模仿学习 khyos 同样没有 | 不落地 | 无 |
@@ -292,7 +292,7 @@
 
 ### 4.6 与仓内自身计划的对照（审读意见补入）
 
-原报告把 8 项「本书独有增量」当新发现呈现，未对照 `works/record/ai/hq/`（AGENTS.md 记载的任务/Bug/进度真源）。本次补查：【跑】对该目录全部文件（BUGS.json、PROGRESS.json、ROADMAP.md、CONTEXT.md、MODELS.json）搜 `RAG`、`嵌入`、`embedding`、`A2A`、`executor`、`评测`、`evals`、`预算门`、`诚实` 九个关键词，**全部 0 命中**。即：这些缺口未在任务/Bug 真源中以这些词登记（不能排除同义表述，如「检索」「成本」——本次未搜）。读者问「开哪张工单、冲不冲现有的活」的诚实回答是：**未核对，建议人工用半小时过一遍 PROGRESS.json 的未完成任务与 ROADMAP.md 再决定**，避免与人在做的任务重复。
+原报告把 8 项「本书独有增量」当新发现呈现，未对照 `core/works/record/ai/hq/`（AGENTS.md 记载的任务/Bug/进度真源）。本次补查：【跑】对该目录全部文件（BUGS.json、PROGRESS.json、ROADMAP.md、CONTEXT.md、MODELS.json）搜 `RAG`、`嵌入`、`embedding`、`A2A`、`executor`、`评测`、`evals`、`预算门`、`诚实` 九个关键词，**全部 0 命中**。即：这些缺口未在任务/Bug 真源中以这些词登记（不能排除同义表述，如「检索」「成本」——本次未搜）。读者问「开哪张工单、冲不冲现有的活」的诚实回答是：**未核对，建议人工用半小时过一遍 PROGRESS.json 的未完成任务与 ROADMAP.md 再决定**，避免与人在做的任务重复。
 
 ---
 
@@ -327,27 +327,27 @@
 
 | # | 命令 | 输出 | 证实了什么 |
 |---|---|---|---|
-| 1 | `Select-String -Path 'runtime/node/backend/src/services/ragRetrievalService.js' -Pattern 'embed\|vector\|cosine\|rerank\|require\('` | 仅 3 行：:84 collapseWhitespaceLoose、:279 knowledgeTeachingService、:328 sessionSearchIndex | 聊天 RAG 纯词法，无嵌入/重排/向量命中（H-1 承重部分） |
-| 2 | `Get-Content 'runtime/node/backend/src/services/evals/index.js' -TotalCount 60 \| Select-Object -Skip 40` | `score: 0.85 + Math.random() * 0.1, // Simulated score` + 注释 "Simulated evaluation (in real implementation, this would call the model)" | evals 是模拟桩（H-3 旁证） |
-| 3 | `Select-String -LiteralPath 'runtime/node/backend/src/routes/a2a.js' -Pattern 'executor\|createServerMethods\|placeholder'` | :40-41 注释「executor 默认占位…由启动代码用 createServerMethods({ executor }) 重建并挂到 app.locals」；:42 `const methods = createServerMethods();` | A2A 入站 executor 占位（H-2） |
-| 4 | `Select-String -LiteralPath 'runtime/node/backend/src/services/modelTrainingService.js' -Pattern 'EVAL_PROBES\|expectContains\|skipped'` | :1467 `const EVAL_PROBES = [`；:1471/1476/1481/1486 expectContains；:1493-1494 注释 "if Ollama is unreachable the gate is skipped (fail-open)" | 4 条固定探针 + fail-open（H-3） |
+| 1 | `Select-String -Path 'core/runtime/node/backend/src/services/ragRetrievalService.js' -Pattern 'embed\|vector\|cosine\|rerank\|require\('` | 仅 3 行：:84 collapseWhitespaceLoose、:279 knowledgeTeachingService、:328 sessionSearchIndex | 聊天 RAG 纯词法，无嵌入/重排/向量命中（H-1 承重部分） |
+| 2 | `Get-Content 'core/runtime/node/backend/src/services/evals/index.js' -TotalCount 60 \| Select-Object -Skip 40` | `score: 0.85 + Math.random() * 0.1, // Simulated score` + 注释 "Simulated evaluation (in real implementation, this would call the model)" | evals 是模拟桩（H-3 旁证） |
+| 3 | `Select-String -LiteralPath 'core/runtime/node/backend/src/routes/a2a.js' -Pattern 'executor\|createServerMethods\|placeholder'` | :40-41 注释「executor 默认占位…由启动代码用 createServerMethods({ executor }) 重建并挂到 app.locals」；:42 `const methods = createServerMethods();` | A2A 入站 executor 占位（H-2） |
+| 4 | `Select-String -LiteralPath 'core/runtime/node/backend/src/services/modelTrainingService.js' -Pattern 'EVAL_PROBES\|expectContains\|skipped'` | :1467 `const EVAL_PROBES = [`；:1471/1476/1481/1486 expectContains；:1493-1494 注释 "if Ollama is unreachable the gate is skipped (fail-open)" | 4 条固定探针 + fail-open（H-3） |
 | 5 | 对 `tokenUsageService.js` 搜 `budget\|maxCost\|costLimit\|spendLimit\|maxBudget`；对 `toolUseLoopCore.js` 搜 `maxCost\|costLimit\|spendLimit\|maxBudget` | tokenUsageService.js：ZERO HITS；toolUseLoopCore.js：ZERO HITS | **⚠ 本条证据部分作废（2026-11-05 更正）**：对 toolUseLoopCore.js 的模式漏了 `budget` 一词，该文件的 ZERO HITS **不能**支持「无预算机制」；补跑（见下轮 #3）证实该文件有 token 预算器接线。tokenUsageService.js 的 ZERO HITS（含 budget 模式）仍成立，仅支持「该文件是统计不是门」 |
-| 6 | `Get-Content 'runtime/node/backend/src/services/domain/skills/skills/skillThreatPatterns.js' -TotalCount 40 \| Select-Object -Skip 25` | `_INVISIBLE_CHARS` 第三项为 `''`（注释 zero-width joiner） | 威胁扫描器空串 bug（每行误判 invisible_unicode） |
+| 6 | `Get-Content 'core/runtime/node/backend/src/services/domain/skills/skills/skillThreatPatterns.js' -TotalCount 40 \| Select-Object -Skip 25` | `_INVISIBLE_CHARS` 第三项为 `''`（注释 zero-width joiner） | 威胁扫描器空串 bug（每行误判 invisible_unicode） |
 | 7 | 全 src 搜 rerank 调用方 / vectorStore require | rerank 仅 `tools/RerankTool/index.js:68`；vectorStore 仅 `tools/VectorStoreTool/index.js:82` 与 `vectorRecall.js:37`（后者为记忆侧自己的 `./vectorStore`） | rerank 无生产调用方；两套向量存储未打通（H-1 旁证） |
-| 8 | `node -e "require('./src/tools').count()"` / `getNonDeferredTools().size`（cwd: runtime/node/backend） | `193` / `154`（Map） | 工具面规模（D2 及全文引用） |
-| 9 | `Select-String 'runtime/node/backend/package.json' -Pattern 'langchain\|llama\|openai'` + 全 src 搜 `Thought:` | 仅 node-llama-cpp（:177/:219）；`Thought:` ZERO HITS | 不引入外部 Agent 框架；无 ReAct 文本协议（§1.3 先决事实） |
+| 8 | `node -e "require('./src/tools').count()"` / `getNonDeferredTools().size`（cwd: core/runtime/node/backend） | `193` / `154`（Map） | 工具面规模（D2 及全文引用） |
+| 9 | `Select-String 'core/runtime/node/backend/package.json' -Pattern 'langchain\|llama\|openai'` + 全 src 搜 `Thought:` | 仅 node-llama-cpp（:177/:219）；`Thought:` ZERO HITS | 不引入外部 Agent 框架；无 ReAct 文本协议（§1.3 先决事实） |
 
 **2026-11-05 修订补跑（7 项，应审读意见）**：
 
 | # | 命令 | 输出 | 处置 |
 |---|---|---|---|
-| 1 | `Test-Path 'runtime/node/backend/src/services/tokenBudget.js'` + `Select-String toolUseLoopCore.js -Pattern 'KHY_TOKEN_BUDGET\|budgetStopped\|assessBudget'` | True；命中 :134-135、:2035、:2041、:2252、:2280、:2289 等 | 证实 token 预算器存在且接线在主循环（G2/M-8 改写） |
+| 1 | `Test-Path 'core/runtime/node/backend/src/services/tokenBudget.js'` + `Select-String toolUseLoopCore.js -Pattern 'KHY_TOKEN_BUDGET\|budgetStopped\|assessBudget'` | True；命中 :134-135、:2035、:2041、:2252、:2280、:2289 等 | 证实 token 预算器存在且接线在主循环（G2/M-8 改写） |
 | 2 | `Select-String tokenBudget.js -Pattern 'assessBudget\|KHY_TOKEN_BUDGET\|disabled\|ceiling'` | :16-22「Gate: KHY_TOKEN_BUDGET is the ceiling itself and doubles as the on/off switch. unset / 0 / non-finite / negative → ceiling 0 → assessBudget always 'ok'」；:45-50 实现 | 证实默认关（G2 精确化） |
 | 3 | `Select-String inertialRunService.js -Pattern 'pre.stop\|pre.reason\|stop = \{'` + `Select-String momentum.js -Pattern 'cost\|maxCost'` + `Select-String defaults.js -Pattern 'maxCost\|COST'` | inertialRunService:377 仅接 `pre.reason === 'idle' \|\| 'wall'`（:381-382 turns、:386 wall）；momentum:131-132 有 cost 停判；defaults:24 `maxCostCny: 5`（注释「cost 缺失时 turns 为主闸」） | 证实 cost 判定未接成立停条件（G2 精确化） |
 | 4 | `Select-String gateway/proxyServer.js -Pattern 'enforce\|quota_exceeded\|allowed\|FAIL_OPEN'` + 读 :2845-2875 | :2852 注释「Real-time customer quota enforcement — generation endpoints only」；:2862 `enforce`；:2863 `!allowed` → :2873 `quota_exceeded`；enforcer 在 `gateway/customerQuotaEnforcer.js`（:361-379 monthlyBudgetCny、:450-470 scope） | 证实网关预算门存在但只覆盖呈现 managed-token 的客户（G2 精确化） |
 | 5 | `Get-Content 'cli/costThresholdWarning.js'` 头部 | :3-18 自陈「Session cost-threshold warning — pure leaf…Aligns the LOGIC BEHIND Claude Code's cost-threshold dialog…one-shot, first-crossing only」，CC 硬编码 $5 | 证实是一次性提醒非阻断（G2 精确化） |
 | 6 | `Select-String '[CONCEPT-19] 什么是ReAct-智能体推理模式.md' -Pattern 'Thought'` + `(Get-Content 'routes/chain.js').Count` + 全 src 搜 `calculator` | CONCEPT-19 第 18 行命中 Thought（「Thought：我需要先读一下配置文件」式表述）；chain.js = 161 行；calculator 仅 3 处命中（khyUpgradeRuntime.js:1494/1872、appTarget.js:43，均非计算用途） | 证实 CONCEPT-19 承诺过强（A4）、chain.js 行数（§1.3）、循环内无计算叶子（D3） |
-| 7 | 对 `works/record/ai/hq/` 全部文件搜 `RAG`、`嵌入`、`embedding`、`A2A`、`executor`、`评测`、`evals`、`预算门`、`诚实` | 九个关键词全部 0 命中 | 缺口未以这些词登记在任务/Bug 真源（§4.6；不能排除同义表述） |
+| 7 | 对 `core/works/record/ai/hq/` 全部文件搜 `RAG`、`嵌入`、`embedding`、`A2A`、`executor`、`评测`、`evals`、`预算门`、`诚实` | 九个关键词全部 0 命中 | 缺口未以这些词登记在任务/Bug 真源（§4.6；不能排除同义表述） |
 | 8 | `Select-String aiChatCore.js -Pattern 'buildRetrievalContext\|步骤 3/5\|prefetch'` + `Select-String vectorRecall.js -Pattern 'isEnabled\|KHY_'` | aiChatCore:1754-1772（步骤 3/5 RAG 注入）、:1785-1811（预取，KHY_PREFETCH_MAX_MS 默认 1200）；vectorRecall:57「向量召回总开关。默认开」、:74 单回合嵌入预算默认 32 | 证实四条检索链路的注入点与默认档（主题 C 判定） |
 
 ### 6.3 未复现 / 未验证项（如实记录）
@@ -407,7 +407,7 @@
 
 ### 引用过的关键仓内文件（按主题）
 
-下表路径省略前缀 `runtime/node/backend/src/`（如 `.../services/x.js` = `runtime/node/backend/src/services/x.js`）；正文引用均为全径。所有引用未经链接校验，验证方式是按路径打开或 `Select-String` 搜索。
+下表路径省略前缀 `core/runtime/node/backend/src/`（如 `.../services/x.js` = `core/runtime/node/backend/src/services/x.js`）；正文引用均为全径。所有引用未经链接校验，验证方式是按路径打开或 `Select-String` 搜索。
 
 | 主题 | 文件 |
 |---|---|

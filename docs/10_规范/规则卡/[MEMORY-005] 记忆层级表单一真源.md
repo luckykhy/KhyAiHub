@@ -15,7 +15,7 @@ status: active
 ssot: "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md §7"
 formerly: 无
 owner: backend-team
-enforcement: "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers / scripts/ci/check-memory-schema.js"
+enforcement: "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers / core/scripts/ci/check-memory-schema.js"
 ---
 
 # [MEMORY-005] 记忆层级表单一真源
@@ -25,7 +25,7 @@ enforcement: "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers / s
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md §7。
 
 ## 约束

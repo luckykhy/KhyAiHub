@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 2026-09-14_根因诊断与修复方案.md -->
 <title>2026-09-14 根因诊断与修复方案 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../../docs/index.html"><img class="brand-mark" src="../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -63,7 +64,7 @@ node --<span class="hljs-built_in">test</span> tests/gateway/buildChannelFailure
 khy -p <span class="hljs-string">&quot;1+1等于几？只回答数字&quot;</span>  <span class="hljs-comment"># 应拿到正常回答；若仍失败，输出里现在会直接给出钉选指引</span></code></pre>
 <hr>
 <h2 id="二-结构门禁早已是红的-本轮最大意外发现">二、结构门禁早已是红的（本轮最大意外发现）<a class="anchor" href="#二-结构门禁早已是红的-本轮最大意外发现" aria-label="锚点">#</a></h2>
-<p><code>node scripts/ci/check-repo-layout.js</code> <strong>exit=1</strong>，且已持续至少一天。当前违规：</p>
+<p><code>node core/scripts/ci/check-repo-layout.js</code> <strong>exit=1</strong>，且已持续至少一天。当前违规：</p>
 <table><thead><tr><th>规则</th><th>数量</th><th>说明</th></tr></thead><tbody><tr><td><code>root-whitelist</code></td><td>24</td><td>根目录 <code>.md</code>/<code>.txt</code> 垃圾</td></tr><tr><td><strong><code>root-junk</code>（本次新增）</strong></td><td><strong>297</strong></td><td>根目录临时/事故残留 —— 见下</td></tr><tr><td><code>layer-registry</code></td><td>7</td><td>未登记顶层目录：<code>-p</code>、<code>_产物</code>、<code>deploy</code>、<code>lib</code>、<code>patches</code>、<code>test</code>、<code>对齐</code></td></tr><tr><td><code>dangling-task</code></td><td>88</td><td>被引用但无定义的 <code>npm run</code> 目标（基线 0）</td></tr><tr><td><code>cross-layer-require</code></td><td>37</td><td>跨 workspace 深层相对 require（基线 0）</td></tr><tr><td><code>unresolved-require</code></td><td>26</td><td><strong>require 指向不存在的文件（潜伏崩溃）</strong>（基线 0）</td></tr><tr><td><code>docs-index-complete</code></td><td>14</td><td>阶段文档未进主索引（基线 10）</td></tr><tr><td><code>extension-id-hardcode</code></td><td>1</td><td>核心硬编码扩展 id（基线 0）</td></tr></tbody></table>
 <h3 id="一个已确证的潜伏崩溃">一个已确证的潜伏崩溃<a class="anchor" href="#一个已确证的潜伏崩溃" aria-label="锚点">#</a></h3>
 <p><code>services/backend/src/cli/autoConnect.js</code> 位于 <code>src/cli/</code>，却写成：</p>
@@ -71,14 +72,14 @@ khy -p <span class="hljs-string">&quot;1+1等于几？只回答数字&quot;</spa
 <span class="hljs-built_in">require</span>(<span class="hljs-string">&#x27;../../constants/serviceDefaults&#x27;</span>)                       <span class="hljs-comment">// → services/backend/constants/… ✗</span></code></pre>
 <p>真实位置是 <code>src/services/…</code> 与 <code>src/constants/…</code>，<strong>只需上一级 <code>../</code></strong>。<br>两条 require 都指向不存在的路径，加载即 <code>MODULE_NOT_FOUND</code>。已修复 + 加回归锁。</p>
 <p>其余 25 处 <code>unresolved-require</code> 属同一类 off-by-one，应从该规则的全量清单逐条回收：</p>
-<pre><code class="language-bash">node scripts/ci/check-repo-layout.js --list=unresolved-require</code></pre>
+<pre><code class="language-bash">node core/scripts/ci/check-repo-layout.js --list=unresolved-require</code></pre>
 <hr>
 <h2 id="三-根目录卫生-规则存在-但视野太窄">三、根目录卫生：规则存在，但视野太窄<a class="anchor" href="#三-根目录卫生-规则存在-但视野太窄" aria-label="锚点">#</a></h2>
 <p>规则 1（<code>root-whitelist</code>）只扫 <code>.md</code>/<code>.txt</code> <strong>且只扫文件</strong>（见该文件第 125 行注释自述），<br>因此现场真实的垃圾全部漏网：</p>
 <ul><li><code>1</code>、<code>console.log(r))</code>、<code>console.log((11441+i)+'</code> —— 重定向/贴错的截断名</li><li><code>tmp-*.js</code> / <code>tmp-*.log</code> / <code>tmp-*.out</code> / <code>tmp-*.txt</code> —— 20+ 个，实为 <strong>约 270 个</strong>探测残留</li><li><code>_flagcheck.txt</code>、<code>_gitst.txt</code>、<code>_p*.txt</code> —— 下划线开头的一次性笔记</li><li><code>.coverage</code>、<code>.tmp_startup_lines.txt</code> —— 构建残留</li><li><code>-p/</code> —— shell 事故目录</li><li>还有 <code>tmp-bb.py;</code>、<code>tmp-lean.json;</code> 这类<strong>带尾分号</strong>的 shell 打字事故</li></ul>
 <p>历史 commit <code>dafef34c</code>（「remove 7 stray junk/debug files」）曾手工清过同类垃圾<br>—— 说明这是<strong>复发问题</strong>，必须由门禁兜住，而不是靠人记得清。</p>
 <h3 id="已实现改动-2">已实现改动<a class="anchor" href="#已实现改动-2" aria-label="锚点">#</a></h3>
-<p><code>scripts/ci/check-repo-layout.js</code> 新增 <code>root-junk</code> 规则：</p>
+<p><code>core/scripts/ci/check-repo-layout.js</code> 新增 <code>root-junk</code> 规则：</p>
 <ul><li><strong>文件</strong>签名（高精度，不试图枚举合法根文件）：<code>^tmp[-_.]</code>、<code>^_</code>、<code>^\d+$</code>、</li></ul>
 <p><code>^\.(tmp|coverage|nyc_output|eslintcache)</code>、<code>[-+]{1,}$</code>、含 shell/jest 元字符 <code>[(){}'&quot;</code>\s]`</p>
 <ul><li><strong>目录</strong>签名更窄（<code>^-</code>、<code>^tmp[-_.]</code>、元字符）：<code>_产物</code>/<code>对齐</code> 这类是「未登记」而非「垃圾」，</li></ul>
@@ -88,7 +89,7 @@ khy -p <span class="hljs-string">&quot;1+1等于几？只回答数字&quot;</spa
 <h3 id="验收-2">验收<a class="anchor" href="#验收-2" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash"><span class="hljs-built_in">cd</span> services/backend
 npx jest --runInBand --testPathPattern <span class="hljs-string">&quot;repoLayoutRootJunk&quot;</span>   <span class="hljs-comment"># 6/6 通过</span>
-node ../../scripts/ci/check-repo-layout.js --list=root-junk   <span class="hljs-comment"># 打印全部 297 条</span></code></pre>
+node ../../core/scripts/ci/check-repo-layout.js --list=root-junk   <span class="hljs-comment"># 打印全部 297 条</span></code></pre>
 <h3 id="待你决策-未擅自删除">待你决策（未擅自删除）<a class="anchor" href="#待你决策-未擅自删除" aria-label="锚点">#</a></h3>
 <p>297 个残留我一个都没删——多数是历史探测脚本，可能有你想留的。<br><code>--list=root-junk</code> 会给全量清单。<strong>建议</strong>：只保留确实需要的，其余整体挪进 <code>.khy/tmp/</code><br>（<code>.khy/</code> 已 gitignore），然后重跑门禁确认清零。</p>
 <hr>
@@ -123,10 +124,10 @@ RELAY_API_ENDPOINT=https://api.codeium.com/windsurf/v1   # 用 windsurf 端点�
 <p><code>khy doctor</code> 曾报 <code>api adapter returned a failed result via openai: 404</code>，有可能出自这条路。<br>建议：跑 <code>khy gateway status</code> 看实测通道健康度，再决定是否清理。</p>
 <hr>
 <h2 id="七-本轮改动清单">七、本轮改动清单<a class="anchor" href="#七-本轮改动清单" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>文件</th><th>改动</th></tr></thead><tbody><tr><td><code>services/backend/.env</code></td><td>首选通道钉选残留 → <code>auto</code> / <code>strict=false</code>（已备份）</td></tr><tr><td><code>src/services/gateway/buildChannelFailureAdvice.js</code></td><td>新增 <code>channelPinned</code> 信号 + <code>_resolveStrictPin</code></td></tr><tr><td><code>src/services/gateway/aiGatewayGenerateMethod.js</code></td><td>调用点传入 <code>pin</code>（钉选元原因）</td></tr><tr><td><code>src/cli/autoConnect.js</code></td><td>修 2 处 off-by-one require</td></tr><tr><td><code>scripts/ci/check-repo-layout.js</code></td><td>新增 <code>root-junk</code> 规则；导出纯函数；<code>main()</code> 加 <code>require.main</code> 守卫</td></tr><tr><td><code>tests/gateway/buildChannelFailureAdvice.test.js</code></td><td>+8 条钉选诊断测试（验收标准）</td></tr><tr><td><code>tests/ci/repoLayoutRootJunk.test.js</code></td><td>新增（验收标准，6 条）</td></tr><tr><td><code>tests/cli/requireResolution.autoConnect.test.js</code></td><td>新增（验收标准，4 条）</td></tr><tr><td><code>tests/tui/inkRenderSmoke.test.js</code></td><td>hook 补 15s 超时（必要不充分，见第四节）</td></tr></tbody></table>
+<table><thead><tr><th>文件</th><th>改动</th></tr></thead><tbody><tr><td><code>services/backend/.env</code></td><td>首选通道钉选残留 → <code>auto</code> / <code>strict=false</code>（已备份）</td></tr><tr><td><code>src/services/gateway/buildChannelFailureAdvice.js</code></td><td>新增 <code>channelPinned</code> 信号 + <code>_resolveStrictPin</code></td></tr><tr><td><code>src/services/gateway/aiGatewayGenerateMethod.js</code></td><td>调用点传入 <code>pin</code>（钉选元原因）</td></tr><tr><td><code>src/cli/autoConnect.js</code></td><td>修 2 处 off-by-one require</td></tr><tr><td><code>core/scripts/ci/check-repo-layout.js</code></td><td>新增 <code>root-junk</code> 规则；导出纯函数；<code>main()</code> 加 <code>require.main</code> 守卫</td></tr><tr><td><code>tests/gateway/buildChannelFailureAdvice.test.js</code></td><td>+8 条钉选诊断测试（验收标准）</td></tr><tr><td><code>tests/ci/repoLayoutRootJunk.test.js</code></td><td>新增（验收标准，6 条）</td></tr><tr><td><code>tests/cli/requireResolution.autoConnect.test.js</code></td><td>新增（验收标准，4 条）</td></tr><tr><td><code>tests/tui/inkRenderSmoke.test.js</code></td><td>hook 补 15s 超时（必要不充分，见第四节）</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../../docs/html/11_报告/对齐/报告/2026-09-13_claude_code_vs_khyos对齐报告.html"><div class="dir">← 上一篇</div><div class="ttl">2026-09-13 Claude Code vs khy-os 终端对齐报告（第 1 次运行）</div></a><a class="next" href="../../../../../docs/html/11_报告/对齐/报告/2026-09-14_前端启动速度错误稳定性检查.html"><div class="dir">下一篇 →</div><div class="ttl">前端启动速度 / 错误 / 稳定性检查（2026-09-14 即时专项）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

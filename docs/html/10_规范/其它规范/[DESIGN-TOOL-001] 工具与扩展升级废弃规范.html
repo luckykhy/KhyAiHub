@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-TOOL-001] 工具与扩展升级废弃规范.md -->
 <title>[DESIGN-TOOL-001] 工具与扩展升级废弃规范 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -54,10 +55,10 @@
 <pre><code class="language-json"><span class="hljs-attr">&quot;permissions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;network&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;spawn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;database&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span> <span class="hljs-punctuation">}</span></code></pre>
 <ul><li>交付网络外发 / 子进程 / 数据库写能力的扩展<strong>必须</strong>显式 <code>true</code> 并在 <code>description</code> 说明用途（用户可见）；</li><li><code>{}</code>（缺省）一律按<strong>最小权限</strong>解释：消费侧只认显式 <code>true</code>，缺省字段不得被解释为放开；</li><li>新增第四类能力位（如 <code>filesystem_write</code>）前，先在本表登记再实现。</li></ul>
 <h2 id="5-守卫现状与计划">5. 守卫现状与计划<a class="anchor" href="#5-守卫现状与计划" aria-label="锚点">#</a></h2>
-<ul><li><strong>已机械化</strong>：manifest 存在性与分类名白名单 → <code>check:layout</code> 的 <code>extension-contract</code>；工具注册契约 → <code>node scripts/ci/check-tool-contract.js</code>（GOV-TOOL-002）。</li><li><strong>待工具化</strong>（登记在 070 §3，落地前先读本文）：① <code>lifecycle</code> 形状 + 「deprecated 必带 migration」校验；② <code>sunsetVersion</code> 已到达但目录仍在 <code>extensions/</code> 的残留检查；③ manifest 声明 <code>false</code> 而代码实际发起网络/spawn 的越权检测（可复用 <code>check:agent-rules</code> 端点扫描）。</li></ul>
+<ul><li><strong>已机械化</strong>：manifest 存在性与分类名白名单 → <code>check:layout</code> 的 <code>extension-contract</code>；工具注册契约 → <code>node core/scripts/ci/check-tool-contract.js</code>（GOV-TOOL-002）。</li><li><strong>待工具化</strong>（登记在 070 §3，落地前先读本文）：① <code>lifecycle</code> 形状 + 「deprecated 必带 migration」校验；② <code>sunsetVersion</code> 已到达但目录仍在 <code>extensions/</code> 的残留检查；③ manifest 声明 <code>false</code> 而代码实际发起网络/spawn 的越权检测（可复用 <code>check:agent-rules</code> 端点扫描）。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-TEST-001] 测试规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-TEST-001] 测试规范</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-TOOL-002] 拓展契约与核心边界规范.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-TOOL-002] 拓展契约与核心边界规范</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

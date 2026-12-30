@@ -250,7 +250,7 @@ AI 面板拿到的是**当前界面上下文**：所在路径、选中项（文�
 
 ### 9.1 已落地的关键文件
 
-Dart 侧（`delivery/mobile/khy-os-client-app/lib/`）：
+Dart 侧（`core/delivery/mobile/khy-os-client-app/lib/`）：
 
 - `core/vfs/vfs_route.dart`——路径文法与路由表（唯一真源）
 - `core/vfs/vfs_node.dart`——节点模型、列表、挂载点、应用条目、空间
@@ -289,7 +289,7 @@ Dart 侧（`delivery/mobile/khy-os-client-app/lib/`）：
 `ShellRunner.kt` 带 cwd 的进程执行），
 `MainActivity.kt` 只加几处接线（通道注册、`else ->` 分支、事件通道绑定）。
 
-测试：`delivery/mobile/khy-os-client-app/test/vfs_*.dart`（路由、护栏、计划、
+测试：`core/delivery/mobile/khy-os-client-app/test/vfs_*.dart`（路由、护栏、计划、
 归档、录制、重命名、脚本、组织、事件、私有目录、复制、建议、终端、跨权限判据等），
 `android/app/src/test/java/com/khyos/khy_os_client/`（Shizuku 包名、容器运行时判据）。
 
@@ -1020,7 +1020,7 @@ A–E 组（终端 / 容器 / 系统管理 / 私有目录 / 空状态）与 F–
   `failures=0 errors=0`。
 
   > 查产物时踩过一个坑：这个项目的 Android 构建产物**不在** `android/app/build/`，
-  > 而在 `delivery/mobile/khy-os-client-app/build/app/`（Flutter 重定向了 buildDir）。
+  > 而在 `core/delivery/mobile/khy-os-client-app/build/app/`（Flutter 重定向了 buildDir）。
   > 在旧目录里找不到测试 class，一度以为「新增的 Kotlin 测试根本没被编译」——
   > 那是查错了地方。**找不到证据时先怀疑自己的观测手段，再怀疑实现。**
 
@@ -1723,7 +1723,7 @@ AI / 设备控制 shell 通道的**唯一汇聚点**——`exec_shell`、`exec_s
 
 三个理由，按分量排：
 
-1. **amoo 冻结表按行号登记**：`scripts/ci/check-amoo-package-literals.cjs` 把
+1. **amoo 冻结表按行号登记**：`core/scripts/ci/check-amoo-package-literals.cjs` 把
    `MainActivity.kt:2065-2068`（`AMOON_*` 四个常量）**逐行整文本**冻结。原生那道
    闸门在 `:1208`，**在冻结区上面**——在它上面插一行，下面四行全部漂移，冻结表立刻
    报 `frozen-line-drift` + `unregistered-literal`。
@@ -1769,7 +1769,7 @@ AI / 设备控制 shell 通道的**唯一汇聚点**——`exec_shell`、`exec_s
   固化的 13 条漏网 + 2 条误拦）；`flutter analyze` 本轮改动文件无 error/warning
   （`device_control.dart` 5 条 `empty_catches` 是既有的——HEAD 与工作树同为 6 处）。
 - **守卫**：`check-repo-layout` 仍报 `extension-id-hardcode`（基线 0 实测 1），
-  在 `runtime/node/backend/**` ——**他人域，与本轮无关**；amoo 冻结表 11 个 error
+  在 `core/runtime/node/backend/**` ——**他人域，与本轮无关**；amoo 冻结表 11 个 error
   同理（见 §9.23.6）。
 
 #### 9.23.9 这一轮新增的判据
@@ -1939,9 +1939,9 @@ logcat -d -t $lines 2>/dev/null
 |---|---|---|
 | `.khy/tmp/*.txt`（16 个探针/校验输出） | 11-09 各执行体的临时输出 | **清掉**（可恢复）——B8 规定临时文件走 `works/data/khy/T4-transient/tmp/`，不该落在仓库根 |
 | `-p`（空目录） | 11-06，某次命令把 `-p` 当成了目录名 | **清掉** |
-| `$null`（144 字节，装着别人 `delivery/brand/khyos-desktop` 的 git 警告） | 00:33，某执行体把 `> $null` 写成了字面文件名 | **清掉** |
+| `$null`（144 字节，装着别人 `core/delivery/brand/khyos-desktop` 的 git 警告） | 00:33，某执行体把 `> $null` 写成了字面文件名 | **清掉** |
 | `.khyos/housekeeping/2026-11-09/` | **带 manifest 的隔离区**（「LAYOUT-004：只隔离不删除。原路撤回」） | **不能删**：里面是已从原路径移走的文件的唯一副本（`agenticHarness`、`snake_shot.png`、`s3.png`…），删了就毁掉那些文件 |
-| `vibe_images/`（9 张品牌壁纸与吉祥物，16MB） | 11-07/11-08，某次出图流程的输出；**全仓无副本** | **不擅动**：唯一资产，且可能仍在被那条流程引用 |
+| `core/vibe_images/`（9 张品牌壁纸与吉祥物，16MB） | 11-07/11-08，某次出图流程的输出；**全仓无副本** | **不擅动**：唯一资产，且可能仍在被那条流程引用 |
 | `NUL`（92 字节） | Windows 保留设备名，mavis-trash 按安全策略拒删 | 留着（只报 warning） |
 | `out.tmp`（three.js 草稿） | 别人的在制品 | 不动 |
 
@@ -2381,7 +2381,7 @@ VFS 通道」。
 Kotlin，而 `CODE_EXTS` 里只有 `.js/.cjs/.mjs/.ts/.tsx/.vue/.py/.json/.yaml/.yml/
 .ps1/.sh/.bat/.cmd/.dart`，**没有 `.kt` 也没有 `.java`**。
 
-后果：`delivery/mobile/` 的原生层（`MainActivity` / `VfsBridge` / `VfsCopier` /
+后果：`core/delivery/mobile/` 的原生层（`MainActivity` / `VfsBridge` / `VfsCopier` /
 `ShellCommandPolicy` / `Tools` …）**一条 AI 工程规则都没被扫过**。不是「扫过没问题」，
 是「没扫」，而门读到的是绿灯——这正是同一个脚本在 2026-10-26 补 `.dart` 时写下的
 教训（「此前这份清单没有 .dart，于是整个 App 一条 AI 工程规则都没被扫过」）。
@@ -2926,7 +2926,7 @@ if ((_failureCounts[operation] ?? 0) >= networkRetryConfig.circuitBreakerThresho
 **发现二：`RetryEngine` 全仓零代码调用点。**
 
 `git grep` 确认：`lib/`、`test/`、`integration_test/` 里都没有引用，只有
-`docs/` 两份设计文档与 `scripts/release/canary-manifest.json` 提到它。
+`docs/` 两份设计文档与 `core/scripts/release/canary-manifest.json` 提到它。
 131 行死代码。
 
 **为什么不删**：设计文档（`[DESIGN-ARCH-187]`）的文件去向表与 canary
@@ -2972,7 +2972,7 @@ manifest 都登记着它，删文件可能触发守卫、也会把「计划中�
    > （kind = add | del | ctx | gap | more），APK 是独立进程、不连那条链，
    > 只能按同一份契约自己算一次。
 
-   参考实现 `runtime/node/backend/src/cli/writeDiffRows.js` 与规格文档
+   参考实现 `terminal/src/cli/writeDiffRows.js` 与规格文档
    `[DESIGN-ARCH-157] 文件修改红绿diff三端统一规格.md` 都在。两边算错一点，
    用户在手机上看到的 diff 就和桌面上不一样，**而没有任何机制会发现**。
 2. **它有真实消费方**（`tool_card` / `agent_screen_new` / `chat_screen_new`），
@@ -3054,7 +3054,7 @@ final num = isAdd ? (row.numNew ?? row.num) : row.num;
 §9.36 结尾写着：「没有与参考实现做逐字节比对……那需要把参考实现的输出固化
 成一份 golden 文件——是下一步能做的事」。这一轮做它。
 
-做法：让 Node 参考实现（`runtime/node/backend/src/cli/writeDiffRows.js`，
+做法：让 Node 参考实现（`terminal/src/cli/writeDiffRows.js`，
 v22 可直接 require）和 APK 的 Dart 实现跑**同一批输入**，逐条比
 `{kind, num, numNew}`。`text` 不比——两端文案本地化，不可能相同。
 
@@ -3642,7 +3642,7 @@ buffer.writeln('当前路径：${currentPath.isEmpty ? '/' : currentPath}');
 | `core/agent/semantic_state.dart` | 168 | 三个类零 import 零引用 |
 | `core/tools/android_tool.dart` | 293 | `createAndroidTool()` 零调用点 |
 
-三例都登记在 `scripts/release/canary-manifest.json` 与 `[DESIGN-LAY-008]`
+三例都登记在 `core/scripts/release/canary-manifest.json` 与 `[DESIGN-LAY-008]`
 附录A 的文件去向表里——**删文件会触发守卫**，所以不能顺手清掉。
 
 #### 9.44.3 怎么处理的：不删，但让它可见
@@ -4254,7 +4254,7 @@ SHELL_ALLOW 与快照不一致（生产已经变了，快照没跟上）：
 #### 9.50.6 这一轮的产物
 
 - `ShellCommandPolicyTest` 8 → **9 例**（新增 parity 1 例，无新文件）；
-- JVM 单测工作目录实证：`user.dir` = `delivery/mobile/khy-os-client-app/android/app`，
+- JVM 单测工作目录实证：`user.dir` = `core/delivery/mobile/khy-os-client-app/android/app`，
   故 `src/main/kotlin/.../MainActivity.kt` 直接可达（探针测试跑完即删）；
 - **提交清单数字修正**（此前记错）：未跟踪 Kotlin 测试实际 **13** 个
   （2 个顶层 + `vfs/` 下 11 个），不是 10；未跟踪 Dart 测试实际 **20** 个，

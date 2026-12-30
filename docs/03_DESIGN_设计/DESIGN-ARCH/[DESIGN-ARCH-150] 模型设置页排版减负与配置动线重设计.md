@@ -1,7 +1,7 @@
 # [DESIGN-ARCH-150] 模型设置页排版减负与配置动线重设计
 
 > **状态**：已实施（2026-09-24，P1-P3 全量落地，见 §10 实施记录）
-> **范围**：`apps/khyos-desktop/src/renderer/components/settings/SettingsPage.tsx`、`apps/khyos-desktop/src/renderer/components/keyManager/KeyManagerPage.tsx`
+> **范围**：`desktop/src/renderer/components/settings/SettingsPage.tsx`、`desktop/src/renderer/components/keyManager/KeyManagerPage.tsx`
 > **上游依赖**：无新增（编辑能力复用既有 IPC，见 §1.3）
 > **调研指针**：DESIGN-ARCH-091（keyManager 模块来源）、DESIGN-ARCH-147（好设计十诫工程映射）
 > **模板合规**：非借鉴类，B-P2 七字段据实填「不适用」，见 §2
@@ -142,13 +142,13 @@ P1 与 P2 无耦合，可并行；P3 依赖 P2 的表单组件形状（跳转预
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。
 # 类型：改前基线 20 条错误（2026-09-24 实测，全在 src/host/index.ts），改后必须恰为 20、零新增
-"<node>" apps/khyos-desktop/node_modules/typescript/bin/tsc -p apps/khyos-desktop/tsconfig.json --noEmit
+"<node>" desktop/node_modules/typescript/bin/tsc -p desktop/tsconfig.json --noEmit
 
 # 桌面 UI 契约（D6 IPC 两侧一致 / D9 品牌文本）——本提案不新增 IPC，必须原样绿
-"<node>" --test apps/khyos-desktop/tests/desktopUiContract.test.cjs
+"<node>" --test desktop/tests/desktopUiContract.test.cjs
 
 # 设计令牌门禁：零新增 finding
-"<node>" scripts/ci/check-frontend-design-tokens.js
+"<node>" core/scripts/ci/check-frontend-design-tokens.js
 ```
 
 手工验收（重建 `out/` 后）：
@@ -204,8 +204,8 @@ P1 与 P2 无耦合，可并行；P3 依赖 P2 的表单组件形状（跳转预
 | 门禁 | 结果 |
 |---|---|
 | `tsc -p tsconfig.json --noEmit` | **20 条错误，与改前基线完全一致，零新增**（基线 2026-09-24 实测） |
-| `node --test apps/khyos-desktop/tests/desktopUiContract.test.cjs` | **26/26 pass，0 fail**（D6 通道两侧一致未受影响） |
-| `scripts/ci/check-frontend-design-tokens.js` | exit=0；25 条 findings 全部位于 `apps/ai-frontend`（既有存量），`khyos-desktop` 零新增 |
+| `node --test desktop/tests/desktopUiContract.test.cjs` | **26/26 pass，0 fail**（D6 通道两侧一致未受影响） |
+| `core/scripts/ci/check-frontend-design-tokens.js` | exit=0；25 条 findings 全部位于 `apps/ai-frontend`（既有存量），`khyos-desktop` 零新增 |
 | `electron-vite build` | exit=0，main/preload/renderer 三段构建成功（1.36s / 160ms / 12.22s） |
 | 产物探针 | `out/renderer/index.html` 指向新包 `index-nTEhynY1.js`；5 个新增标识探针（动线文案 / 编辑密钥 / 折叠目录 / keysUpdate / cardsUpdate）**全部命中** |
 

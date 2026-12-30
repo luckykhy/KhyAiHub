@@ -84,7 +84,7 @@
 - [[DESIGN-ARCH-077] khyos 核心任务循环-稳定交付总纲](DESIGN-ARCH/[DESIGN-ARCH-077]%20khyos%20核心任务循环-稳定交付总纲.md) —— 分类索引=在产
 - [[DESIGN-ARCH-079] TUI界面设计规范](DESIGN-ARCH/[DESIGN-ARCH-079]%20TUI界面设计规范.md) —— 分类索引=在产
 - [[DESIGN-ARCH-079] TUI组件实现提示词](DESIGN-ARCH/[DESIGN-ARCH-079]%20TUI组件实现提示词.md) —— 分类索引=在产
-- [[DESIGN-ARCH-081] Claude Code TUI 1复刻实施计划](DESIGN-ARCH/[DESIGN-ARCH-081]%20Claude%20Code%20TUI%201复刻实施计划.md) —— 人工复核：CC TUI 复刻已交付并在产（runtime/node/backend/src/cli/tui/ 为 AGENTS 入口点表在册模块）
+- [[DESIGN-ARCH-081] Claude Code TUI 1复刻实施计划](DESIGN-ARCH/[DESIGN-ARCH-081]%20Claude%20Code%20TUI%201复刻实施计划.md) —— 人工复核：CC TUI 复刻已交付并在产（terminal/src/cli/tui/ 为 AGENTS 入口点表在册模块）
 - [[DESIGN-ARCH-082] CC模式输入框与光标设计](DESIGN-ARCH/[DESIGN-ARCH-082]%20CC模式输入框与光标设计.md) —— 分类索引=在产
 - [[DESIGN-ARCH-083] CC模式表格与折叠设计](DESIGN-ARCH/[DESIGN-ARCH-083]%20CC模式表格与折叠设计.md) —— 分类索引=在产
 - [[DESIGN-ARCH-084] CC模式注意力与选择设计](DESIGN-ARCH/[DESIGN-ARCH-084]%20CC模式注意力与选择设计.md) —— 分类索引=在产

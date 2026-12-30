@@ -1,7 +1,7 @@
 # [OPS-MAN-068] 离机还原自检清单
 
-> 本文件由 `scripts/restore-check.js --gen-doc` 确定性生成，请勿手改；
-> 规则改在 `scripts/lib/restoreReadiness.js` 的 `_RULES`，再重新生成。
+> 本文件由 `core/scripts/restore-check.js --gen-doc` 确定性生成，请勿手改；
+> 规则改在 `core/scripts/lib/restoreReadiness.js` 的 `_RULES`，再重新生成。
 
 ## 这份清单是干什么的
 
@@ -13,7 +13,7 @@ khyos 只有两条离机渠道，二者缺一不可、互为冗余：
 在**任意新机器**上装好后，跑一句自检就知道能不能完整还原：
 
 ```bash
-node scripts/restore-check.js      # 或 npm run restore-check
+node core/scripts/restore-check.js      # 或 npm run restore-check
 ```
 
 它会探测本机事实（Node/npm/tar/bundled/版本同步/目录可写……），
@@ -49,7 +49,7 @@ node scripts/restore-check.js      # 或 npm run restore-check
    ```
 2. 跑自检，按拦路项逐条修：
    ```bash
-   node scripts/restore-check.js
+   node core/scripts/restore-check.js
    ```
 3. 首次运行 khy（会联网 hydrate 后端依赖，耗时几分钟，属正常）：
    ```bash

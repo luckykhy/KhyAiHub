@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-AGENT-001] 子智能体交接契约.md -->
 <title>[DESIGN-AGENT-001] 子智能体交接契约 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -68,14 +69,14 @@ You MUST still provide a detailed, self-contained prompt with all necessary cont
 <blockquote><p><code>audit → fix</code> 是 khyos 显式设计的一对（<code>AgentTool/index.js:340</code>：<br>「audit finds, fix closes」），<strong>是流水线型的现行范例</strong>，可作为其他链路的模板。</p></blockquote>
 <hr>
 <h2 id="5-校验-守卫">5. 校验（守卫）<a class="anchor" href="#5-校验-守卫" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>红线</th><th>守卫</th><th>状态</th></tr></thead><tbody><tr><td>AG-1 / AG-2 / AG-3 / AG-4</td><td><code>scripts/ci/check-agent-handoff.js</code></td><td><strong>待建</strong></td></tr><tr><td>AG-5</td><td>依赖产出 schema 化</td><td>待工具化</td></tr><tr><td>AG-6</td><td><strong>已有硬闸</strong>：<code>exploreAgent.js</code> 的 <code>disallowedTools</code></td><td>✓ 已经具备</td></tr><tr><td>AG-7 / AG-8 / AG-9</td><td>无自动守卫，评审 checklist</td><td>待工具化</td></tr></tbody></table>
+<table><thead><tr><th>红线</th><th>守卫</th><th>状态</th></tr></thead><tbody><tr><td>AG-1 / AG-2 / AG-3 / AG-4</td><td><code>core/scripts/ci/check-agent-handoff.js</code></td><td><strong>待建</strong></td></tr><tr><td>AG-5</td><td>依赖产出 schema 化</td><td>待工具化</td></tr><tr><td>AG-6</td><td><strong>已有硬闸</strong>：<code>exploreAgent.js</code> 的 <code>disallowedTools</code></td><td>✓ 已经具备</td></tr><tr><td>AG-7 / AG-8 / AG-9</td><td>无自动守卫，评审 checklist</td><td>待工具化</td></tr></tbody></table>
 <blockquote><p>建议的机械化切入点（成本最低）：解析 <code>AgentTool</code> 调用日志，<br>统计「未传 <code>parent_context_summary</code> 但 prompt 长度 &lt; 200 字符」的派发，<br>这类几乎必然是 AG-2 违规。见 §K-11 的 S1 观测阶段。</p></blockquote>
 <hr>
 <h2 id="6-版本历史">6. 版本历史<a class="anchor" href="#6-版本历史" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>2026-09-18</td><td>首版。依据 <code>[DESIGN-ARCH-121]</code> §K-04。把书的「交接契约」落为 khyos 的两向信封（下行派发 / 上行回报），并锚定到既有机制真源 <code>AgentTool/index.js</code> 的 <code>parent_context_summary</code>（<code>:317</code>/<code>:368</code>/<code>:912-919</code>）。26 个内置 agent 按书侧五模式完成映射，<code>audit → fix</code> 认定为流水线型范例。</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/10_规范/其它规范/[DESIGN-ACP-001] ACP消息元数据与终态契约.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ACP-001] ACP 消息元数据与终态契约</div></a><a class="next" href="../../../../docs/html/10_规范/其它规范/[DESIGN-AGENT-002] 智能体工具授权矩阵.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-AGENT-002] 智能体工具授权矩阵</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

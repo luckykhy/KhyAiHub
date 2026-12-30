@@ -3,7 +3,7 @@ name: 修复先复现（看病）
 id: RUNTIME-007
 domain: RUNTIME
 nature: 约束为主，兼权力与福利
-scope: "被判定为 FIX 的改动集（改 bug / 修回归）：改动集含失败特征词、或改了既有测试（runtime/node/**、apps/**、delivery/channel/web/**、delivery/extension/**、scripts/**）"
+scope: "被判定为 FIX 的改动集（改 bug / 修回归）：改动集含失败特征词、或改了既有测试（core/runtime/node/**、apps/**、web/**、core/delivery/extension/**、core/scripts/**）"
 priority: P1
 trigger: 动手修 bug 前（判定为主模态 FIX 时）
 constraint: "必须有 repro-before.txt（复现命令的**原始输出**，非转述）才可改代码；改后必须有 repro-after.txt 跑同一条命令；differential.md 须列 ≥2 个候选病因且每个给可证伪预测；处方必须最小化——FIX 触及 ≥4 文件或 ≥3 顶层目录即报 fix-blast-radius。"
@@ -24,7 +24,7 @@ owner: governance-team
 > **规则卡** · 格式依据 [MGMT-STD-008] §1（frontmatter 14 字段 + 六小节）。
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
-> 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
+> 本文件由 `node core/scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
 > 正文原文在 `ssot` 指向的位置：docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-113] AI修改三模态反馈契约-客户模式.md#31-看病模式fix。
 
 ## 约束

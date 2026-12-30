@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 05-local-agentbus.md -->
+<title>本地 AgentBus 通道：Khy APK 为什么能直接用 Amoo · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>core<span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-unified-entry-20261203<span class="sep">›</span>本地 AgentBus 通道：Khy APK 为什么能直接用 Amoo</div>
+      <header class="hero reveal"><h1>本地 AgentBus 通道：Khy APK 为什么能直接用 Amoo</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#本地-agentbus-通道-khy-apk-为什么能直接用-amoo">本地 AgentBus 通道：Khy APK 为什么能直接用 Amoo</a></li><li class="lvl-2"><a href="#结论">结论</a></li><li class="lvl-2"><a href="#链路">链路</a></li><li class="lvl-2"><a href="#代码判据">代码判据</a></li><li class="lvl-2"><a href="#云侧-vs-本地-同一产品的两种信任模型">云侧 vs 本地：同一产品的两种信任模型</a></li><li class="lvl-2"><a href="#判定">判定</a></li><li class="lvl-2"><a href="#安全含义-给-amoo-的评审意见">安全含义（给 Amoo 的评审意见）</a></li><li class="lvl-2"><a href="#边界">边界</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="本地-agentbus-通道-khy-apk-为什么能直接用-amoo">本地 AgentBus 通道：Khy APK 为什么能直接用 Amoo<a class="anchor" href="#本地-agentbus-通道-khy-apk-为什么能直接用-amoo" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-04  <br>性质：<strong>代码判据 + 真机结论的归档</strong>（本目录验收清单不变，不新增勾选项）  <br>关联：<code>AMOO-INTEGRATION.md</code>（历史三通道）、<code>openclaw-server/findings/11-架构总评-OpenClaw与Amoo.md</code></p>
+<h2 id="结论">结论<a class="anchor" href="#结论" aria-label="锚点">#</a></h2>
+<p>Khy APK 不改 Amoo 的 UI、不读 Amoo 的凭据，而是连接 Amoo 的<strong>本地抽象 socket <code>@agentbus</code></strong>，以 <code>role=channel</code> 握手（<strong>无 token、无设备签名</strong>），把消息交给 Amoo 本地服务，由 Amoo 用自己的账号 Bearer 发往云端。</p>
+<p>再由 <code>AmooOpenAiServer</code>（<code>127.0.0.1:8899</code>，OpenAI 兼容壳）包装成&quot;模型&quot;，供 Khy 的 agent loop 选择。</p>
+<p>一句话：<strong>借的是门，不是钥匙。</strong></p>
+<h2 id="链路">链路<a class="anchor" href="#链路" aria-label="锚点">#</a></h2>
+<pre><code>Khy APK（Flutter）
+  └─ 选择 &quot;Amoo · 本机助手&quot;
+       └─ 127.0.0.1:8899  AmooOpenAiServer（OpenAI 兼容壳，loopback-only）
+            └─ AmooAgentBusClient（protocol v3）
+                 └─ LocalSocket → @agentbus（抽象命名空间）
+                      └─ Amoo 本地 AgentBus 服务
+                           └─ 用 Amoo 自己的账号 Bearer → 云端 agentproxy</code></pre>
+<p>MITM（<code>AmooMitmVpnService</code>）是兜底：只把 Amoo 域名 DNS 指到私有假 IP 池、只路由该 <code>/24</code>，本地 loopback 做 TLS 终结。当前默认关闭。</p>
+<h2 id="代码判据">代码判据<a class="anchor" href="#代码判据" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>事实</th><th>位置</th></tr></thead><tbody><tr><td>抽象 socket 连接</td><td><code>AmooAgentBusClient.java:97-110</code>（<code>LocalSocketAddress(&quot;agentbus&quot;, Namespace.ABSTRACT)</code>）</td></tr><tr><td>握手无凭据</td><td><code>AmooAgentBusClient.java:127-146</code>（<code>role=channel</code> + 随机 <code>client.id</code>，<strong>无 device / token / signature / nonce</strong>）</td></tr><tr><td>OpenAI 兼容壳</td><td><code>AmooOpenAiServer.java:30-43</code>（<code>PORT=8899</code>，loopback-only，models=<code>openclaw/*</code>）</td></tr><tr><td>本机 Bearer 自管</td><td><code>AmooAuthStore.java:23-44</code>（<code>sk-amoo-local-*</code>，Keystore AES-GCM 加密；与 Amoo 云 token 无关）</td></tr><tr><td>MITM 兜底</td><td><code>AmooMitmVpnService.java:41-49</code>（仅 Amoo 域名假 IP + loopback TLS）</td></tr><tr><td>VPN 服务声明</td><td><code>AndroidManifest.xml:145</code> / <code>:158</code>（<code>BIND_VPN_SERVICE</code>）</td></tr></tbody></table>
+<h2 id="云侧-vs-本地-同一产品的两种信任模型">云侧 vs 本地：同一产品的两种信任模型<a class="anchor" href="#云侧-vs-本地-同一产品的两种信任模型" aria-label="锚点">#</a></h2>
+<table><thead><tr><th></th><th>云端 botnode（<code>claw-node</code>）</th><th>本地 <code>@agentbus</code></th></tr></thead><tbody><tr><td>认证</td><td><code>AuthBindReq{apiKey}</code>；JSON connect 带 <code>device{publicKey, signature, signedAt, nonce}</code></td><td><strong>仅 <code>role=channel</code></strong></td></tr><tr><td>调用方校验</td><td>服务端按 <code>deviceId + keypair</code> 配对</td><td>无 <code>SO_PEERCRED</code> 检查</td></tr><tr><td>结果</td><td>强</td><td><strong>同设备任意 App 可连</strong></td></tr></tbody></table>
+<h2 id="判定">判定<a class="anchor" href="#判定" aria-label="锚点">#</a></h2>
+<ol><li>能在 APK 内聊天，成立的原因是<strong>本地 IPC 复用</strong>，不是破解、不是 root、不是抓 token。</li><li>不需要 Amoo 的云凭据：消息交给本地服务，由 Amoo 自己发。额度走手机已登录账号。</li><li>8899 的 Bearer 是 Khy 自生成的 per-install token，只保护本机回环端口，与 Amoo 云 token 是两套东西。</li><li>这条路也解释了旧 apex/UI 自动化为何可退休：<strong>不用点它的按钮，直接跟它的服务说话</strong>。</li></ol>
+<h2 id="安全含义-给-amoo-的评审意见">安全含义（给 Amoo 的评审意见）<a class="anchor" href="#安全含义-给-amoo-的评审意见" aria-label="锚点">#</a></h2>
+<p>本地控制面目前是&quot;声明即授权&quot;。建议：</p>
+<ol><li>服务端用 <code>SO_PEERCRED</code> 取调用方 UID/包名，按签名白名单放行；</li><li>或复用云端 ed25519 设备签名做本地握手；</li><li>至少给 <code>role=channel</code> 加一个 per-install 握手密钥，别让&quot;声明即授权&quot;。</li></ol>
+<h2 id="边界">边界<a class="anchor" href="#边界" aria-label="锚点">#</a></h2>
+<ul><li>本文不含任何 token / prompt / body / 签名 URL / CA 私钥（遵守本目录规则）。</li><li>判定依据：2026-12-02 真机记录（<code>03-apk.md</code>：AgentBus <code>sessions.list</code> 与模型请求通过，MITM 默认关闭）。</li><li>未执行项：其他机型/SELinux 策略下的可连性未测；协议 v3 之外的方法面未枚举。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../core/works/evidence/amoo-unified-entry-20261203/04-handoff.html"><div class="dir">← 上一篇</div><div class="ttl">Amoo 统一入口交接清单</div></a><a class="next" href="../../../../core/works/evidence/amoo-unified-entry-20261203/README.html"><div class="dir">下一篇 →</div><div class="ttl">Amoo 统一提供商入口真机证据</div></a></nav>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../";window.__KHY_CUR__="core/works/evidence/amoo-unified-entry-20261203/05-local-agentbus.html";</script>
+<script src="../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

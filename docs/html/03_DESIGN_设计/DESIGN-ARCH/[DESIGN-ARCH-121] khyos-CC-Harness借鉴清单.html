@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-121] khyos-CC-Harness借鉴清单.md -->
 <title>[DESIGN-ARCH-121] khyos 对《Claude Code 实战·Harness 工程之道》的借鉴清单 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -34,7 +35,7 @@
 <p><strong>上游依赖</strong>：[<code>[DESIGN-ARCH-112] khyos-Harness架构对照.md</code>]([DESIGN-ARCH-112] khyos-Harness架构对照.md)<br>已完成第一遍盘点（四层架构 → 文件路径映射、Harness 五要素刻度、baseline 六处更正）。<br>本文档是它的<strong>第二遍</strong>：从「现状对照」升级为「<strong>逐条借鉴决策</strong>」。</p>
 <p><strong>语料</strong>：《Claude Code 实战：Harness 工程之道》黄佳 著（人民邮电出版社，2026-05，<br>312 页，ISBN 9787115696533）。分章语料 <code>.research-tmp/cc-book-harness/split/ch01..ch10.txt</code><br>（2026-09-17 由原书 PDF 重建，312 页 / 223 041 字符）。</p>
 <p><strong>实测日期</strong>：2026-09-17。文中所有「现状」判定均附 <code>文件:行号</code> 或目录实测证据。</p>
-<p><strong><code>.khy/</code> 版本控制注意</strong>：<code>.khy/</code> 被 <code>.gitignore:54</code> 排除。本文档 §5 中所有落在 <code>.khy/</code><br>下的改动（skills manifest、hooks.json、rules/、agents/、preferences.json）<br><strong>不进入版本控制、不可从 git 恢复</strong>，属本地运行时状态；只有落在 <code>services/</code>、<br><code>platform/</code>、<code>scripts/</code>、<code>docs/</code> 的改动受追踪。</p></blockquote>
+<p><strong><code>.khy/</code> 版本控制注意</strong>：<code>.khy/</code> 被 <code>.gitignore:54</code> 排除。本文档 §5 中所有落在 <code>.khy/</code><br>下的改动（skills manifest、hooks.json、rules/、agents/、preferences.json）<br><strong>不进入版本控制、不可从 git 恢复</strong>，属本地运行时状态；只有落在 <code>services/</code>、<br><code>platform/</code>、<code>core/scripts/</code>、<code>docs/</code> 的改动受追踪。</p></blockquote>
 <hr>
 <h2 id="一-编号与定位">一、编号与定位<a class="anchor" href="#一-编号与定位" aria-label="锚点">#</a></h2>
 <h3 id="1-1-编号">1.1 编号<a class="anchor" href="#1-1-编号" aria-label="锚点">#</a></h3>
@@ -75,13 +76,13 @@
 <p><strong>【可落地方案】</strong></p>
 <table><thead><tr><th>步骤</th><th>动作</th><th>落点</th></tr></thead><tbody><tr><td>1</td><td>建目录 <code>.khy/rules/</code>（<strong>仓库内</strong>，见 K-13 的种子通道）</td><td>仓库根</td></tr><tr><td>2</td><td>写 4 个试点规则文件，只覆盖 khyos 最痛的路径域</td><td>见下表</td></tr><tr><td>3</td><td>新增选取器 <code>selectRulesByPaths(cwd, changedPaths)</code></td><td><code>services/backend/src/services/domain/extensions/rules/</code>（<strong>不新建顶层目录</strong>，遵守 <code>[DESIGN-LAY-005]</code>）</td></tr><tr><td>4</td><td>接入 <code>promptSectionTaxonomy.js</code> 的鲜度键：规则文件 <code>mtime:size</code> 折入，改文件当轮生效</td><td>同上</td></tr><tr><td>5</td><td>未命中路径 → 该段不进系统提示；<code>--debug</code> 时输出「本次命中 N/M 条规则」</td><td>调试可见性</td></tr></tbody></table>
 <p><strong>试点规则文件（4 个，控制在 30 行内/个）</strong>：</p>
-<table><thead><tr><th>文件</th><th><code>paths:</code></th><th>内容来源</th></tr></thead><tbody><tr><td><code>.khy/rules/backend-services.md</code></td><td><code>services/backend/src/**</code></td><td><code>AGENTS.md</code> RUNTIME-001~004 的运行时条款</td></tr><tr><td><code>.khy/rules/frontend.md</code></td><td><code>apps/ai-frontend/**</code>, <code>platform/packages/ui-shared/**</code></td><td>G3 版本轨道对齐 + 组件规范</td></tr><tr><td><code>.khy/rules/docs.md</code></td><td><code>docs/**</code></td><td><code>FILE-FORMAT-PROTOCOL.md</code> 摘要（LF / 标题不跳级 / 行宽 ≤120）</td></tr><tr><td><code>.khy/rules/scripts-ci.md</code></td><td><code>scripts/ci/**</code></td><td>三守卫的调用契约</td></tr></tbody></table>
+<table><thead><tr><th>文件</th><th><code>paths:</code></th><th>内容来源</th></tr></thead><tbody><tr><td><code>.khy/rules/backend-services.md</code></td><td><code>services/backend/src/**</code></td><td><code>AGENTS.md</code> RUNTIME-001~004 的运行时条款</td></tr><tr><td><code>.khy/rules/frontend.md</code></td><td><code>apps/ai-frontend/**</code>, <code>platform/packages/ui-shared/**</code></td><td>G3 版本轨道对齐 + 组件规范</td></tr><tr><td><code>.khy/rules/docs.md</code></td><td><code>docs/**</code></td><td><code>FILE-FORMAT-PROTOCOL.md</code> 摘要（LF / 标题不跳级 / 行宽 ≤120）</td></tr><tr><td><code>.khy/rules/scripts-ci.md</code></td><td><code>core/scripts/ci/**</code></td><td>三守卫的调用契约</td></tr></tbody></table>
 <p><strong>关键约束：载体必须是 JSON，不是 YAML frontmatter。</strong><br><code>docs/10_规范/其它规范/FILE-FORMAT-PROTOCOL.md</code> §2.5 规定 YAML <strong>仅允许用于 CI/CD 与 ML 配置</strong>。<br>因此 khyos 的规则文件用 <strong><code>rule.json</code> + <code>body.md</code> 同目录</strong>（同 <code>manifest.json</code> + <code>prompt.md</code> 的既有惯用法）：</p>
 <pre><code class="language-text">.khy/rules/testing/
 ├── rule.json          # { &quot;version&quot;:1, &quot;id&quot;:&quot;testing&quot;, &quot;paths&quot;:[&quot;**/*.test.js&quot;,&quot;tests/**&quot;], &quot;priority&quot;:50 }
 └── body.md            # 规则正文（纯 Markdown，给模型读）</code></pre>
 <p>这是本文档最需要坚持的一条改造：<strong>照抄 <code>paths:</code> 语义，但换掉 YAML 载体</strong>，<br>否则会直接违反格式协议并被 <code>check-change-safety.js</code> 拦下。</p>
-<p><strong>【验收】</strong> ① <code>node scripts/ci/check-change-safety.js --changed</code> 绿；<br>② <code>khy doctor</code> 绿；③ <code>--debug</code> 下改一个 <code>services/backend/**</code> 文件，日志显示仅<br><code>backend-services</code> 命中、另 3 条未命中；④ <code>.khy/rules/</code> 全量缺失时行为与现状<br><strong>byte-identical</strong>（feature flag <code>KHY_RULES_PATHS</code> 默认 off，先 dry-run）。</p>
+<p><strong>【验收】</strong> ① <code>node core/scripts/ci/check-change-safety.js --changed</code> 绿；<br>② <code>khy doctor</code> 绿；③ <code>--debug</code> 下改一个 <code>services/backend/**</code> 文件，日志显示仅<br><code>backend-services</code> 命中、另 3 条未命中；④ <code>.khy/rules/</code> 全量缺失时行为与现状<br><strong>byte-identical</strong>（feature flag <code>KHY_RULES_PATHS</code> 默认 off，先 dry-run）。</p>
 <p><strong>【整合方式】</strong> 接入点 <code>prompts.js:1733</code> 段的三文件加载之后、<code>promptSectionTaxonomy</code><br>之前，作为<strong>第五个记忆层</strong>（对应书 §2.2 的「规则级」）。<br>与 <code>[DESIGN-ARCH-113]</code>（记忆系统）<strong>共用</strong>同一鲜度键与 section 剥离逻辑，不新建并行通道。<br>新增 1 条规则登记到 <code>RULES-REGISTRY.json</code>，类别 <code>LAYOUT</code>，門绑定按 <code>[DESIGN-ARCH-111]</code>。</p>
 <hr>
 <h3 id="k-02-skill-参考型-任务型二分-disable-model-invocation">K-02 Skill 参考型 / 任务型二分 + <code>disable-model-invocation</code><a class="anchor" href="#k-02-skill-参考型-任务型二分-disable-model-invocation" aria-label="锚点">#</a></h3>
@@ -125,7 +126,7 @@
 <p><strong>【为什么对 khyos 适用】</strong></p>
 <ol><li>khyos 的 hooks <strong>运行时已经是完整实现</strong>：<code>hookRegistry.js</code> 有 11 个事件、</li></ol>
 <p><code>hr.blocked</code> 阻断、<code>preventContinuation</code> 优雅停机、<code>_stopHookActive</code> 防无限续跑<br>   （<code>toolUseLoopCore.js:3216</code>）、<code>hookContribSeams.tighten</code> 强制单调收紧。<br>   <strong>缺的只是 <code>.khy/hooks.json</code> 这一个文件</strong>——<code>[DESIGN-ARCH-112]</code> §四 称之为<br>   「通电未挂线」。这是全书<strong>性价比最高的单点动作</strong>。</p>
-<ol><li>khyos 已有 <code>scripts/ci/check-*.js</code> 三个守卫，它们是<strong>现成的 command 型 hook 脚本</strong>，</li></ol>
+<ol><li>khyos 已有 <code>core/scripts/ci/check-*.js</code> 三个守卫，它们是<strong>现成的 command 型 hook 脚本</strong>，</li></ol>
 <p>只是目前只在 CI 里跑、不在交互会话里跑。挂载它们等于把 CI 的确定性检查<br>   <strong>平移到会话内</strong>，无需新写脚本。</p>
 <ol><li>书 ch05 开篇的 <code>.env</code> 泄露事故，在 khyos 有<strong>直接对应的红线 R2</strong>：</li></ol>
 <p>「真 key/token 永不进 bundle / 源码 / 提交」。<br>   而 R2 目前<strong>只有 CI 层的 <code>wheel</code> 扫描</strong>，会话内的写文件动作<strong>零拦截</strong>——<br>   即「深夜误提交」的场景在 khyos 完全无防护。</p>
@@ -139,17 +140,17 @@
   <span class="hljs-attr">&quot;hooks&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
     <span class="hljs-attr">&quot;PostToolUse&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
       <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;matcher&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;hooks&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
-        <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;command&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;command&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;node scripts/hooks/audit-log.js&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;async&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;timeout&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;command&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;command&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;node core/scripts/hooks/audit-log.js&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;async&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;timeout&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span> <span class="hljs-punctuation">}</span>
       <span class="hljs-punctuation">]</span><span class="hljs-punctuation">}</span>
     <span class="hljs-punctuation">]</span>
   <span class="hljs-punctuation">}</span>
 <span class="hljs-punctuation">}</span></code></pre>
-<p><code>scripts/hooks/audit-log.js</code> 按书 ch05 §5.6.3 的字段写 NDJSON：<br><code>[ISO8601] tool_name | JSON.stringify(tool_input)</code>，落 <code>.khy/audit/hooks-YYYY-MM-DD.ndjson</code>。<br><strong>标记 <code>async: true</code></strong>（书 §5.9）——审计属「事后处理」，夺取不了拦截时机，<br>异步化避免拖慢每一轮工具调用。</p>
+<p><code>core/scripts/hooks/audit-log.js</code> 按书 ch05 §5.6.3 的字段写 NDJSON：<br><code>[ISO8601] tool_name | JSON.stringify(tool_input)</code>，落 <code>.khy/audit/hooks-YYYY-MM-DD.ndjson</code>。<br><strong>标记 <code>async: true</code></strong>（书 §5.9）——审计属「事后处理」，夺取不了拦截时机，<br>异步化避免拖慢每一轮工具调用。</p>
 <p><strong>阶段 2（拦截，dry-run 数日后开真）</strong>：基于阶段 1 的真实数据设计，首批只挂两条：</p>
-<table><thead><tr><th>事件</th><th>matcher</th><th>脚本</th><th>规则</th></tr></thead><tbody><tr><td><code>PreToolUse</code></td><td>`Write\</td><td>Edit`</td><td><code>scripts/hooks/protect-secrets.js</code></td></tr><tr><td><code>PostToolUse</code></td><td>`Write\</td><td>Edit`</td><td><code>scripts/hooks/ci-guard-fast.js</code></td></tr></tbody></table>
+<table><thead><tr><th>事件</th><th>matcher</th><th>脚本</th><th>规则</th></tr></thead><tbody><tr><td><code>PreToolUse</code></td><td>`Write\</td><td>Edit`</td><td><code>core/scripts/hooks/protect-secrets.js</code></td></tr><tr><td><code>PostToolUse</code></td><td>`Write\</td><td>Edit`</td><td><code>core/scripts/hooks/ci-guard-fast.js</code></td></tr></tbody></table>
 <p><strong>第三道（Stop 质量门控）暂缓</strong>：khyos 的 <code>toolUseLoopCore.js:3216</code> 已有<br><code>_stopHookActive</code> 防续跑，但 Stop hook 会<strong>强制延长会话</strong>，<br>在 khyos 的 token 预算体系下会与 <code>IterationBudget</code> 交互，属 <code>[DESIGN-ARCH-116]</code> 的高风险项，<br>本文档不提前落地。</p>
 <p><strong>【验收】</strong> ① dry-run 模式跑满 1 个工作日的审计日志，人工确认无误拦截；<br>② 真实拦截开启后，构造 <code>.env</code> 写入用例 → 被 deny，且原因文案可读；<br>③ 三守卫 <code>--changed</code> 全绿；④ <code>khy doctor</code> 绿；<br>⑤ <strong>一键关闭</strong>：删/改 <code>.khy/hooks.json</code> 或置 <code>KHY_HOOKS_DISABLED=1</code> 后行为回到现状。</p>
-<p><strong>【整合方式】</strong> <code>hookRegistry.js:66</code> 的项目级路径已在本轮前置修复中从<br><code>.khyquant</code> 更正为 <code>.khy</code>（<code>[DESIGN-ARCH-112]</code> §8.1），<strong>路径已就绪</strong>。<br>脚本落 <code>scripts/hooks/</code>（与 <code>scripts/ci/</code> 平级，<strong>不新建顶层目录</strong>）。<br>事件选择锁定在 khyos <strong>已实现的 11 个</strong>事件内，不引入书里 khyos 未实现的<br><code>TeammateIdle</code> / <code>TaskCompleted</code> / <code>WorktreeCreate</code> / <code>WorktreeRemove</code> / <code>ConfigChange</code>。<br>与 <code>[DESIGN-ARCH-116]</code>（Hooks 设计）合并交付。</p>
+<p><strong>【整合方式】</strong> <code>hookRegistry.js:66</code> 的项目级路径已在本轮前置修复中从<br><code>.khyquant</code> 更正为 <code>.khy</code>（<code>[DESIGN-ARCH-112]</code> §8.1），<strong>路径已就绪</strong>。<br>脚本落 <code>core/scripts/hooks/</code>（与 <code>core/scripts/ci/</code> 平级，<strong>不新建顶层目录</strong>）。<br>事件选择锁定在 khyos <strong>已实现的 11 个</strong>事件内，不引入书里 khyos 未实现的<br><code>TeammateIdle</code> / <code>TaskCompleted</code> / <code>WorktreeCreate</code> / <code>WorktreeRemove</code> / <code>ConfigChange</code>。<br>与 <code>[DESIGN-ARCH-116]</code>（Hooks 设计）合并交付。</p>
 <p><strong>加载机理（2026-09-17 实测，K-03 施工前必读）</strong>：<br><code>hookRegistry.load(projectDir)</code> 按 <strong>global → project</strong> 顺序加载<strong>两份</strong>配置<br>（<code>:59-70</code>），project 级覆盖 global：</p>
 <table><thead><tr><th>来源</th><th>路径</th><th>真源</th></tr></thead><tbody><tr><td>global</td><td><code>&lt;getAppHome()&gt;/hooks.json</code></td><td><code>hookRegistry.js:38-45</code></td></tr><tr><td>project</td><td><code>&lt;projectDir&gt;/.khy/hooks.json</code></td><td><code>hookRegistry.js:67</code></td></tr></tbody></table>
 <p>三处施工要点：</p>
@@ -329,7 +330,7 @@
 <p>的同类新文件<strong>（如 <code>activeAgentContext.js</code>），<code>toolCalling.js</code> 只加</strong>读取调用**；</p>
 <ul><li>若必须在 <code>toolCalling.js</code> 内改动，<strong>同步找出等量可删的死代码</strong>以保持行数不增，</li></ul>
 <p>或将该文件纳入 god-file governance 拆分计划（同名 re-export + DI 保字节等价）；</p>
-<ul><li>施工前跑 <code>node services/backend/scripts/archDebtScan.js --changed</code> 确认基线。</li></ul>
+<ul><li>施工前跑 <code>node services/backend/core/scripts/archDebtScan.js --changed</code> 确认基线。</li></ul>
 <p>顺带记录：该文件另有一处 <strong>R1 分层倒置</strong>未清（<code>:1993 → ../cli/hooks/hookSystem</code>），<br>说明它同时踩 R1 与 R2b 两条——<strong>不宜作为新增逻辑的载体</strong>。</p></blockquote>
 <p><strong>【验收】</strong> ① 外化的 <code>agent.json</code> / <code>.md</code> 与 <code>built-in/exploreAgent.js</code> 硬编码配置 <code>deepEqual</code>；<br>② 只读型 agent 的 <code>Edit</code> 调用被拒且原因可读（依赖既有 <code>disallowedTools</code> 机制）；<br>③ 逃生地板生效（白名单不会清空行动集）；<br>④ <code>check-agent-rules.js --changed</code> 绿；<br>⑤ <strong><code>archDebtScan.js</code> 的 R2b 对 <code>toolCalling.js</code> 无新增违规</strong>（本次实测该项已有<br>存量告警：<code>增长 4 行 (3594 → 3598)</code>，施工时不得扩大）。</p>
 <p><strong>【整合方式】</strong> 与 <code>[DESIGN-ARCH-115]</code>（子智能体设计）合并交付。<br><code>agent.json</code> 的 schema 复用 <code>manifest.json</code> 的 <code>version</code> 字段约定<br>（<code>.khy/</code> 下运行时 JSON 必须含 <code>version</code>，见执行手册 §3.2）。</p>
@@ -369,7 +370,7 @@
   <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;thresholds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;recallMin&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.9</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;falsePositiveMax&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.05</span> <span class="hljs-punctuation">}</span>
 <span class="hljs-punctuation">}</span></code></pre>
-<ol><li><strong>runner 脚本</strong>：<code>scripts/ci/check-skill-triggers.js</code><ul><li>用 <code>--output-format json</code> 跑每次 query，从返回里读模型实际选择的技能</li><li>输出 <code>recall</code> / <code>falsePositiveRate</code> 两个数字 + 未命中清单</li><li><strong>默认不进三守卫</strong>（它是模型行为测试，有概率性，不适合卡 CI 硬门），</li></ul></li></ol>
+<ol><li><strong>runner 脚本</strong>：<code>core/scripts/ci/check-skill-triggers.js</code><ul><li>用 <code>--output-format json</code> 跑每次 query，从返回里读模型实际选择的技能</li><li>输出 <code>recall</code> / <code>falsePositiveRate</code> 两个数字 + 未命中清单</li><li><strong>默认不进三守卫</strong>（它是模型行为测试，有概率性，不适合卡 CI 硬门），</li></ul></li></ol>
 <p>作为 <code>khy doctor --skills</code> 的<strong>报告项</strong></p>
 <ol><li><strong>覆盖顺序</strong>：不铺 43 个，先做<strong>触发最频繁的 6 个</strong></li></ol>
 <p>（<code>code-review-and-quality</code>、<code>debug</code>、<code>planning-and-task-breakdown</code>、<br>   <code>test-driven-development</code>、<code>documentation-and-adrs</code>、<code>git-workflow-and-versioning</code>）。</p>
@@ -440,7 +441,7 @@
   - 停机原因写进 result 的 subtype，下游可区分「正常完成」vs「预算耗尽」
   - 默认值：**非 0**（当前 ceiling=0 即禁用的默认姿态需要改）</code></pre>
 <p><strong>关键：默认值的选择必须经过用户裁决</strong>，因为 <code>[DESIGN-ARCH-112]</code> §3.2.1 已记录<br><code>onePercent</code> 预算是「刻意的策略，抬高需用户裁决」。本文档<strong>建议默认开启</strong>并给一个<br>宽松值（如单会话 2 M 输出 token），理由是书给的证据：<br>无限制的失败模式是<strong>灾难性</strong>（一夜千美元），有限制的失败模式是<strong>可恢复的</strong>（重跑）。</p>
-<blockquote><p>⚠ <strong>施工约束（2026-09-17 实测新增，直接影响本节可行性）</strong>：<br><code>ceiling</code> 参数所在的 <code>services/backend/src/services/toolUseLoopCore.js</code><br><strong>实测 12,105 行</strong>，是本仓库<strong>第二大巨石文件</strong>，且 <code>archDebtScan.js</code> 的 R2b 规则为<br><strong>「存量巨石只许减不许增」</strong>（本次扫描实测报出 <code>toolCalling.js</code> 同类违规：<br><code>增长 4 行 (3594 → 3598)</code>）。因此 K-10(a) 若直接在此文件加代码，<br><strong>会触发 R2b 红灯</strong>。三条可行路径：<br>① <strong>抽出新叶子</strong>（推荐）：把 governor 的用量累计与超限判定抽成<br>   <code>services/tokenBudgetGovernor.js</code> 新文件，<code>toolUseLoopCore.js</code> 只保留一行调用与<br>   一行结果判断——<strong>净增 ≤ 2 行</strong>，且抽出的逻辑可单测；<br>② 复用既有 <code>preventContinuation</code> / <code>_hookStopRequested</code> 通道，只改默认值不改结构<br>   （若该值由配置读取，则<strong>零代码改动</strong>，最优先尝试）；<br>③ 走 god-file governance 的正式流程（同名 re-export + DI 保字节等价），<br>   成本最高，仅在 ① 不可行时启用。<br><strong>施工前必须先跑</strong> <code>node services/backend/scripts/archDebtScan.js --changed</code><br><strong>确认 R2b 当前基线</strong>，不要凭本文档结论开工。</p></blockquote>
+<blockquote><p>⚠ <strong>施工约束（2026-09-17 实测新增，直接影响本节可行性）</strong>：<br><code>ceiling</code> 参数所在的 <code>services/backend/src/services/toolUseLoopCore.js</code><br><strong>实测 12,105 行</strong>，是本仓库<strong>第二大巨石文件</strong>，且 <code>archDebtScan.js</code> 的 R2b 规则为<br><strong>「存量巨石只许减不许增」</strong>（本次扫描实测报出 <code>toolCalling.js</code> 同类违规：<br><code>增长 4 行 (3594 → 3598)</code>）。因此 K-10(a) 若直接在此文件加代码，<br><strong>会触发 R2b 红灯</strong>。三条可行路径：<br>① <strong>抽出新叶子</strong>（推荐）：把 governor 的用量累计与超限判定抽成<br>   <code>services/tokenBudgetGovernor.js</code> 新文件，<code>toolUseLoopCore.js</code> 只保留一行调用与<br>   一行结果判断——<strong>净增 ≤ 2 行</strong>，且抽出的逻辑可单测；<br>② 复用既有 <code>preventContinuation</code> / <code>_hookStopRequested</code> 通道，只改默认值不改结构<br>   （若该值由配置读取，则<strong>零代码改动</strong>，最优先尝试）；<br>③ 走 god-file governance 的正式流程（同名 re-export + DI 保字节等价），<br>   成本最高，仅在 ① 不可行时启用。<br><strong>施工前必须先跑</strong> <code>node services/backend/core/scripts/archDebtScan.js --changed</code><br><strong>确认 R2b 当前基线</strong>，不要凭本文档结论开工。</p></blockquote>
 <p><strong>（b）模型分层（照抄，因为 khyos 已支持）</strong></p>
 <p>khyos 的 <code>manifest.json</code> 已有 <code>model</code> 字段映射（<code>_convertLegacySkill</code>）。<br>落地动作是<strong>填值</strong>：给格式化/文档类技能填轻量模型，<br>给架构/安全类技能填最强模型。零代码改动。</p>
 <p><strong>（c）可观测性（改造）</strong></p>
@@ -683,8 +684,8 @@ grep -rn <span class="hljs-string">&quot;formatSkillListing\|maxDescLen&quot;</s
 grep -n <span class="hljs-string">&quot;HOOK_EVENTS&quot;</span> -A 15 \
   services/backend/src/services/domain/extensions/hooks/hookRegistry.js
 sed -n <span class="hljs-string">&#x27;2110,2126p&#x27;</span> services/backend/src/constants/prompts.js
-node services/backend/scripts/archDebtScan.js          <span class="hljs-comment"># 巨石与 R1/R2b/R3 全量</span>
-node services/backend/scripts/archDebtScan.js --changed <span class="hljs-comment"># 施工前必跑（只看本次改动）</span></code></pre>
+node services/backend/core/scripts/archDebtScan.js          <span class="hljs-comment"># 巨石与 R1/R2b/R3 全量</span>
+node services/backend/core/scripts/archDebtScan.js --changed <span class="hljs-comment"># 施工前必跑（只看本次改动）</span></code></pre>
 <h3 id="8-1-1-巨石文件约束汇总-2026-09-17-实测">8.1.1 巨石文件约束汇总（2026-09-17 实测）<a class="anchor" href="#8-1-1-巨石文件约束汇总-2026-09-17-实测" aria-label="锚点">#</a></h3>
 <p>本次复核意外发现三条施工路径被巨石门拦截，单列于此以免散落正文被漏读。<br><code>archDebtScan.js</code> 实测报 <strong>R2 巨石文件（&gt;2500 行）26 个</strong>，其中与本文档直接相关的三个：</p>
 <table><thead><tr><th>文件</th><th>行数</th><th>本文档哪些条目要碰它</th><th>处置</th></tr></thead><tbody><tr><td><code>services/toolUseLoopCore.js</code></td><td><strong>12,105</strong></td><td>K-10(a) 成本护栏</td><td>抽新叶子 <code>tokenBudgetGovernor.js</code>，净增 ≤2 行</td></tr><tr><td><code>services/toolCalling.js</code></td><td><strong>3,598</strong></td><td>K-07 权限双重保险、K-12(b) 部分</td><td>新增逻辑落 <code>toolCallingPermissions.js</code>（973 行，安全）或新建 <code>activeAgentContext.js</code></td></tr><tr><td><code>services/toolCallingPermissions.js</code></td><td>973</td><td>K-12(b) <code>rulePrecedence</code></td><td>✓ <strong>安全落点</strong>，无巨石约束</td></tr></tbody></table>
@@ -709,7 +710,7 @@ node services/backend/scripts/archDebtScan.js --changed <span class="hljs-commen
 <ul><li><code>[DESIGN-LAY-005]</code> —— 新代码/新目录分层与依赖单一真源</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-120] khy-移动端合并方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-120] khy 移动端合并方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-122] TUI 设计族总纲.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-122] TUI 设计族总纲</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

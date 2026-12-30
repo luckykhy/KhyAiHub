@@ -170,7 +170,7 @@ cd backend && npm test -- aiGateway.stability.test.js aiGateway.stability.regres
 
 验证：
 ```bash
-node scripts/check-agent-rules.js --changed
+node core/scripts/check-agent-rules.js --changed
 ```
 手动：
 1. 触发一个短任务和一个长任务；验证状态清晰度与推进情况。
@@ -294,7 +294,7 @@ cd backend && npm test -- agent-context.test.js aiCli.feedback.stability.test.js
 - `backend/tests/toolUseLoop.appLaunchRecovery.test.js`
 - `backend/tests/toolCalling.shellForkClassify.test.js`
 - `backend/tests/aiGateway.stability.regressions.test.js`
-- `scripts/check-agent-rules.js`
+- `core/scripts/check-agent-rules.js`
 
 实现：
 1. 添加首次运行 `/model` 一致性场景。
@@ -309,7 +309,7 @@ cd backend && npm test -- agent-context.test.js aiCli.feedback.stability.test.js
 验证：
 ```bash
 cd backend && npm test -- gatewayModelSelection.strictProbe.test.js toolUseLoop.appLaunchRecovery.test.js toolCalling.shellForkClassify.test.js aiGateway.stability.regressions.test.js
-node scripts/check-agent-rules.js --changed
+node core/scripts/check-agent-rules.js --changed
 ```
 
 ## 4. 交付与签收

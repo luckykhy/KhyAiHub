@@ -12671,8 +12671,8 @@ services/backend/src/services/workspace/index.js  →  [退役-P2收尾] 壳 ser
 ## §C UNMAPPED-待议（3 项；P3 逐族清单点名时消化，禁止静默入 misc）
 
 ```text
-works/build/githooks/commit-msg  →  UNMAPPED-待议: works/build/githooks/commit-msg
-works/build/githooks/post-commit  →  UNMAPPED-待议: works/build/githooks/post-commit
-works/build/githooks/pre-commit  →  UNMAPPED-待议: works/build/githooks/pre-commit
+core/works/build/githooks/commit-msg  →  UNMAPPED-待议: core/works/build/githooks/commit-msg
+core/works/build/githooks/post-commit  →  UNMAPPED-待议: core/works/build/githooks/post-commit
+core/works/build/githooks/pre-commit  →  UNMAPPED-待议: core/works/build/githooks/pre-commit
 ```
 

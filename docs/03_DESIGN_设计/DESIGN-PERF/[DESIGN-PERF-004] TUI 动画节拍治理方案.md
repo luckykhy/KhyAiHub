@@ -251,7 +251,7 @@ A5 ✅ ─┬─ A0-a ✅
   ① A1 第 1 步复测    ← 需机器清场（否则墙钟数据不可信）
   ② A2 收敛          ← 需 Q-2 裁决（同值 or 登记「为何不同」）
 
-本轮已完成：A4 接线（`RUNTIME-011` 已入 `scripts/ci/`，见 §6 A4 与 §9）
+本轮已完成：A4 接线（`RUNTIME-011` 已入 `core/scripts/ci/`，见 §6 A4 与 §9）
 
 已排除：A3（作废）、A1 第 3 步（作废，见 §14 #24）、A1 第 2 步铺开（上界仅 12%）、A0-b（已裁决不做）
 ```
@@ -510,11 +510,11 @@ grep -n "taskStore.snapshot()" services/backend/src/cli/tui/ink-components/appHo
 | 候选落点 | 评估 |
 |---|---|
 | `tui/healthScorecard.js` | ⚠ **2026-09-29 实测订正：暂不可用** —— 它确实是只读体检聚合，但**全仓没有任何调用方**（无 CLI 命令、无 CI job、无测试；它自己提到的 `--leak-check` job 也不存在，见 §14 #23）。往一个死模块里加条目 ⇒ **可见性为零**，与本节「运行时可见」的目的相悖。要用它**必须先把它接线**（另立待办） |
-| `scripts/ci/` 新检查器 | **需要接线**（四件事，见 §9）。用于把漂移挡在 CI 门口 |
+| `core/scripts/ci/` 新检查器 | **需要接线**（四件事，见 §9）。用于把漂移挡在 CI 门口 |
 | `tui/frameBudget.js` | ❌ **不适用**：它量的是**渲染耗时**（`onRender({renderTime})`），不是帧率。混进去会污染它的单一职责 |
 
 **推荐组合（2026-09-29 修订）**：~~`healthScorecard` 做运行时可见~~ —— 该落点经实测**不成立**（死模块，见上表）。
-改为：**先只做 `scripts/ci/` 一处**（提交时拦截），把「接线 `healthScorecard`」立为独立待办。
+改为：**先只做 `core/scripts/ci/` 一处**（提交时拦截），把「接线 `healthScorecard`」立为独立待办。
 理由：**一条会真的跑起来的守卫，胜过一条永远不会被调用的「可见性」。**
 
 **✅ 原型已知缺陷（2026-09-29 实测 → 同日已修）**：
@@ -533,8 +533,8 @@ grep -n "taskStore.snapshot()" services/backend/src/cli/tui/ink-components/appHo
 
 #### ✅ 2026-09-29 已接线（`RUNTIME-011`）
 
-**落点**：`scripts/ci/check-tui-cadence.js`（薄壳，只做采集与渲染）+ `scripts/lib/tuiCadenceGuard.js`（判定叶子，纯函数、零 IO、绝不抛、可离线单测）。
-**原型去向**：`.khyos/diag/tui-cadence-guard.js` 按落点纪律**留在 gitignore 桶内**（`[DESIGN-LAY-002]` §3.1「过程态工具」），未迁入 `scripts/`；它保留作接线前后的对照。
+**落点**：`core/scripts/ci/check-tui-cadence.js`（薄壳，只做采集与渲染）+ `core/scripts/lib/tuiCadenceGuard.js`（判定叶子，纯函数、零 IO、绝不抛、可离线单测）。
+**原型去向**：`.khyos/diag/tui-cadence-guard.js` 按落点纪律**留在 gitignore 桶内**（`[DESIGN-LAY-002]` §3.1「过程态工具」），未迁入 `core/scripts/`；它保留作接线前后的对照。
 
 **九条判据的强度表**（`CRITERIA`，S1 列刻意等于原型实测 baseline ⇒ 接线这一步**不改变任何既有读数**）：
 
@@ -550,7 +550,7 @@ grep -n "taskStore.snapshot()" services/backend/src/cli/tui/ink-components/appHo
 | `unbound-spec` 规范行未纳入对账 | R3 | info | **error** |
 | `unbound-impl` `perfTunables` 导出在表里无对应行 | R3 | info | info |
 
-**验收读数**（全部可复核）：`rules:gate:commit` **13/13 检查器**、`action=start target=scripts/ci/check-tui-cadence.js`、`errors=0 warnings=0`；反例矩阵 **7/7**；变异测试 **5/5 全杀**（证明断言不是装饰）；`check-wiring` **97 → 98**；`check-rollout-stage` **0 error / 3 warning**（三条均为既有同族，本机制未新增）；`check-rules-registry` / `check-gov-rules` / `check-repo-layout` / `gen-rules-cards --check` 全通过。
+**验收读数**（全部可复核）：`rules:gate:commit` **13/13 检查器**、`action=start target=core/scripts/ci/check-tui-cadence.js`、`errors=0 warnings=0`；反例矩阵 **7/7**；变异测试 **5/5 全杀**（证明断言不是装饰）；`check-wiring` **97 → 98**；`check-rollout-stage` **0 error / 3 warning**（三条均为既有同族，本机制未新增）；`check-rules-registry` / `check-gov-rules` / `check-repo-layout` / `gen-rules-cards --check` 全通过。
 
 **两处必须知道的边界**：
 
@@ -566,10 +566,10 @@ grep -n "taskStore.snapshot()" services/backend/src/cli/tui/ink-components/appHo
 | **R1** | 同一动画的节拍在**规范表 / `perfTunables` 默认值 / 组件兜底值**三处必须一致 | 三方比对；本文实测已抓到 Spinner 的 160 vs 80 不一致 |
 | **R2** | 组件里的节拍**兜底值**必须等于规范值 | `Spinner.js:19` 的 `let FRAME_MS = 80` 合规；若写成 160 即违规 |
 | **R3** | 规范表 §3.3 的**每一项**都必须有对应的 `perfTunables` 导出 | 表 ↔ 导出对账（现在 `topicBar` 在表外，`Resize 防抖 50ms` 在表内但无对应导出——**两个方向都有缺口**） |
-| **R4** | **净新增 `KHY_*` 门控 = 0** | `node scripts/ci/check-tui-gates.js` 计数**不得上升**（现状已超标，见 §9 约束） |
+| **R4** | **净新增 `KHY_*` 门控 = 0** | `node core/scripts/ci/check-tui-gates.js` 计数**不得上升**（现状已超标，见 §9 约束） |
 | **R5** | 任何放宽节拍的改动，**必须同时**提交单帧成本下降的证据 | 改动的 PR 里必须含 `frameBudget` p95 的前后对照；缺证据即驳回 |
 
-> ⚠ **R1–R3 已有执行器，但仍是红的**（2026-09-29 接线 `RUNTIME-011` 后复测）：执行器 `scripts/ci/check-tui-cadence.js` 对账三方并报出 **7 条 info 缺口**（已裁决漂移 1 + 表→导出缺口 3 + 导出→表缺口 3），只是按 S1 观察者档**只记录不阻断**。
+> ⚠ **R1–R3 已有执行器，但仍是红的**（2026-09-29 接线 `RUNTIME-011` 后复测）：执行器 `core/scripts/ci/check-tui-cadence.js` 对账三方并报出 **7 条 info 缺口**（已裁决漂移 1 + 表→导出缺口 3 + 导出→表缺口 3），只是按 S1 观察者档**只记录不阻断**。
 > 这正是「规范写了但没人执行」的典型：`tui/AGENTS.md` §0.2/§3.3 的 16ms 与 80ms 此前**根本没有执行器**；现在有了，但**强度还没到能拦**（升 S3 的两个前置见 §8）。
 > ⚠ **R2 与 A0-b 裁决存在张力**（执行器已用兜底容差兜住，未根治）：R2 字面说「兜底值必须等于规范值」，而 `Spinner.js` 的兜底 `80ms` 对应的是**已判为陈旧**的规范值 —— 若有人把它改成 `160`（= 裁决值），字面 R2 会判违规，那是**教人改回错值**。详见 §6 A4 末段的「两处必须知道的边界」。
 
@@ -610,7 +610,7 @@ npm run rules:gate:commit 2>&1 | grep "<执行器名>"
 |---|---|---|
 | `KHY_*` 门控预算 | **已超标**（226 unique / 上限 220） | [DESIGN-PERF-003] §L3 实测 |
 | ⇒ 本方案**不得**新增门控 | R4 铁律 | 同上 |
-| 新检查器的"检查器集合" | = `scripts/ci/*` ∪ 全部 `exec.script` | `check-wiring.js` |
+| 新检查器的"检查器集合" | = `core/scripts/ci/*` ∪ 全部 `exec.script` | `check-wiring.js` |
 | 门档成员资格 | 从登记表**派生**，**不要**动 `qualityGateStages.js` | [DESIGN-ARCH-111] |
 
 ### 步 1 · 标记（只登记，不迁移）—— ✅ 已完成
@@ -622,10 +622,10 @@ npm run rules:gate:commit 2>&1 | grep "<执行器名>"
 
 ### 步 2 · 迁移（执行器入仓 + 加别名）—— ✅ 已完成
 
-- 判定逻辑放 `scripts/lib/tuiCadenceGuard.js`（**纯叶子**：零 IO、确定性、绝不抛、可单测）
-- 走盘/打印放 `scripts/ci/check-tui-cadence.js`
+- 判定逻辑放 `core/scripts/lib/tuiCadenceGuard.js`（**纯叶子**：零 IO、确定性、绝不抛、可单测）
+- 走盘/打印放 `core/scripts/ci/check-tui-cadence.js`
 - `package.json` 加 `check:tui-cadence` 别名 → **否则 `check-wiring` 判 error（检查器零接线）**
-- ⚠ **未接线的原型绝不能放 `scripts/ci/`** —— 原型阶段放 `.khyos/diag/`
+- ⚠ **未接线的原型绝不能放 `core/scripts/ci/`** —— 原型阶段放 `.khyos/diag/`
 
 ### 步 3 · 收口 —— ✅ 已完成
 
@@ -634,7 +634,7 @@ npm run rules:gate:commit 2>&1 | grep "<执行器名>"
 
 > ✅ **实际执行结果（2026-09-29）** —— 三步全部完成，落点与上表逐条一致：
 > - **步 1**：`RULES-REGISTRY.json` 加 `RUNTIME-011`（domain `RUNTIME`、`gate: "commit"` + `severity: "advisory"`、`formerly: "无"`），`meta.ruleCount` **94 → 95**；ssot 文档第 3 行加 `<!-- RULES-REGISTRY: RUNTIME-011 -->`。
-> - **步 2**：判定叶子 `scripts/lib/tuiCadenceGuard.js` + 薄壳 `scripts/ci/check-tui-cadence.js`；`package.json` 加 `check:tui-cadence` 别名（**未**加进 `check:structure` 聚合 —— 同族 S1 观察者都不在里面）。
+> - **步 2**：判定叶子 `core/scripts/lib/tuiCadenceGuard.js` + 薄壳 `core/scripts/ci/check-tui-cadence.js`；`package.json` 加 `check:tui-cadence` 别名（**未**加进 `check:structure` 聚合 —— 同族 S1 观察者都不在里面）。
 > - **步 3**：规则卡 `docs/10_规范/规则卡/[RUNTIME-011] TUI 动画节拍三方一致.md` 由 `gen-rules-cards.js` 生成（**95 张**），`.html` 孪生由 `build_docs_site.js` 生成。
 > - **另加第四触点**（本清单初稿未列，`PROCESS-006` PP-1 要求）：`FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms[]` 登记 `tui-cadence-guard`（`stage=S1`，`executorStage.constant="STAGE"` 为**字面常量**以便 `check-rollout-stage.js` 比对）。
 > - ⚠ **未跟踪前提**：ssot 文档 `[DESIGN-PERF-004]` 仍是 `??` ⇒ **登记表与真源必须同批提交**（`RULES-REGISTRY.json` 是 tracked，只提交它会让新克隆的检出因 `TOOLING-007` 变红）。
@@ -657,7 +657,7 @@ npm run rules:gate:commit 2>&1 | grep "<执行器名>"
 
 > **`aligned` 场景是必需的**：只测「会拦」不测「会放行」，等于给了一个**恒真断言**（skill §5.7）。实测它收敛到 0 warning，证明判据不是恒真。
 >
-> **`gate-count`（R4）已移出本守卫职责**：它归 `scripts/ci/check-tui-gates.js` 管，混进来会破坏单一职责。
+> **`gate-count`（R4）已移出本守卫职责**：它归 `core/scripts/ci/check-tui-gates.js` 管，混进来会破坏单一职责。
 >
 > ⚠ **反例矩阵当场抓到原型自身的 2 个缺陷**（这正是矩阵的价值）：
 > ① 初版把 `impl: null` 的绑定也算作「已对账」⇒ `unbound-spec` 零命中、`topicBarAnimMs` 漏报；
@@ -673,13 +673,13 @@ npm run rules:gate:commit 2>&1 | grep "<执行器名>"
 node .khyos/tmp/anim-probe.js
 
 # ② A4 守卫（2026-09-29 已接线为 RUNTIME-011）
-node scripts/ci/check-tui-cadence.js --scenario=matrix   # 反例矩阵 7/7
-node scripts/ci/check-tui-cadence.js --list              # 含 info 的完整盘点（7 条缺口）
-node --test scripts/tests/check-tui-cadence.test.js      # 29 用例（含 S1/S3 强度差异与方言可解析性）
+node core/scripts/ci/check-tui-cadence.js --scenario=matrix   # 反例矩阵 7/7
+node core/scripts/ci/check-tui-cadence.js --list              # 含 info 的完整盘点（7 条缺口）
+node --test core/scripts/tests/check-tui-cadence.test.js      # 29 用例（含 S1/S3 强度差异与方言可解析性）
 node .khyos/diag/tui-cadence-guard.js --scenario=all     # 接线前的原型，保留作对照
 
 # ③ 门控预算现状（确认没上升）
-node scripts/ci/check-tui-gates.js
+node core/scripts/ci/check-tui-gates.js
 
 # ④ 既有帧耗时守卫（A1 的前后对照基线）
 #    运行时由 App.js 喂 onRender({renderTime})，体检经 healthScorecard 呈现
@@ -703,7 +703,7 @@ node .khyos/tmp/who-calls.js .khyos/tmp/prof-app 9000 "stat,readdir"
 #   实测教训：一个并行跑的 jest 进程把同一组数据从 62ms 抬到 90ms+ 且方差翻倍。
 ```
 
-> ⚠ `.khyos/` 是 **gitignore 的暂存区**（`.gitignore` 规则 `/.khyos/`），新克隆的检出里**没有** `anim-probe.js`。若要把它作为长期证据，须在步 2 迁入 `scripts/lib/` 纳入版本控制。
+> ⚠ `.khyos/` 是 **gitignore 的暂存区**（`.gitignore` 规则 `/.khyos/`），新克隆的检出里**没有** `anim-probe.js`。若要把它作为长期证据，须在步 2 迁入 `core/scripts/lib/` 纳入版本控制。
 
 ---
 
@@ -725,7 +725,7 @@ node .khyos/tmp/who-calls.js .khyos/tmp/prof-app 9000 "stat,readdir"
 | **Q-1** | ~~**A0 节拍回正做不做？**~~ ✅ **2026-09-29 已裁决：维持 160**（见 §6 A0-b） | 原「做/不做」二选一建立在**错误前提**上（初稿把 §3.3 的 80ms 当规范值，实为陈旧侧）。现况：**A0-a（topicBar 320→180）已实施**；**A0-b 维持 160** —— 与 `[DESIGN-ARCH-101]` §8 裁决 / `102` §6.4 / `079` §12.6.1 / `115` §2.2 一致，并遵 `134` 的警告。**遗留待办（P1/D10）**：把 §3.3 / `BootScreen.js` / `ccTimers.js` 三处陈旧 80ms 收敛到 160，**整批做**；未收敛前 §3.3 保留 ⚠ 标注 |
 | **Q-2** | **经典 REPL spinner 与 ink TUI spinner 要不要同值？** | ① 同值：一处真源，但两者渲染出口不同（chalk 逐行 vs ink 全屏），同值未必同观感；② 不同值但**登记理由**：需要一处"为什么不同"的说明 |
 | **Q-3** | **A1「合帧」动渲染路径，风险中。做不做？** | ① 做：这是唯一的正道，但要带帧高回归测试；② 先只做 A4 守卫（S1 观察者），把漂移**暴露**出来，A1 另立提案 |
-| **Q-4** | ~~**守卫落点**：`healthScorecard` 还是 `scripts/ci/`？~~ ✅ **2026-09-29 已决并落地** | `healthScorecard` 选项经实测**不成立**（死模块，零调用方，见 §14 #23），原「零接线、立刻可见」是假的。⇒ 落点 = `scripts/ci/check-tui-cadence.js`，已接线为 `RUNTIME-011`（规则登记 / 别名 / 规则卡 / 孪生件 / 阶段登记，见 §9）。**「把 `healthScorecard` 接线」仍另立待办** —— 那是另一件事，不在本方案范围内 |
+| **Q-4** | ~~**守卫落点**：`healthScorecard` 还是 `core/scripts/ci/`？~~ ✅ **2026-09-29 已决并落地** | `healthScorecard` 选项经实测**不成立**（死模块，零调用方，见 §14 #23），原「零接线、立刻可见」是假的。⇒ 落点 = `core/scripts/ci/check-tui-cadence.js`，已接线为 `RUNTIME-011`（规则登记 / 别名 / 规则卡 / 孪生件 / 阶段登记，见 §9）。**「把 `healthScorecard` 接线」仍另立待办** —— 那是另一件事，不在本方案范围内 |
 | **Q-5** | ~~`tui/AGENTS.md` §3.3 表要不要补 `topicBar` 行？~~ | ✅ **2026-09-29 已补**（A0-a 的配套）。实测确认：正因表里缺这一行，它才无规范可依被放宽到 320ms |
 | **Q-6** | ~~**A1 第 3 步（给 topicBar 直写加仲裁）做不做？**~~ | ❌ **2026-09-29 已证伪，不成立**：topicBar 的两处写入全是 OSC 0（设窗口标题），不触光标 / 滚动区 / 任何 ink 管理的单元格 —— 它**不争出口**，故「仲裁」无对象（见 §6 A1 第 3 步 / §14 #24）。**无需裁决** |
 
@@ -740,7 +740,7 @@ node .khyos/tmp/who-calls.js .khyos/tmp/prof-app 9000 "stat,readdir"
 | 1 | Spinner 实际 160ms / 6.25fps，规范 80ms / 12.5fps，漂移 ×2 —— **2026-09-29 复核：该漂移属「已裁决保留」**（`[DESIGN-ARCH-101]` §8 冲突 1 裁定 160 为准），A0-b 冻结，见 §6 A0-b | `node .khyos/tmp/anim-probe.js` 输出 |
 | 2 | topicBar 实际 320ms / 3.13fps，原值 180ms，漂移 ×1.78 —— **2026-09-29 已回正为 180ms**（A0-a） | 同上；回正后见 #21 |
 | 3 | ink 上游上限 30fps（throttle 34ms）；LOW_POWER 下 spinner=320ms | 同上 |
-| 4 | `scripts/` 下**没有任何**检查器引用 `spinnerFrameMs` / `frameBudgetMs` / `perfTunables` | `grep -rln` 返回空 |
+| 4 | `core/scripts/` 下**没有任何**检查器引用 `spinnerFrameMs` / `frameBudgetMs` / `perfTunables` | `grep -rln` 返回空 |
 | 5 | A4 守卫原型反例矩阵 6 场景**全部符合预期**（含 `aligned` 应放行对照） | `node .khyos/diag/tui-cadence-guard.js --scenario=all` |
 | 6 | baseline 报出的 7 条 finding **逐条核验全为真**（Spinner 漂移 + 3 条 `unbound-spec` + 3 条 `unbound-impl`） | 同上；unbound 项已对照 `perfTunables` 导出面与 §3.3 表逐一确认 |
 | 7 | 一次 heartbeat tick 的重渲染范围是 **App 整树**（32 组件 / 144 个 `h()` 调用），而 Spinner 的 braille tick **只重渲自己** | `grep -cE "^(function\|const) [A-Z]" App.js` = 32；`grep -c "h(" App.js` = 144；`Spinner.js:147`（内部 state）+ `:238`（memo） |
@@ -756,11 +756,11 @@ node .khyos/tmp/who-calls.js .khyos/tmp/prof-app 9000 "stat,readdir"
 | 17 | 合成用例（200 个 Text）dev→prod 快 **20–80×**，但 **App 级只快 16%**；且 `NODE_ENV=production` 下 dev/prod **两个 React 构建同时被加载** | `node .khyos/tmp/frame-floor.js`（dev/prod 交错）· `app-memo-bailout.js` · `which-react.js` |
 | 18 | **A5 已实施并实测**：真实代码下 30 次连续读取，扫盘 **30/30 → 1/30**，平均 **7.754 → 0.275 ms/次（降 96.5%）** | `node .khyos/tmp/a5/a5-verify.js`（交错对照 + 取两轮最小值） |
 | 19 | TTL 短路**确实排在 `snapshot()` 之前**（本刀唯一的实现要害） | `grep -n` 自检：短路分支在 `appHostHelpers.js:83-88`，`taskStore.snapshot()` 在 `:91` |
-| 20 | A5 验收：`node --test` 41 用例 / **40 绿**；唯一红是**既有** `PERMISSION_MODES`（HEAD 即 6 值含 `RedPass`，测试期望 5 值 —— `git diff -U0` 证明与本刀无关）。`check-tui-gates` **计数不变 = 236（R4 合规）** | `node --test tests/tui/appHostHelpersLeaf.test.js tests/cli/tui/perfTunables.test.js`；`node scripts/ci/check-tui-gates.js` |
+| 20 | A5 验收：`node --test` 41 用例 / **40 绿**；唯一红是**既有** `PERMISSION_MODES`（HEAD 即 6 值含 `RedPass`，测试期望 5 值 —— `git diff -U0` 证明与本刀无关）。`check-tui-gates` **计数不变 = 236（R4 合规）** | `node --test tests/tui/appHostHelpersLeaf.test.js tests/cli/tui/perfTunables.test.js`；`node core/scripts/ci/check-tui-gates.js` |
 | 21 | **A0-a 已实施并实测**：`topicBarAnimMs` 320 → 180（+ §3.3 表补 `topicBar` 行）。守卫 baseline 由 **0 error / 1 warning / 6 info** 变为 **0 error / 0 warning / 7 info**；Spinner 那条降级为 `cadence-drift-known`（带出处） | `node .khyos/diag/tui-cadence-guard.js`；反例矩阵 `--scenario=all` 仍 3 warning 且**全在预期负例内**（spec-missing / fallback-drift / spec-unreadable），`aligned` 场景 0 warning |
 | 22 | A4 原型的 `impl` 手写清单**确实静默漏报**：改按 arity 动态枚举后，`loadImpl` 返回 **6** 个旋钮（手写清单只有 **5** 个，缺的正是 `taskSnapshotTtlMs`）。`KNOWN_DRIFTS` 白名单把已裁决漂移降为 info | 改后 baseline 的 `unbound-impl` 里出现 `taskSnapshotTtlMs`(250ms)；`loadImpl` 为纯函数可直接单测 |
-| 23 | **`tui/healthScorecard.js` 是死模块**：全仓**零调用方**（无 CLI 命令、无 CI job、无测试；其头部注释提到的 `--leak-check` job 不存在）。且 `:32` `require` 了 `perfTunables` 却**从未使用**，`:59` 又把预算硬编码成 `budgetMs: 16` —— SSOT 与消费者漂移的又一实例（同 `[DESIGN-ARCH-101]` §8 的 `ccTimers` 型）。**已修**：`budgetMs` 改走 `perfTunables.frameBudgetMs(env)` | `grep -rln healthScorecard services/backend/tests bin scripts/lib packages` 全空；`services/backend/src` 内仅命中它自身与 `inkRuntime.js:46` 的一条注释 |
-| 25 | **A4 已接线为 `RUNTIME-011`（S1 观察者）**：执行器 `scripts/ci/check-tui-cadence.js` + 判定叶子 `scripts/lib/tuiCadenceGuard.js`。`rules:gate:commit` 实测 **13/13 检查器**（原 12）、`action=start target=scripts/ci/check-tui-cadence.js`、`errors=0 warnings=0` —— 与我自跑 baseline（0 error / 0 warning / 7 info）**逐项一致**。反例矩阵 **7/7**；`check-wiring` **97 → 98**（98 个检查器全接线）；`check-rollout-stage` **0 error / 3 warning**（三条均为既有同族 `editFile`/`crossModelVerify`/`trajectoryStatsStore`，本机制**未新增** —— 证明 `STAGE` 字面常量可被它找到）；`check-rules-registry`（含 TOOLING-007 双向可达）/ `check-gov-rules` / `check-repo-layout` / `gen-rules-cards --check` 全通过 | `npm run rules:gate:commit`；`node scripts/ci/check-tui-cadence.js --scenario=matrix`；`node scripts/ci/check-wiring.js`；`node scripts/ci/check-rollout-stage.js`；`node scripts/ci/check-rules-registry.js` |
+| 23 | **`tui/healthScorecard.js` 是死模块**：全仓**零调用方**（无 CLI 命令、无 CI job、无测试；其头部注释提到的 `--leak-check` job 不存在）。且 `:32` `require` 了 `perfTunables` 却**从未使用**，`:59` 又把预算硬编码成 `budgetMs: 16` —— SSOT 与消费者漂移的又一实例（同 `[DESIGN-ARCH-101]` §8 的 `ccTimers` 型）。**已修**：`budgetMs` 改走 `perfTunables.frameBudgetMs(env)` | `grep -rln healthScorecard services/backend/tests bin core/scripts/lib packages` 全空；`services/backend/src` 内仅命中它自身与 `inkRuntime.js:46` 的一条注释 |
+| 25 | **A4 已接线为 `RUNTIME-011`（S1 观察者）**：执行器 `core/scripts/ci/check-tui-cadence.js` + 判定叶子 `core/scripts/lib/tuiCadenceGuard.js`。`rules:gate:commit` 实测 **13/13 检查器**（原 12）、`action=start target=core/scripts/ci/check-tui-cadence.js`、`errors=0 warnings=0` —— 与我自跑 baseline（0 error / 0 warning / 7 info）**逐项一致**。反例矩阵 **7/7**；`check-wiring` **97 → 98**（98 个检查器全接线）；`check-rollout-stage` **0 error / 3 warning**（三条均为既有同族 `editFile`/`crossModelVerify`/`trajectoryStatsStore`，本机制**未新增** —— 证明 `STAGE` 字面常量可被它找到）；`check-rules-registry`（含 TOOLING-007 双向可达）/ `check-gov-rules` / `check-repo-layout` / `gen-rules-cards --check` 全通过 | `npm run rules:gate:commit`；`node core/scripts/ci/check-tui-cadence.js --scenario=matrix`；`node core/scripts/ci/check-wiring.js`；`node core/scripts/ci/check-rollout-stage.js`；`node core/scripts/ci/check-rules-registry.js` |
 | 26 | **断言不是装饰（变异测试 5/5 全杀）**：对叶子/薄壳注入 5 个变异体，每个都**必须**让目标用例变红，否则该断言是永远绿的装饰。全部被杀死并逐字节还原（`cp` 备份还原，**未用任何 git 破坏性操作**）。⚠ 首版探针自己踩了一个坑：`--test-name-pattern` 打不中时 `node --test` 会**跑 0 个用例并 exit 0**，看起来像「变异被杀死」—— 探针已补 `# tests > 0` 校验。另：变异测试**抓到一条真漏洞** —— `aligned` 只断言「0 warning」时，「aligned 不对齐」的变异体存活（因唯一存量漂移在白名单里），已补直接断言 | `node .khyos/tmp/a0/mutate-probe.js`（gitignore）；5 个变异体：severityFor 忽略 stage / 方言行带尾随文字 / loadImpl 改回手写白名单 / aligned 不对齐 / KNOWN_DRIFTS 白名单被清空 |
 | 24 | **A1 第 3 步的前提为假**：`runtime/topicBar.js` **只有两处写入**（`:134` `_paint()`、`:293` `disable()`），**两处都是 OSC 0**（`\x1b]0;TITLE\x07` 设窗口标题 + BEL 收尾）—— **无光标移动、无单元格绘制**。`:12-17` 自陈 "fully **OUT OF BAND** … zero render conflict"，`:267` 自陈 `suspend()` 是 "**Intentionally a no-op**: the OSC title never overlaps an interactive prompt" ⇒ 它**不争 stdout 出口**，「加仲裁」无对象 | `grep -n "OSC\|BEL\|stdout.write\|out.write" services/backend/src/cli/tui/runtime/topicBar.js` —— 只有 `:134`/`:293` 两处 `write`，且**均为 OSC 0**；逐行读 `:12-17`（设计意图）与 `:267`（suspend 为 no-op） |
 
@@ -799,7 +799,7 @@ node .khyos/tmp/who-calls.js .khyos/tmp/prof-app 9000 "stat,readdir"
 | 2026-09-29 | **A5 落地（做法 2）**：`perfTunables` 增 `taskSnapshotTtlMs`（默认 250ms，LOW_POWER → 1000ms，**刻意无独立 override**），`appHostHelpers._readMergedTaskLines` 在 `snapshot()` **之前**加 TTL 短路；门控复用既有 `KHY_TASK_LINES_MEMO`（零新增回退开关）。真实代码实测扫盘 **30/30 → 1/30**、耗时 **7.754 → 0.275ms/次（降 96.5%）**。测试 +9 用例（41/40 绿，1 红为既有 `PERMISSION_MODES`）。`check-tui-gates` 计数不变（236，**R4 合规**）。§14 已实测 17→20 条，「本轮未做」订正 A5 状态 |
 | 2026-09-29 | **A0 拆半 + 订正读反的上游文档（重要）**：实施 A0 时发现初稿把 `spinnerFrameMs` 的依据写成 `tui/AGENTS.md:652` 的 80ms，但 `[DESIGN-ARCH-101]` §8 冲突 1 早已**裁定「以 perfTunables 的 160ms 为准」，把 80ms 判为陈旧第三源**（另见 `102` §6.4 / `079` §12.6.1 / `115` §2.2，且 `134` 明确警告 80ms 在帧高饱和时每 tick 近乎整屏重写）。⇒ 160→80 **冻结**，它是规范变更而非默认值调整。**A0-a（topicBar 320→180）已实施**：`perfTunables.js`、`tui/AGENTS.md` §3.3（补 `topicBar` 行 + 给 Spinner 格加 ⚠ 待收敛标注）、`runtime/topicBar.js:58`、`ProgressBar.js`（`RENDER_MS` 由 `spinnerFrameMs` 派生改为由 `progressiveProgress.STEP_MS` 派生，**连带修掉 `LOW_POWER` 下一跳 2% 的既有缺陷**）、`progressiveProgress.js`（订正循环论证注释）、`perfTunables.test.js`（+1 裁决锁）。**A4 原型两缺陷已修**（动态枚举 `impl` + `KNOWN_DRIFTS` 白名单）。守卫 baseline **0/0/7**；`check-tui-gates` 计数不变（236，**R4 合规**）。§14 已实测 20→22 条 |
 | 2026-09-29 | **Q-1 裁决：维持 160**（用户裁定）。A0-b 不做；`§3.3` / `BootScreen.js` / `ccTimers.js` 三处陈旧 80ms 的收敛**立为 P1（D10）待办**（须整批做，只改一处会造出新的不一致）。§6 A0-b 与 §13 Q-1 同步标注为「已裁决」 |
-| 2026-09-29 | **前提审计（第二、三处推翻）+ 一个真缺陷**：① **A3 作废** —— 原做法「`elapsedSec` 从 Spinner 的 `startedAt` 推导」有三条硬伤：`startedAt` 是**挂载时刻**≠回合起点 ⇒ 秒数**算少**；心跳**已**对齐整秒边界，改用 160ms 时钟**精度更差**；Spinner 本就每 160ms 重渲一次 ⇒ **收益为零**。② **A4 落点评估被推翻** —— `healthScorecard` 是**死模块**（全仓零调用方，其 `--leak-check` job 不存在），「运行时可见」不成立 ⇒ 落点改为**只做 `scripts/ci/`**。③ **真缺陷已修** —— `healthScorecard.js:59` 硬编码 `budgetMs: 16` 改走 `perfTunables.frameBudgetMs(env)`（该文件 `:32` 早就 require 了它却从未使用）。§14 已实测 22→23 条 |
+| 2026-09-29 | **前提审计（第二、三处推翻）+ 一个真缺陷**：① **A3 作废** —— 原做法「`elapsedSec` 从 Spinner 的 `startedAt` 推导」有三条硬伤：`startedAt` 是**挂载时刻**≠回合起点 ⇒ 秒数**算少**；心跳**已**对齐整秒边界，改用 160ms 时钟**精度更差**；Spinner 本就每 160ms 重渲一次 ⇒ **收益为零**。② **A4 落点评估被推翻** —— `healthScorecard` 是**死模块**（全仓零调用方，其 `--leak-check` job 不存在），「运行时可见」不成立 ⇒ 落点改为**只做 `core/scripts/ci/`**。③ **真缺陷已修** —— `healthScorecard.js:59` 硬编码 `budgetMs: 16` 改走 `perfTunables.frameBudgetMs(env)`（该文件 `:32` 早就 require 了它却从未使用）。§14 已实测 22→23 条 |
 | 2026-09-29 | **A1 第 3 步前提核验：失败（第四处推翻）** —— 原做法「给 topicBar 的 stdout 直写加仲裁」建立在「它与 ink 争同一出口」上，实测**不成立**：`runtime/topicBar.js` 只有两处写入（`:134` `_paint()` / `:293` `disable()`），**都是 OSC 0 设窗口标题**（`\x1b]0;TITLE\x07`），不触光标 / 滚动区 / 任何 ink 管理的单元格；`:12-17` 自陈 out-of-band "zero render conflict"，`:267` 自陈 suspend 是 no-op。⇒ **本步作废**，无仲裁可加。连带订正：§2.3 表、§3 表现② 段（**表现②的机制由「四条」收回「三条」**）、§6 开头 note（三个→四个前提被证伪）、§6 A1 标题与现状表、§6.0 表与执行顺序、§13 新增 Q-6（已证伪、无需裁决）。另修 **两处过期默认值**：§2.3 表 / §6 A1 现状表把 topicBar 的 `320ms` 更新为 `180ms`（A0-a 已回正），并给 §1.1 探针读数加「A0-a 前快照」注。§14 已实测 23→24 条 |
-| 2026-09-29 | **A4 接线完成（`RUNTIME-011`）** —— 三步接线 + 第四触点（阶段登记）全部落地：执行器 `scripts/ci/check-tui-cadence.js`、判定叶子 `scripts/lib/tuiCadenceGuard.js`、测试 `scripts/tests/check-tui-cadence.test.js`（29 用例）、`package.json` 别名、`RULES-REGISTRY.json` 条目（`meta.ruleCount` 94→95）、ssot marker、`FEATURE-OWNERSHIP.json` 的 `tui-cadence-guard`、规则卡（95 张）+ 孪生件。**九条判据**（R1×4 / R2×3 / R3×2）由 `severityFor()` 从 `STAGE` **单点派生**。**验收**：`rules:gate:commit` 13/13 检查器 + `action=start` + `errors=0 warnings=0`；反例矩阵 7/7；**变异测试 5/5 全杀**；`check-wiring` 97→98；`check-rollout-stage` 0/3（未新增）；四条规则守卫全通过。**同时修掉 §10 反例矩阵表里三处过期期望值**（baseline「1 warning」、fallback-drift「2 warning」、no-binding「10 info」—— 都是加 `KNOWN_DRIFTS` 白名单之前写的）与新增 `fallback-drift-known` 场景。⚠ 两处边界已写进正文：**ssot 文档未跟踪**（登记表须与真源同批提交）、**R2 与 A0-b 裁决的张力**（兜底容差兜住但未根治）。§14 已实测 24→26 条 |
+| 2026-09-29 | **A4 接线完成（`RUNTIME-011`）** —— 三步接线 + 第四触点（阶段登记）全部落地：执行器 `core/scripts/ci/check-tui-cadence.js`、判定叶子 `core/scripts/lib/tuiCadenceGuard.js`、测试 `core/scripts/tests/check-tui-cadence.test.js`（29 用例）、`package.json` 别名、`RULES-REGISTRY.json` 条目（`meta.ruleCount` 94→95）、ssot marker、`FEATURE-OWNERSHIP.json` 的 `tui-cadence-guard`、规则卡（95 张）+ 孪生件。**九条判据**（R1×4 / R2×3 / R3×2）由 `severityFor()` 从 `STAGE` **单点派生**。**验收**：`rules:gate:commit` 13/13 检查器 + `action=start` + `errors=0 warnings=0`；反例矩阵 7/7；**变异测试 5/5 全杀**；`check-wiring` 97→98；`check-rollout-stage` 0/3（未新增）；四条规则守卫全通过。**同时修掉 §10 反例矩阵表里三处过期期望值**（baseline「1 warning」、fallback-drift「2 warning」、no-binding「10 info」—— 都是加 `KNOWN_DRIFTS` 白名单之前写的）与新增 `fallback-drift-known` 场景。⚠ 两处边界已写进正文：**ssot 文档未跟踪**（登记表须与真源同批提交）、**R2 与 A0-b 裁决的张力**（兜底容差兜住但未根治）。§14 已实测 24→26 条 |
 | 2026-09-29 | **§6 重排：新增 §6.0「前提核验与执行顺序」** —— 按「前提是否已核验」而非编号排列全部 A 项（含状态 / 卡点 / 下一步），并订正 §6 开头那句已被推翻的「顺序不可颠倒：A1 是 A0 的前置条件」（A0-a 不提高帧率，故不依赖 A1）。同时给 A1/A2/A4 标题加状态后缀。**编号刻意不重排**（全文与其它文档按 `A0–A5` 引用，重编号会造死引用） |

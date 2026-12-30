@@ -1,7 +1,7 @@
 # [OPS-MAN-088] 还原策略台账
 
-> 本文件由 `scripts/restore-ledger.js --gen-doc` 确定性生成，请勿手改；
-> 学习判定改在 `scripts/lib/restoreStrategyLedger.js`，再重新生成。
+> 本文件由 `core/scripts/restore-ledger.js --gen-doc` 确定性生成，请勿手改；
+> 学习判定改在 `core/scripts/lib/restoreStrategyLedger.js`，再重新生成。
 
 ## 这一层补什么缺口：一个从不从自己过去失败中学习的 agent
 
@@ -16,8 +16,8 @@
 反复证明无用，下次直接跳过。
 
 ```bash
-node scripts/restore-ledger.js --json    # 下次自驱前读它决定跳过哪些策略
-node scripts/restore-ledger.js --skips    # 只吐建议跳过的策略（逗号分隔）
+node core/scripts/restore-ledger.js --json    # 下次自驱前读它决定跳过哪些策略
+node core/scripts/restore-ledger.js --skips    # 只吐建议跳过的策略（逗号分隔）
 ```
 
 ## 分类（保守，安全优先）

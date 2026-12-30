@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DESIGN-ARCH-019] 用户输入预处理规范.md -->
 <title>khyos 用户输入预处理规范（Input Sanitization） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -99,7 +100,7 @@ S.<span class="hljs-property">DEFAULTS</span>;          <span class="hljs-commen
 <ul><li>[x] 纯规则、零模型、零外部依赖、幂等（§0/§3）</li><li>[x] 数字永不折叠、有效字符不改、代码块原样保护（§3）</li><li>[x] 任何异常/退化回退原文，<code>sanitizeForModel</code> 永不抛（§3）</li><li>[x] 阈值保守、正常输入零改动（§3/§5）</li><li>[x] env / JSON 可配置，主开关可整体关闭（§4）</li><li>[x] 单点一行接入，不改提示词与模型调用逻辑（§2/§7）</li><li>[x] token 统计可观测（§6）</li><li>[x] 测试覆盖 清洗/矫正/结构化/代码保护/回退/幂等/配置/统计（42 用例绿）</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-018] Agent提示词复用机制.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-018] khyos Agent 提示词复用机制</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-020] 架构债治理报告.html"><div class="dir">下一篇 →</div><div class="ttl">khyos 架构债治理报告（Architecture Debt Governance）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

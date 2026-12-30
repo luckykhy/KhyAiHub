@@ -82,9 +82,9 @@ Q4 调用方是谁 / 在哪？
 - 修改本文后运行：
 
 ```powershell
-node scripts/ci/check-gov-rules.js
+node core/scripts/ci/check-gov-rules.js
 npm run check:layout
-node scripts/ci/check-agent-rules.js --changed
+node core/scripts/ci/check-agent-rules.js --changed
 ```
 
 - 新增第六条通道（如新的 IPC 通道）时：先在 §0 表加行，再过一遍 §1 五问确认不打乱判定顺序，最后同步 `AGENTS.md` 首屏速查与本目录 `00_INDEX`。

@@ -6,8 +6,8 @@
 > 本文讲「系统现在是什么数学对象、每个构件满足什么性质、哪条测试证明哪条性质、性质对应哪段代码」，
 > 不讲动机、不复述背景。统一目标 $J$ 沿用 [`[DESIGN-ARCH-002] Khyos-CB-SSP-数学建模与实现映射.md`](../DESIGN-ARCH/[DESIGN-ARCH-002]%20Khyos-CB-SSP-数学建模与实现映射.md) §1。
 >
-> **路径约定**：代码锚点以 `runtime/node/backend/src/` 为根（下文书名省略此前缀）；
-> 测试锚点以 `runtime/node/backend/` 或 `scripts/` 为根，逐条写明。
+> **路径约定**：代码锚点以 `core/runtime/node/backend/src/` 为根（下文书名省略此前缀）；
+> 测试锚点以 `core/runtime/node/backend/` 或 `core/scripts/` 为根，逐条写明。
 > **实测声明**：本文所有测试条数均为本回合逐文件 `Select-String "^\s*(test|it)\("` 计数得出，
 > 未运行任何测试（runner 是 node:test 还是 jest 未逐条确认），未确认当前全绿。
 > 凡代码里不存在的量，一律不进公式，进 §14 缺口台账。
@@ -56,7 +56,7 @@ $$
 | 停机规则 | 七类停机的全预序（链式早退） | 单值性：治理类先于资源类，越权不被「预算还够」掩盖 | `services/inertia/momentum.js` | 同上 (18) |
 | 惯性单校验 | 对冻结 `DEFAULTS` 的固定序理想（下闭集） | 预算只许收紧；decay 只许「更容易停」；**参照物不是上一版计划** | `services/inertia/planSchema.js` | `tests/inertia/planSchema.test.js` (15) |
 | 惯性运行器 | 单实例租约 + 不可变指纹 | 租约互斥；`planHash` 绑定落盘正文；探针 120s | `services/inertia/inertialRunService.js` | `tests/inertia/inertialRunService.test.js` (14) |
-| 还原收敛 | 有限未决集上的 Lyapunov 函数 | 倒退最优先；**连续**零导数达 `STALL_LIMIT` 步即升级（推进即复位计数，见 014.19） | `services/domain/backup/restore/restoreConvergenceVerifier.js` | `scripts/tests/restoreConvergenceVerifier.test.js` (20) |
+| 还原收敛 | 有限未决集上的 Lyapunov 函数 | 倒退最优先；**连续**零导数达 `STALL_LIMIT` 步即升级（推进即复位计数，见 014.19） | `services/domain/backup/restore/restoreConvergenceVerifier.js` | `core/scripts/tests/restoreConvergenceVerifier.test.js` (20) |
 | 依赖影响 | 反向图传递闭包（BFS + depth） | $|\mathrm{Impact}|\le|V|$；`hasDownstream` ⟺ 闭包非空 | `services/domain/maintenance/selfSustainingInfra/dependencyImpactScanner.js` | `tests/services/selfSustainingInfra/selfSustainingInfra.test.js` (20) |
 | 演进级 | $L_0\sqsubset L_1\sqsubset L_2$ 的格 | `escalate` = join；L2 强制降级为 L0（幂等收缩） | `services/domain/maintenance/evoEngine/evoLevels.js` | `src/services/domain/maintenance/evoEngine/evoLevels.test.js` (24) |
 | 进化账本 | 防篡改哈希链 | $h_i=\mathrm{sha256}(\text{seq}\|\text{kind}\|\text{prevHash}\|\text{payload}\|\text{at})$；断链可检测 | `services/domain/maintenance/evoEngine/evoLedger.js` | `src/services/domain/maintenance/evoEngine/evoLedger.test.js` (26) |
@@ -427,7 +427,7 @@ $$
 > $|\Delta^+_t|=0$ 且 $\neg(|\Delta^-_t|>0\wedge V(s_t)<V(s_{t-1}))$；若 $|\Delta^-_t|>0$ 而
 > $\Delta^+_t=\varnothing$，则 $V(s_t)=V(s_{t-1})-|\Delta^-_t|<V(s_{t-1})$，与否定矛盾
 > ⇒ $|\Delta^-_t|=0$ ⇒ $U_t=U_{t-1}$。
-**测试锚点**：`scripts/tests/restoreConvergenceVerifier.test.js` (20)：
+**测试锚点**：`core/scripts/tests/restoreConvergenceVerifier.test.js` (20)：
 `'_unresolvedKeys 归一化三镜子未决项为 mirror:id 键'`(:57)、
 `'_isFullyRestored 仅在三镜子全绿且无未决项时为真'`(:77)、
 `'after 全绿 → converged / converged-stop / 声称成功'`(:89)、
@@ -436,7 +436,7 @@ $$
 **命题 014.18（倒退最优先）.** 若 $\Delta^+_t\ne\varnothing$ 则无论 $\Delta^-_t$ 多大，
 一律 `regressed`/`escalate-human` ⇒ 安全性严格优先于进度；$V$ 上升的步永不被放行。
 *证明要点*：`introduced.length>0` 分支位于 `resolved.length>0` 分支之前（`:196` 早于 `:206`）。
-**测试锚点**：`scripts/tests/restoreConvergenceVerifier.test.js`
+**测试锚点**：`core/scripts/tests/restoreConvergenceVerifier.test.js`
 `'倒退即使同时消解了旧项也判 regressed（新增最危险）'`(:123)、
 `'after 冒出新未决项 → regressed / escalate-human（倒退立即交人）'`(:111)。
 
@@ -445,7 +445,7 @@ $$
 首先明确计数语义：`stallCount` 是**连续**计数而非累计计数——
 `converged` 与 `advanced` 两个分支都把它**复位为 0**（`restoreConvergenceVerifier.js:190, 210`），
 只有 `stalled` 分支做 `prevStall+1`（`:216`）；测试钉死了这一点：
-`scripts/tests/restoreConvergenceVerifier.test.js:144`
+`core/scripts/tests/restoreConvergenceVerifier.test.js:144`
 `assert.strictEqual(r.stallCount, 0); // 推进重置无进展计数`。
 
 设自动执行段内 `advanced` 步数为 $A$、`stalled` 步数为 $S$、段长 $L=A+S$。
@@ -470,7 +470,7 @@ $$
 **边界声明**：给定初始快照，$V(s_0)=|U(s_0)|$ 由 `_unresolvedKeys` 直接可读，上式是**可算**的；
 但若要一个**先验的统一界**（不读快照），就需要 $|\mathcal{K}|$ 的上界，而它由镜子谓词表决定、
 代码未给出解析上界 ⇒ 那一层仍是存在性的（§14 P-9）。
-**测试锚点**：`scripts/tests/restoreConvergenceVerifier.test.js`
+**测试锚点**：`core/scripts/tests/restoreConvergenceVerifier.test.js`
 `'无进展首次 → stalled / continue 且 stallCount 递增'`(:150)、
 `'连续无进展达 STALL_LIMIT → stalled / escalate-human（判死循环）'`(:159)、
 `'自定义 stallLimit 生效'`(:169)（`stallLimit=1` 时**首次**即升级，正说明判据是连续计数）。
@@ -480,7 +480,7 @@ $$
 （`converged:false`）⇒ 绝不明状「已收敛」。同理 `_redact` 对回执文本过 `_DANGER_TOKENS`
 ⇒ 验证器绝不诱导 agent 跑 `git commit`/`git push`/`rm `/`curl `/`npm publish`。
 *证明要点*：`restoreConvergenceVerifier.js:132-142, 231-241`；`_DANGER_TOKENS` 见 `:61-64`。
-**测试锚点**：`scripts/tests/restoreConvergenceVerifier.test.js`
+**测试锚点**：`core/scripts/tests/restoreConvergenceVerifier.test.js`
 `'输入完全非法 → 绝不假报已收敛（核心安全不变量）'`(:198)、
 `'内部判定异常 → catch 安全降级 escalate-human（不确定即交人）'`(:208)、
 `'move.action 含危险令牌 → 回执隐去原文'`(:177)、`'CLI buildDoc 与判定常量同源（含 STALL_LIMIT 与四判定）'`(:232)。
@@ -973,8 +973,8 @@ $$
 - **G-4 探测退避序列与头部注释不一致**：`watchdogService.js` 头部（`:12`）写「5s → 10s → 20s → max 60s」，
   代码实际 $b_k=\min(5000\cdot2^k,60000)$ = 5000/10000/20000/**40000**/60000，漏 40s 一档。
 - **G-5 还原家族第四层未刻画**：`restoreConflictResolver._RESOLUTIONS` / `resolveRestoreConflicts`
-  与 `agentRestorePlan` 有实现且 `scripts/tests/restoreConflictResolver.test.js`、
-  `scripts/tests/agentRestorePlan.test.js` 在盘上存在，但「`firstHumanMove` 选取语义」
+  与 `agentRestorePlan` 有实现且 `core/scripts/tests/restoreConflictResolver.test.js`、
+  `core/scripts/tests/agentRestorePlan.test.js` 在盘上存在，但「`firstHumanMove` 选取语义」
   「`residualConflicts` 计算方式」未被任何命题刻画。
 - **G-6 三面镜子谓词表无独立测试**：`installIntegrity.CRITICAL_BUNDLE_PATHS`、
   `hydrationHealth._RULES` 与 `indeterminate` 位、`restoreReadiness._RULES` 均无独立测试文件，

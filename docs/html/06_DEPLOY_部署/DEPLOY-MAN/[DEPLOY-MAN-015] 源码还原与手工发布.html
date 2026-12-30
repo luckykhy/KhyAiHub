@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [DEPLOY-MAN-015] 源码还原与手工发布.md -->
 <title>源码还原与手工发布 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -36,7 +37,7 @@
 <h2 id="1-背景-双渠道-单一工作坊">1. 背景：双渠道、单一工作坊<a class="anchor" href="#1-背景-双渠道-单一工作坊" aria-label="锚点">#</a></h2>
 <p>khy OS 通过两个平行渠道发行，二者携带<strong>完全一致</strong>的多语言「工作坊」源码（Node 后端 + C/asm 内核 + MoonBit WASM SDK + 前端 dist + Python 胶水 + dev 工具链版本锁）：</p>
 <table><thead><tr><th>渠道</th><th>包名</th><th>编排中枢</th><th>被自愈的「其他语言」</th></tr></thead><tbody><tr><td>pip</td><td><code>khy-os</code></td><td>Python</td><td>Node 运行时（npm）、C/MoonBit 工具链</td></tr><tr><td>npm</td><td><code>@khy-os/khy-os</code></td><td>Node</td><td>Python 工具（pip）、C/MoonBit 工具链</td></tr></tbody></table>
-<p>npm 渠道的 <code>prepack</code>（<code>packaging/npm/scripts/assemble.js</code>）直接<strong>复用 pip 渠道的 bundle</strong>（<code>platform/khy_os/bundled/</code>），所以两边工作坊字节级一致。</p>
+<p>npm 渠道的 <code>prepack</code>（<code>packaging/npm/core/scripts/assemble.js</code>）直接<strong>复用 pip 渠道的 bundle</strong>（<code>platform/khy_os/bundled/</code>），所以两边工作坊字节级一致。</p>
 <blockquote><p><strong>纯净规则（重要）</strong>：发行物里<strong>不含</strong>任何第三方依赖树（<code>node_modules</code> / <code>site-packages</code> / <code>_build</code> / <code>target</code> 等）和原生二进制（<code>*.o/.so/.bin/.elf/...</code>）。<code>*.wasm</code> 是例外（前端离线基线运行时资产，随包）。这意味着还原出来的是<strong>纯源码</strong>，运行前需要触发自愈拉取运行依赖（见 §6.3）。</p></blockquote>
 <hr>
 <h2 id="2-版本号的三处真源">2. 版本号的三处真源<a class="anchor" href="#2-版本号的三处真源" aria-label="锚点">#</a></h2>
@@ -56,20 +57,20 @@ npm <span class="hljs-built_in">whoami</span>           <span class="hljs-commen
 <blockquote><p><strong>源码不再加锁</strong>：发布真实源码（<code>origin-code</code> / <code>git-push</code>）与还原（<code>khy restore</code>）都<strong>不再需要任何密码</strong>——发行物始终内嵌完整真实源码（用固定默认密钥加密），<code>khy restore</code> 会自动解密。仅当还原<strong>由自定义密钥加密的旧快照</strong>时才需 <code>--secret &lt;密钥&gt;</code> / <code>KHY_SOURCE_PUBLISH_SECRET</code>。模型导出（<code>train export</code> / <code>train upload</code>）同样已取消密码，学习模式（<code>/study on</code>）也不再需要密码。</p></blockquote>
 <hr>
 <h2 id="4-一键双渠道发布-推荐">4. 一键双渠道发布（推荐）<a class="anchor" href="#4-一键双渠道发布-推荐" aria-label="锚点">#</a></h2>
-<p>脚本：<code>scripts/release/publish-dual.sh</code>。<strong>审计门控</strong>——两个渠道审计全绿之前不上传任何东西；任一审计失败立即中止。</p>
+<p>脚本：<code>core/scripts/release/publish-dual.sh</code>。<strong>审计门控</strong>——两个渠道审计全绿之前不上传任何东西；任一审计失败立即中止。</p>
 <pre><code class="language-bash"><span class="hljs-built_in">cd</span> {<span class="hljs-variable">$HOME</span>}/Khy-OS
 
 <span class="hljs-comment"># 正式双发（会先打印发布计划并要求确认）</span>
-bash scripts/release/publish-dual.sh 0.1.95
+bash core/scripts/release/publish-dual.sh 0.1.95
 
 <span class="hljs-comment"># 彩排：改版本号 + 跑完整构建/审计，但只 twine check / npm --dry-run，不真正上传</span>
-bash scripts/release/publish-dual.sh 0.1.95 --dry-run
+bash core/scripts/release/publish-dual.sh 0.1.95 --dry-run
 
 <span class="hljs-comment"># 发布成功后：提交版本改动 + 打 annotated tag v0.1.95</span>
-bash scripts/release/publish-dual.sh 0.1.95 --tag
+bash core/scripts/release/publish-dual.sh 0.1.95 --tag
 
 <span class="hljs-comment"># 再 push 分支 + tag 到 remote（--push 自动隐含 --tag；默认 origin，否则第一个 remote）</span>
-bash scripts/release/publish-dual.sh 0.1.95 --push</code></pre>
+bash core/scripts/release/publish-dual.sh 0.1.95 --push</code></pre>
 <h3 id="全部开关">全部开关<a class="anchor" href="#全部开关" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>开关</th><th>作用</th></tr></thead><tbody><tr><td><code>&lt;version&gt;</code> / <code>--version X.Y.Z</code></td><td>目标版本（位置参数或具名皆可）</td></tr><tr><td><code>--dry-run</code></td><td>全流程构建 + 审计，但不上传（<code>twine check</code> + <code>npm publish --dry-run</code>），也不 tag/push</td></tr><tr><td><code>--skip-pip</code></td><td>只发 npm</td></tr><tr><td><code>--skip-npm</code></td><td>只发 pip</td></tr><tr><td><code>--test-pypi</code></td><td>pip 上传到 TestPyPI 而非正式 PyPI</td></tr><tr><td><code>--no-isolation</code></td><td>离线构建 wheel/sdist（复用已装的 build/setuptools/wheel，不解析网络）</td></tr><tr><td><code>--tag</code></td><td>发布成功后提交版本改动 + 打 annotated tag <code>vX.Y.Z</code>（仅本地）</td></tr><tr><td><code>--push</code></td><td>额外把分支与 tag push 到 remote（隐含 <code>--tag</code>）</td></tr><tr><td><code>--remote NAME</code></td><td>指定 push 的 remote</td></tr><tr><td><code>-y</code> / <code>--yes</code></td><td>跳过确认提示</td></tr></tbody></table>
 <h3 id="执行流程">执行流程<a class="anchor" href="#执行流程" aria-label="锚点">#</a></h3>
@@ -83,9 +84,9 @@ bash scripts/release/publish-dual.sh 0.1.95 --push</code></pre>
 <pre><code class="language-bash"><span class="hljs-built_in">cd</span> {<span class="hljs-variable">$HOME</span>}/Khy-OS
 
 <span class="hljs-comment"># (1) 隔离构建 + 纯净/完整双审计</span>
-bash scripts/release/build-and-audit-pip-purity.sh
+bash core/scripts/release/build-and-audit-pip-purity.sh
 <span class="hljs-comment">#   网络不通时离线兜底：</span>
-<span class="hljs-comment">#   KHY_OFFLINE_BUILD=1 bash scripts/release/build-and-audit-pip-purity.sh --no-isolation</span>
+<span class="hljs-comment">#   KHY_OFFLINE_BUILD=1 bash core/scripts/release/build-and-audit-pip-purity.sh --no-isolation</span>
 
 <span class="hljs-comment"># (2) 审计全绿后上传</span>
 python3 -m twine upload dist/*
@@ -153,7 +154,7 @@ npm install @khy-os/khy-os &amp;&amp; npx khy --version</code></pre>
 <ol><li><strong>重复版本被拒</strong>：PyPI / npm 都不允许重发同版本号 —— 先升 §2 三处真源。</li><li><strong><code>khy --version</code> 与发布版本不符</strong>：忘了同步 <code>services/backend/package.json</code>。<code>publish-dual.sh</code> 会自动处理。</li><li><strong>npm scope 包首发报权限错</strong>：首次必须带 <code>npm publish --access public</code>。</li><li><strong><code>prepack</code> 在维护端报缺 Python</strong>：npm 渠道构建复用 pip bundle，维护机需 Python3；终端用户安装不需要。</li><li><strong>审计报含 <code>node_modules</code>/<code>_build</code></strong>：多为工作树里<strong>未跟踪</strong>的构建产物被扫入分发。pip 端靠 <code>MANIFEST.in</code> 显式 prune + 审计兜底；npm 端靠 <code>assemble.js</code> 的 <code>PRUNE_DIRS</code> + <code>.npmignore</code>。</li><li><strong><code>*.wasm</code> 被误判</strong>：<code>*.wasm</code> 是合法的离线基线资产，审计脚本已豁免；若报错检查是否在 <code>_build/target</code> 缓存目录下（那是目录规则命中，删缓存即可）。</li></ol>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-014] 发布说明-0.1.27.html"><div class="dir">← 上一篇</div><div class="ttl">KHY OS v0.1.27 发布说明</div></a><a class="next" href="../../../../docs/html/06_DEPLOY_部署/DEPLOY-MAN/[DEPLOY-MAN-016] 部署指南-域名.html"><div class="dir">下一篇 →</div><div class="ttl">KHY-OS 服务器部署指南</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>

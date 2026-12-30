@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: [MGMT-STD-007] 文档规则总纲.md -->
 <title>[MGMT-STD-007] 文档规则总纲 — 命名·放置·登记·生命周期 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../../docs/index.html"><img class="brand-mark" src="../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -48,7 +49,7 @@
 [MGMT-PLAN-008] replSession与toolUseLoopCore拆分分批计划.md
 [DESIGN-ARCH-094] Provider卡片枢纽（CardHub）GUI设计规范.md</code></pre>
 <h2 id="3-放置规则-该放哪里">3. 放置规则（该放哪里）<a class="anchor" href="#3-放置规则-该放哪里" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>文档内容</th><th>放哪</th><th>理由</th></tr></thead><tbody><tr><td>项目级治理标准</td><td><code>docs/08_MGMT_项目管理/</code></td><td>跨阶段约束</td></tr><tr><td>架构设计方案</td><td><code>docs/03_DESIGN_设计/</code></td><td>设计血缘</td></tr><tr><td>某次实现/修复记录</td><td><code>docs/04_IMPL_实现/</code></td><td>实现落地</td></tr><tr><td>测试报告</td><td><code>docs/05_TEST_测试/</code></td><td>验证</td></tr><tr><td>部署/发布操作手册</td><td><code>docs/06_DEPLOY_部署/</code></td><td>交付</td></tr><tr><td>运维配置指南</td><td><code>docs/07_OPS_运维/</code></td><td>运行</td></tr><tr><td>规范族（独立编号跨阶段约束）</td><td><code>docs/10_规范/</code></td><td>编号 ≥ 10 = 跨阶段资产</td></tr><tr><td>子项目专属文档</td><td>子项目目录内（如 <code>apps/khyos-desktop/docs/</code>）</td><td>就近原则</td></tr><tr><td>根目录说明</td><td><strong>禁止</strong></td><td>R1</td></tr></tbody></table>
+<table><thead><tr><th>文档内容</th><th>放哪</th><th>理由</th></tr></thead><tbody><tr><td>项目级治理标准</td><td><code>docs/08_MGMT_项目管理/</code></td><td>跨阶段约束</td></tr><tr><td>架构设计方案</td><td><code>docs/03_DESIGN_设计/</code></td><td>设计血缘</td></tr><tr><td>某次实现/修复记录</td><td><code>docs/04_IMPL_实现/</code></td><td>实现落地</td></tr><tr><td>测试报告</td><td><code>docs/05_TEST_测试/</code></td><td>验证</td></tr><tr><td>部署/发布操作手册</td><td><code>docs/06_DEPLOY_部署/</code></td><td>交付</td></tr><tr><td>运维配置指南</td><td><code>docs/07_OPS_运维/</code></td><td>运行</td></tr><tr><td>规范族（独立编号跨阶段约束）</td><td><code>docs/10_规范/</code></td><td>编号 ≥ 10 = 跨阶段资产</td></tr><tr><td>子项目专属文档</td><td>子项目目录内（如 <code>desktop/docs/</code>）</td><td>就近原则</td></tr><tr><td>根目录说明</td><td><strong>禁止</strong></td><td>R1</td></tr></tbody></table>
 <p><strong>判断口诀</strong>：先看「管什么阶段的生命周期」→ 选 01–09；再看「是约束还是记录」→ 约束去 <code>10_规范/</code>、记录去对应阶段目录。</p>
 <h2 id="4-登记规则-cp-3-细化">4. 登记规则（CP-3 细化）<a class="anchor" href="#4-登记规则-cp-3-细化" aria-label="锚点">#</a></h2>
 <p>每新增/移动/重命名一篇文档，<strong>必须</strong>同时：</p>
@@ -78,7 +79,7 @@
 <table><thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead><tbody><tr><td>1.0.0</td><td>2026-09-12</td><td>初始版本：收拢 MGMT-STD-001 + DESIGN-DOC-001 + DESIGN-LAY-005 §3 的文档规则为单一真源；新增登记与生命周期两章</td></tr></tbody></table>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-006] khy-vibecoding与speccoding能力对齐-可量化验收标准.html"><div class="dir">← 上一篇</div><div class="ttl">[MGMT-STD-006] khy「vibe-coding / spec-coding 能力对齐 Claude Code」可量化验收标准</div></a><a class="next" href="../../../../docs/html/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-008] 规则编写与管理规范（元规则）.html"><div class="dir">下一篇 →</div><div class="ttl">[MGMT-STD-008] 规则编写与管理规范（元规则）</div></a></nav>
-      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+      <div class="footer reveal">本页由 <code>core/scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>
 </div>
