@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardCopy, ExternalLink, Image as ImageIcon, LayoutGrid, Play, Sparkles } from 'lucide-react'
+import { ClipboardCopy, ExternalLink, Image as ImageIcon, LayoutGrid, Play, RefreshCw, Sparkles, XCircle } from 'lucide-react'
 
 import { AssetImage } from '@/app/components/trust-ring/AssetImage'
 import { RingIllustration } from '@/app/components/trust-ring/RingIllustration'
 import { usePageTitle } from '@/app/layout/PageTitle'
 import { useTrustRing } from '@/app/trust-ring/TrustRingProvider'
+import { khyTaskStateLabel } from '@/app/trust-ring/khyHost'
 import { launchClientApp } from '@/app/trust-ring/khyClientBridge'
 import type { InboxEntry } from '@/app/trust-ring/types'
 import { invokeNative } from '@/shared/bridge'
@@ -59,6 +60,47 @@ export function TasksPage() {
 
   return (
     <div className="page">
+      {tr.khyTasks.length > 0 && (
+        <section className="mb-4">
+          <div className="flex items-baseline justify-between gap-2 pb-2">
+            <h2 className="text-title font-semibold text-foreground">Khy-OS 任务</h2>
+            <span className="text-caption text-muted-foreground">{tr.khyTasks.length} 个</span>
+          </div>
+          <ul className="space-y-2">
+            {tr.khyTasks.map((task) => (
+              <li key={task.id} className="rounded-md bg-surface p-3">
+                <div className="flex items-start gap-2">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+                    <Sparkles className="size-4" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-body font-medium text-foreground">{task.prompt || 'Khy 任务'}</p>
+                    <p className="mt-0.5 text-caption text-muted-foreground">
+                      {khyTaskStateLabel(task.state)} · {formatDateTime(new Date(task.updatedAt).toISOString())}
+                    </p>
+                    {task.result && (
+                      <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-caption text-muted-foreground">{task.result}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button variant="secondary" className="px-3" onClick={() => void tr.refreshKhyTask(task.id)}>
+                    <RefreshCw className="size-4" aria-hidden />
+                    刷新状态
+                  </Button>
+                  {!['completed', 'failed', 'canceled', 'cancelled', 'rejected', 'input-required'].includes(task.state) && (
+                    <Button variant="danger-ghost" className="px-3" onClick={() => void tr.cancelKhyTask(task.id)}>
+                      <XCircle className="size-4" aria-hidden />
+                      取消任务
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="flex items-center justify-between gap-2 pb-2">
         <p className="text-caption text-muted-foreground">共 {tr.inbox.length} 条 · 仅保存在本机</p>
         {tr.inbox.length > 0 && (

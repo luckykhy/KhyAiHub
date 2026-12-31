@@ -128,6 +128,14 @@ async function invokeBridge(method: string, params?: unknown, timeoutMs = 8000):
   })
 }
 
+/** 直接调用 Khy 客户端宿主协议方法；宿主不可用或未实现时抛出错误。 */
+export async function invokeKhyHost(method: string, params?: unknown, timeoutMs = 8000): Promise<unknown> {
+  if (!isKhyClientAvailable()) throw new Error('Khy 客户端宿主未连接')
+  const result = await invokeBridge(method, params, timeoutMs)
+  if (result === null || result === undefined) throw new Error('宿主未实现该方法或返回空结果')
+  return result
+}
+
 function asString(value: unknown, max = 128): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }

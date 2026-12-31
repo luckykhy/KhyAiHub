@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AtSign,
@@ -7,7 +7,9 @@ import {
   ChevronRight,
   Cloud,
   Copy,
+  Eye,
   FileText,
+  FolderKanban,
   History,
   Info,
   KeyRound,
@@ -17,7 +19,9 @@ import {
   LogOut,
   Link2,
   Monitor,
+  PawPrint,
   Pencil,
+  PictureInPicture2,
   Puzzle,
   Radio,
   RefreshCw,
@@ -35,7 +39,10 @@ import { AVATARS, avatarInitial } from '@/app/components/trust-ring/avatar'
 import { AppPicker } from '@/app/components/trust-ring/AppPicker'
 import { usePageTitle } from '@/app/layout/PageTitle'
 import { bridgeStatusLabel, useBridge } from '@/app/khy-os/bridge'
+import { getHostSystemPetState, setHostSystemPet } from '@/app/khy-os/hostProtocol'
 import { loadModelConfig } from '@/app/khy-os/modelConfig'
+import { loadPetState, PET_CHANGED_EVENT, setPetHidden } from '@/app/khy-os/pet'
+import { useKhyHost } from '@/app/khy-os/useKhyHost'
 import { useAuth } from '@/shared/auth/AuthProvider'
 import { DEFAULT_KHY_HOST_URL, KHY_HOST_ID, khyHostStatusLabel } from '@/app/trust-ring/khyHost'
 import { osLabel } from '@/app/trust-ring/platform'
@@ -191,7 +198,28 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { snapshot: bridgeSnapshot } = useBridge()
+  const { embedded, caps } = useKhyHost()
   const modelConfig = loadModelConfig()
+  const [petHidden, setPetHiddenState] = useState(() => loadPetState().hidden)
+  const [systemPetOn, setSystemPetOn] = useState(false)
+  const [systemPetBusy, setSystemPetBusy] = useState(false)
+
+  useEffect(() => {
+    const sync = () => setPetHiddenState(loadPetState().hidden)
+    window.addEventListener(PET_CHANGED_EVENT, sync)
+    return () => window.removeEventListener(PET_CHANGED_EVENT, sync)
+  }, [])
+
+  useEffect(() => {
+    if (!embedded || !caps.systemPet) return
+    let cancelled = false
+    void getHostSystemPetState().then((state) => {
+      if (!cancelled) setSystemPetOn(state.running || state.enabled)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [embedded, caps.systemPet])
 
   const [nicknameOpen, setNicknameOpen] = useState(false)
   const [nicknameDraft, setNicknameDraft] = useState('')
@@ -537,7 +565,59 @@ export function SettingsPage() {
           value={bridgeStatusLabel(bridgeSnapshot.status)}
         />
         <SettingsLinkRow to="/device/shell" icon={Terminal} label="Shell 提权" value="未接入" />
-        <SettingsLinkRow to="/abilities/market" icon={Puzzle} label="插件市场" value="手机直连" />
+        <SettingsLinkRow to="/abilities/market" icon={Puzzle} label="插件市场" value="双模式" />
+        <SettingsButtonRow
+          icon={PawPrint}
+          label="桌宠（应用内）"
+          value={petHidden ? '已收起' : '显示中'}
+          onClick={() => {
+            const next = !petHidden
+            setPetHiddenState(next)
+            setPetHidden(next)
+            toast({ title: next ? '已收起桌宠，点左下角品牌标可唤出' : '已唤出桌宠' })
+          }}
+        />
+        <SettingsButtonRow
+          icon={PictureInPicture2}
+          label="系统桌宠"
+          value={embedded && caps.systemPet ? (systemPetOn ? '显示中' : '已关闭') : '需在 Khy 客户端内使用'}
+          onClick={() => {
+            if (!embedded || !caps.systemPet) {
+              toast({ title: '系统桌宠需要 Khy 客户端的悬浮窗能力，当前使用应用内桌宠' })
+              return
+            }
+            if (systemPetBusy) return
+            setSystemPetBusy(true)
+            const next = !systemPetOn
+            void setHostSystemPet(next)
+              .then((result) => {
+                toast({ title: result.message || (result.ok ? (next ? '已开启系统桌宠' : '已关闭系统桌宠') : '系统桌宠操作失败') })
+                return getHostSystemPetState()
+              })
+              .then((state) => setSystemPetOn(state.running || state.enabled))
+              .catch(() => toast({ title: '系统桌宠操作失败' }))
+              .finally(() => setSystemPetBusy(false))
+          }}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="跨端与系统">
+        <SettingsButtonRow
+          icon={Cable}
+          label="Khy 客户端宿主"
+          value={embedded ? '已连接' : '未连接'}
+          onClick={() =>
+            toast({
+              title: embedded
+                ? '已连接 Khy 客户端宿主：Shell、权限、出向链路、串流与本地模型将按宿主能力启用'
+                : '当前为独立 Web APK；在 Khy 客户端内嵌打开后会自动接通宿主协议',
+            })
+          }
+        />
+        <SettingsLinkRow to="/settings/cross-device" icon={Link2} label="跨端互联" value="扫码 / 远控" />
+        <SettingsLinkRow to="/device/permissions" icon={Shield} label="权限中心" value="系统授权" />
+        <SettingsLinkRow to="/settings/vision" icon={Eye} label="视觉与本地模型" value="视觉端点" />
+        <SettingsLinkRow to="/abilities/projects" icon={FolderKanban} label="项目工作台" value="本机项目" />
       </SettingsGroup>
 
       <SettingsGroup title="设备与记录">

@@ -60,6 +60,11 @@ export default {
           DEFAULT: 'rgb(var(--inverse) / <alpha-value>)',
           foreground: 'rgb(var(--inverse-foreground) / <alpha-value>)',
         },
+        brand: {
+          ink: 'rgb(var(--brand-ink) / <alpha-value>)',
+          bright: 'rgb(var(--brand-amber-bright) / <alpha-value>)',
+          amber: 'rgb(var(--brand-amber) / <alpha-value>)',
+        },
       },
       borderRadius: {
         sm: 'var(--radius-sm)',
