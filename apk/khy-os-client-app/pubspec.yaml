@@ -106,3 +106,4 @@ flutter:
     - assets/ui_risk_policy.json
     - assets/market_sources.json
     - assets/trust_ring/
+    - assets/trust_ring/assets/
