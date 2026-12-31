@@ -1,0 +1,17 @@
+{
+  "admin": true,
+  "supabase": true,
+  "payment": false,
+  "appAuth": true,
+  "adminAuth": true,
+  "includes": {
+    "plugins": [],
+    "connectors": [
+      {
+        "connector_id": "ic_orientfutures_kb",
+        "connector_name": "东方证券期货知识库",
+        "version": "1.0.0"
+      }
+    ]
+  }
+}

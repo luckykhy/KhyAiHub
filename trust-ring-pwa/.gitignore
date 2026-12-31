@@ -1,0 +1,31 @@
+node_modules
+dist
+.env.local
+.venv/
+venv/
+__pycache__/
+.gradle/
+.gradle-home/
+.gradle-dist/
+.pylibs/
+*.apk
+/build/
+/target/
+dist-ssr
+.DS_Store
+*.local
+*.log
+.env
+.vite
+# Python / Java / 原生工具链构建缓存与虚拟环境
+# 签名证书：dist/ 已忽略，这里忽略源码目录里的私钥，避免误提交
+capsule/signing/*.p12
+capsule/signing/*.jks
+capsule/signing/*.keystore
+# 后台真实验收的报告与截图：本地证据，不进交付产物（G60 只查工作区里的这份报告）
+/.admin-browser-report/
+# 视觉验收签核：本地证据，可能含业务信息，不提交
+/.admin-visual-review.json
+/pwa-build-context.json
+# 构建期探针事实快照（probe_connector 落盘，G64 的唯一事实源）：本地证据，不提交
+/.probe/

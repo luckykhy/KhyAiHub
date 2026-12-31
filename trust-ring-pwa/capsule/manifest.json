@@ -1,0 +1,11 @@
+{
+  "applicationId": "ai_p_edd820d262372cb8",
+  "name": "Khy 信任环",
+  "version": "0.1.4",
+  "versionCode": 5,
+  "entry": "web/index.html",
+  "description": "KhyAiHub 移动端：聊天、文件、控制台、能力、设备与设置，信任环作为设备页小功能",
+  "orientation": "portrait",
+  "fullscreen": false,
+  "permissions": ["album", "bluetooth"]
+}

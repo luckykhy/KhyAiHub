@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- 登录态作用域：与 App UI 隔离（App 是 content="app"）；该值由 src/shared/track.ts 读取，
+         决定 auth 的 storageKey，不要删除或改成 app，否则前后台会共用同一个登录态。 -->
+    <meta name="ui-scope" content="admin" />
+    <!-- 文档标题留空：不放兜底文案，也不用 APP_NAME。
+         宿主（IDE 预览 tab / 平台工作台）已表达「管理后台」称呼，写进 <title> 会与宿主标题重复；
+         APP_NAME 在应用未命名时可能还是平台注入的占位值（如项目 ID），不能当标题暴露。
+         后台页标题由每个页面自己的页头承载（见 ui-design 03 §1），不改 document.title。 -->
+    <title></title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/admin/main.tsx"></script>
+  </body>
+</html>

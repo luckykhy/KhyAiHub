@@ -1,0 +1,348 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    @apply border-border;
+    touch-action: pan-x pan-y;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-body antialiased;
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    /* 移动端：去掉点击高亮，抑制长按选中与橡皮筋回弹 */
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    overscroll-behavior-y: none;
+  }
+
+  #root {
+    min-height: 100vh;
+    /* 安卓 WebView 与 iOS 上更稳定的视口高度；老内核由构建期重写 + polyfill 兜底 */
+    min-height: 100dvh;
+  }
+
+  html.ui-pwa {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html.ui-pwa body,
+  html.ui-pwa #root {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* App UI（含小游戏）默认不出现滚动条：内容超出一屏仍可正常滚动，但不显示轨道 / 滑块。
+   * 作用域挂在 App 入口 index.html 的 <html class="ui-app"> 上。
+   * 用户明确要求显示滚动条时，才在对应滚动容器上加 `.show-scrollbar`；
+   * 不要自己写 ::-webkit-scrollbar / scrollbar-width: auto|thin 把滚动条显示出来（门禁 G58 会拦）。 */
+  .ui-app,
+  .ui-app * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .ui-app::-webkit-scrollbar,
+  .ui-app *::-webkit-scrollbar {
+    display: none;
+  }
+
+  input,
+  textarea,
+  select {
+    /* 小于 16px 会触发移动端自动放大 */
+    font-size: max(16px, var(--text-body));
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* 仅兜底历史原生下拉：弹出层由浏览器 / 系统绘制，显式锁 light，避免 OS 深色模式下
+   * 后台出现深色菜单。共享 Select 是 button + portal，不依赖这条规则；App UI 若上深色主题需重新评估。 */
+  select {
+    color-scheme: light;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer components {
+  /* 页面容器：统一左右留白（通用档 16）+ 顶部留白（12）+ 底部“留白 + 安全区”，并用 max-width 居中。
+   * 留白是必须的：少一它，页面的第一块 / 最后一块就会贴着顶栏与屏幕底。
+   * 底部额外让出 --safe-bottom——常规页面滚到底时，最后一条内容不落在手势条 / home indicator
+   * 下面（取值见 src/shared/native/safe-area.ts；全出血 / 沉浸式页面本来就不用 `.page`，不受影响）。
+   * **留白的方向性：纵向 ≤ 横向**（横向要够、纵向收敛）——横向承担“不贴边”，
+   * 纵向是密度杠杆，手机屏幕横向窄、纵向富余，两者不要反过来。
+   * 需要更大留白时在内容块上自行加（粘性栏 / 全屏媒体内用时用 py-* 覆盖）。
+   * 口径见 ui-design-skill 的 references/02-app-ui-mobile-h5.md §1「留白的方向性」。 */
+  .page {
+    @apply mx-auto w-full max-w-[640px] px-4 pt-3;
+    padding-bottom: calc(12px + var(--safe-bottom));
+  }
+
+  /* 密集档页面容器（左右 12 / 顶部 8；底部 = 8 + 安全区）：电商、信息流这类“一屏要塞进更多条目”的场景用它。
+   * 不要为了“看起来松一点”把纵向内边距写得比横向还大（纵向 > 横向会被门禁 G42 拦）。
+   * 口径见 ui-design-skill 的 references/04-commerce.md「密度档」与 02 §1。 */
+  .page-dense {
+    @apply mx-auto w-full max-w-[640px] px-3 pt-2;
+    padding-bottom: calc(8px + var(--safe-bottom));
+  }
+
+  /* 长列表项：跳过视口外的渲染，降低移动端首屏开销。
+   * 注意：不要改名成 `list-item`——Tailwind 自带同名 utility（`display: list-item`），
+   * 位于 utilities 层，会把行布局（flex/grid）盖掉。 */
+  .lazy-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 72px;
+  }
+
+  /* 分组列表行：分隔线左右内缩 16px（贴近原生分组列表，不贴容器边缘）、最后一行不出线。
+   * 线宽用发丝线（0.5px → 视网膜屏上的 1 物理像素，比 1px 更细，见 tokens.css 的 --hairline）。
+   * 用法：`<li className="list-row py-3">…</li>`（行高自己用 py-* 控制；长列表再叠加 `lazy-item`）。
+   * 口径见 ui-design-skill 的 references/02-app-ui-mobile-h5.md §3。 */
+  .list-row {
+    @apply relative flex items-center gap-3 px-4;
+  }
+
+  .list-row::after {
+    content: '';
+    @apply pointer-events-none absolute inset-x-4 bottom-0 bg-border;
+    height: var(--hairline);
+  }
+
+  .list-row:last-child::after {
+    display: none;
+  }
+
+  /* 单行/多行截断 */
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+@layer utilities {
+  /* 安全区工具类 */
+  .pt-safe-top {
+    padding-top: var(--safe-top);
+  }
+
+  .pb-safe-bottom {
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .safe-bottom-inset {
+    bottom: var(--safe-bottom);
+  }
+
+  /* 顶部安全区垫底：把滚动容器的顶部安全区垫成页面主体背景色。
+   * 用 border 而不是 padding——滚动内容会被裁在状态栏之下，不会从状态栏区域透出来。
+   * 顶部是「全出血媒体」的页面不要加这个类，改用 useTopBleed() 声明穿透
+   * （见 references/07-mobile-adaptation.md §2）。 */
+  .safe-top-backdrop {
+    border-top: var(--safe-top) solid rgb(var(--background));
+  }
+
+  .animate-dialog-in {
+    animation: dialog-in var(--duration-base) var(--ease-standard);
+  }
+
+  .animate-fade-in {
+    animation: fade-in var(--duration-fast) var(--ease-standard);
+  }
+
+  .animate-slide-up {
+    animation: slide-up var(--duration-base) var(--ease-standard);
+  }
+
+  /* 信任环呼吸动效：仅动 transform / opacity；prefers-reduced-motion 在文末统一降级 */
+  .animate-breathe {
+    animation: khy-breathe 2.8s ease-in-out infinite;
+  }
+
+  .animate-ripple {
+    animation: khy-ripple 2.8s ease-out infinite;
+  }
+
+  .animate-glow {
+    animation: khy-glow 3.6s ease-in-out infinite;
+  }
+
+  /* 信任环轨道 / 星环慢速旋转（仅动 transform，prefers-reduced-motion 在文末统一降级） */
+  .animate-orbit {
+    animation: khy-orbit 26s linear infinite;
+    transform-origin: 160px 160px;
+    transform-box: view-box;
+  }
+
+  .animate-orbit-slow {
+    animation: khy-orbit 44s linear infinite;
+    transform-origin: 160px 160px;
+    transform-box: view-box;
+  }
+
+  .animate-orbit-reverse {
+    animation: khy-orbit-reverse 36s linear infinite;
+    transform-origin: 160px 160px;
+    transform-box: view-box;
+  }
+
+  .animate-breathe-soft {
+    animation: khy-breathe 4.2s ease-in-out infinite;
+  }
+
+  /* 整屏高度：这里只写原生 dvh，构建期由 postcss.config.js 的 viewport-unit 插件统一重写成
+     老内核可用的 calc(var(--1dvh))(原生内核经 var() 无损回退)；100vh 一行给「连 CSS 变量都不支持」的内核兜底 */
+  .h-screen-dvh {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .min-h-screen-dvh {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .scroll-y {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+
+  /* 语义标记：App UI 已默认隐藏滚动条（见 base 层），保留这个类用于显式表达"这里不需要滚动条" */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* 用户明确要求显示滚动条时才加：只影响这个滚动容器，其余 App UI 页面仍保持隐藏 */
+  .show-scrollbar {
+    scrollbar-width: auto;
+    -ms-overflow-style: auto;
+  }
+
+  .show-scrollbar::-webkit-scrollbar {
+    display: block;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes khy-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.9;
+  }
+}
+
+@keyframes khy-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes khy-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes khy-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes khy-orbit-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "widths": [375, 768, 1440],
+  "timeoutMs": 15000,
+  "requiredFlows": ["admin-login", "overview-read", "devices-list", "users-list"],
+  "cases": [
+    {
+      "name": "后台登录页可打开",
+      "covers": ["admin-login"],
+      "path": "admin.html?devlogin=0#/auth",
+      "ready": { "role": "heading", "name": "登录" },
+      "visual": { "type": "login", "initial": true, "final": false },
+      "steps": [
+        { "action": "visible", "role": "heading", "name": "登录", "checkpoint": true, "visual": "login" },
+        { "action": "visible", "role": "button", "name": "密码登录" }
+      ]
+    },
+    {
+      "name": "概览页显示统计与最近记录",
+      "covers": ["overview-read"],
+      "path": "admin.html#/",
+      "ready": { "selector": "[data-admin-loaded=\"最近注册用户\"]" },
+      "visual": { "type": "list", "initial": true, "final": true },
+      "steps": [
+        { "action": "visible", "role": "heading", "name": "概览", "checkpoint": true },
+        { "action": "visible", "role": "button", "name": "刷新" },
+        { "action": "visible", "role": "heading", "name": "最近注册用户" }
+      ]
+    },
+    {
+      "name": "设备与信任关系列表",
+      "covers": ["devices-list"],
+      "path": "admin.html#/devices",
+      "ready": { "role": "heading", "name": "设备与信任关系" },
+      "visual": { "type": "list", "initial": true, "final": true },
+      "steps": [
+        { "action": "visible", "role": "heading", "name": "设备与信任关系", "checkpoint": true },
+        { "action": "visible", "role": "heading", "name": "设备" },
+        { "action": "visible", "role": "heading", "name": "信任关系" }
+      ]
+    },
+    {
+      "name": "用户管理列表",
+      "covers": ["users-list"],
+      "path": "admin.html#/users",
+      "ready": { "selector": "[data-admin-loaded=\"用户列表\"]" },
+      "visual": { "type": "list", "initial": true, "final": true },
+      "steps": [
+        { "action": "visible", "role": "heading", "name": "用户管理", "checkpoint": true },
+        { "action": "visible", "role": "button", "name": "导出 CSV" }
+      ]
+    }
+  ]
+}

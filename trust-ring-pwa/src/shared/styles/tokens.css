@@ -1,0 +1,180 @@
+/* =============================================================================
+ * 设计 token（唯一色值来源）
+ *
+ * 配色说明（Khy 信任环）：
+ *  主色用「电光天青」（--sky-400 = 56 189 248），因为 ① 参考的是荣耀信任环的蓝色星环
+ *  与 Khy-OS（你的 AI 主机）的深色终端气质；② 这类产品的用户预期是信任、连接、冷静；
+ *  ③ 角色取「暗」（深色沉浸）。
+ *  中性色统一为冷蓝黑；强调色只用于本机设备球、主按钮与流转高亮。
+ *
+ * 约束（见 references/05-styling.md）：
+ * 1. 字面量色值只允许出现在本文件，其它任何文件都必须使用 token 或 Tailwind 语义类。
+ * 2. token 用「空格分隔的 RGB 通道」书写，便于 Tailwind 用 rgb(var(--x) / <alpha-value>) 支持透明度。
+ * 3. 新增颜色 = 在 :root 加一个原始色阶 + 一个语义映射，缺一不可。
+ * 4. 语义 token 必须成对提供前景与背景（如 --primary / --primary-foreground）。
+ * 5. 前景/背景的配对要满足 4.5:1 对比度（门禁 G44 会逐对计算）。
+ * 6. 本工程只有一套配色：不得写死色值，也不得加 `dark:` 变体。
+ * ========================================================================== */
+
+:root {
+  /* ---------- 原始色阶（raw palette） ---------- */
+  --ink-950: 5 8 16;
+  --ink-900: 12 18 32;
+  --ink-850: 18 27 46;
+  --ink-800: 23 34 56;
+  --ink-750: 25 36 60;
+  --ink-700: 31 44 70;
+  --ink-600: 45 62 92;
+  --ink-400: 154 168 196;
+  --ink-100: 233 238 248;
+
+  --sky-300: 125 211 252;
+  --sky-400: 56 189 248;
+  --sky-500: 14 165 233;
+  --sky-950: 12 40 58;
+  --sky-ink: 5 14 26;
+
+  --green-300: 52 211 153;
+  --green-950: 4 26 18;
+  --amber-300: 251 191 36;
+  --amber-950: 30 18 0;
+  --red-300: 248 113 113;
+  --red-950: 26 4 4;
+
+  --white: 255 255 255;
+  --black: 0 0 0;
+
+  /* ---------- 语义 token（深空主题，唯一一套） ---------- */
+  --background: var(--ink-950);
+  --foreground: var(--ink-100);
+
+  --surface: var(--ink-900);
+  --surface-foreground: var(--ink-100);
+  --surface-muted: var(--ink-850);
+
+  --muted: var(--ink-800);
+  --muted-foreground: var(--ink-400);
+
+  --primary: var(--sky-400);
+  --primary-foreground: var(--sky-ink);
+  --primary-soft: var(--sky-950);
+
+  --secondary: var(--ink-750);
+  --secondary-foreground: var(--ink-100);
+
+  --accent: 26 40 66;
+  --accent-foreground: 233 240 252;
+
+  --success: var(--green-300);
+  --success-foreground: var(--green-950);
+  --warning: var(--amber-300);
+  --warning-foreground: var(--amber-950);
+  --danger: var(--red-300);
+  --danger-foreground: var(--red-950);
+
+  --border: var(--ink-700);
+  --input: var(--ink-600);
+  --ring: var(--sky-400);
+  --overlay: 2 4 10;
+
+  /* 二维码等必须高对比反白的区域 */
+  --inverse: var(--white);
+  --inverse-foreground: var(--ink-950);
+
+  /* 轻提示（App UI 顶部胶囊）：深色底 + 浅字 */
+  --toast: 10 16 30;
+  --toast-foreground: 238 244 255;
+
+  /* ---------- 形状 ---------- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  --hairline: 0.5px;
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 14px -2px rgb(0 0 0 / 0.42);
+  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.55);
+
+  /* ---------- 字体与排版 ---------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'HarmonyOS Sans SC', 'PingFang SC',
+    'Noto Sans CJK SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --text-caption: 12px;
+  --leading-caption: 16px;
+  --text-body: 14px;
+  --leading-body: 22px;
+  --text-title: 16px;
+  --leading-title: 22px;
+  --text-display: 20px;
+  --leading-display: 28px;
+
+  /* ---------- 布局尺寸（App UI） ---------- */
+  --navbar-height: 44px;
+  --tabbar-height: 56px;
+  --tap-min: 44px;
+
+  /* ---------- 动效 ---------- */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 未确认宿主前只用浏览器安全区 */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* ---------- Khy-OS App UI 覆盖：深空玻璃 + 琥珀主色 ----------
+ * 只作用在 html.ui-app（App 入口），管理后台仍使用上方原始 token。
+ * 深色底上的琥珀主色对页面背景约 9.6:1；所有前景/背景仍成对定义。
+ */
+.ui-app {
+  --background: 10 14 28;
+  --foreground: 235 240 255;
+
+  --surface: 18 26 48;
+  --surface-foreground: 235 240 255;
+  --surface-muted: 26 35 66;
+
+  --muted: 27 36 62;
+  --muted-foreground: 150 162 197;
+
+  --primary: 240 168 104;
+  --primary-foreground: 20 17 14;
+  --primary-soft: 43 28 16;
+
+  --secondary: 30 42 72;
+  --secondary-foreground: 235 240 255;
+
+  --accent: 26 35 66;
+  --accent-foreground: 235 240 255;
+
+  --success: 61 220 151;
+  --success-foreground: 4 26 18;
+  --warning: 255 183 74;
+  --warning-foreground: 20 17 14;
+  --danger: 255 107 107;
+  --danger-foreground: 26 4 4;
+
+  --border: 38 49 83;
+  --input: 51 64 107;
+  --ring: 240 168 104;
+
+  --toast: 18 26 48;
+  --toast-foreground: 235 240 255;
+
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+
+  --text-title: 20px;
+  --leading-title: 25px;
+  --text-display: 28px;
+  --leading-display: 35px;
+}
