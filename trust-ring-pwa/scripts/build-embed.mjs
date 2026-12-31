@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,6 +14,11 @@ const result = spawnSync(process.execPath, [VITE_BIN, 'build', '--config', 'vite
 })
 if (result.status !== 0) process.exit(result.status ?? 1)
 
+// Vite 以入口 HTML 文件名输出：trustring.html → 改名为 index.html 供客户端加载
+const trustringHtml = path.join(OUT, 'trustring.html')
+if (existsSync(trustringHtml) && !existsSync(path.join(OUT, 'index.html'))) {
+  renameSync(trustringHtml, path.join(OUT, 'index.html'))
+}
 const htmlPath = path.join(OUT, 'index.html')
 if (!existsSync(htmlPath)) {
   console.error('[embed] 缺少 dist/khy-embed/index.html')
