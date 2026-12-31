@@ -189,6 +189,21 @@ POST /call 形状固定 {"tool":"工具名","args":{...}}；每工具参数是�
 - stat: {"path":"..."}
 - zip: {"path":"源","out":"目标.zip"}
 - unzip: {"path":"zip","dest":"目标目录"}
+- apk_analyze: {"path":"APK 路径","format":"md"|"json"|"both"?,"max_md":200000?}（只读摘要，不占读预算；max_md 夹 2000..2000000）
+- image_gen: {"prompt":"图像描述","size":"1024x1024"?,"n":1?,"save_dir":"/sdcard/bridge-amoobridge/amoo-artifacts"?}（走 Khy OS 图片网关，回 artifacts 路径/字节/SHA-256/MIME）
+- image_understand: {"path":"图片路径","shot_now":true?,"question":"问题","max_tokens":512?}（图像理解，回 answer/model）
+- ask_user: {"questions":[{"question":"...","choices":["A","B"]},...]}（1-8 题单选，回 inquiryId/answers）
+- web_fetch: {"url":"https://...","max_bytes":1048576?,"mode":"text"|"html"?}（抓取 URL 并抽取正文）
+- net_call: {"service":"...","action":"...","params":{...}}（网关服务调用）
+- weather_get: {"city":"城市"?}（查询天气）
+- map_route: {"origin":"起点","destination":"终点"}（路径规划）
+- music_control: {"action":"play"|"pause"|"next"|"prev"|"stop"|"status"}（控制播放器）
+- html_gen: {"title":"...","body":"...","css":"...","out":"..."}（单文件 HTML）
+- docx_gen: {"text":"...","out":"..."}（最小 docx）
+- xlsx_gen: {"rows":[["a","b"],...],"out":"..."}（最小 xlsx）
+- proc: {"op":"start"|"list"|"poll"|"log"|"kill","cmd":"...","timeout":3600?,"job_id":"...","tail_bytes":4096?}（后台进程管理）
+- artifact: {"op":"list"|"get"|"delete"|"verify","id":"...","dir":"...","verify":true?,"sha256":"..."}（产物管理）
+- schedule: {"op":"create"|"list"|"delete"|"pause","at":123?,"cron":"0 9 * * 1-5"?,"payload":"{tool,args}"?,"name":"...","id":"..."}（定时任务）
 
 凭据投递（凭据只进 App 私有目录，永不落 /sdcard；写与删都要投递码）：
 

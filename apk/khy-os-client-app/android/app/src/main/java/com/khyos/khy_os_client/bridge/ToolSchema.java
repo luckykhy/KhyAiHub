@@ -190,6 +190,43 @@ public final class ToolSchema {
         put("stat", new String[][]{{"path", "string"}}, null, null, true);
         put("zip", new String[][]{{"path", "string"}, {"out", "string"}}, null, null, true);
         put("unzip", new String[][]{{"path", "string"}, {"dest", "string"}}, null, null, true);
+        put("apk_analyze", new String[][]{{"path", "string"}},
+                new String[][]{{"format", "string"}, {"max_md", "number"}}, null, true);
+        put("image_gen", new String[][]{{"prompt", "string"}},
+                new String[][]{{"size", "string"}, {"n", "number"}, {"save_dir", "string"}}, null, true);
+        put("image_understand", new String[][]{{"question", "string"}},
+                new String[][]{{"path", "string"}, {"shot_now", "bool"}, {"max_tokens", "number"}}, null, true);
+        put("ask_user", new String[][]{{"questions", "array"}}, null, null, true);
+        put("fs_find", new String[][]{{"name", "string"}},
+                new String[][]{{"type", "string"}, {"min_size", "number"}, {"max_size", "number"},
+                        {"mtime_days", "number"}, {"max_results", "number"}, {"scope", "string"},
+                        {"app", "string"}}, null, true);
+        put("fs_delete", new String[][]{{"paths", "array"}},
+                new String[][]{{"dry_run", "bool"}, {"confirm", "bool"}, {"dangerous", "bool"},
+                        {"trash", "bool"}}, null, true);
+        put("web_fetch", new String[][]{{"url", "string"}},
+                new String[][]{{"max_bytes", "number"}, {"mode", "string"}}, null, true);
+        put("net_call", new String[][]{{"service", "string"}, {"action", "string"}},
+                new String[][]{{"params", "object"}}, null, true);
+        put("weather_get", new String[][]{},
+                new String[][]{{"city", "string"}}, null, true);
+        put("map_route", new String[][]{{"origin", "string"}, {"destination", "string"}}, null, null, true);
+        put("music_control", new String[][]{{"action", "string"}}, null, null, true);
+        put("html_gen", new String[][]{},
+                new String[][]{{"title", "string"}, {"body", "string"}, {"css", "string"}, {"out", "string"}}, null, true);
+        put("docx_gen", new String[][]{},
+                new String[][]{{"text", "string"}, {"out", "string"}}, null, true);
+        put("xlsx_gen", new String[][]{},
+                new String[][]{{"rows", "array"}, {"out", "string"}}, null, true);
+        put("proc", new String[][]{{"op", "string"}},
+                new String[][]{{"cmd", "string"}, {"timeout", "number"}, {"job_id", "string"},
+                        {"tail_bytes", "number"}}, null, true);
+        put("artifact", new String[][]{{"op", "string"}},
+                new String[][]{{"id", "string"}, {"dir", "string"}, {"verify", "bool"},
+                        {"sha256", "string"}}, null, true);
+        put("schedule", new String[][]{{"op", "string"}},
+                new String[][]{{"at", "number"}, {"cron", "string"}, {"payload", "string"},
+                        {"name", "string"}, {"id", "string"}}, null, true);
 
         // ── 凭据投递 ──
         // 这四个不回凭据内容：secret_list 只给名字/时间/长度，secret_put 只给长度。

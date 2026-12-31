@@ -132,7 +132,7 @@ public final class LoopModes {
             "wechat_send",
             "ui_dump", "ui_ocr", "ui_tap", "ui_click", "ui_swipe", "ui_longpress", "ui_type",
             "ui_return_target", "ui_back", "ui_home", "ui_recents", "shot", "shot_b64",
-            "zip", "unzip",
+            "zip", "unzip", "apk_analyze", "image_gen", "image_understand", "ask_user", "fs_find", "fs_delete", "web_fetch", "net_call", "weather_get", "map_route", "music_control", "proc", "artifact", "schedule", "html_gen", "docx_gen", "xlsx_gen",
             "record_audio", "camera_open",
             "secret_code", "secret_put", "secret_list", "secret_del",
             "sync_status", "sync_append", "sync_read", "sync_delete",

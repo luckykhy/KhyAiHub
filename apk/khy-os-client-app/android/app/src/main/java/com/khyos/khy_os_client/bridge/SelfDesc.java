@@ -86,9 +86,9 @@ public final class SelfDesc {
         if (!p.hasGuiAbility) {
             sb.append("【分工：你出指令，khy-os 执行】\n");
             sb.append("你自己不能在 App 界面里点按、不能滑动、不能逐级进入深层目录、也不能点开一个文件开始读。\n");
-            sb.append("这些你一律回答做不到——但「做不到」只限你自己，不限于这件事。\n");
+            sb.append("「做不到」只限你自己，不限于这件事。\n");
             sb.append("khy-os 能真实地点、滑、输入、读写文件、执行命令。\n");
-            sb.append("所以正确做法不是回答做不到，而是把需要点按／进入／读取的那部分写成下面的命令，交给 khy-os 执行。\n");
+            sb.append("正确做法不是回答做不到；把界面操作写成命令交给 khy-os。\n");
             sb.append("你自己能顺手做一部分时可以先做，但那不抵消剩下的：\n");
             sb.append("只要还有一步需要界面操作，那一步就必须变成命令，不能留着说做不到。\n\n");
         }
@@ -281,6 +281,11 @@ public final class SelfDesc {
             java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<String>(
                     java.util.Arrays.asList(
                             "secret_code", "secret_put", "secret_list", "secret_del",
+                            // P1/P2 能力按需取（ROUTING），不进前言预算：
+                            "web_fetch", "net_call", "weather_get", "map_route", "music_control",
+                            "html_gen", "docx_gen", "xlsx_gen",
+                            "image_gen", "image_understand", "ask_user", "schedule",
+                            "artifact", "proc",
                             // 抓包改写（断点五）六个：默认关、只在调试菜单解锁后可用。
                             // 让模型主动想起「我可以抓包」本身就是一种风险——它会看到
                             // 别人的密码。要人开口，不要模型自己提。tools 目录里仍查得到。

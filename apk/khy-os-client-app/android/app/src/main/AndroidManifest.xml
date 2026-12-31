@@ -330,6 +330,16 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".bridge.ScheduleAlarmReceiver"
+            android:exported="false"
+            android:enabled="true"/>
+
+        <activity
+            android:name=".bridge.AskUserActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+
         <!-- 锁屏冻结的自解冻泵：精确闹钟到点解冻进程，worker/重连循环自己跑。
              不导出（只有系统 AlarmManager 和自己发这条）。 -->
         <receiver

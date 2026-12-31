@@ -32,6 +32,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -406,7 +407,7 @@ public class Tools {
         "wechat_send",
         "ui_dump", "ui_ocr", "ui_tap", "ui_click", "ui_swipe", "ui_longpress", "ui_type",
         "ui_return_target", "ui_back", "ui_home", "ui_recents", "shot", "shot_b64",
-        "zip", "unzip",
+        "zip", "unzip", "apk_analyze", "image_gen", "image_understand", "ask_user", "fs_find", "fs_delete", "web_fetch", "net_call", "weather_get", "map_route", "music_control", "proc", "artifact", "schedule", "html_gen", "docx_gen", "xlsx_gen",
         "record_audio",
         "camera_open",
         "secret_code", "secret_put", "secret_list", "secret_del",
@@ -459,7 +460,7 @@ public class Tools {
         {"基础", "exec", "跑一条 shell 命令，回 stdout/stderr/退出码/耗时"},
         // 提权自举：配对、拉起、开关、状态一个入口。UI 里那套按钮仍在，
         // 两边共用同一份实现——差别只是谁来点。
-        {"基础", "elevate", "提权自举：op=status/prompt/pair/raise/on/off，配对码只进口令"},
+        {"基础", "elevate", "提权自举：op=status/prompt/pair/raise/on/off"},
         {"基础", "tools", "本目录：分组列出所有工具及用途"},
 
         {"文件", "ls", "列目录（白名单根之下）"},
@@ -472,6 +473,23 @@ public class Tools {
         {"文件", "stat", "看大小/时间/可读可写"},
         {"文件", "zip", "把目录或文件打成 zip（系统自带库）"},
         {"文件", "unzip", "解 zip 到指定目录"},
+        {"文件", "apk_analyze", "只读拆 APK：权限、组件、原生库、签名、摘要"},
+        {"文件", "image_gen", "按提示词生成图片并落盘，回路径与哈希"},
+        {"文件", "image_understand", "图像理解：回答关于图片的问题"},
+        {"交互", "ask_user", "结构化追问：1-8 题单选"},
+        {"文件", "fs_find", "按 glob/大小/时间/类型搜索文件，scope=app 定位 APK"},
+        {"文件", "fs_delete", "安全批量删除：dry_run 清单，confirm 真删"},
+        {"网络", "web_fetch", "抓取 URL 并抽取正文，支持 text/html 两种模式"},
+        {"网络", "net_call", "网关服务调用：service/action/params"},
+        {"网络", "weather_get", "查询天气，缺省用当前定位"},
+        {"网络", "map_route", "路径规划，返回距离耗时与导航链接"},
+        {"媒体", "music_control", "控制本机播放器：play/pause/next/prev"},
+        {"生成", "html_gen", "生成单文件 HTML"},
+        {"生成", "docx_gen", "生成最小 OOXML docx"},
+        {"生成", "xlsx_gen", "生成最小 OOXML xlsx"},
+        {"进程", "proc", "后台进程管理：start/list/poll/log/kill"},
+        {"文件", "artifact", "产物管理：list/get/delete/verify"},
+        {"定时", "schedule", "定时任务：create/list/delete/pause"},
 
         // 沙箱凭据投递。这四个是 G04 的入口：凭据只进 App 私有目录 + Keystore，
         // 永远不落 /sdcard；写入要一道「人在手机旁」的确认码。见 SandboxVault。
@@ -1318,6 +1336,323 @@ public class Tools {
 
                 # return
                 ok=true 给 to 与 extracted。围栏外的目标路径会被拒。"""},
+
+        {
+            "apk_analyze",
+            """
+                # description
+                只读分析一个 APK，不解压到磁盘、不反编译、不联网。输入 APK 路径，
+                返回包名/版本/SDK/权限/组件/DEX/原生库/签名证书/整包摘要。
+                适合在做安装或安全审查前核对包信息。
+
+                **动词归一化**：分析 APK / 看包信息 / 查权限 / 查签名 / 查组件 / APK 摘要 → 本函数。
+
+                # positive_samples
+                - 分析 /sdcard/Download/app.apk
+                - 这个 APK 申请了哪些权限
+                - 看一下 APK 的签名证书和版本
+                - 返回 APK 的 JSON 报告
+
+                # negative_samples
+                - 解压 APK 到目录 → unzip
+                - 读取 APK 原始字节 → read（但本工具只回摘要，不占读预算）
+                - 反编译 APK → 本桥不做
+
+                # return
+                format=md/json/both，默认 md；max_md 默认 200000，夹 2000..2000000。
+                ok=true 时 md 给 markdown，json/both 给 report；both 同时给两者。
+                错误码：invalid_arguments/not_found/permission_denied/apk_unreadable。"""},
+
+        {
+            "image_gen",
+            """
+                # description
+                按提示词生成图片，走电脑端 Khy OS 图片网关，图片真实落盘后返回路径、字节数与 SHA-256。
+                不把生成失败降级成文字描述。
+
+                **动词归一化**：画图 / 生成图片 / 文生图 / 做一张海报 → 本函数。
+
+                # positive_samples
+                - 生成一张 1024x1024 的猫咪图片
+                - 画一张科技感海报并保存到手机
+                - 一次生成两张图
+
+                # negative_samples
+                - 只描述图片而不生成 → 不要调用本函数
+                - 分析已有 APK → apk_analyze
+                - 读取图片文件 → read
+
+                # return
+                ok=true 给 artifacts[]，每项含 path/bytes/sha256/mime。
+                未配置或端点 5xx 回 image_endpoint_unavailable，并指出缺哪项配置；
+                参数错误回 invalid_arguments，目录不可写回 permission_denied，其它失败回 image_gen_failed。"""},
+
+        {
+            "fs_find",
+            """
+                # description
+                按 glob/大小/时间/类型搜索文件，scope=app 按包名定位 APK/dataDir。
+
+                # positive_samples
+                - 找出所有 .log 文件
+
+                # negative_samples
+                - 读取文件 → read
+                - 删除文件 → fs_delete
+
+                # return
+                ok=true 给 entries/count/truncated。"""},
+
+        {
+            "fs_delete",
+            """
+                # description
+                安全批量删除：dry_run 先出清单，confirm 真删，/sdcard 走回收站。
+
+                # positive_samples
+                - 删除 /sdcard 下的临时文件
+
+                # negative_samples
+                - 搜索文件 → fs_find
+                - 读取文件 → read
+
+                # return
+                ok=true 给 deleted/trashed。"""},
+
+        {
+            "image_understand",
+            """
+                # description
+                图像理解：对图片提问，返回 answer 与 model。支持 path 或 shot_now。
+
+                **动词归一化**：看图 / 识别图片 / 图片里有什么 → 本函数。
+
+                # positive_samples
+                - 这张截图第一行写了什么
+                - 识别图片中的文字
+
+                # negative_samples
+                - 生成图片 → image_gen
+                - 读取文件 → read
+
+                # return
+                ok=true 给 answer/model/path。
+                模型未就绪回 model_not_ready，图片不可读回 image_unreadable。"""},
+
+        {
+            "net_call",
+            """
+                # description
+                网关服务调用：service/action/params 通用转发。
+
+                # positive_samples
+                - 调用天气服务
+                - 查询地图路径
+
+                # negative_samples
+                - 抓取网页 → web_fetch
+                - 本地文件 → read
+
+                # return
+                ok=true 给 result。
+                未配置回 service_unavailable。"""},
+
+        {
+            "weather_get",
+            """
+                # description
+                查询天气，city 可选，缺省用当前定位。
+
+                # positive_samples
+                - 查北京天气
+                - 今天天气
+
+                # negative_samples
+                - 路径规划 → map_route
+
+                # return
+                ok=true 给天气信息。
+                未配置回 service_unavailable。"""},
+
+        {
+            "map_route",
+            """
+                # description
+                路径规划，返回距离耗时与导航链接。无 key 时降级为只给链接。
+
+                # positive_samples
+                - 从 A 到 B 怎么走
+                - 导航到某地
+
+                # negative_samples
+                - 查天气 → weather_get
+
+                # return
+                ok=true 给距离/耗时/链接。
+                未配置回 service_unavailable 并给 fallback_link。"""},
+
+        {
+            "music_control",
+            """
+                # description
+                控制本机播放器：play/pause/next/prev/stop/status。
+
+                # positive_samples
+                - 播放音乐
+                - 下一首
+
+                # negative_samples
+                - 生成音乐 → 不要调用
+
+                # return
+                ok=true 给 action/package/state。
+                无播放器回 music_unavailable。"""},
+
+        {
+            "html_gen",
+            """
+                # description
+                生成单文件 HTML，模板拼接，无依赖。
+
+                # positive_samples
+                - 生成一个 HTML 页面
+
+                # negative_samples
+                - 抓取网页 → web_fetch
+
+                # return
+                ok=true 给 path/bytes。"""},
+
+        {
+            "docx_gen",
+            """
+                # description
+                生成最小 OOXML docx 文件。
+
+                # positive_samples
+                - 生成 Word 文档
+
+                # negative_samples
+                - 读取 docx → read
+
+                # return
+                ok=true 给 path/bytes。"""},
+
+        {
+            "xlsx_gen",
+            """
+                # description
+                生成最小 OOXML xlsx 文件。
+
+                # positive_samples
+                - 生成 Excel 表格
+
+                # negative_samples
+                - 读取 xlsx → read
+
+                # return
+                ok=true 给 path/bytes。"""},
+
+        {
+            "ask_user",
+            """
+                # description
+                结构化追问用户：1-8 题单选，回 inquiryId 与 answers。
+
+                **动词归一化**：问用户 / 选择 / 确认 → 本函数。
+
+                # positive_samples
+                - 发起 2 题让用户选择
+                - 询问用户偏好
+
+                # negative_samples
+                - 直接执行 → 不要调用
+                - 通知 → notify
+
+                # return
+                ok=true 给 inquiry_id/answers。
+                超时回 timeout，题目过多回 too_many_questions，选项非法回 invalid_choice。"""},
+
+        {
+            "web_fetch",
+            """
+                # description
+                抓取指定 URL 并返回正文。text 模式自动剥离 HTML 标签，html 模式返回原文。
+
+                **动词归一化**：打开网页 / 读取链接 / 抓取页面 → 本函数。
+
+                # positive_samples
+                - 抓取 https://example.com 的正文
+                - 读取这个网页链接的内容
+
+                # negative_samples
+                - 搜索关键词 → 不要调用本函数
+                - 调用服务 API → net_call
+
+                # return
+                ok=true 给 content/bytes/status/truncated。
+                URL 不合法回 invalid_arguments，抓取失败回 web_fetch_failed。"""},
+
+        {
+            "proc",
+            """
+                # description
+                管理长时后台进程：start 启动并返回 job_id，list/poll/log/kill 跟踪与终止。
+                exec 仍为同步语义，proc 仅服务长命令。
+
+                **动词归一化**：后台运行 / 启动长任务 / 跑一个耗时命令 → 本函数。
+
+                # positive_samples
+                - 跑一个 30 秒的下载任务
+                - 查看后台任务状态
+
+                # negative_samples
+                - 立即执行并拿结果 → exec
+                - 杀进程 → proc op=kill
+
+                # return
+                ok=true；start 给 job_id；list 给 jobs[]；poll 给 running/exit_code；log 给 content；kill 给 killed。
+                并发超限回 too_many_jobs，任务不存在回 job_not_found。"""},
+
+        {
+            "artifact",
+            """
+                # description
+                本地产物管理：list 列出、get 取路径、delete 删除、verify 校验 SHA-256。
+
+                **动词归一化**：查看产物 / 校验文件哈希 → 本函数。
+
+                # positive_samples
+                - 列出所有产物
+                - 校验某文件的 SHA-256
+
+                # negative_samples
+                - 读取文件内容 → read
+                - 删除任意文件 → fs_delete
+
+                # return
+                ok=true；list 给 artifacts[]；get 给 path/bytes/sha256；verify 给 verified。
+                产物不存在回 artifact_not_found，校验失败回 checksum_mismatch。"""},
+
+        {
+            "schedule",
+            """
+                # description
+                定时任务管理：create 创建、list 列表、delete 删除、pause 暂停/恢复。
+
+                **动词归一化**：定时执行 / 设置闹钟 / 延迟任务 → 本函数。
+
+                # positive_samples
+                - 60 秒后执行一次截图
+                - 每天 9 点运行同步
+
+                # negative_samples
+                - 立即执行 → exec
+                - 后台长任务 → proc
+
+                # return
+                ok=true；create 给 id/trigger_at；list 给 jobs[]；delete/pause 确认。
+                cron 非法回 invalid_cron，超限回 too_many_jobs，权限不足回 exact_alarm_denied。"""},
 
         // ── 凭据投递组 ──────────────────────────────────────────────────────
         // 这一组与别的工具有一个根本区别：它**不**让远端读到任何东西。
@@ -2500,6 +2835,27 @@ public class Tools {
             }
             if (tool.equals("zip")) return zip(a);
             if (tool.equals("unzip")) return unzip(a);
+            if (tool.equals("apk_analyze")) return ApkAnalyzeTool.handle(a);
+            if (tool.equals("image_gen")) {
+                JSONObject imageResult = ImageGenTool.handle(a);
+                scanImageArtifacts(imageResult.optJSONArray("artifacts"));
+                return imageResult;
+            }
+            if (tool.equals("image_understand")) return ImageUnderstandTool.handle(a);
+            if (tool.equals("ask_user")) return AskUserTool.run(a);
+            if (tool.equals("fs_find")) return FsFindTool.run(a);
+            if (tool.equals("fs_delete")) return FsDeleteTool.run(a);
+            if (tool.equals("web_fetch")) return WebFetchTool.run(a);
+            if (tool.equals("net_call")) return NetCallTool.run(a);
+            if (tool.equals("weather_get")) return WeatherTool.run(a);
+            if (tool.equals("map_route")) return MapRouteTool.run(a);
+            if (tool.equals("music_control")) return MusicControlTool.run(a);
+            if (tool.equals("html_gen")) return HtmlGenTool.run(a);
+            if (tool.equals("docx_gen")) return DocxGenTool.run(a);
+            if (tool.equals("xlsx_gen")) return XlsxGenTool.run(a);
+            if (tool.equals("proc")) return ProcTool.run(a);
+            if (tool.equals("artifact")) return ArtifactStoreTool.run(a);
+            if (tool.equals("schedule")) return ScheduleTool.run(a);
             if (tool.equals("secret_code")) return secretCode();
             if (tool.equals("secret_put")) return secretPut(a);
             if (tool.equals("secret_list")) return secretList();
@@ -3813,6 +4169,21 @@ public class Tools {
         }
         return new JSONObject().put("ok", false).put("code", "bad_op")
                 .put("error", "op 必须是 set / list / delete / clear 之一");
+    }
+
+    private static void scanImageArtifacts(JSONArray artifacts) {
+        if (ctx == null || artifacts == null || artifacts.length() == 0) return;
+        List<String> paths = new ArrayList<>();
+        List<String> mimes = new ArrayList<>();
+        for (int i = 0; i < artifacts.length(); i++) {
+            JSONObject item = artifacts.optJSONObject(i);
+            if (item == null) continue;
+            String path = item.optString("path", "");
+            if (path.isEmpty()) continue;
+            paths.add(path);
+            mimes.add(item.optString("mime", "image/png"));
+        }
+        DeviceChannelRegistrar.scanMediaPaths(ctx, paths, mimes);
     }
 
     private static JSONObject zip(JSONObject a) throws Exception {
