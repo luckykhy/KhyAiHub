@@ -1349,12 +1349,22 @@ function startDeviceLinkServer(opts = {}) {
       if (state.features.desktopMirror !== true) return false;
       const dev = state.devices.get(String(deviceId || ''));
       if (!dev || !dev.ws || dev.ws.readyState !== 1) return false;
+      if (dev.ws._khyTransport === 'relay') return false;
       try {
         dev.ws.send(buffer, { binary: true });
         return true;
       } catch {
         return false;
       }
+    },
+    getTransportHealth: (deviceId) => {
+      const dev = state.devices.get(String(deviceId || ''));
+      const ws = dev && dev.ws;
+      return {
+        transport: ws && ws._khyTransport === 'relay' ? 'relay' : 'lan',
+        bufferedBytes: Math.max(0, Number(ws && (ws.bufferedAmount ?? ws._khyBufferedAmount)) || 0),
+        binary: !ws || ws._khyTransport !== 'relay',
+      };
     },
   });
   const unregisterDesktopHandlers = registerDesktopHandlers(deviceLinkFeatureRouter, desktopService);
@@ -1808,10 +1818,24 @@ function startDeviceLinkServer(opts = {}) {
         const conn = { deviceId: null };
         const ws = {
           readyState: 1,
+          _khyTransport: 'relay',
+          _khyBufferedAmount: 0,
           send: (data) => {
             try {
               const parsed = typeof data === 'string' ? JSON.parse(data) : data;
-              Promise.resolve(relayClient.send(fromId, parsed)).catch(() => {});
+              const type = String(parsed && parsed.type || '');
+              const sessionId = String(parsed && (parsed.session_id || parsed.sessionId) || '');
+              const live = type === 'desktop:frame'
+                || type === 'desktop:frame:ack'
+                || type === 'desktop:state'
+                || type === 'desktop:input:ack'
+                || (type === 'desktop:input' && parsed && parsed.kind === 'move' && parsed.mode === 'relative');
+              const coalesceKey = live && sessionId
+                ? `${type}:${sessionId}`
+                : undefined;
+              Promise.resolve(relayClient.send(fromId, parsed, live
+                ? { delivery: 'live', ttl_ms: 1500, priority: 0, coalesce_key: coalesceKey, timeoutMs: 1500 }
+                : { delivery: 'reliable', ttl_ms: 5000, priority: 9, timeoutMs: 3000 })).catch(() => {});
               return true;
             } catch { return false; }
           },
@@ -1895,6 +1919,8 @@ function startDeviceLinkServer(opts = {}) {
       lastPongAt: d.lastPongAt || null,
       auth: 'ok',
       connectionId: d.connectionId || null,
+      transport: d.ws && d.ws._khyTransport === 'relay' ? 'relay' : 'lan',
+      bufferedBytes: Math.max(0, Number(d.ws && (d.ws.bufferedAmount ?? d.ws._khyBufferedAmount)) || 0),
     }));
     const authedCount = devicesList.length;
     const activeCount = _activeConnections();

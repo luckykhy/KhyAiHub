@@ -84,8 +84,8 @@ public class PetOverlayService extends Service {
     public static Map<String, Object> setEnabled(Context context, boolean enabled) {
         Context app = context.getApplicationContext();
         Map<String, Object> out = new LinkedHashMap<>();
-        prefs(app).edit().putBoolean(KEY_ENABLED, enabled).apply();
         if (!enabled) {
+            prefs(app).edit().putBoolean(KEY_ENABLED, false).apply();
             currentDecision = new PetPolicy.Decision(
                     PetPolicy.Mood.IDLE, PetPolicy.Mood.IDLE.asset, "");
             try {
@@ -104,12 +104,14 @@ public class PetOverlayService extends Service {
             out.put("message", "系统桌宠未开启：请先授权「显示在其他应用上层」");
             return out;
         }
+        prefs(app).edit().putBoolean(KEY_ENABLED, true).apply();
         try {
             app.startForegroundService(new Intent(app, PetOverlayService.class));
             out.put("ok", true);
             out.put("enabled", true);
             out.put("message", "系统桌宠已开启");
         } catch (Throwable t) {
+            prefs(app).edit().putBoolean(KEY_ENABLED, false).apply();
             out.put("ok", false);
             out.put("enabled", false);
             out.put("code", "pet_start_failed");
@@ -244,6 +246,7 @@ public class PetOverlayService extends Service {
             petView.setDecision(currentDecision);
         } catch (Throwable t) {
             petView = null;
+            prefs.edit().putBoolean(KEY_ENABLED, false).apply();
             Toast.makeText(this, "系统桌宠无法显示：" + t.getMessage(), Toast.LENGTH_LONG).show();
             stopSelf();
         }

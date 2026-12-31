@@ -1,0 +1,14 @@
+{
+  "tool": "image_gen",
+  "args": {
+    "prompt": "a small red cat sitting on a sunny windowsill, digital art",
+    "size": "1024x1024",
+    "n": 1,
+    "save_dir": "/sdcard/bridge-amoobridge/amoo-artifacts"
+  },
+  "http_status": 200,
+  "ok": false,
+  "code": "image_endpoint_unavailable",
+  "message": "图片网关未配置：khyos_connection.apiBaseUrl、khyos_connection.accessToken",
+  "fix": "先连接并登录 Khy OS 后端；若已连接，请确认 /api/image/backends 显示 anyConfigured=true"
+}

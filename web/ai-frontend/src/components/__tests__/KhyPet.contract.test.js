@@ -159,3 +159,20 @@ test('respects prefers-reduced-motion (component ships its own fallback block)',
   expect(block).not.toBeNull();
   expect(block[0]).toMatch(/animation:\s*none/);
 });
+
+test('blinking eyelids share characters anchors and natural rhythm', () => {
+  expect(SRC).toContain("from '@/utils/petBlink'");
+  expect(SRC).toContain('class="khy-pet__lid"');
+  expect(SRC).toContain(":data-lid=\"blink.closed ? 'blink' : 'open'\"");
+  expect(SRC).toContain('startBlink();');
+  expect(SRC).toContain('stopBlink();');
+  expect(SRC).toContain('@keyframes khy-pet-lid-blink');
+});
+
+test('idle, lucky and badge motions are eased and non-uniform', () => {
+  expect(SRC).toContain('@keyframes khy-pet-idle-breathe');
+  expect(SRC).toMatch(/\.khy-pet__avatar \{[\s\S]*?animation: khy-pet-idle-breathe 4\.8s/);
+  expect(SRC).toMatch(/\.khy-pet__avatar\.is-lucky \{\s*animation: khy-pet-lucky 1\.25s/);
+  expect(SRC).not.toContain('khy-pet-lucky 0.7s ease-in-out infinite alternate');
+  expect(cssBlock('.khy-pet__badge')).toContain('khy-pet-breathe 4.6s');
+});

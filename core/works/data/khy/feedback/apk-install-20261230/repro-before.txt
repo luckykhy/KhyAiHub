@@ -1,0 +1,9 @@
+Command:
+flutter build apk --debug --no-pub
+
+Raw output:
+lib/ui/screens/desktop_mirror_screen.dart:843:3: Error: 'ui.Image' can't be used as a type because 'ui' doesn't refer to an import prefix.
+lib/ui/screens/desktop_mirror_screen.dart:866:5: Error: 'ui.Codec' can't be used as a type because 'ui' doesn't refer to an import prefix.
+lib/ui/screens/desktop_mirror_screen.dart:868:21: Error: The getter 'ui' isn't defined for the type '_DesktopMirrorFrameViewState'.
+Target kernel_snapshot_program failed: Exception
+FAILURE: Build failed with an exception

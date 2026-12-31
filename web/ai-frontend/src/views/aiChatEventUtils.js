@@ -343,6 +343,7 @@ export function mapEventToOrbState(channel, payload = {}) {
     )
       return 'speaking';
     if (type === 'chat_complete') return 'idle';
+    if (type === 'error') return 'idle';
     return null;
   }
 
@@ -402,8 +403,10 @@ export function describeToolEvent(payload = {}) {
         : outcome === 'unknown'
           ? `工具结果：${tool} 结果未返回（原因未标注）`
           : `工具结果：${tool} 完成`;
+    // 三态各自成档：缺失 success 是「未返回」，既不是完成也不是失败，
+    // 不该跟 tool_use / 成功结果共用同一个 status 标签。
     return {
-      type: outcome === 'error' ? 'error' : 'status',
+      type: outcome === 'ok' ? 'status' : outcome,
       text: detail ? `${head} — ${detail}` : head,
     };
   }
@@ -616,18 +619,21 @@ export function resolveAiChatThinkingEvent(channel, payload = {}) {
       };
     }
     if (type === 'delivery_verdict') {
-      // 交付判定如实展示:fail/warn 明确告知目标达成度,不伪装成功。
+      // 交付判定如实展示:pass/fail/warn 三档各有一句结论, verdict 缺失才是 null,
+      // 否则「判定通过」和「根本没收到判定」会静默塌成同一件事。
       const verdict = String(payload.verdict || payload.data?.verdict || '');
       const blocked = payload.blockedBy || payload.data?.blockedBy || [];
       const reason = payload.summary || payload.data?.summary || '';
-      const blockedText =
-        (Array.isArray(blocked) && blocked.length > 0 ? blocked.join('、') : reason) ||
-        '目标达成的证据不充分';
+      const detail =
+        (Array.isArray(blocked) && blocked.length > 0 ? blocked.join('、') : reason) || '';
+      if (verdict === 'pass') {
+        return { type: 'done', text: `交付已达成${detail ? `：${detail}` : ''}` };
+      }
       if (verdict === 'fail') {
-        return { type: 'error', text: `交付未达成：${blockedText}` };
+        return { type: 'error', text: `交付未达成：${detail || '目标达成的证据不充分'}` };
       }
       if (verdict === 'warn') {
-        return { type: 'status', text: `交付需确认：${blockedText}` };
+        return { type: 'status', text: `交付需确认：${detail || '存在待人工确认项'}` };
       }
       return null;
     }

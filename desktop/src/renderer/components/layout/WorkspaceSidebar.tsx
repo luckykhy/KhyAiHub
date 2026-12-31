@@ -1304,12 +1304,10 @@ export function WorkspaceSidebar({
                     }}
                     aria-expanded={!folderCollapsed}
                   >
-                    {/* 折叠箭头：走 Icon 注册表（描边 1.6，与相邻 lucide 图标同字重）。
-                        箭头槽仍是 w-2，图标在槽内居中 —— 引导线的中线位置不变 */}
-                    <span className="text-foreground-subtle w-2 flex-shrink-0 flex items-center justify-center" aria-hidden="true">
-                      {/* 恒用 chevron-down，折叠时由 CSS 转 -90°。换成 chevron-right 是
-                          瞬间换图标，没有过渡 —— 收合动画里箭头会是唯一硬切的部分。 */}
-                      <Icon name="chevron-down" size={12} />
+                    {/* 折叠状态图标：文件夹开合状态直接由图标表达（打开/关闭文件夹），
+                        点击整行切换折叠；图标随 folderCollapsed 切换，避免硬切箭头。 */}
+                    <span className="text-foreground-subtle w-4 flex-shrink-0 flex items-center justify-center" aria-hidden="true">
+                      <Icon name={folderCollapsed ? 'folder' : 'open-file'} size={13} />
                     </span>
                     {/* 身份色条（[DESIGN-ARCH-177] §3.3）：已登记用登记色，未登记
                         用稳定散列色（inferredColorKey）。只由 3px 竖条承载 —— 不给

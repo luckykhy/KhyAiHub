@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/agent/amoo_artifact_importer.dart';
 import 'package:khy_os_client/core/agent/amoo_native_turn_runner.dart';
 import 'package:khy_os_client/core/agent/task_completion_guard.dart';
+import 'package:khy_os_client/core/agent/tool_verdict.dart';
 import 'package:khy_os_client/core/services/amoo_stream_client.dart';
 
 void main() {
@@ -82,6 +83,59 @@ void main() {
     expect(result.artifacts.single.verified, isTrue);
   });
 
+  test('原生工具三态：有回执/只有话术/明确报错', () async {
+    final runner = AmooNativeTurnRunner(
+      transport: ({required baseUrl, required apiKey, required body, required cancelToken, onEvent}) async =>
+          _response('结果如下', receipts: [
+        {'id': 'c1', 'name': 'text_to_image', 'status': 'succeeded', 'summary': 'image ready'},
+        {'id': 'c2', 'name': 'task_create', 'status': 'pending', 'summary': ''},
+        {'id': 'c3', 'name': 'native_fail', 'status': 'failed', 'summary': 'upstream rejected'},
+      ]),
+      importer: AmooArtifactImporter(artifactRoot: artifacts, workspaceRoot: workspace),
+    );
+    final result = await runner.run(
+      baseUrl: 'http://127.0.0.1:8899/v1',
+      apiKey: '',
+      model: 'openclaw/default',
+      userText: '生成图片并创建任务',
+      history: const [],
+      cancelToken: CancelToken(),
+    );
+    expect(result.tools.map((tool) => tool.evidence.verdict), [
+      NativeToolVerdict.verified,
+      NativeToolVerdict.pending,
+      NativeToolVerdict.failed,
+    ]);
+    expect(result.tools.where((tool) => tool.evidence.verdict == NativeToolVerdict.failed).length, 1);
+    expect(result.tools[1].evidence.userDetail, contains('待确认'));
+  });
+
+  test('产物落盘把 pending 自动翻成 verified', () async {
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=',
+    );
+    await File('${artifacts.path}/native.png').writeAsBytes(bytes);
+    final runner = AmooNativeTurnRunner(
+      transport: ({required baseUrl, required apiKey, required body, required cancelToken, onEvent}) async =>
+          _response('图片已生成', artifacts: [
+        {'path': 'native.png', 'size': bytes.length, 'sha256': sha256.convert(bytes).toString()},
+      ], receipts: [
+        {'id': 'c1', 'name': 'text_to_image', 'status': 'pending', 'summary': ''},
+      ]),
+      importer: AmooArtifactImporter(artifactRoot: artifacts, workspaceRoot: workspace),
+    );
+    final result = await runner.run(
+      baseUrl: 'http://127.0.0.1:8899/v1',
+      apiKey: '',
+      model: 'openclaw/default',
+      userText: '生成一张图片',
+      history: const [],
+      cancelToken: CancelToken(),
+    );
+    expect(result.tools.single.evidence.verdict, NativeToolVerdict.verified);
+    expect(result.artifacts.single.verified, isTrue);
+  });
+
   test('native 模式违规 tool_calls 直接拒绝', () async {
     final runner = AmooNativeTurnRunner(
       transport:
@@ -133,6 +187,7 @@ Map<String, dynamic> _response(
   List<String> tools = const [],
   Map<String, dynamic> completion = const {},
   int toolCallCount = 0,
+  List<Map<String, dynamic>> receipts = const [],
 }) {
   return {
     'choices': [
@@ -145,5 +200,6 @@ Map<String, dynamic> _response(
     'amoo_tools': tools,
     'amoo_completion': completion,
     'amoo_tool_call_count': toolCallCount,
+    'amoo_tool_receipts': receipts,
   };
 }

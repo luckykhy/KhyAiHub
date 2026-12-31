@@ -778,6 +778,10 @@ class RelayClient {
     Object? payload, {
     String? msgId,
     Duration? timeout,
+    String? delivery,
+    int? ttlMs,
+    int? priority,
+    String? coalesceKey,
   }) {
     final target = toDeviceId.trim();
     if (_phase != 'ready' || _socket == null) {
@@ -810,7 +814,7 @@ class RelayClient {
       );
     }
     final completer = Completer<Map<String, dynamic>>();
-    final ackTimeout = timeout ?? sendAckTimeout;
+    final ackTimeout = timeout ?? (delivery == 'live' ? const Duration(milliseconds: 1500) : sendAckTimeout);
     final timer = Timer(ackTimeout, () {
       final pending = _pendingSends.remove(id);
       if (pending == null) return;
@@ -834,6 +838,10 @@ class RelayClient {
       'toDeviceId': target,
       'payload': payload,
       'msg_id': id,
+      'delivery': delivery == 'live' ? 'live' : 'reliable',
+      if (ttlMs != null) 'ttl_ms': ttlMs,
+      if (priority != null) 'priority': priority,
+      if (coalesceKey != null && coalesceKey.isNotEmpty) 'coalesce_key': coalesceKey,
     });
     if (!ok) {
       _pendingSends.remove(id);

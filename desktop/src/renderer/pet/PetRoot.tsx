@@ -12,20 +12,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
+  ACTION_SPACING_MS,
   IDLE_DOZE_MS,
   IDLE_SIT_AFTER_MS,
+  POSE_BLEND_MS,
   WAVE_HOVER_COOLDOWN_MS,
   WAVE_HOVER_PROBABILITY,
   canEnter,
   durationOf,
   isSelfDriven,
+  lerpPose,
+  makePetVariation,
   nextIdleActionDelay,
   nextWaveDelay,
   pickAmbientAction,
   poseToTransform,
   samplePose,
+  smoothstep,
   targetStateOfMotion,
   type PetState,
+  type PetVariation,
+  type Pose,
 } from './petAnimation'
 import { emoteOf, type EmoteSpec } from './petEmote'
 import { PetFace } from './PetFace'
@@ -91,6 +98,9 @@ export function PetRoot() {
   const stateRef = useRef<PetState>('idle')
   const enterRef = useRef<(next: PetState) => void>(() => {})
   const enteredAtRef = useRef(0)
+  const variationRef = useRef<PetVariation>({ seed: 0.5 })
+  const lastPoseRef = useRef<Pose>({ translateY: 0, rotate: 0, scaleX: 1, scaleY: 1 })
+  const blendRef = useRef<{ from: Pose; start: number } | null>(null)
   const facingRef = useRef<1 | -1>(1)
   const maskRef = useRef<AlphaMask | null>(null)
   const actorRef = useRef<HTMLDivElement | null>(null)
@@ -128,16 +138,22 @@ export function PetRoot() {
     }
   }, [])
 
-  /** 待机时的两个自发节律：挥手 30–60s、小动作 35–75s。进了别的状态就全清。 */
+  /** 待机时的两个自发节律：挥手 30–60s、小动作 35–75s，两者至少隔 9s。
+   *  两个完全独立的定时器偶尔会挨在一起，演成「挥完手立刻跳舞」，太赶。 */
   const scheduleIdleBeats = useCallback(() => {
+    const waveDelay = nextWaveDelay()
+    let ambientDelay = nextIdleActionDelay()
+    if (Math.abs(ambientDelay - waveDelay) < ACTION_SPACING_MS) {
+      ambientDelay = waveDelay + ACTION_SPACING_MS + Math.round(Math.random() * 10_000)
+    }
     waveTimerRef.current = window.setTimeout(() => {
       waveTimerRef.current = null
       if (stateRef.current === 'idle') enterRef.current('wave')
-    }, nextWaveDelay())
+    }, waveDelay)
     ambientTimerRef.current = window.setTimeout(() => {
       ambientTimerRef.current = null
       if (stateRef.current === 'idle') enterRef.current(pickAmbientAction())
-    }, nextIdleActionDelay())
+    }, ambientDelay)
   }, [])
 
   /**
@@ -153,11 +169,13 @@ export function PetRoot() {
       if (!canEnter(current, next)) return
       stateRef.current = next
       enteredAtRef.current = performance.now()
+      variationRef.current = makePetVariation(next)
+      blendRef.current = { from: lastPoseRef.current, start: enteredAtRef.current }
       setState(next)
       setEmote(emoteOf(next))
       clearTimers()
 
-      const duration = durationOf(next)
+      const duration = durationOf(next, variationRef.current)
       if (duration > 0) {
         stateTimerRef.current = window.setTimeout(() => {
           stateTimerRef.current = null
@@ -303,7 +321,13 @@ export function PetRoot() {
       if (now - lastPainted < minGap) return
       lastPainted = now
       const elapsed = now - enteredAtRef.current
-      const pose = samplePose(current, elapsed, facingRef.current)
+      let pose = samplePose(current, elapsed, facingRef.current, variationRef.current)
+      const blend = blendRef.current
+      if (blend) {
+        const k = smoothstep((now - blend.start) / POSE_BLEND_MS)
+        pose = k >= 1 ? (blendRef.current = null, pose) : lerpPose(blend.from, pose, k)
+      }
+      lastPoseRef.current = pose
       const actor = actorRef.current
       if (actor) actor.style.transform = poseToTransform(pose)
       const clip = sprites?.clips[current === 'wave' ? 'wave' : current === 'run' ? 'run' : 'idle'] ?? null
@@ -452,6 +476,7 @@ export function PetRoot() {
       data-testid="khy-pet-window"
       data-state={state}
       data-emote={emote.emote}
+      data-sleep={state === 'sleep' ? 'true' : 'false'}
       data-interactive={interactive ? 'true' : 'false'}
       data-clips={clipMode ? 'true' : 'false'}
       data-wave-frame={waveVisible ? 'true' : 'false'}
@@ -484,6 +509,11 @@ export function PetRoot() {
         <PetFace character={character} emote={emote.emote} blush={emote.blush} closed={state === 'sleep'} />
       </div>
       <SpeedLines />
+      {state === 'sleep' && (
+        <div className="pet-sleep-tag" role="status">
+          睡眠中 · 点一下唤醒
+        </div>
+      )}
       {bubble && (
         <div className="pet-bubble" role="status">
           {bubble}

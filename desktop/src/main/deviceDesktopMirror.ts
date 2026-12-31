@@ -4,23 +4,31 @@
 // admin（device-link-runtime.json 的 adminPort + adminToken）访问；token 只留在主
 // 进程，绝不回显给渲染层。本模块只做三件事：
 //   1. 轮询 GET /desktop/status，发现 pending/active 会话就按会话参数采集桌面；
-//   2. desktopCapturer 取主屏缩略图 → toJPEG → POST /desktop/frame（JSON base64）；
-//   3. 轮询 GET /desktop/inputs → 注入键鼠（默认 Windows PowerShell P/Invoke，
-//      测试注入 mock）→ POST /desktop/input-ack。
+//   2. hidden Electron renderer captures JPEG frames, with main-process fallback;
+//   3. persistent PowerShell injects keyboard/mouse input and posts cumulative acks.
 // 所有依赖（capturer/admin/injector/clock）均可注入；失败 fail-soft，不抛到调用方。
 import { execFile } from 'node:child_process'
 import type { DeviceLinkAdminConnection } from './deviceLinkNotifications.ts'
 import { readDeviceLinkAdminConnection, resolveDeviceLinkBackendSrc } from './deviceLinkNotifications.ts'
+import {
+  createPersistentPowerShellInputInjector,
+  type PersistentInputInjector,
+} from './desktopInputInjector.ts'
+import type { DesktopCaptureProvider } from './desktopCaptureWindow.ts'
 
-export const DESKTOP_MIRROR_DEFAULT_FPS = 5
-export const DESKTOP_MIRROR_MAX_FPS = 10
+export const DESKTOP_MIRROR_DEFAULT_FPS = 15
+export const DESKTOP_MIRROR_MIN_FPS = 5
+export const DESKTOP_MIRROR_MAX_FPS = 30
 export const DESKTOP_MIRROR_MAX_LONG_SIDE = 1280
 export const DESKTOP_MIRROR_DEFAULT_QUALITY = 70
 export const DESKTOP_MIRROR_MIN_QUALITY = 30
 export const DESKTOP_MIRROR_MAX_QUALITY = 90
 export const DESKTOP_MIRROR_MAX_FRAME_BYTES = 2 * 1024 * 1024
 export const DESKTOP_MIRROR_MAX_TEXT = 2048
-export const DESKTOP_MIRROR_POLL_MS = 200
+export const DESKTOP_MIRROR_POLL_MS = 100
+export const DESKTOP_MIRROR_INPUT_POLL_MS = 20
+// Windows timers round up; small slack keeps a 15fps target from drifting to 14fps.
+const CAPTURE_TIMER_SLACK_MS = 4
 const DEFAULT_ADMIN_TIMEOUT_MS = 2500
 
 const DESKTOP_INPUT_KINDS = new Set([
@@ -49,12 +57,16 @@ export type DesktopInjectResult = {
   ok: boolean
   code?: string
   message?: string
+  cursor?: { x: number; y: number }
 }
 
 export type NormalizedDesktopInput = {
   kind: string
+  mode?: 'absolute' | 'relative'
   x?: number
   y?: number
+  dx?: number
+  dy?: number
   screenX?: number
   screenY?: number
   x2?: number
@@ -95,6 +107,21 @@ export type DesktopAdminSession = {
   last_frame_seq?: number
   lastInputSeq?: number
   last_input_seq?: number
+  pendingInputs?: number
+  pending_inputs?: number
+  transport?: string
+  bufferedBytes?: number
+  buffered_bytes?: number
+  inputRttMs?: number
+  input_rtt_ms?: number
+  renderedFps?: number
+  rendered_fps?: number
+  droppedFrames?: number
+  dropped_frames?: number
+  cursorX?: number
+  cursor_x?: number
+  cursorY?: number
+  cursor_y?: number
 }
 
 export type DesktopAdminStatus = DesktopAdminRequestResult & {
@@ -142,6 +169,11 @@ export type DesktopMirrorStatus = {
     inputsInjected: number
     inputsFailed: number
     lastCaptureError: string | null
+    fps: number
+    quality: number
+    maxLongSide: number
+    lastEncodeMs: number
+    lastPostMs: number
   }>
 }
 
@@ -161,13 +193,45 @@ export function clampDesktopCaptureOptions(input: {
   maxLongSide?: unknown
 } = {}): { fps: number; quality: number; maxLongSide: number } {
   const raw = input && typeof input === 'object' ? input : {}
-  const fps = clampInt(raw.fps, 1, DESKTOP_MIRROR_MAX_FPS, DESKTOP_MIRROR_DEFAULT_FPS)
+  const fps = clampInt(raw.fps, DESKTOP_MIRROR_MIN_FPS, DESKTOP_MIRROR_MAX_FPS, DESKTOP_MIRROR_DEFAULT_FPS)
   const quality = clampInt(
     raw.quality, DESKTOP_MIRROR_MIN_QUALITY, DESKTOP_MIRROR_MAX_QUALITY, DESKTOP_MIRROR_DEFAULT_QUALITY,
   )
   const maxRequested = raw.maxWidth ?? raw.max_width ?? raw.maxLongSide
   const maxLongSide = clampInt(maxRequested, 320, DESKTOP_MIRROR_MAX_LONG_SIDE, DESKTOP_MIRROR_MAX_LONG_SIDE)
   return { fps, quality, maxLongSide }
+}
+
+export function adaptDesktopProfile(
+  current: { fps: number; quality: number; maxLongSide: number },
+  stats: { encodeMs?: number; postMs?: number; inputRttMs?: number; bufferedBytes?: number; droppedFrames?: number; stable?: boolean } = {},
+): { fps: number; quality: number; maxLongSide: number } {
+  const base = clampDesktopCaptureOptions(current)
+  const encodeMs = Math.max(0, Number(stats.encodeMs) || 0)
+  const postMs = Math.max(0, Number(stats.postMs) || 0)
+  const inputRttMs = Math.max(0, Number(stats.inputRttMs) || 0)
+  const bufferedBytes = Math.max(0, Number(stats.bufferedBytes) || 0)
+  const droppedFrames = Math.max(0, Number(stats.droppedFrames) || 0)
+  const budgetMs = 1000 / Math.max(1, base.fps)
+  const pressure = encodeMs + postMs > budgetMs * 1.1
+    || inputRttMs > 120
+    || bufferedBytes > 512 * 1024
+    || droppedFrames > 0
+  if (pressure) {
+    return {
+      fps: Math.max(DESKTOP_MIRROR_MIN_FPS, base.fps - 1),
+      quality: Math.max(40, base.quality - 3),
+      maxLongSide: encodeMs > budgetMs ? Math.max(960, base.maxLongSide - 160) : base.maxLongSide,
+    }
+  }
+  if (stats.stable === true && encodeMs + postMs < budgetMs * 0.6 && inputRttMs < 60) {
+    return {
+      fps: Math.min(20, base.fps + 1),
+      quality: Math.min(75, base.quality + 2),
+      maxLongSide: base.maxLongSide,
+    }
+  }
+  return base
 }
 
 /** Preserve aspect ratio while capping the longest side (used as thumbnailSize). */
@@ -238,12 +302,30 @@ export function normalizeDesktopInput(
   const height = Number(bounds?.height)
   const validBounds = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
 
+  const mode = raw.mode === 'relative' || raw.relative === true ? 'relative' : 'absolute'
+
   if (kind === 'tap' || kind === 'click' || kind === 'move' || kind === 'down' || kind === 'up') {
+    if (mode === 'relative') {
+      if (kind === 'move') {
+        const dx = asNumber(raw.dx)
+        const dy = asNumber(raw.dy)
+        if (dx === null || dy === null) return null
+        return {
+          kind,
+          mode,
+          dx: Math.max(-2000, Math.min(2000, Math.round(dx))),
+          dy: Math.max(-2000, Math.min(2000, Math.round(dy))),
+        }
+      }
+      const button = kind === 'click' || kind === 'down' || kind === 'up' ? normalizeButton(raw.button) : 'left'
+      if (!button) return null
+      return { kind, mode, button }
+    }
     if (!validBounds || !isUnitNumber(raw.x) || !isUnitNumber(raw.y)) return null
     const x = Number(raw.x)
     const y = Number(raw.y)
     const px = mapNormalizedToPixel(x, y, bounds)
-    const out: NormalizedDesktopInput = { kind, x, y, screenX: px.x, screenY: px.y }
+    const out: NormalizedDesktopInput = { kind, mode, x, y, screenX: px.x, screenY: px.y }
     if (kind === 'click' || kind === 'down' || kind === 'up') {
       const button = normalizeButton(raw.button)
       if (!button) return null
@@ -252,11 +334,23 @@ export function normalizeDesktopInput(
     return out
   }
   if (kind === 'scroll') {
+    const dyRaw = raw.delta_y !== undefined ? raw.delta_y : raw.deltaY
+    const dxRaw = raw.delta_x !== undefined ? raw.delta_x : raw.deltaX
+    const deltaY = clampInt(dyRaw, -10, 10, 0)
+    const deltaX = clampInt(dxRaw, -10, 10, 0)
+    if (mode === 'relative') {
+      return {
+        kind,
+        mode,
+        deltaY: deltaY === 0 && deltaX === 0 ? 1 : deltaY,
+        deltaX,
+      }
+    }
     if (!validBounds || !isUnitNumber(raw.x) || !isUnitNumber(raw.y)) return null
     const x = Number(raw.x)
     const y = Number(raw.y)
     const px = mapNormalizedToPixel(x, y, bounds)
-    const out: NormalizedDesktopInput = { kind, x, y, screenX: px.x, screenY: px.y }
+    const out: NormalizedDesktopInput = { kind, mode, x, y, screenX: px.x, screenY: px.y }
     if (raw.x2 !== undefined && raw.x2 !== null && raw.x2 !== '') {
       if (!isUnitNumber(raw.x2)) return null
       out.x2 = Number(raw.x2)
@@ -267,11 +361,8 @@ export function normalizeDesktopInput(
       out.y2 = Number(raw.y2)
       out.screenY2 = mapNormalizedToPixel(0, out.y2, bounds).y
     }
-    const dyRaw = raw.delta_y !== undefined ? raw.delta_y : raw.deltaY
-    const dxRaw = raw.delta_x !== undefined ? raw.delta_x : raw.deltaX
-    out.deltaY = clampInt(dyRaw, -10, 10, 0)
-    out.deltaX = clampInt(dxRaw, -10, 10, 0)
-    if (out.deltaY === 0 && out.deltaX === 0) out.deltaY = 1
+    out.deltaY = deltaY === 0 && deltaX === 0 ? 1 : deltaY
+    out.deltaX = deltaX
     return out
   }
   if (kind === 'key') {
@@ -292,11 +383,15 @@ export function normalizeDesktopInput(
 const NATIVE_INPUT_SOURCE = `using System;
 using System.Runtime.InteropServices;
 public static class KhyDesktopNative {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern short VkKeyScanW(char ch);
   public static void MoveTo(int x, int y) { SetCursorPos(x, y); }
+  public static void MoveBy(int dx, int dy) { POINT p; if (GetCursorPos(out p)) SetCursorPos(p.X + dx, p.Y + dy); }
+  public static int[] Cursor() { POINT p; return GetCursorPos(out p) ? new int[] { p.X, p.Y } : new int[0]; }
   public static void MouseDown(uint flag) { mouse_event(flag, 0, 0, 0, UIntPtr.Zero); }
   public static void MouseUp(uint flag) { mouse_event(flag, 0, 0, 0, UIntPtr.Zero); }
   public static void Wheel(int dx, int dy) { if (dx != 0) mouse_event(0x01000, 0, 0, unchecked((uint)dx), UIntPtr.Zero); if (dy != 0) mouse_event(0x0800, 0, 0, unchecked((uint)dy), UIntPtr.Zero); }
@@ -436,23 +531,30 @@ export function buildPowerShellInputScript(input: NormalizedDesktopInput): strin
   const kind = String(input?.kind || '').toLowerCase()
   const px = Number.isFinite(input?.screenX) ? Math.round(Number(input?.screenX)) : null
   const py = Number.isFinite(input?.screenY) ? Math.round(Number(input?.screenY)) : null
-  const needsPoint = kind === 'tap' || kind === 'click' || kind === 'move' || kind === 'down' || kind === 'up' || kind === 'scroll'
-  if (needsPoint && (px === null || py === null)) {
-    return `${header}[Console]::Error.WriteLine('missing_screen_point')\nexit 2\n`
-  }
+  const relative = input?.mode === 'relative'
   if (kind === 'move') {
+    if (relative) {
+      const dx = clampInt(input?.dx, -2000, 2000, 0)
+      const dy = clampInt(input?.dy, -2000, 2000, 0)
+      return `${header}[KhyDesktopNative]::MoveBy(${dx}, ${dy})\n`
+    }
+    if (px === null || py === null) return `${header}[Console]::Error.WriteLine('missing_screen_point')\nexit 2\n`
     return `${header}[KhyDesktopNative]::MoveTo(${px}, ${py})\n`
   }
   if (kind === 'tap' || kind === 'click' || kind === 'down' || kind === 'up') {
+    if (!relative && (px === null || py === null)) return `${header}[Console]::Error.WriteLine('missing_screen_point')\nexit 2\n`
     const flags = MOUSE_FLAGS[input.button || 'left'] || MOUSE_FLAGS.left
-    if (kind === 'down') return `${header}[KhyDesktopNative]::MoveTo(${px}, ${py})\n[KhyDesktopNative]::MouseDown(${flags.down})\n`
-    if (kind === 'up') return `${header}[KhyDesktopNative]::MoveTo(${px}, ${py})\n[KhyDesktopNative]::MouseUp(${flags.up})\n`
-    return `${header}[KhyDesktopNative]::MoveTo(${px}, ${py})\n[KhyDesktopNative]::MouseDown(${flags.down})\n[KhyDesktopNative]::MouseUp(${flags.up})\n`
+    const move = relative ? '' : `[KhyDesktopNative]::MoveTo(${px}, ${py})\n`
+    if (kind === 'down') return `${header}${move}[KhyDesktopNative]::MouseDown(${flags.down})\n`
+    if (kind === 'up') return `${header}${move}[KhyDesktopNative]::MouseUp(${flags.up})\n`
+    return `${header}${move}[KhyDesktopNative]::MouseDown(${flags.down})\n[KhyDesktopNative]::MouseUp(${flags.up})\n`
   }
   if (kind === 'scroll') {
+    if (!relative && (px === null || py === null)) return `${header}[Console]::Error.WriteLine('missing_screen_point')\nexit 2\n`
     const dx = clampInt(input.deltaX, -10, 10, 0)
     const dy = clampInt(input.deltaY, -10, 10, 1)
-    return `${header}[KhyDesktopNative]::MoveTo(${px}, ${py})\n[KhyDesktopNative]::Wheel(${dx}, ${dy})\n`
+    const move = relative ? '' : `[KhyDesktopNative]::MoveTo(${px}, ${py})\n`
+    return `${header}${move}[KhyDesktopNative]::Wheel(${dx}, ${dy})\n`
   }
   if (kind === 'back') {
     // Windows has no global Back key; Alt+Left is the standard browser back.
@@ -474,6 +576,132 @@ export function buildPowerShellInputScript(input: NormalizedDesktopInput): strin
     return `${header}${body}`
   }
   return `${header}[Console]::Error.WriteLine('unsupported_kind')\nexit 2\n`
+}
+
+function psQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
+}
+
+/** Bootstrap the long-lived PowerShell JSONL injector; Add-Type runs once. */
+export function buildPersistentInputBootstrapScript(): string {
+  const named = Object.entries(NAMED_VK).map(([key, value]) => `${psQuote(key)} = ${value}`).join('; ')
+  const chars = Object.entries(CHAR_VK).map(([key, value]) => `${psQuote(key)} = ${value}`).join('; ')
+  return `$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Add-Type -TypeDefinition @'
+${NATIVE_INPUT_SOURCE}'@
+$namedVk = @{ ${named} }
+$charVk = @{ ${chars} }
+function Resolve-Vk([string]$token) {
+  $lower = $token.ToLowerInvariant()
+  if ($namedVk.ContainsKey($lower)) { return [int]$namedVk[$lower] }
+  if ($token.Length -eq 1) {
+    if ($token -match '[A-Za-z0-9]') { return [int][char]::ToUpperInvariant($token[0]) }
+    if ($charVk.ContainsKey($token)) { return [int]$charVk[$token] }
+  }
+  return 0
+}
+function Invoke-Key([string]$key) {
+  $parts = @($key.Split('+') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  if ($parts.Count -eq 0) { throw 'unsupported_key' }
+  $mods = @()
+  for ($i = 0; $i -lt $parts.Count - 1; $i++) {
+    $mod = $parts[$i].ToLowerInvariant()
+    if ($mod -eq 'ctrl' -or $mod -eq 'control') { $mods += 0x11 }
+    elseif ($mod -eq 'alt') { $mods += 0x12 }
+    elseif ($mod -eq 'shift') { $mods += 0x10 }
+    elseif ($mod -eq 'meta' -or $mod -eq 'win') { $mods += 0x5b }
+    else { throw 'unsupported_key' }
+  }
+  $last = $parts[$parts.Count - 1]
+  if ($parts.Count -eq 1 -and $last.Length -eq 1 -and -not $namedVk.ContainsKey($last.ToLowerInvariant())) {
+    [KhyDesktopNative]::TypeText($last)
+    return
+  }
+  $vk = Resolve-Vk $last
+  if ($vk -eq 0) { throw 'unsupported_key' }
+  foreach ($mod in $mods) { [KhyDesktopNative]::Key([byte]$mod, $true) }
+  [KhyDesktopNative]::Key([byte]$vk, $true)
+  [KhyDesktopNative]::Key([byte]$vk, $false)
+  for ($i = $mods.Count - 1; $i -ge 0; $i--) { [KhyDesktopNative]::Key([byte]$mods[$i], $false) }
+}
+function Mouse-Flags([string]$button) {
+  switch ($button) {
+    'right' { return @{ down = 0x0008; up = 0x0010 } }
+    'middle' { return @{ down = 0x0020; up = 0x0040 } }
+    default { return @{ down = 0x0002; up = 0x0004 } }
+  }
+}
+function Invoke-Input([object]$request) {
+  $kind = [string]$request.kind
+  $mode = if ($request.mode) { [string]$request.mode } else { 'absolute' }
+  $button = if ($request.button) { [string]$request.button } else { 'left' }
+  switch ($kind) {
+    'move' {
+      if ($mode -eq 'relative') { [KhyDesktopNative]::MoveBy([int]$request.dx, [int]$request.dy) }
+      else { [KhyDesktopNative]::MoveTo([int]$request.x, [int]$request.y) }
+    }
+    'tap' {
+      if ($mode -ne 'relative') { [KhyDesktopNative]::MoveTo([int]$request.x, [int]$request.y) }
+      [KhyDesktopNative]::MouseDown(0x0002)
+      [KhyDesktopNative]::MouseUp(0x0004)
+    }
+    'click' {
+      if ($mode -ne 'relative') { [KhyDesktopNative]::MoveTo([int]$request.x, [int]$request.y) }
+      $flags = Mouse-Flags $button
+      [KhyDesktopNative]::MouseDown([uint]$flags.down)
+      [KhyDesktopNative]::MouseUp([uint]$flags.up)
+    }
+    'down' {
+      if ($mode -ne 'relative') { [KhyDesktopNative]::MoveTo([int]$request.x, [int]$request.y) }
+      $flags = Mouse-Flags $button
+      [KhyDesktopNative]::MouseDown([uint]$flags.down)
+    }
+    'up' {
+      if ($mode -ne 'relative') { [KhyDesktopNative]::MoveTo([int]$request.x, [int]$request.y) }
+      $flags = Mouse-Flags $button
+      [KhyDesktopNative]::MouseUp([uint]$flags.up)
+    }
+    'scroll' {
+      if ($mode -ne 'relative') { [KhyDesktopNative]::MoveTo([int]$request.x, [int]$request.y) }
+      [KhyDesktopNative]::Wheel([int]$request.delta_x, [int]$request.delta_y)
+    }
+    'key' { Invoke-Key ([string]$request.key) }
+    'text' { [KhyDesktopNative]::TypeText([string]$request.text) }
+    'back' {
+      [KhyDesktopNative]::Key(0x12, $true)
+      [KhyDesktopNative]::Key(0x25, $true)
+      [KhyDesktopNative]::Key(0x25, $false)
+      [KhyDesktopNative]::Key(0x12, $false)
+    }
+    'home' {
+      [KhyDesktopNative]::Key(0x24, $true)
+      [KhyDesktopNative]::Key(0x24, $false)
+    }
+    default { throw 'unsupported_kind' }
+  }
+  $cursor = [KhyDesktopNative]::Cursor()
+  $cursorValue = $null
+  if ($cursor.Length -eq 2) { $cursorValue = @{ x = [int]$cursor[0]; y = [int]$cursor[1] } }
+  return @{ id = [int]$request.id; ok = $true; cursor = $cursorValue }
+}
+[Console]::Out.WriteLine('{"event":"ready"}')
+[Console]::Out.Flush()
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $request = $null
+  try {
+    $request = $line | ConvertFrom-Json
+    $result = Invoke-Input $request
+  } catch {
+    $id = 0
+    if ($null -ne $request -and $request.id) { $id = [int]$request.id }
+    $result = @{ id = $id; ok = $false; code = 'inject_failed'; message = $_.Exception.Message }
+  }
+  [Console]::Out.WriteLine(($result | ConvertTo-Json -Compress -Depth 4))
+  [Console]::Out.Flush()
+}
+`
 }
 
 export { normalizeDesktopInput as normalizeInput }
@@ -686,6 +914,8 @@ export type DesktopMirrorControllerOptions = AdminRequestOptions & {
   getScreenBounds?: () => DesktopScreenBounds | Promise<DesktopScreenBounds>
   screenBounds?: DesktopScreenBounds
   injectInput?: (input: NormalizedDesktopInput) => Promise<DesktopInjectResult | void> | DesktopInjectResult | void | boolean
+  injector?: PersistentInputInjector
+  captureProvider?: DesktopCaptureProvider
   fps?: number
   quality?: number
   maxLongSide?: number
@@ -703,6 +933,7 @@ type LocalSession = {
   maxLongSide: number
   seq: number
   lastFrameAt: number
+  nextCaptureAt: number
   lastInputConsumedSeq: number
   lastInputAt: number
   framesSent: number
@@ -710,6 +941,13 @@ type LocalSession = {
   inputsFailed: number
   lastCaptureError: string | null
   errorReported: boolean
+  pendingInputs: number
+  inputBusy: boolean
+  captureInFlight: boolean
+  lastEncodeMs: number
+  lastPostMs: number
+  pressureFrames: number
+  stableFrames: number
 }
 
 export type DesktopMirrorController = {
@@ -761,7 +999,27 @@ export function createDeviceDesktopMirrorController(
   const now = typeof options.now === 'function' ? options.now : () => Date.now()
   const logger = options.logger
   const admin = options.admin || createDeviceLinkDesktopAdminClient(options)
-  const injectInput = options.injectInput || createPowerShellInputInjector({ timeoutMs: options.timeoutMs })
+  let persistentInjector: PersistentInputInjector | null = options.injector || null
+  let captureProvider: DesktopCaptureProvider | null = options.captureProvider || null
+  const ownsPersistentInjector = !options.injector && !options.injectInput
+  const injectInput = options.injectInput || (async (input: NormalizedDesktopInput): Promise<DesktopInjectResult> => {
+    if (!persistentInjector) {
+      persistentInjector = createPersistentPowerShellInputInjector({ bootstrapScript: buildPersistentInputBootstrapScript() })
+    }
+    return persistentInjector.inject({
+      kind: input.kind,
+      mode: input.mode,
+      x: input.screenX,
+      y: input.screenY,
+      dx: input.dx,
+      dy: input.dy,
+      button: input.button,
+      text: input.text,
+      key: input.key,
+      delta_x: input.deltaX,
+      delta_y: input.deltaY,
+    })
+  })
   const pollMs = clampInt(options.pollIntervalMs, 50, 5000, DESKTOP_MIRROR_POLL_MS)
   const autoTimers = options.autoTimers !== false
   const onEvent = typeof options.onEvent === 'function' ? options.onEvent : () => {}
@@ -779,16 +1037,23 @@ export function createDeviceDesktopMirrorController(
     sessionsEnded: 0,
     framesCaptured: 0,
     framesSent: 0,
+    framesDropped: 0,
     frameErrors: 0,
     inputsInjected: 0,
     inputsAcked: 0,
     inputsAckFailed: 0,
     inputsFailed: 0,
     inputPollErrors: 0,
+    inputBatches: 0,
   }
   let running = false
   let closed = false
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let statusTimer: ReturnType<typeof setTimeout> | null = null
+  let inputTimer: ReturnType<typeof setTimeout> | null = null
+  let captureTimer: ReturnType<typeof setTimeout> | null = null
+  let statusInFlight = false
+  let inputInFlight = false
+  let captureInFlight = false
   let inFlightPromise: Promise<DesktopMirrorStatus> | null = null
   let lastError: DesktopMirrorError | null = null
   let lastStatusAt: number | null = null
@@ -806,23 +1071,66 @@ export function createDeviceDesktopMirrorController(
     safeEvent({ type: 'desktop-mirror:error', code, message })
   }
 
-  function clearTimer(): void {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
+  function clearTimers(): void {
+    for (const timer of [statusTimer, inputTimer, captureTimer]) {
+      if (timer !== null) clearTimeout(timer)
     }
+    statusTimer = null
+    inputTimer = null
+    captureTimer = null
   }
 
-  function scheduleNext(): void {
-    if (!autoTimers || closed || !running || timer !== null) return
-    timer = setTimeout(() => {
-      timer = null
+  function scheduleStatus(): void {
+    if (!autoTimers || closed || !running || statusTimer !== null) return
+    statusTimer = setTimeout(() => {
       if (!running || closed) return
-      void pollOnce().finally(() => {
-        if (running && !closed) scheduleNext()
+      void refreshStatus().finally(() => {
+        statusTimer = null
+        if (running && !closed) scheduleStatus()
       })
     }, pollMs)
-    ;(timer as { unref?: () => void }).unref?.()
+    statusTimer.unref?.()
+  }
+
+  function scheduleInputs(): void {
+    if (!autoTimers || closed || !running || inputTimer !== null) return
+    inputTimer = setTimeout(() => {
+      if (!running || closed) return
+      void pollInputs().finally(() => {
+        inputTimer = null
+        if (running && !closed) scheduleInputs()
+      })
+    }, DESKTOP_MIRROR_INPUT_POLL_MS)
+    inputTimer.unref?.()
+  }
+
+  function captureIntervalMs(ctx: LocalSession): number {
+    return Math.max(33, Math.round(1000 / Math.max(1, ctx.fps)) - CAPTURE_TIMER_SLACK_MS)
+  }
+
+  function nextCaptureDelayMs(): number {
+    const t = now()
+    let delay = DESKTOP_MIRROR_INPUT_POLL_MS
+    for (const ctx of localSessions.values()) {
+      if (ctx.inputBusy || ctx.pendingInputs > 0) {
+        delay = Math.min(delay, DESKTOP_MIRROR_INPUT_POLL_MS / 2)
+        continue
+      }
+      delay = Math.min(delay, Math.max(1, ctx.nextCaptureAt - t))
+    }
+    return delay
+  }
+
+  function scheduleCapture(): void {
+    if (!autoTimers || closed || !running || captureTimer !== null) return
+    captureTimer = setTimeout(() => {
+      if (!running || closed) return
+      void captureDue().finally(() => {
+        captureTimer = null
+        if (running && !closed) scheduleCapture()
+      })
+    }, nextCaptureDelayMs())
+    captureTimer.unref?.()
   }
 
   async function resolveBounds(): Promise<DesktopScreenBounds> {
@@ -888,6 +1196,7 @@ export function createDeviceDesktopMirrorController(
       maxLongSide: profile.maxLongSide,
       seq: resumedSeq,
       lastFrameAt: 0,
+      nextCaptureAt: 0,
       // Start at 0 so inputs queued by the phone before the desktop poller
       // connected are delivered (at-least-once); the backend drops acked ones.
       lastInputConsumedSeq: 0,
@@ -897,8 +1206,20 @@ export function createDeviceDesktopMirrorController(
       inputsFailed: 0,
       lastCaptureError: null,
       errorReported: false,
+      pendingInputs: Math.max(0, Number(meta.pendingInputs ?? meta.pending_inputs) || 0),
+      inputBusy: false,
+      captureInFlight: false,
+      lastEncodeMs: 0,
+      lastPostMs: 0,
+      pressureFrames: 0,
+      stableFrames: 0,
     }
     stats.sessionsStarted += 1
+    if (persistentInjector && (meta.allowInput === true || meta.allow_input === true)) {
+      void persistentInjector.warmup().catch(() => {
+        // First input will surface the startup error with actionable guidance.
+      })
+    }
     logLine(
       logger,
       `[desktop-mirror] 开始采集会话 ${sessionId}（设备 ${deviceId || '未知'}，${ctx.fps}fps，质量 ${ctx.quality}，长边 ${ctx.maxLongSide}）`,
@@ -935,7 +1256,138 @@ export function createDeviceDesktopMirrorController(
     }
   }
 
+  async function postCapturedFrame(
+    ctx: LocalSession,
+    t: number,
+    jpeg: Buffer,
+    width: number,
+    height: number,
+    captureSource: string,
+  ): Promise<void> {
+    if (jpeg.length === 0) {
+      ctx.lastCaptureError = 'empty_frame'
+      setError('DESKTOP_UNAVAILABLE', '采集到的桌面帧为空：请确认桌面会话未锁屏后重试')
+      return
+    }
+    if (jpeg.length > DESKTOP_MIRROR_MAX_FRAME_BYTES) {
+      ctx.quality = Math.max(DESKTOP_MIRROR_MIN_QUALITY, ctx.quality - 10)
+      ctx.lastCaptureError = 'frame_too_large'
+      setError(
+        'SCREEN_FRAME_TOO_LARGE',
+        `桌面帧大小 ${jpeg.length} 字节超过上限 ${DESKTOP_MIRROR_MAX_FRAME_BYTES}：已下调 JPEG 质量到 ${ctx.quality} 重试`,
+      )
+      return
+    }
+    const seq = ctx.seq + 1
+    const postStartedAt = now()
+    let res: DesktopAdminRequestResult
+    try {
+      res = await admin.frame({
+        session_id: ctx.sessionId,
+        seq,
+        data_b64: jpeg.toString('base64'),
+        width,
+        height,
+        format: 'jpeg',
+        timestamp: t,
+        capture_ms: ctx.lastEncodeMs,
+        capture_source: captureSource,
+      })
+    } catch (err) {
+      stats.frameErrors += 1
+      setError('admin_unreachable', `发送桌面帧失败（${String((err as Error)?.message || err).slice(0, 120)}）：请确认电脑端设备链路服务已启动`)
+      return
+    }
+    if (!res || res.ok !== true) {
+      const code = String(res?.code || 'frame_post_failed')
+      const message = String(res?.error || res?.message || '发送桌面帧失败：请确认桌面投屏服务与手机链路在线')
+      if (res?.status === 413 || code === 'SCREEN_FRAME_TOO_LARGE') {
+        ctx.quality = Math.max(DESKTOP_MIRROR_MIN_QUALITY, ctx.quality - 10)
+        setError('SCREEN_FRAME_TOO_LARGE', `${message}（已下调 JPEG 质量到 ${ctx.quality} 重试）`)
+        return
+      }
+      if (code === 'INVALID_STATE' || code === 'NOT_FOUND') {
+        setError(code, message)
+        endLocalSession(ctx.sessionId, code.toLowerCase())
+        return
+      }
+      if (code === 'admin_unreachable' || code === 'admin_timeout' || code === 'admin_token_missing') {
+        setError(code, message)
+        endAllLocalSessions('admin_unavailable')
+        return
+      }
+      stats.frameErrors += 1
+      setError(code, message)
+      return
+    }
+    if (res.dropped === true) {
+      stats.framesDropped += 1
+      ctx.lastFrameAt = t
+      return
+    }
+    const acceptedSeq = Number(res.seq) > 0 ? Math.floor(Number(res.seq)) : seq
+    ctx.seq = Math.max(ctx.seq, acceptedSeq)
+    ctx.lastFrameAt = t
+    ctx.lastPostMs = now() - postStartedAt
+    ctx.framesSent += 1
+    ctx.lastCaptureError = null
+    if (lastError) lastError = null
+    stats.framesSent += 1
+    const frameBudgetMs = 1000 / Math.max(1, ctx.fps)
+    const frameCostMs = ctx.lastEncodeMs + ctx.lastPostMs
+    if (frameCostMs > frameBudgetMs * 1.1) {
+      ctx.pressureFrames += 1
+      ctx.stableFrames = 0
+    } else {
+      ctx.pressureFrames = 0
+      ctx.stableFrames += 1
+    }
+    if (ctx.pressureFrames >= 3 || ctx.stableFrames >= 30) {
+      const adapted = adaptDesktopProfile(ctx, {
+        encodeMs: ctx.lastEncodeMs,
+        postMs: ctx.lastPostMs,
+        stable: ctx.stableFrames >= 30,
+      })
+      ctx.fps = adapted.fps
+      ctx.quality = adapted.quality
+      ctx.maxLongSide = adapted.maxLongSide
+      ctx.pressureFrames = 0
+      ctx.stableFrames = 0
+    }
+    safeEvent({
+      type: 'desktop-mirror:frame-sent',
+      sessionId: ctx.sessionId,
+      seq: ctx.seq,
+      bytes: jpeg.length,
+      width,
+      height,
+    })
+  }
+
   async function captureAndPost(ctx: LocalSession, t: number): Promise<void> {
+    const captureStartedAt = now()
+    ctx.captureInFlight = true
+    try {
+    if (captureProvider) {
+      try {
+        const bounds = await resolveBounds()
+        const thumbSize = computeThumbnailSize(bounds.width, bounds.height, ctx.maxLongSide)
+        await captureProvider.start({
+          width: thumbSize.width,
+          height: thumbSize.height,
+          fps: ctx.fps,
+          quality: ctx.quality,
+        })
+        const frame = await captureProvider.grab(ctx.quality)
+        stats.framesCaptured += 1
+        ctx.lastEncodeMs = now() - captureStartedAt
+        await postCapturedFrame(ctx, t, frame.buffer, frame.width, frame.height, 'hidden-window')
+        return
+      } catch (err) {
+        logLine(logger, `[desktop-mirror] 隐藏采集窗不可用，回退主进程采集：${String((err as Error)?.message || err).slice(0, 160)}`)
+        captureProvider = null
+      }
+    }
     const capturer = await resolveCapturer()
     if (!capturer) {
       await reportCaptureError(
@@ -993,20 +1445,7 @@ export function createDeviceDesktopMirrorController(
       return
     }
     stats.framesCaptured += 1
-    if (jpeg.length === 0) {
-      ctx.lastCaptureError = 'empty_frame'
-      setError('DESKTOP_UNAVAILABLE', '采集到的桌面帧为空：请确认桌面会话未锁屏后重试')
-      return
-    }
-    if (jpeg.length > DESKTOP_MIRROR_MAX_FRAME_BYTES) {
-      ctx.quality = Math.max(DESKTOP_MIRROR_MIN_QUALITY, ctx.quality - 10)
-      ctx.lastCaptureError = 'frame_too_large'
-      setError(
-        'SCREEN_FRAME_TOO_LARGE',
-        `桌面帧大小 ${jpeg.length} 字节超过上限 ${DESKTOP_MIRROR_MAX_FRAME_BYTES}：已下调 JPEG 质量到 ${ctx.quality} 重试`,
-      )
-      return
-    }
+    ctx.lastEncodeMs = now() - captureStartedAt
     let width = thumbSize.width
     let height = thumbSize.height
     try {
@@ -1016,60 +1455,10 @@ export function createDeviceDesktopMirrorController(
         height = Math.round(Number(size.height))
       }
     } catch { /* size hint is optional */ }
-    const seq = ctx.seq + 1
-    let res: DesktopAdminRequestResult
-    try {
-      res = await admin.frame({
-        session_id: ctx.sessionId,
-        seq,
-        data_b64: jpeg.toString('base64'),
-        width,
-        height,
-        format: 'jpeg',
-        timestamp: t,
-      })
-    } catch (err) {
-      stats.frameErrors += 1
-      setError('admin_unreachable', `发送桌面帧失败（${String((err as Error)?.message || err).slice(0, 120)}）：请确认电脑端设备链路服务已启动`)
-      return
+    await postCapturedFrame(ctx, t, jpeg, width, height, 'main')
+    } finally {
+      ctx.captureInFlight = false
     }
-    if (!res || res.ok !== true) {
-      const code = String(res?.code || 'frame_post_failed')
-      const message = String(res?.error || res?.message || '发送桌面帧失败：请确认桌面投屏服务与手机链路在线')
-      if (res?.status === 413 || code === 'SCREEN_FRAME_TOO_LARGE') {
-        ctx.quality = Math.max(DESKTOP_MIRROR_MIN_QUALITY, ctx.quality - 10)
-        setError('SCREEN_FRAME_TOO_LARGE', `${message}（已下调 JPEG 质量到 ${ctx.quality} 重试）`)
-        return
-      }
-      if (code === 'INVALID_STATE' || code === 'NOT_FOUND') {
-        setError(code, message)
-        endLocalSession(ctx.sessionId, code.toLowerCase())
-        return
-      }
-      if (code === 'admin_unreachable' || code === 'admin_timeout' || code === 'admin_token_missing') {
-        setError(code, message)
-        endAllLocalSessions('admin_unavailable')
-        return
-      }
-      stats.frameErrors += 1
-      setError(code, message)
-      return
-    }
-    const acceptedSeq = Number(res.seq) > 0 ? Math.floor(Number(res.seq)) : seq
-    ctx.seq = Math.max(ctx.seq, acceptedSeq)
-    ctx.lastFrameAt = t
-    ctx.framesSent += 1
-    ctx.lastCaptureError = null
-    if (lastError) lastError = null
-    stats.framesSent += 1
-    safeEvent({
-      type: 'desktop-mirror:frame-sent',
-      sessionId: ctx.sessionId,
-      seq: ctx.seq,
-      bytes: jpeg.length,
-      width,
-      height,
-    })
   }
 
   async function ackInput(ctx: LocalSession, seq: number, payload: Record<string, unknown>): Promise<boolean> {
@@ -1087,19 +1476,24 @@ export function createDeviceDesktopMirrorController(
     }
   }
 
-  async function processInput(ctx: LocalSession, item: Record<string, unknown>, bounds: DesktopScreenBounds, t: number): Promise<void> {
+  async function processInput(
+    ctx: LocalSession,
+    item: Record<string, unknown>,
+    bounds: DesktopScreenBounds,
+    t: number,
+  ): Promise<{ seq: number; ok: boolean; code?: string; message?: string; cursor?: { x: number; y: number } }> {
     const seq = Number(item.seq)
-    if (!Number.isFinite(seq) || seq <= 0) return
+    if (!Number.isFinite(seq) || seq <= 0) return { seq: 0, ok: false, code: 'CONTROL_BAD_INPUT' }
     const normalized = normalizeDesktopInput(item, bounds)
     if (!normalized) {
       ctx.inputsFailed += 1
       stats.inputsFailed += 1
-      await ackInput(ctx, Math.floor(seq), {
+      return {
+        seq: Math.floor(seq),
         ok: false,
         code: 'CONTROL_BAD_INPUT',
         message: '输入事件字段无效（坐标需归一化 0..1，文本不得超过 2048 字符）：请重新操作',
-      })
-      return
+      }
     }
     let result: DesktopInjectResult
     try {
@@ -1124,10 +1518,6 @@ export function createDeviceDesktopMirrorController(
       stats.inputsFailed += 1
       setError(result.code || 'inject_failed', result.message || '桌面键鼠注入失败')
     }
-    await ackInput(ctx, Math.floor(seq), {
-      ok: result.ok,
-      ...(result.ok ? {} : { code: result.code || 'inject_failed', message: result.message || '桌面键鼠注入失败' }),
-    })
     // Input text is never logged; only kind/seq/ok.
     logLine(logger, `[desktop-mirror] 输入 ${normalized.kind} seq=${Math.floor(seq)} -> ${result.ok ? '已注入' : (result.code || '失败')}`)
     safeEvent({
@@ -1136,49 +1526,114 @@ export function createDeviceDesktopMirrorController(
       seq: Math.floor(seq),
       kind: normalized.kind,
       ok: result.ok,
-      code: result.ok ? undefined : (result.code || 'inject_failed'),
+      code: result.ok ? undefined : (result.code || 'failed'),
     })
+    return {
+      seq: Math.floor(seq),
+      ok: result.ok,
+      ...(result.ok ? {} : { code: result.code || 'inject_failed', message: result.message || '桌面键鼠注入失败' }),
+      ...(result.cursor ? { cursor: result.cursor } : {}),
+    }
   }
 
-  async function pollSession(ctx: LocalSession, meta: DesktopAdminSession, t: number): Promise<void> {
-    // Trust the server's seq if a previous frame response was lost.
-    const serverSeq = Math.max(0, Number(meta.last_frame_seq ?? meta.lastFrameSeq ?? meta.seq ?? 0) || 0)
-    if (serverSeq > ctx.seq) ctx.seq = serverSeq
-    const interval = Math.max(100, Math.round(1000 / Math.max(1, ctx.fps)))
-    if (ctx.lastFrameAt === 0 || t - ctx.lastFrameAt >= interval) {
-      await captureAndPost(ctx, t)
-    }
-    if (!localSessions.has(ctx.sessionId)) return
-    let pollRes: DesktopAdminRequestResult
+  async function pollSessionInputs(ctx: LocalSession, t: number): Promise<void> {
+    if (ctx.inputBusy || !localSessions.has(ctx.sessionId)) return
+    ctx.inputBusy = true
     try {
-      pollRes = await admin.inputs(ctx.sessionId, ctx.lastInputConsumedSeq)
-    } catch (err) {
-      stats.inputPollErrors += 1
-      setError('admin_unreachable', `读取桌面输入队列失败（${String((err as Error)?.message || err).slice(0, 120)}）：请确认电脑端设备链路服务已启动`)
-      return
-    }
-    if (!pollRes || pollRes.ok !== true) {
-      const code = String(pollRes?.code || 'admin_error')
-      if (code === 'INVALID_STATE' || code === 'NOT_FOUND') {
-        setError(code, String(pollRes?.error || pollRes?.message || '桌面镜像会话已结束'))
-        endLocalSession(ctx.sessionId, code.toLowerCase())
+      let pollRes: DesktopAdminRequestResult
+      try {
+        pollRes = await admin.inputs(ctx.sessionId, ctx.lastInputConsumedSeq)
+      } catch (err) {
+        stats.inputPollErrors += 1
+        setError('admin_unreachable', `读取桌面输入队列失败（${String((err as Error)?.message || err).slice(0, 120)}）：请确认电脑端设备链路服务已启动`)
         return
       }
-      stats.inputPollErrors += 1
-      setError(code, String(pollRes?.error || pollRes?.message || '读取桌面输入队列失败：请稍后重试'))
-      return
+      if (!pollRes || pollRes.ok !== true) {
+        const code = String(pollRes?.code || 'admin_error')
+        if (code === 'INVALID_STATE' || code === 'NOT_FOUND') {
+          setError(code, String(pollRes?.error || pollRes?.message || '桌面镜像会话已结束'))
+          endLocalSession(ctx.sessionId, code.toLowerCase())
+          return
+        }
+        stats.inputPollErrors += 1
+        setError(code, String(pollRes?.error || pollRes?.message || '读取桌面输入队列失败：请稍后重试'))
+        return
+      }
+      ctx.pendingInputs = Math.max(0, Number(pollRes.pending) || 0)
+      const items = Array.isArray(pollRes.inputs)
+        ? (pollRes.inputs as Record<string, unknown>[]).slice().sort((a, b) => Number(a.seq) - Number(b.seq))
+        : []
+      if (items.length === 0) return
+      stats.inputBatches += 1
+      const bounds = await resolveBounds()
+      let lastSuccessSeq = 0
+      let lastCursor: { x: number; y: number } | undefined
+      const failures: Array<{ seq: number; code?: string; message?: string }> = []
+      for (const item of items) {
+        if (!localSessions.has(ctx.sessionId)) break
+        const seq = Number(item.seq)
+        if (!Number.isFinite(seq) || seq <= ctx.lastInputConsumedSeq) continue
+        ctx.lastInputConsumedSeq = Math.floor(seq)
+        const result = await processInput(ctx, item, bounds, t)
+        if (result.ok) {
+          lastSuccessSeq = Math.max(lastSuccessSeq, result.seq)
+          if (result.cursor) lastCursor = result.cursor
+        } else if (result.seq > 0) {
+          failures.push(result)
+        }
+      }
+      for (const failure of failures) {
+        await ackInput(ctx, failure.seq, {
+          ok: false,
+          code: failure.code || 'inject_failed',
+          message: failure.message || '桌面键鼠注入失败',
+        })
+      }
+      if (lastSuccessSeq > 0) {
+        await ackInput(ctx, lastSuccessSeq, {
+          ok: true,
+          last_applied_seq: lastSuccessSeq,
+          ...(lastCursor ? { cursor_x: lastCursor.x, cursor_y: lastCursor.y } : {}),
+        })
+      }
+    } finally {
+      ctx.inputBusy = false
     }
-    const items = Array.isArray(pollRes.inputs)
-      ? (pollRes.inputs as Record<string, unknown>[]).slice().sort((a, b) => Number(a.seq) - Number(b.seq))
-      : []
-    if (items.length === 0) return
-    const bounds = await resolveBounds()
-    for (const item of items) {
-      if (!localSessions.has(ctx.sessionId)) break
-      const seq = Number(item.seq)
-      if (!Number.isFinite(seq) || seq <= ctx.lastInputConsumedSeq) continue
-      ctx.lastInputConsumedSeq = Math.floor(seq)
-      await processInput(ctx, item, bounds, t)
+  }
+
+  async function pollInputs(): Promise<void> {
+    if (inputInFlight || closed) return
+    inputInFlight = true
+    try {
+      const t = now()
+      for (const ctx of Array.from(localSessions.values())) {
+        if (closed) break
+        await pollSessionInputs(ctx, t)
+      }
+    } finally {
+      inputInFlight = false
+    }
+  }
+
+  async function captureDue(): Promise<void> {
+    if (captureInFlight || closed) return
+    captureInFlight = true
+    try {
+      const t = now()
+      for (const ctx of Array.from(localSessions.values())) {
+        if (closed) break
+        if (ctx.captureInFlight) continue
+        if (ctx.inputBusy || ctx.pendingInputs > 0) {
+          stats.framesDropped += 1
+          continue
+        }
+        if (ctx.nextCaptureAt === 0 || t >= ctx.nextCaptureAt) {
+          ctx.nextCaptureAt = t + captureIntervalMs(ctx)
+          await captureAndPost(ctx, t)
+        }
+      }
+    } finally {
+      captureInFlight = false
     }
   }
 
@@ -1194,6 +1649,11 @@ export function createDeviceDesktopMirrorController(
       inputsInjected: ctx.inputsInjected,
       inputsFailed: ctx.inputsFailed,
       lastCaptureError: ctx.lastCaptureError,
+      fps: ctx.fps,
+      quality: ctx.quality,
+      maxLongSide: ctx.maxLongSide,
+      lastEncodeMs: ctx.lastEncodeMs,
+      lastPostMs: ctx.lastPostMs,
     }))
     return {
       ok: lastError === null,
@@ -1210,66 +1670,79 @@ export function createDeviceDesktopMirrorController(
     }
   }
 
+  async function refreshStatus(): Promise<void> {
+    if (statusInFlight || closed) return
+    statusInFlight = true
+    try {
+      stats.polls += 1
+      let statusRes: DesktopAdminStatus
+      try {
+        statusRes = await admin.status()
+      } catch (err) {
+        stats.statusErrors += 1
+        setError('admin_unreachable', `读取桌面投屏状态失败（${String((err as Error)?.message || err).slice(0, 120)}）：请确认电脑端设备链路服务已启动`)
+        endAllLocalSessions('admin_unavailable')
+        return
+      }
+      if (!statusRes || statusRes.ok !== true) {
+        stats.statusErrors += 1
+        const code = String(statusRes?.code || 'admin_error')
+        setError(code, String(statusRes?.error || statusRes?.message || '读取桌面投屏状态失败：请确认电脑端设备链路服务已启动'))
+        if (code === 'admin_unreachable' || code === 'admin_timeout' || code === 'admin_token_missing' || code === 'admin_connection_unavailable') {
+          endAllLocalSessions('admin_unavailable')
+        }
+        return
+      }
+      const t = now()
+      lastStatusAt = t
+      lastBackendState = String(statusRes.state || '').trim().toLowerCase() || 'idle'
+      if (statusRes.enabled === false) {
+        setError(
+          'DESKTOP_UNAVAILABLE',
+          '电脑端桌面投屏未启用：请在电脑端开启桌面投屏开关并重启设备链路服务后重试',
+        )
+        endAllLocalSessions('feature_disabled')
+        return
+      }
+      const sessionsList = Array.isArray(statusRes.sessions) ? statusRes.sessions : []
+      const active = sessionsList.filter((s) => {
+        const id = String(s?.session_id || s?.sessionId || '')
+        if (!id) return false
+        const state = sessionStateOf(s)
+        return state === 'pending' || state === 'active'
+      })
+      const activeIds = new Set(active.map((s) => String(s.session_id || s.sessionId)))
+      for (const id of Array.from(localSessions.keys())) {
+        if (!activeIds.has(id)) endLocalSession(id, 'session_ended')
+      }
+      if (active.length > 0 && lastError && lastError.code === 'session_gone') lastError = null
+      for (const meta of active) {
+        const sessionId = String(meta.session_id || meta.sessionId)
+        let ctx = localSessions.get(sessionId)
+        if (!ctx) {
+          ctx = createLocalSession(meta)
+          localSessions.set(sessionId, ctx)
+        } else {
+          ctx.pendingInputs = Math.max(ctx.pendingInputs, Number(meta.pendingInputs ?? meta.pending_inputs) || 0)
+          const serverSeq = Math.max(0, Number(meta.last_frame_seq ?? meta.lastFrameSeq ?? meta.seq ?? 0) || 0)
+          if (serverSeq > ctx.seq) ctx.seq = serverSeq
+        }
+      }
+    } catch (err) {
+      stats.statusErrors += 1
+      setError('controller_error', `桌面投屏轮询异常（${String((err as Error)?.message || err).slice(0, 160)}）：请稍后重试或重启桌面端`)
+    } finally {
+      statusInFlight = false
+    }
+  }
+
   async function pollOnce(): Promise<DesktopMirrorStatus> {
     if (closed) return buildStatus()
     if (inFlightPromise) return inFlightPromise
     const run = async (): Promise<DesktopMirrorStatus> => {
-      try {
-        stats.polls += 1
-        let statusRes: DesktopAdminStatus
-        try {
-          statusRes = await admin.status()
-        } catch (err) {
-          stats.statusErrors += 1
-          setError('admin_unreachable', `读取桌面投屏状态失败（${String((err as Error)?.message || err).slice(0, 120)}）：请确认电脑端设备链路服务已启动`)
-          endAllLocalSessions('admin_unavailable')
-          return buildStatus()
-        }
-        if (!statusRes || statusRes.ok !== true) {
-          stats.statusErrors += 1
-          const code = String(statusRes?.code || 'admin_error')
-          setError(code, String(statusRes?.error || statusRes?.message || '读取桌面投屏状态失败：请确认电脑端设备链路服务已启动'))
-          if (code === 'admin_unreachable' || code === 'admin_timeout' || code === 'admin_token_missing' || code === 'admin_connection_unavailable') {
-            endAllLocalSessions('admin_unavailable')
-          }
-          return buildStatus()
-        }
-        const t = now()
-        lastStatusAt = t
-        lastBackendState = String(statusRes.state || '').trim().toLowerCase() || 'idle'
-        if (statusRes.enabled === false) {
-          setError(
-            'DESKTOP_UNAVAILABLE',
-            '电脑端桌面投屏未启用：请在电脑端开启桌面投屏开关并重启设备链路服务后重试',
-          )
-          endAllLocalSessions('feature_disabled')
-          return buildStatus()
-        }
-        const sessionsList = Array.isArray(statusRes.sessions) ? statusRes.sessions : []
-        const active = sessionsList.filter((s) => {
-          const id = String(s?.session_id || s?.sessionId || '')
-          if (!id) return false
-          const state = sessionStateOf(s)
-          return state === 'pending' || state === 'active'
-        })
-        const activeIds = new Set(active.map((s) => String(s.session_id || s.sessionId)))
-        for (const id of Array.from(localSessions.keys())) {
-          if (!activeIds.has(id)) endLocalSession(id, 'session_ended')
-        }
-        if (active.length > 0 && lastError && lastError.code === 'session_gone') lastError = null
-        for (const meta of active) {
-          const sessionId = String(meta.session_id || meta.sessionId)
-          let ctx = localSessions.get(sessionId)
-          if (!ctx) {
-            ctx = createLocalSession(meta)
-            localSessions.set(sessionId, ctx)
-          }
-          await pollSession(ctx, meta, t)
-        }
-      } catch (err) {
-        stats.statusErrors += 1
-        setError('controller_error', `桌面投屏轮询异常（${String((err as Error)?.message || err).slice(0, 160)}）：请稍后重试或重启桌面端`)
-      }
+      await refreshStatus()
+      await captureDue()
+      await pollInputs()
       return buildStatus()
     }
     inFlightPromise = run().finally(() => { inFlightPromise = null })
@@ -1280,17 +1753,20 @@ export function createDeviceDesktopMirrorController(
     if (closed) return buildStatus()
     if (!running) {
       running = true
-      logLine(logger, `[desktop-mirror] 控制器已启动（轮询间隔 ${pollMs}ms）`)
+      logLine(logger, `[desktop-mirror] 控制器已启动（状态 ${pollMs}ms / 输入 ${DESKTOP_MIRROR_INPUT_POLL_MS}ms）`)
     }
-    void pollOnce().finally(() => {
-      if (running && !closed) scheduleNext()
-    })
+    if (autoTimers) {
+      scheduleStatus()
+      scheduleInputs()
+      scheduleCapture()
+    }
+    void refreshStatus()
     return buildStatus()
   }
 
   async function stop(): Promise<DesktopMirrorStatus> {
     running = false
-    clearTimer()
+    clearTimers()
     const ids = Array.from(localSessions.keys())
     for (const sessionId of ids) {
       endLocalSession(sessionId, 'explicit_stop')
@@ -1300,6 +1776,13 @@ export function createDeviceDesktopMirrorController(
         /* admin may be gone; stop is best-effort */
       }
     }
+    if (captureProvider) {
+      await captureProvider.stop()
+    }
+    if (ownsPersistentInjector && persistentInjector) {
+      await persistentInjector.dispose()
+      persistentInjector = null
+    }
     logLine(logger, '[desktop-mirror] 控制器已停止')
     return buildStatus()
   }
@@ -1307,6 +1790,10 @@ export function createDeviceDesktopMirrorController(
   async function dispose(): Promise<void> {
     if (closed) return
     await stop()
+    if (captureProvider) {
+      await captureProvider.dispose()
+      captureProvider = null
+    }
     closed = true
   }
 

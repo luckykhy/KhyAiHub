@@ -8,7 +8,7 @@
  */
 
 import type { PetCharacterId } from '../components/pet/petFortune'
-import { usePetBlink } from './petBlink'
+import { BLINK_CLOSED_MIN_MS, usePetBlink } from './petBlink'
 import { faceAnchorOf, type PetEmote } from './petEmote'
 
 const EMOJI_TINT: Record<Exclude<PetEmote, 'none' | 'zzz'>, string> = {
@@ -76,15 +76,17 @@ export function PetFace({
 }) {
   const anchor = faceAnchorOf(character)
   const blink = usePetBlink(closed)
+  const lidMode = blink.held ? 'sleep' : blink.closed ? 'blink' : 'open'
   const cheekStyle = { top: `${anchor.cheekV * 100}%` }
   return (
     <div className="pet-face" aria-hidden="true">
-      {/* 眼皮层：肤色椭圆盖住眼睛 + 闭合睫毛线。始终挂载，用 opacity 切换，
-          显隐才有 60ms 渐变可用（条件渲染会闪）。 */}
+      {/* 眼皮层：肤色椭圆盖住眼睛 + 闭合睫毛线。始终挂载，由 data-lid 区分
+          睁眼 / 眨眼动画 / 睡着常闭；opacity 交给 petLid.css，不写内联值。 */}
       {[-1, 1].map((side) => (
         <span
           key={side}
           className="pet-lid"
+          data-lid={lidMode}
           style={{
             left: `${(anchor.eyeU + side * anchor.eyeSep) * 100}%`,
             top: `${anchor.eyeV * 100}%`,
@@ -92,7 +94,7 @@ export function PetFace({
             height: `${anchor.eyeH * 100}%`,
             background: anchor.lidColor,
             '--pet-lash': anchor.lashColor,
-            opacity: blink ? 1 : 0,
+            '--pet-blink-ms': `${Math.round(blink.durationMs || BLINK_CLOSED_MIN_MS)}ms`,
           } as React.CSSProperties}
         />
       ))}

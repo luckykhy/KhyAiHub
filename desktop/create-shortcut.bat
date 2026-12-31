@@ -56,7 +56,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut('%DEV_SHORTCUT_PATH%'); $sc.TargetPath = '%COMSPEC%'; $sc.Arguments = '/c npm run dev'; $sc.WorkingDirectory = '%APP_DIR%'; $sc.WindowStyle = 7; $sc.Description = 'KhyOS Desktop (dev)'; $sc.Save(); Write-Host 'dev OK'"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut('%DEV_SHORTCUT_PATH%'); $sc.TargetPath = '%COMSPEC%'; $sc.Arguments = '/k \"D:\Portable\2-tools\agent\nodejs-runtime\npm.cmd\" run dev'; $sc.WorkingDirectory = '%APP_DIR%'; $sc.WindowStyle = 1; $sc.IconLocation = '%LAUNCHER_DIR%\khyos.ico,0'; $sc.Description = 'KhyOS Desktop (dev)'; $sc.Save(); Write-Host 'dev OK'"
 if errorlevel 1 (
     echo [FAIL] 开发用快捷方式创建失败。
     pause

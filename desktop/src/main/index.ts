@@ -18,6 +18,7 @@ import { ptyCreate, ptyWrite, ptyResize, ptyKill, disposeAllPtys } from './ptyHo
 import { createRemoteHub, type RemoteHub } from './remote/index'
 import { deviceLinkNotifications, deviceLinkRead, deviceLinkDismiss } from './deviceLinkNotifications'
 import { startDeviceDesktopMirror, type DesktopMirrorController } from './deviceDesktopMirror'
+import { createDesktopCaptureProvider } from './desktopCaptureWindow'
 import { createPairingScanWatcher, type PairingScanWatcher } from './pairingScanWatcher'
 import {
   generateDesktopPairingQr,
@@ -451,8 +452,12 @@ let petHost: PetHost | null = null
  * 在桌宠活着时会永远为假，于是关主窗后：Amoo 车道继续轮询、host 崩溃后无限重启、
  * 再点一次图标只把 176×200 的宠物业拿到前台。这些语义都要排掉桌宠。
  */
+function isDesktopCaptureWindow(win: BrowserWindow): boolean {
+  return (win as BrowserWindow & { _khyUtilityWindow?: string })._khyUtilityWindow === 'desktop-capture'
+}
+
 function appWindows(): BrowserWindow[] {
-  return BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !isPetWindow(win))
+  return BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !isPetWindow(win) && !isDesktopCaptureWindow(win))
 }
 
 type SessionsChangedPayload = {
@@ -3386,7 +3391,7 @@ async function createWindow() {
       main: { pid: process.pid, rssBytes: mem.rss, uptimeMs: Math.round(process.uptime() * 1000) },
       host: { pid: hostProcess?.pid ?? null, alive: Boolean(hostProcess?.connected) },
       scheduler: { pid: schedulerProcess?.pid ?? null, alive: Boolean(schedulerProcess?.connected) },
-      rendererCount: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length,
+      rendererCount: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !isDesktopCaptureWindow(w)).length,
       platform: `${os.platform()} ${os.release()}`,
       versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
     }
@@ -3472,7 +3477,8 @@ app.whenReady().then(() => {
   // F-11：桌面投屏控制器懒启动一次；后端未启动/未有 pending 会话时它只轮询
   // 本机 loopback admin 并 fail-soft，不阻塞主窗。退出时 will-quit 显式 dispose。
   try {
-    desktopMirrorController = startDeviceDesktopMirror({ logger: laneLog })
+    const desktopCaptureProvider = createDesktopCaptureProvider()
+    desktopMirrorController = startDeviceDesktopMirror({ logger: laneLog, captureProvider: desktopCaptureProvider })
   } catch (err) {
     console.log('[desktop-mirror] 桌面投屏控制器启动失败:', String((err as Error)?.message || err).slice(0, 200))
   }

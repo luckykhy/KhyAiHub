@@ -41,11 +41,20 @@
           :aria-label="greetLabel"
           class="khy-pet__avatar"
           :class="{ 'is-lucky': lucky }"
+          :data-blink="blink.closed ? 'true' : 'false'"
           type="button"
           @click="onAvatarClick"
           @pointerdown="onPointerDown"
         >
           <img :alt="characterAlt" class="khy-pet__img" draggable="false" :src="characterImage" />
+          <span
+            v-for="side in [-1, 1]"
+            :key="side"
+            aria-hidden="true"
+            class="khy-pet__lid"
+            :data-lid="blink.closed ? 'blink' : 'open'"
+            :style="lidStyle(side)"
+          />
         </button>
 
         <div v-if="bubble" aria-live="polite" class="khy-pet__bubble" role="status">
@@ -104,6 +113,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { safeGet, safeSet } from '@/utils/safeStorage';
 import { dailyFortune, localDateKey } from '@/utils/petFortune';
+import {
+  BLINK_CLOSED_MIN_MS,
+  BLINK_TICK_MS,
+  advanceBlinkPhase,
+  faceAnchorOf,
+  initialBlinkPhase,
+} from '@/utils/petBlink';
 import petData from '@/data/pet-fortune.json';
 
 import KhyMark from './KhyMark.vue';
@@ -128,7 +144,42 @@ const pos = ref(loadPos()); // null = default corner (CSS), otherwise the drop p
 
 let bubbleTimer = null;
 let luckyTimer = null;
+let blinkTimer = null;
+let blinkPhase = null;
 let lastIdleIndex = -1; // index of the previous idle line: never repeat it
+const blink = ref({ closed: false, durationMs: 0 });
+
+function lidStyle(side) {
+  const anchor = faceAnchorOf(characterId.value);
+  return {
+    left: `${(anchor.eyeU + side * anchor.eyeSep) * 100}%`,
+    top: `${anchor.eyeV * 100}%`,
+    width: `${anchor.eyeW * 100}%`,
+    height: `${anchor.eyeH * 100}%`,
+    background: anchor.lidColor,
+    '--pet-lash': anchor.lashColor,
+    '--pet-blink-ms': `${Math.round(blink.value.durationMs || BLINK_CLOSED_MIN_MS)}ms`,
+  };
+}
+
+function startBlink() {
+  if (blinkTimer) return;
+  blinkPhase = initialBlinkPhase(performance.now());
+  blinkTimer = setInterval(() => {
+    const next = advanceBlinkPhase(blinkPhase, performance.now());
+    blinkPhase = next.phase;
+    const prev = blink.value;
+    if (prev.closed === next.closed && (!next.closed || prev.durationMs === next.durationMs)) return;
+    blink.value = { closed: next.closed, durationMs: next.durationMs };
+  }, BLINK_TICK_MS);
+}
+
+function stopBlink() {
+  if (blinkTimer) clearInterval(blinkTimer);
+  blinkTimer = null;
+  blinkPhase = null;
+  blink.value = { closed: false, durationMs: 0 };
+}
 
 // ── Local storage ──────────────────────────────────────────────────────────
 function loadCharacter() {
@@ -380,6 +431,7 @@ function onResize() {
 onMounted(() => {
   window.addEventListener('resize', onResize, { passive: true });
   clampIntoViewport();
+  startBlink();
 });
 
 onBeforeUnmount(() => {
@@ -395,6 +447,7 @@ onBeforeUnmount(() => {
   lockTextSelection(false);
   if (bubbleTimer) clearTimeout(bubbleTimer);
   if (luckyTimer) clearTimeout(luckyTimer);
+  stopBlink();
 });
 </script>
 
@@ -466,6 +519,7 @@ onBeforeUnmount(() => {
   justify-content: center;
 }
 .khy-pet__avatar {
+  position: relative;
   width: 132px;
   height: 132px;
   padding: 0;
@@ -475,6 +529,22 @@ onBeforeUnmount(() => {
   touch-action: none;
   user-select: none;
   display: block;
+  transform-origin: 50% 94%;
+  /* 待机：两次不等幅的轻起伏，比 2.8s 匀速呼吸更像活着 */
+  animation: khy-pet-idle-breathe 4.8s ease-in-out infinite;
+}
+@keyframes khy-pet-idle-breathe {
+  0%,
+  52%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  27% {
+    transform: translateY(-1px) scaleY(1.006);
+  }
+  78% {
+    transform: translateY(-0.5px) scaleY(1.003);
+  }
 }
 .khy-pet__avatar:focus-visible {
   outline: 2px solid var(--khy-accent);
@@ -490,15 +560,58 @@ onBeforeUnmount(() => {
   display: block;
   pointer-events: none;
 }
+/* Skin-tone eyelid + closed lash line; same anchors and natural rhythm as the
+   Electron pet (desktop/src/renderer/pet/petLid.css). */
+.khy-pet__lid {
+  position: absolute;
+  transform-origin: 50% 0%;
+  transform: translate(-50%, -50%) scaleY(0);
+  border-radius: 50%;
+  filter: blur(0.6px);
+  opacity: 0;
+  pointer-events: none;
+}
+.khy-pet__lid::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 6%;
+  height: 34%;
+  border-radius: 50%;
+  border-bottom: 1.4px solid var(--pet-lash, rgba(74, 58, 56, 0.85));
+}
+.khy-pet__lid[data-lid='blink'] {
+  animation: khy-pet-lid-blink var(--pet-blink-ms, 130ms) cubic-bezier(0.35, 0, 0.25, 1) forwards;
+}
+@keyframes khy-pet-lid-blink {
+  0% { opacity: 0.9; transform: translate(-50%, -50%) scaleY(0.08); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scaleY(1); }
+  56% { opacity: 1; transform: translate(-50%, -50%) scaleY(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleY(0); }
+}
+/* 抽中好运：先压一下再蹦两下，第二下更低，最后回到站姿；
+   不是 0.7s 无限等幅上下弹（像弹簧坏掉）。 */
 .khy-pet__avatar.is-lucky {
-  animation: khy-pet-lucky 0.7s ease-in-out infinite alternate;
+  animation: khy-pet-lucky 1.25s cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
 @keyframes khy-pet-lucky {
-  from {
-    transform: translateY(0);
+  0%,
+  80%,
+  100% {
+    transform: translateY(0) scaleY(1);
   }
-  to {
-    transform: translateY(-3px);
+  14% {
+    transform: translateY(1px) scaleY(0.985);
+  }
+  30% {
+    transform: translateY(-4px) scaleY(1.02);
+  }
+  46% {
+    transform: translateY(0) scaleY(0.995);
+  }
+  64% {
+    transform: translateY(-2px) scaleY(1.008);
   }
 }
 
@@ -623,7 +736,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: khy-pet-breathe 2.8s ease-in-out infinite;
+  animation: khy-pet-breathe 4.6s ease-in-out infinite;
 }
 .khy-pet__badge-mark {
   width: 20px;
@@ -631,18 +744,25 @@ onBeforeUnmount(() => {
 }
 @keyframes khy-pet-breathe {
   0%,
+  40%,
+  72%,
   100% {
     transform: scale(1);
   }
-  50% {
-    transform: scale(1.08);
+  18% {
+    transform: scale(1.07);
+  }
+  58% {
+    transform: scale(1.035);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .khy-pet__bubble,
   .khy-pet__badge,
-  .khy-pet__avatar.is-lucky {
+  .khy-pet__avatar,
+  .khy-pet__avatar.is-lucky,
+  .khy-pet__lid {
     animation: none;
   }
   .khy-pet__omamori {

@@ -1,7 +1,7 @@
 name: khy_os_client
 description: "khy-os Client - AI Super Client with Chat, Agent, Floating Window"
 publish_to: 'none'
-version: 1.1.57+47
+version: 1.1.58+48
 
 environment:
   sdk: ^3.13.2
@@ -29,6 +29,9 @@ dependencies:
   # meta 只为一个 @immutable 标注；不引入也可以（删标注即可），但留着能让
   # AmooTurn 的不可变性对读代码的人和 lint 都显式。
   meta: ^1.19.0
+
+  # WebView (trust ring PWA)
+  webview_flutter: ^4.14.1
 
   # HTTP & WebSocket
   dio: ^5.7.0
@@ -102,3 +105,4 @@ flutter:
     - assets/brand/pet/amoo/
     - assets/ui_risk_policy.json
     - assets/market_sources.json
+    - assets/trust_ring/

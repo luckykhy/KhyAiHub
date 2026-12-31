@@ -81,6 +81,26 @@ class ToolCardData {
     );
   }
 
+  /// Create a card in "pending evidence" state.
+  static ToolCardData pending({
+    required int index,
+    required String toolName,
+    required String label,
+    required Map<String, dynamic> args,
+    required String output,
+    DateTime? at,
+  }) {
+    return ToolCardData(
+      index: index,
+      toolName: toolName,
+      label: label,
+      args: args,
+      state: ExecState.pending,
+      output: output,
+      timestamp: at ?? DateTime.now(),
+    );
+  }
+
   /// Create a card in "success" state
   static ToolCardData success({
     required int index,
@@ -205,6 +225,8 @@ class ToolCardData {
         return '排队中';
       case ExecState.running:
         return '执行中';
+      case ExecState.pending:
+        return '待确认';
       case ExecState.success:
         return '${durationMs ?? 0}ms';
       case ExecState.failed:
@@ -677,7 +699,8 @@ class ToolCard extends StatelessWidget {
                 // 红绿 ± 行：写入/编辑类工具把改了什么直接摊开，不再只剩一句
                 // 「已写入 x」。拿不到改动原文时这里是空的，卡片照常显示结果。
                 if (data.diff != null) _diffSection(data.diff!, palette),
-                if (data.output != null && data.state == ExecState.success)
+                if (data.output != null &&
+                    (data.state == ExecState.success || data.state == ExecState.pending))
                   _outputSection(data.output!, palette),
                 if (data.error != null) _errorSection(data.error!, palette),
                 if (data.isRunning) _runningIndicator(palette),
@@ -710,6 +733,8 @@ class ToolCard extends StatelessWidget {
             color: palette.primary,
           ),
         );
+      case ExecState.pending:
+        return Icon(Icons.help_outline, size: 18, color: palette.warning);
       case ExecState.success:
         return Icon(Icons.check_circle, size: 18, color: palette.success);
       case ExecState.failed:
@@ -905,6 +930,8 @@ class ToolCard extends StatelessWidget {
         return palette.error.withValues(alpha: 0.35);
       case ExecState.timeout:
         return palette.warning.withValues(alpha: 0.35);
+      case ExecState.pending:
+        return palette.warning.withValues(alpha: 0.35);
       case ExecState.queued:
         return palette.stroke;
     }
@@ -917,6 +944,8 @@ class ToolCard extends StatelessWidget {
       case ExecState.failed:
         return palette.error;
       case ExecState.timeout:
+        return palette.warning;
+      case ExecState.pending:
         return palette.warning;
       case ExecState.running:
         return palette.primary;

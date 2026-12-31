@@ -195,7 +195,7 @@ void main() {
       expect(frame['protocol'], 2);
       expect(frame['session_id'], res.sessionId);
       expect(frame['fps'], DeviceLinkLimits.desktopDefaultFps);
-      expect(frame['quality'], 70);
+      expect(frame['quality'], 60);
       expect(frame['max_width'], 1280);
       expect(frame['allow_input'], isTrue);
       expect(frame['role'], 'operator');
@@ -522,14 +522,18 @@ void main() {
         'format': 'jpeg',
       });
       expect(h.engine.handleBinary(_binaryFrame(seq: 1, payload: _realJpeg())), isTrue);
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const Key('desktop-mirror-image')), findsOneWidget);
       expect(find.byKey(const Key('desktop-mirror-placeholder')), findsNothing);
       final metrics = tester.widget<Text>(find.byKey(const Key('desktop-mirror-metrics'))).data ?? '';
       expect(metrics, contains('seq=1'));
       expect(metrics, contains('1280x720'));
 
+      await tester.tap(find.text('点按'));
+      await tester.pumpAndSettle();
       // Single tap in the center maps to normalized desktop:input tap.
       final surface = find.byKey(const Key('desktop-mirror-surface'));
       await tester.ensureVisible(surface);
@@ -587,8 +591,10 @@ void main() {
         'height': 720,
       });
       expect(h.engine.handleBinary(_binaryFrame(seq: 1, payload: _realJpeg())), isTrue);
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
 
       final surface = find.byKey(const Key('desktop-mirror-surface'));
       await tester.ensureVisible(surface);

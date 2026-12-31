@@ -6,5 +6,5 @@ echo ========================================
 echo   KhyOS Desktop — 正在启动开发服务器...
 echo ========================================
 echo.
-npm run dev
+"D:\Portable\2-tools\agent\nodejs-runtime\npm.cmd" run dev
 pause

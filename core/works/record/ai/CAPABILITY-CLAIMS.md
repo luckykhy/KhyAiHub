@@ -156,3 +156,48 @@ cd runtime/node/backend && npx jest tests/themeRegistry.test.js tests/services/c
 | 支付通道 | 只有 `mock` 一个 provider（`DEFAULT_PROVIDER` 亦然） | 实现 | `runtime/node/backend/src/services/gateway/paymentGatewayService.js:14-18` |
 | 许可证文本 | 仓库根与 `core/works/ship/` 均无 LICENSE 文件（同 §一 第 21 行，仍待人拍板） | 实现 | 目录实测 |
 
+---
+
+## 八、2026-12-30 Android 系统桌宠
+
+| 能力 | 状态 | 级 | 证据 |
+|---|---|---|---|
+| Android 系统桌宠 | 已实现：原生 `PetOverlayService` 跨应用悬浮，默认关闭，授权后启用，支持拖动/点按/长按菜单 | 实现+自动化实测 | `apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/PetOverlayService.java`；`PetPolicyTest` 通过 |
+| Khy 状态联动 | 已实现：任务执行、待审批、完成/失败、电脑连接、通知、桥状态映射为动作与气泡 | 实现+自动化实测 | `PetPolicy.java`；`PetPolicyTest` 5 项通过 |
+| Amoo 素材复用 | 已实现：31 个 WebP 动作/表情资产并入 Flutter 资产，来源与授权记录在 `SOURCE.json` | 实现+安装包核对 | `apk/khy-os-client-app/assets/brand/pet/amoo/`；debug APK 内核对到 31 个 WebP |
+| 应用内桌宠保留 | 已实现：原 `KhyPetOverlay` 保留；修复卡片高度漏算边框导致的 2px 溢出 | 自动化实测 | `flutter test test/khy_pet_test.dart` → 27 pass |
+| 真机显示与触控 | 未测 | 待验 | 本轮只构建 debug APK，未安装真机 |
+
+---
+
+## 九、2026-12-31 手机流畅操控电脑（F-11）
+
+| 能力 | 状态 | 级 | 证据 |
+|---|---|---|---|
+| 桌面高帧率采集 | 已实现：隐藏 Electron 渲染进程 legacy desktop `getUserMedia` + `canvas.toBlob`，主进程采集兜底；打包态 1280×720 实测 19.79fps | 实现+实测 | `desktop/src/main/desktopCaptureWindow.ts`、`desktop/src/renderer/desktopCapture.ts`、`desktop/src/main/deviceDesktopMirror.ts`；15 秒 297 帧，`captureSource=hidden-window`、`lastCaptureMs=5` |
+| 持久键鼠注入 | 已实现：PowerShell JSONL 子进程复用 C# P/Invoke，move 合并、离散事件保序、累计回执 | 实现+实测 | `desktop/src/main/desktopInputInjector.ts`；真实探针 `+24,+16` 后光标精确移动，`-24,-16` 恢复原坐标 |
+| 手机触控板/点按/键盘 | 已实现：相对触控板、绝对点按、键盘/文本工具栏、本地光标、单飞 JPEG 解码 | 实现+自动化实测 | `apk/khy-os-client-app/lib/ui/screens/desktop_mirror_screen.dart`、`lib/core/services/desktop_mirror.dart`；Flutter 16 pass，契约/帧门 22 pass / 3 skip |
+| 控制优先与 Relay 直播分流 | 已实现：输入/缓冲压力时丢旧媒体，状态 4Hz 节流；Relay live 帧离线即丢，可靠控制短 TTL | 实现+自动化实测 | `deviceDesktopMirrorService.js`、`deviceLinkWss.js`、`relayServer.js`；后端 mirror + Relay 26 pass |
+| 手机新手势真机闭环 | 待验：APK 已覆盖安装，真机 PIN 锁屏，未完成触控板/组合键/RTT/Relay 实机验收 | 待验 | `FEATURE-CHECKLIST.md` F-11；不得据桌面侧读数宣称手机真机已通过 |
+
+---
+
+## 十、2026-12-31 apk_analyze 只读 APK 分析
+
+| 能力 | 状态 | 级 | 证据 |
+|---|---|---|---|
+| App 内 APK 拆包分析 | 已实现：纯 `java.*` 解析 ZIP、二进制 AndroidManifest、DEX 头、.so/ABI、res/assets、APK Signing Block v2/v3/v3.1、证书与整包 SHA-256；不依赖 aapt/apktool/python/root/网络 | 实现+JVM 实测 | `apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/ApkAnalyzer.java`；真实 release APK 读出包名/versionCode/30 权限/DEX/v2 证书；v3 真签名夹具与 v3.1 合成元数据夹具均读出证书和算法，证书 SHA-256 `cb16f14c…9f93d` |
+| 桥工具入口 | 已实现：`apk_analyze` 支持 md/json/both 与 max_md，四类错误码带修法，不占读预算 | 实现+自动化实测 | `ApkAnalyzeTool.java`、`Tools.java`、`ToolSchema.java`、`LoopModes.java`、`SelfDesc.java`、`khy_bridge_guide.md/.html`；聚焦单测通过 |
+| 真机执行 | 已验收：PZ261A 覆盖安装 1.1.56+46，`format=both` 正常回执；不存在/不可读/非 zip/format 错误分别返回 not_found/permission_denied/apk_unreadable/invalid_arguments，均不崩 | 实测 | `core/works/data/khy/feedback/apk-analyze-20261231/device-output.json`；证书 SHA-256 `cb16f14c…9f93d`，permission_count=30 |
+
+---
+
+## 十一、2026-12-31 Amoo 原生工具三态与 image_gen
+
+| 能力 | 状态 | 级 | 证据 |
+|---|---|---|---|
+| 桥内图片生成 | 已实现：`image_gen` 走 Khy OS `/api/image/generate`，落盘后回 path/bytes/sha256/mime，并触发媒体扫描 | 实现+JVM 实测 | `ImageGenSpec.java`、`ImageGenTool.java`；同一 prompt 两次路径不同、哈希回读一致；四类错误码单测通过 |
+| Amoo 原生工具证据 | 已实现：native_only 透传，verified/pending/failed 三态；pending 不判失败，产物落盘自动翻 verified | 实现+自动化实测 | `AmooToolCallAdapter.java`、`AmooOpenAiServer.java`、`tool_verdict.dart`、`amoo_native_turn_runner.dart`；三份 fixture 仅第三份 failed |
+| 产物导入 | 已实现：导入到 amoo-artifacts/<日期>/，写 manifest.json，失败批次 ok=false | 实现+自动化实测 | `amoo_artifact_importer.dart`；PNG fixture 的 MIME 与 SHA-256 清单一致 |
+| 真机图片成功路径 | 待验：桥调用已通，当前手机未连接/登录 Khy OS 后端，回执明确缺少 apiBaseUrl/accessToken | 待验 | `core/works/data/khy/feedback/amoo-native-image-20261231/`；需 `/api/image/backends` 显示 anyConfigured=true 后复测 |
+

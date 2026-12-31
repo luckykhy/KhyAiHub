@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../data/models/models.dart';
@@ -184,6 +185,15 @@ class KhyOsApi {
   }
 
   Future<void> _configureFamilyRemote(KhyOsConnection? conn) async {
+    try {
+      await const MethodChannel('com.khyos.khy_os_client/device').invokeMethod(
+        'configureImageGen',
+        {
+          'baseUrl': conn?.apiBaseUrl ?? '',
+          'token': conn?.accessToken ?? '',
+        },
+      );
+    } catch (_) {}
     await FamilyVaultRuntime.instance.initialize();
     if (conn != null && conn.deviceId.isNotEmpty) {
       final client = FamilyVaultSyncClient(

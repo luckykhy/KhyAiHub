@@ -112,12 +112,14 @@ public class AmooToolCallAdapterTest {
                 WORKSPACE, tools, null);
 
         assertEquals(AmooToolCallAdapter.CONTRACT_NONE, result.contract);
-        assertEquals(2, result.adaptedCount);
+        assertEquals(4, result.adaptedCount);
         assertFunction(result.calls, 0, "open_url", "url", "https://example.test");
         assertEquals(10, arguments(result.calls, 0).getInt("timeout"));
         assertFunction(result.calls, 1, "browser_search", "query", "test");
+        assertTrue(result.calls.getJSONObject(2).getBoolean("native_only"));
+        assertTrue(result.calls.getJSONObject(3).getBoolean("native_only"));
         assertEquals(1, result.droppedByReason.optInt("missing_parameter"));
-        assertEquals(2, result.droppedByReason.optInt("unknown_tool"));
+        assertEquals(0, result.droppedByReason.optInt("unknown_tool"));
     }
 
     @Test

@@ -486,6 +486,7 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 > **补登（2026-12-02）**：`[DESIGN-ARCH-240] Khyaihub APK Amoo 连接保活与安全恢复`（已实施，部分真机验收通过），详见 `DESIGN-ARCH/` 就近总目录。
 > **补登（2026-12-03）**：`[DESIGN-ARCH-241] 统一 Amoo 提供商入口与原生自动化边界`（已实施，主要真机验收通过），详见 `DESIGN-ARCH/` 就近总目录。
 > **补登（2026-12-03）**：`[DESIGN-ARCH-244] Amoo 原生执行委托与任务完成裁决`（实施中），详见 `DESIGN-ARCH/` 就近总目录。
+> **补登（2026-12-31）**：`[DESIGN-ARCH-250] 千机阁多 AI 协作架构接入 KhyAiHub 方案`（设计草案，未实现），详见 `DESIGN-ARCH/` 就近总目录。
 
 ## 三、已归档（已删除孤儿引擎）
 

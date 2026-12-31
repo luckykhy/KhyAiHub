@@ -25,7 +25,7 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
-        input: 'src/preload/index.ts',
+        input: { index: 'src/preload/index.ts', desktopCapture: 'src/preload/desktopCapture.ts' },
         // Sandboxed Electron preloads must be CommonJS (real ZCode ships
         // .cjs preloads too). package.json type:module makes electron-vite
         // default to ESM, which fails with "Cannot use import statement
@@ -50,7 +50,7 @@ export default defineConfig({
         // 不能挂在主应用的路由里 —— 主窗最小化/关闭时它必须还在。
         input: {
           index: 'src/renderer/index.html',
-          pet: 'src/renderer/pet.html'
+          pet: 'src/renderer/pet.html', desktopCapture: 'src/renderer/desktopCapture.html'
         }
       },
       // monacoSetup 用 new URL('monaco-editor/esm/…worker.js', import.meta.url)

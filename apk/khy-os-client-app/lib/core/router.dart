@@ -7,6 +7,7 @@ import '../ui/screens/settings_screen.dart';
 import '../ui/screens/independent_screen.dart';
 import '../ui/screens/home_shell.dart';
 import '../ui/screens/message_center_screen.dart';
+import '../ui/screens/trust_ring_screen.dart';
 
 /// 应用路由
 class AppRouter {
@@ -56,6 +57,13 @@ class AppRouter {
             name: 'settings',
             pageBuilder: (context, state) => const NoTransitionPage(
               child: SettingsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/trust-ring',
+            name: 'trust-ring',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: TrustRingScreen(),
             ),
           ),
         ],

@@ -1,0 +1,14 @@
+Command:
+flutter test test/chat_input_dock_layout_test.dart
+
+Raw output:
+00:00 +0: loading D:/Portable/1-code/Khyaihub/apk/khy-os-client-app/test/chat_input_dock_layout_test.dart
+00:00 +0: input dock stays compact and keeps all primary controls
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: a value less than or equal to <152>
+  Actual: <208.0>
+   Which: not a value less than or equal to <152>
+输入坞高度=208.0
+00:01 +0 -1: input dock stays compact and keeps all primary controls [E]
+  Test failed. See exception logs above.

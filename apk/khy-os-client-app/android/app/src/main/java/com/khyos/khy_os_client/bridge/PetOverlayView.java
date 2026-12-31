@@ -48,9 +48,13 @@ public final class PetOverlayView extends View {
     private float downX;
     private float downY;
     private boolean moved;
+    private boolean longPressTriggered;
     private final Runnable longPress = new Runnable() {
         @Override public void run() {
-            if (!moved && host != null) host.showMenu();
+            if (!moved && host != null) {
+                longPressTriggered = true;
+                host.showMenu();
+            }
         }
     };
 
@@ -190,6 +194,7 @@ public final class PetOverlayView extends View {
                 downX = event.getRawX();
                 downY = event.getRawY();
                 moved = false;
+                longPressTriggered = false;
                 handler.postDelayed(longPress, LONG_PRESS_MS);
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -205,7 +210,7 @@ public final class PetOverlayView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 handler.removeCallbacks(longPress);
-                if (!moved && host != null) host.openApp();
+                if (!moved && !longPressTriggered && host != null) host.openApp();
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 handler.removeCallbacks(longPress);

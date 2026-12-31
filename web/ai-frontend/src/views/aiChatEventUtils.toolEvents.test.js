@@ -296,9 +296,33 @@ test('toolResultOutcome only trusts an explicit boolean', () => {
 
 test('describeToolEvent renders a result without success as unknown, never as 完成', () => {
   const ev = describeToolEvent({ type: 'tool_result', tool: 'web_search', text: '' });
-  assert.equal(ev.type, 'status'); // 不是 error：没有被证伪过
+  assert.equal(ev.type, 'unknown'); // 不是 error（未被证伪），也不是 status（与 tool_use / 成功结果分档）
   assert.match(ev.text, /结果未返回/);
   assert.doesNotMatch(ev.text, /完成/);
+});
+
+// ── 交付结论三档：pass / warn / fail 与「事件缺失」必须各有一句 ───────────────
+
+test('delivery_verdict differentiates pass, warn, fail and a missing verdict', () => {
+  const pass = resolveAiChatThinkingEvent('stream', { type: 'delivery_verdict', verdict: 'pass' });
+  assert.equal(pass.type, 'done');
+  assert.match(pass.text, /交付已达成/);
+
+  const fail = resolveAiChatThinkingEvent('stream', { type: 'delivery_verdict', verdict: 'fail' });
+  assert.equal(fail.type, 'error');
+  assert.equal(fail.text, '交付未达成：目标达成的证据不充分');
+
+  const warn = resolveAiChatThinkingEvent('stream', { type: 'delivery_verdict', verdict: 'warn' });
+  assert.equal(warn.type, 'status');
+  assert.equal(warn.text, '交付需确认：存在待人工确认项');
+  assert.notEqual(warn.text.replace('交付需确认：', ''), fail.text.replace('交付未达成：', ''));
+
+  assert.equal(resolveAiChatThinkingEvent('stream', { type: 'delivery_verdict' }), null);
+});
+
+test('mapEventToOrbState settles a WS error to idle like the stream path', () => {
+  assert.equal(mapEventToOrbState('stream', { type: 'error' }), 'idle');
+  assert.equal(mapEventToOrbState('ws', { type: 'error' }), 'idle');
 });
 
 // ── 孤儿步骤收口 ────────────────────────────────────────────────────────────

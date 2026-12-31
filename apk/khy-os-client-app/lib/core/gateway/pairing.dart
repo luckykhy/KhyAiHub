@@ -73,9 +73,8 @@ class PairingPayload {
   /// API root, scheme included, no trailing slash. e.g. `http://192.168.1.9:3000`
   final String apiBaseUrl;
 
-  /// Optional pre-shared token. Reserved: the current producer does not emit
-  /// one, but an older/newer CLI may, and the parser accepts it rather than
-  /// silently dropping a credential.
+  /// Optional pre-shared API token. The standard CLI does not emit one, but a
+  /// local pairing payload may carry it so authenticated APIs work immediately.
   final String? token;
   final String? deviceId;
 
@@ -151,6 +150,7 @@ class PairingPayload {
 
 class _ParsedFields {
   final String apiBaseUrl;
+  final String? token;
   final String? deviceId;
   final String? enrollTicket;
   final String? deviceLinkUrl;
@@ -166,6 +166,7 @@ class _ParsedFields {
 
   const _ParsedFields({
     required this.apiBaseUrl,
+    this.token,
     this.deviceId,
     this.enrollTicket,
     this.deviceLinkUrl,
@@ -201,7 +202,12 @@ abstract final class PairingPayloadParser {
 
   /// Alternate JSON keys, tried after `apiBaseUrl`. Kept from the previous
   /// implementation so a payload from an older producer still pairs.
-  static const List<String> _alternateKeys = ['apiUrl', 'url', 'backend', 'api'];
+  static const List<String> _alternateKeys = [
+    'apiUrl',
+    'url',
+    'backend',
+    'api',
+  ];
 
   /// Parse [raw] (scanned QR text or pasted string) into a [PairingPayload].
   ///
@@ -223,8 +229,11 @@ abstract final class PairingPayloadParser {
     final normalized = _normalizeUrl(candidate.apiBaseUrl);
 
     // Reject the management-page QR before it reaches the network layer.
-    final path = _pathWithoutTrailingSlash(Uri.tryParse(normalized)?.path ?? '');
-    if (path == managementEntryPath || path.startsWith('$managementEntryPath/')) {
+    final path = _pathWithoutTrailingSlash(
+      Uri.tryParse(normalized)?.path ?? '',
+    );
+    if (path == managementEntryPath ||
+        path.startsWith('$managementEntryPath/')) {
       throw PairingParseException(
         '这是管理页二维码，不是配对二维码：'
         '`khy mobile` 生成的是浏览器管理页地址，App 用它会把 "$path" 当成 API 根地址，所有请求都会 404。'
@@ -262,7 +271,9 @@ abstract final class PairingPayloadParser {
       // separately; attach the actual port when the URL omitted it.
       final parsed = Uri.tryParse(linkUrl);
       if (parsed != null && parsed.host.isNotEmpty && !parsed.hasPort) {
-        final hostPart = parsed.host.contains(':') ? '[${parsed.host}]' : parsed.host;
+        final hostPart = parsed.host.contains(':')
+            ? '[${parsed.host}]'
+            : parsed.host;
         final path = parsed.path;
         var fixed = '${parsed.scheme}://$hostPart:${candidate.wssPort}$path';
         while (fixed.endsWith('/')) {
@@ -274,6 +285,7 @@ abstract final class PairingPayloadParser {
 
     return PairingPayload(
       apiBaseUrl: normalized,
+      token: candidate.token,
       deviceId: candidate.deviceId,
       enrollTicket: candidate.enrollTicket,
       deviceLinkUrl: linkUrl,
@@ -313,7 +325,9 @@ abstract final class PairingPayloadParser {
     // Multi-line paste: collapse to the first non-empty line's content, but keep
     // a JSON object intact (it may legitimately span lines).
     if (!text.startsWith('{') && text.contains('\n')) {
-      text = text.split('\n').firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
+      text = text
+          .split('\n')
+          .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
       text = text.trim();
     }
     return text;
@@ -342,7 +356,9 @@ abstract final class PairingPayloadParser {
     }
     if (authority.startsWith('[')) {
       final close = authority.indexOf(']');
-      return close < 0 ? '' : authority.substring(close + 1).replaceFirst(':', '');
+      return close < 0
+          ? ''
+          : authority.substring(close + 1).replaceFirst(':', '');
     }
     final colon = authority.lastIndexOf(':');
     return colon < 0 ? '' : authority.substring(colon + 1);
@@ -365,7 +381,9 @@ abstract final class PairingPayloadParser {
       try {
         final fragment = Uri.splitQueryString(uri.fragment);
         final fromFragment = fragment['p']?.trim();
-        if (fromFragment != null && fromFragment.isNotEmpty) return fromFragment;
+        if (fromFragment != null && fromFragment.isNotEmpty) {
+          return fromFragment;
+        }
       } catch (_) {
         // Malformed fragment: fall through to the query form.
       }
@@ -421,6 +439,13 @@ abstract final class PairingPayloadParser {
       );
     }
 
+    final rawToken = _pickString(map, const [
+      'token',
+      'accessToken',
+      'access_token',
+    ]);
+    final token = rawToken != null && rawToken.isNotEmpty ? rawToken : null;
+
     final rawDeviceId = map['deviceId'] ?? map['executorDeviceId'];
     final deviceId = rawDeviceId is String && rawDeviceId.trim().isNotEmpty
         ? rawDeviceId.trim()
@@ -432,7 +457,8 @@ abstract final class PairingPayloadParser {
         ? nestedRaw.cast<Object?, Object?>()
         : const <Object?, Object?>{};
 
-    final rawLinkUrl = _pickString(map, const [
+    final rawLinkUrl =
+        _pickString(map, const [
           'deviceLinkUrl',
           'device_link_url',
           'wssUrl',
@@ -452,18 +478,12 @@ abstract final class PairingPayloadParser {
           'device_link_url',
         ]);
 
-    final rawTicket = _pickString(map, const [
-          'enrollTicket',
-          'enroll_ticket',
-          'ticket',
-        ]) ??
-        _pickString(nested, const [
-          'enrollTicket',
-          'enroll_ticket',
-          'ticket',
-        ]);
+    final rawTicket =
+        _pickString(map, const ['enrollTicket', 'enroll_ticket', 'ticket']) ??
+        _pickString(nested, const ['enrollTicket', 'enroll_ticket', 'ticket']);
 
-    final rawFingerprint = _pickString(map, const [
+    final rawFingerprint =
+        _pickString(map, const [
           'certFingerprint',
           'cert_fingerprint',
           'certificateFingerprint',
@@ -482,7 +502,10 @@ abstract final class PairingPayloadParser {
     // `khy mobile app` emits wssPort (number) alongside apiBaseUrl; the link
     // endpoint is then wss://<apiBaseUrl host>:<wssPort>.
     final Object? rawWssPort =
-        map['wssPort'] ?? map['wss_port'] ?? nested['wssPort'] ?? nested['wss_port'];
+        map['wssPort'] ??
+        map['wss_port'] ??
+        nested['wssPort'] ??
+        nested['wss_port'];
     int? wssPort;
     if (rawWssPort != null && rawWssPort.toString().trim().isNotEmpty) {
       final parsed = int.tryParse(rawWssPort.toString().trim());
@@ -496,7 +519,8 @@ abstract final class PairingPayloadParser {
       wssPort = parsed;
     }
 
-    final rawRelayUrl = _pickString(map, const [
+    final rawRelayUrl =
+        _pickString(map, const [
           'relayUrl',
           'relay_url',
           'relayEndpoint',
@@ -508,15 +532,11 @@ abstract final class PairingPayloadParser {
           'relayEndpoint',
           'relay_endpoint',
         ]);
-    final rawRelayRoom = _pickString(map, const [
-          'relayRoom',
-          'relay_room',
-        ]) ??
-        _pickString(nested, const [
-          'relayRoom',
-          'relay_room',
-        ]);
-    final rawRelayPeer = _pickString(map, const [
+    final rawRelayRoom =
+        _pickString(map, const ['relayRoom', 'relay_room']) ??
+        _pickString(nested, const ['relayRoom', 'relay_room']);
+    final rawRelayPeer =
+        _pickString(map, const [
           'relayPeerDeviceId',
           'relay_peer_device_id',
           'relayPeer',
@@ -528,7 +548,8 @@ abstract final class PairingPayloadParser {
           'relayPeer',
           'relay_peer',
         ]);
-    final rawRelayCertFp = _pickString(map, const [
+    final rawRelayCertFp =
+        _pickString(map, const [
           'relayCertFingerprint',
           'relay_cert_fingerprint',
           'relayCertFp',
@@ -543,6 +564,7 @@ abstract final class PairingPayloadParser {
 
     return _ParsedFields(
       apiBaseUrl: url,
+      token: token,
       deviceId: deviceId,
       enrollTicket: rawTicket?.trim(),
       deviceLinkUrl: _normalizeLinkUrl(rawLinkUrl),
@@ -552,7 +574,8 @@ abstract final class PairingPayloadParser {
       relayRoom: rawRelayRoom?.trim(),
       relayPeerDeviceId: rawRelayPeer?.trim().toLowerCase(),
       relayCertFingerprint: _normalizeCertFingerprint(rawRelayCertFp),
-      publicKey: _pickString(map, const [
+      publicKey:
+          _pickString(map, const [
             'publicKey',
             'public_key',
             'publicKeySpki',
@@ -565,10 +588,14 @@ abstract final class PairingPayloadParser {
             'public_key_spki',
           ]),
       discoveryProtocol: _parseProtocol(
-        map['discoveryProtocol'] ?? map['discovery_protocol'] ?? map['protocol'] ??
-            nested['discoveryProtocol'] ?? nested['protocol'],
+        map['discoveryProtocol'] ??
+            map['discovery_protocol'] ??
+            map['protocol'] ??
+            nested['discoveryProtocol'] ??
+            nested['protocol'],
       ),
-      deviceName: _pickString(map, const [
+      deviceName:
+          _pickString(map, const [
             'deviceName',
             'device_name',
             'hostname',
@@ -640,8 +667,10 @@ abstract final class PairingPayloadParser {
   /// and reject anything that is not 64 hex characters.
   static String? _normalizeCertFingerprint(String? raw) {
     if (raw == null) return null;
-    final normalized =
-        raw.replaceAll(':', '').replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    final normalized = raw
+        .replaceAll(':', '')
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
     if (normalized.isEmpty) return null;
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized)) {
       throw PairingParseException(

@@ -497,7 +497,7 @@ test('input queue + acks: seq ordering, after_seq filtering, desktop ack sends d
   const ack5 = h.admin('POST', '/desktop/input-ack', { session_id: 's1', seq: 5, ok: true });
   assert.equal(ack5.body.acked, true);
   const remaining = h.admin('GET', '/desktop/inputs', undefined, { session_id: 's1', after_seq: '0' });
-  assert.deepEqual(remaining.body.inputs.map((i) => i.seq), [1, 4, 6]);
+  assert.deepEqual(remaining.body.inputs.map((i) => i.seq), [6]);
 
   // Re-acking an already removed seq is idempotent (no duplicate phone ack).
   const acksBefore = h.frames.filter((f) => f.frame.type === contract.FRAME_TYPES.DESKTOP_INPUT_ACK).length;
@@ -601,6 +601,92 @@ test('idle timeout: activity-aware stop after 30s without frames/inputs/polls; s
   assert.deepEqual(h3.service.sweepIdle(), ['s3']);
 });
 
+test('relative touchpad input accepts deltas and coordinate-less clicks', () => {
+  const h = makeHarness({ enabled: true, allowInput: true });
+  h.call(contract.FRAME_TYPES.DESKTOP_START, { session_id: 's1', allow_input: true });
+  h.call(contract.FRAME_TYPES.DESKTOP_INPUT, inputFrame({
+    kind: 'move', mode: 'relative', source: 'touchpad', dx: 12, dy: -7, seq: 1,
+  }));
+  h.call(contract.FRAME_TYPES.DESKTOP_INPUT, inputFrame({
+    kind: 'click', mode: 'relative', source: 'touchpad', button: 'right', seq: 2,
+  }));
+  const listed = h.admin('GET', '/desktop/inputs', undefined, { session_id: 's1' });
+  assert.equal(listed.body.count, 2);
+  assert.equal(listed.body.inputs[0].mode, 'relative');
+  assert.equal(listed.body.inputs[0].dx, 12);
+  assert.equal(listed.body.inputs[0].dy, -7);
+  assert.equal(listed.body.inputs[1].button, 'right');
+});
+
+test('frame ack updates render telemetry exposed in status', () => {
+  const h = makeHarness({ enabled: true, allowInput: true });
+  h.call(contract.FRAME_TYPES.DESKTOP_START, { session_id: 's1' });
+  h.call(contract.FRAME_TYPES.DESKTOP_FRAME_ACK, {
+    session_id: 's1',
+    last_received_seq: 12,
+    last_rendered_seq: 11,
+    dropped: 1,
+    rendered_fps: 14,
+    input_rtt_ms: 63,
+    transport: 'relay',
+  });
+  const session = h.service.getStatus().session;
+  assert.equal(session.lastReceivedSeq, 12);
+  assert.equal(session.lastRenderedSeq, 11);
+  assert.equal(session.droppedFrames, 1);
+  assert.equal(session.renderedFps, 14);
+  assert.equal(session.inputRttMs, 63);
+  assert.equal(session.transport, 'relay');
+  assert.equal(h.service.getStatus().stats.frameAcks, 1);
+});
+
+test('desktop state metadata is throttled while media continues', () => {
+  const clock = makeClock();
+  const h = makeHarness({ enabled: true, clock });
+  h.call(contract.FRAME_TYPES.DESKTOP_START, { session_id: 's1' });
+  for (let seq = 1; seq <= 5; seq += 1) {
+    const res = h.admin('POST', '/desktop/frame', {
+      session_id: 's1', seq, data_b64: JPEG.toString('base64'), width: 1280, height: 720,
+    });
+    assert.equal(res.body.ok, true);
+  }
+  const stateFrames = h.frames.filter((f) => f.frame.type === contract.FRAME_TYPES.DESKTOP_STATE);
+  assert.ok(stateFrames.length <= 2, `state frames should be throttled, got ${stateFrames.length}`);
+  assert.equal(h.binaries.length, 5);
+  clock.advance(contract.LIMITS.DESKTOP_STATE_INTERVAL_MS + 1);
+  h.admin('POST', '/desktop/frame', {
+    session_id: 's1', seq: 6, data_b64: JPEG.toString('base64'), width: 1280, height: 720,
+  });
+  assert.equal(h.frames.filter((f) => f.frame.type === contract.FRAME_TYPES.DESKTOP_STATE).length, stateFrames.length + 1);
+});
+
+test('backpressure drops media but never drops queued control input', () => {
+  const h = makeHarness({
+    enabled: true,
+    allowInput: true,
+    service: {
+      getTransportHealth: () => ({ transport: 'relay', bufferedBytes: 1024 * 1024, binary: false }),
+    },
+  });
+  h.call(contract.FRAME_TYPES.DESKTOP_START, { session_id: 's1', allow_input: true });
+  h.call(contract.FRAME_TYPES.DESKTOP_INPUT, inputFrame({ kind: 'tap', x: 0.5, y: 0.5, seq: 1 }));
+  const frame = h.admin('POST', '/desktop/frame', {
+    session_id: 's1', seq: 1, data_b64: JPEG.toString('base64'), width: 1280, height: 720,
+  });
+  assert.equal(frame.body.ok, true);
+  assert.equal(frame.body.dropped, true);
+  assert.equal(frame.body.reason, 'control_pending');
+  assert.equal(h.binaries.length, 0);
+  assert.equal(h.service.getStatus().session.pendingInputs, 1);
+  h.admin('POST', '/desktop/input-ack', { session_id: 's1', seq: 1, ok: true });
+  const congested = h.admin('POST', '/desktop/frame', {
+    session_id: 's1', seq: 1, data_b64: JPEG.toString('base64'), width: 1280, height: 720,
+  });
+  assert.equal(congested.body.dropped, true);
+  assert.equal(congested.body.reason, 'backpressure');
+  assert.equal(h.service.getStatus().stats.droppedFrames, 2);
+});
+
 test('registerDesktopHandlers: registers desktop:* frame handlers, unregisters only its own, and admin unknown paths return null', () => {
   const h = makeHarness({ enabled: true, allowInput: true });
   const registered = new Map();
@@ -615,6 +701,7 @@ test('registerDesktopHandlers: registers desktop:* frame handlers, unregisters o
     contract.FRAME_TYPES.DESKTOP_STOP,
     contract.FRAME_TYPES.DESKTOP_INPUT,
     contract.FRAME_TYPES.DESKTOP_STATE,
+    contract.FRAME_TYPES.DESKTOP_FRAME_ACK,
     contract.FRAME_TYPES.DESKTOP_INPUT_ACK,
   ]) {
     assert.equal(typeof registered.get(type), 'function', `${type} 应已注册`);
@@ -630,7 +717,7 @@ test('registerDesktopHandlers: registers desktop:* frame handlers, unregisters o
     getHandler: (type) => registered2.get(type) || null,
   };
   const unregister2 = svc.registerDesktopHandlers(h.service, router2);
-  assert.equal(registered2.size, 5);
+  assert.equal(registered2.size, 6);
   unregister2();
   assert.equal(registered2.size, 0);
 

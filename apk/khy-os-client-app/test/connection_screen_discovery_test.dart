@@ -37,9 +37,15 @@ DiscoveredPc _discovered() => LanDiscoveryAnnouncement.parse(
 class _FakeApi extends KhyOsApi {
   bool verifyCalled = false;
   String? verifiedAddress;
+  KhyOsConnection? savedConnection;
 
   @override
-  Future<KhyOsConnection?> loadConnection() async => null;
+  Future<KhyOsConnection?> loadConnection() async => savedConnection;
+
+  @override
+  Future<void> saveConnection(KhyOsConnection conn) async {
+    savedConnection = conn;
+  }
 
   @override
   Future<List<String>> loadRememberedEndpoints() async => const <String>[];
@@ -54,6 +60,10 @@ class _FakeApi extends KhyOsApi {
   Future<void> verifyAndSave(String apiBaseUrl, {String? deviceId}) async {
     verifyCalled = true;
     verifiedAddress = apiBaseUrl;
+    savedConnection = KhyOsConnection(
+      apiBaseUrl: apiBaseUrl,
+      deviceId: deviceId ?? '',
+    );
   }
 }
 
@@ -181,6 +191,34 @@ void main() {
       expect(args['certFingerprint'], kPcLinkCertSha256);
       expect(api.verifyCalled, isFalse, reason: '快捷配对不应因电脑端 HTTP 后端不在线而失败');
       expect(find.textContaining('电脑端配对信息已保存'), findsOneWidget);
+      expect(connected, 1);
+    },
+  );
+
+  testWidgets(
+    'pairing payload token is persisted for authenticated backend APIs',
+    (tester) async {
+      installDeviceMock();
+      final api = _FakeApi();
+      final discovery = _FakeDiscovery(<DiscoveredPc>[]);
+      var connected = 0;
+      await pumpHome(
+        tester,
+        api: api,
+        discovery: discovery,
+        onConnected: () => connected++,
+      );
+
+      final paste = jsonEncode(<String, dynamic>{
+        'apiBaseUrl': 'http://192.168.1.9:3000',
+        'accessToken': 'local-test-token',
+      });
+      await tester.enterText(find.byType(TextField).first, paste);
+      await tester.tap(find.text('Use Pairing Code'));
+      await pumpFrames(tester);
+
+      expect(api.verifyCalled, isTrue);
+      expect(api.savedConnection?.accessToken, 'local-test-token');
       expect(connected, 1);
     },
   );

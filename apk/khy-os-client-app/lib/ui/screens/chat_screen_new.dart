@@ -1207,12 +1207,13 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     if (workspacePath.isEmpty) return false;
     final artifactRoot = await _amooArtifactRoot();
     if (artifactRoot == null) return false;
+    final artifactDate = DateTime.now().toUtc().toIso8601String().substring(0, 10);
 
     final runner = AmooNativeTurnRunner(
       transport: _amooStreamClient.postChatCompletion,
       importer: AmooArtifactImporter(
         artifactRoot: Directory(artifactRoot),
-        workspaceRoot: Directory(workspacePath),
+        workspaceRoot: Directory('$artifactRoot/$artifactDate'),
       ),
     );
     final cancelToken = CancelToken();
@@ -1280,33 +1281,41 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       // per-call timing to show. The card reports the observed tool and the
       // group's outcome instead of inventing a duration.
       if (result.tools.isNotEmpty) {
-        final rawFailures = result.completion['tool_failures'];
-        final rawUnverified = result.completion['unverified_tool_calls'];
-        final toolFailed =
-            (rawFailures is num && rawFailures > 0) ||
-            (rawUnverified is num && rawUnverified > 0);
         for (var i = 0; i < result.tools.length; i++) {
-          final name = result.tools[i].name;
+          final tool = result.tools[i];
+          final name = tool.name;
           final label = 'Amoo 原生工具: $name';
-          _rows.toolCards.add(
-            toolFailed
-                ? ToolCardData.failed(
-                    index: i + 1,
-                    toolName: name,
-                    label: label,
-                    args: const {},
-                    error: 'Amoo 未给出该工具的成功证据',
-                    durationMs: 0,
-                  )
-                : ToolCardData.success(
-                    index: i + 1,
-                    toolName: name,
-                    label: label,
-                    args: const {},
-                    output: 'Amoo 原生工具已执行',
-                    durationMs: 0,
-                  ),
-          );
+          switch (tool.evidence.verdict) {
+            case NativeToolVerdict.verified:
+              _rows.toolCards.add(ToolCardData.success(
+                index: i + 1,
+                toolName: name,
+                label: label,
+                args: const {},
+                output: tool.evidence.detail,
+                durationMs: 0,
+              ));
+              break;
+            case NativeToolVerdict.pending:
+              _rows.toolCards.add(ToolCardData.pending(
+                index: i + 1,
+                toolName: name,
+                label: label,
+                args: const {},
+                output: '待确认 · Amoo 声称已执行，未回执',
+              ));
+              break;
+            case NativeToolVerdict.failed:
+              _rows.toolCards.add(ToolCardData.failed(
+                index: i + 1,
+                toolName: name,
+                label: label,
+                args: const {},
+                error: tool.evidence.detail,
+                durationMs: 0,
+              ));
+              break;
+          }
         }
         _rows.notifyToolCards();
         if (mounted) setState(() {});
@@ -1337,6 +1346,18 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           .toList();
       if (nativeArtifactAttachments.isNotEmpty) {
         _rows.addArtifacts(turn.assistantMessageId, nativeArtifactAttachments);
+        try {
+          await _deviceChannel.invokeMethod('scanMedia', {
+            'paths': result.artifacts
+                .where((item) => item.verified && item.absolutePath.isNotEmpty)
+                .map((item) => item.absolutePath)
+                .toList(),
+            'mimes': result.artifacts
+                .where((item) => item.verified && item.absolutePath.isNotEmpty)
+                .map((item) => item.mime)
+                .toList(),
+          });
+        } catch (_) {}
       }
       final artifactMetadata = result.artifacts
           .map(
@@ -1344,6 +1365,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               'relative_path': item.relativePath,
               'size': item.size,
               'sha256': item.sha256,
+              'mime': item.mime,
               'verified': item.verified,
               'conflict': item.conflict,
               if (item.error != null) 'error': item.error,
@@ -3202,14 +3224,23 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Widget _moreButton(String label, VoidCallback onTap) {
-    return ActionCapsule(
-      label: label,
-      icon: Icons.more_horiz,
-      onPressed: onTap,
-      // 语义标签不要和可见文本拼成「更多更多」：Semantics 会把这里和子
-      // TextButton 的文字合并，'更多$label' 在 label 就是「更多」时正好
-      // 合成两个同样的词（2026-12-04 真机 uiautomator 实拍）。
-      semanticLabel: label == '更多' ? '更多能力与快捷操作' : '更多$label',
+    final palette = AppPalette.of(context);
+    return Tooltip(
+      message: label == '更多' ? '更多能力与快捷操作' : '更多$label',
+      child: PressableScale(
+        onTap: onTap,
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.surfaceHigh,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: palette.stroke, width: AppStroke.thin),
+          ),
+          child: Icon(Icons.more_horiz, size: 16, color: palette.primary),
+        ),
+      ),
     );
   }
 
@@ -3625,31 +3656,33 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     //
     // 坞本身不描边：输入框自带一圈描边（聚焦态还要换成主色），坞再描就是
     // 「回」字双层框。玻璃底与 blur 保留，边框只留输入框那一圈。
-    return _glassSlab(
-      palette,
-      tint: AppGlass.dock,
-      showBorder: false,
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
-        0,
-        AppSpacing.page,
-        AppSpacing.dense,
-      ),
-      padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _workspaceModelBar(palette),
-          const SizedBox(height: AppSpacing.dense + 2),
-          _quickBar(palette),
-          if (_pendingAttachments.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.dense + 2),
-            _pendingAttachmentRow(palette),
+    return KeyedSubtree(
+      key: const Key('chat-input-dock'),
+      child: _glassSlab(
+        palette,
+        tint: AppGlass.dock,
+        showBorder: false,
+        margin: const EdgeInsets.fromLTRB(
+          AppSpacing.cardPadNarrow,
+          0,
+          AppSpacing.cardPadNarrow,
+          AppSpacing.dense,
+        ),
+        padding: const EdgeInsets.all(AppSpacing.dense),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _workspaceModelBar(palette),
+            if (_pendingAttachments.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.micro),
+              _pendingAttachmentRow(palette),
+            ],
+            const SizedBox(height: AppSpacing.micro + 2),
+            _inputRow(palette),
+            const SizedBox(height: AppSpacing.micro),
+            _composerFooter(palette),
           ],
-          const SizedBox(height: AppSpacing.dense + 2),
-          _inputRow(palette),
-          _inputMetrics(palette),
-        ],
+        ),
       ),
     );
   }
@@ -3658,41 +3691,53 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     final root = (_currentWorkspaceRoot ?? '').trim().isNotEmpty
         ? _currentWorkspaceRoot!
         : WorkspaceStore.instance.effectiveRoot;
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: palette.surfaceHigh,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              border: Border.all(color: palette.stroke, width: AppStroke.thin),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.folder_open_outlined,
-                  size: 14,
-                  color: palette.primary,
+    final modelMaxWidth = MediaQuery.sizeOf(context).width < 360 ? 96.0 : 116.0;
+    return SizedBox(
+      height: 32,
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: palette.surfaceHigh,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: palette.stroke,
+                  width: AppStroke.thin,
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '目录 · $root',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.label.copyWith(color: palette.textSecondary),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.folder_open_outlined,
+                    size: 13,
+                    color: palette.primary,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      '目录 · $root',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.label.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.dense),
-        Flexible(child: _targetToggle(palette)),
-        const SizedBox(width: AppSpacing.dense),
-        _attachButton(palette),
-      ],
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: modelMaxWidth),
+            child: _targetToggle(palette),
+          ),
+          const SizedBox(width: 4),
+          _attachButton(palette),
+        ],
+      ),
     );
   }
 
@@ -3700,11 +3745,19 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     return Badge(
       isLabelVisible: _pendingAttachments.isNotEmpty,
       label: Text('${_pendingAttachments.length}'),
-      child: IconButton(
-        tooltip: '添加附件',
-        icon: const Icon(Icons.attach_file, size: 20),
-        color: palette.textSecondary,
-        onPressed: _busy || _mainSendInFlight ? null : _showAttachmentKindSheet,
+      child: SizedBox(
+        width: 32,
+        height: 32,
+        child: IconButton(
+          tooltip: '添加附件',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+          icon: const Icon(Icons.attach_file, size: 18),
+          color: palette.textSecondary,
+          onPressed: _busy || _mainSendInFlight
+              ? null
+              : _showAttachmentKindSheet,
+        ),
       ),
     );
   }
@@ -3838,40 +3891,26 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         final chars = value.text.length;
         final attachments = _pendingAttachments.length;
         final estimatedTokens = (chars / 3).ceil();
-        return Padding(
-          padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
-          child: Row(
-            children: [
-              Text(
-                '$chars 字符 · $attachments 附件 · ~$estimatedTokens tokens',
-                style: AppText.secondary.copyWith(
-                  color: palette.textFaint,
-                  fontSize: 10,
-                ),
-              ),
-              const Spacer(),
-              if (_busy)
-                Text(
-                  '输出结构化处理中',
-                  style: AppText.secondary.copyWith(
-                    color: palette.primary,
-                    fontSize: 10,
-                  ),
-                ),
-            ],
+        return Text(
+          '$chars字 · $attachments附件 · ~$estimatedTokens',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.right,
+          style: AppText.secondary.copyWith(
+            color: palette.textFaint,
+            fontSize: 10,
           ),
         );
       },
     );
   }
 
-  Widget _quickBar(AppPalette palette) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+  Widget _composerFooter(AppPalette palette) {
+    return SizedBox(
+      height: 32,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          _quickBtn(Icons.screenshot, '截屏', () async {
+          _quickIconBtn(Icons.screenshot, '截屏', () async {
             final ok = await DeviceControl.startScreenCapture();
             if (ok) {
               await Future.delayed(const Duration(seconds: 1));
@@ -3881,17 +3920,37 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               }
             }
           }, palette),
-          _quickBtn(Icons.home, '主页', () async {
+          const SizedBox(width: 4),
+          _quickIconBtn(Icons.home, '主页', () async {
             await DeviceControl.a11yGlobalAction(
               DeviceControl.globalActionHome,
             );
           }, palette),
-          _quickBtn(Icons.arrow_back, '返回', () async {
+          const SizedBox(width: 4),
+          _quickIconBtn(Icons.arrow_back, '返回', () async {
             await DeviceControl.a11yGlobalAction(
               DeviceControl.globalActionBack,
             );
           }, palette),
+          const SizedBox(width: 4),
           _moreButton('更多', () => _moreCapabilitiesSheet(palette)),
+          if (_busy) ...[
+            const SizedBox(width: 6),
+            Text(
+              '输出中',
+              style: AppText.secondary.copyWith(
+                color: palette.primary,
+                fontSize: 10,
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: _inputMetrics(palette),
+            ),
+          ),
         ],
       ),
     );
@@ -4066,40 +4125,26 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     _addSystemMsg('已切换到模型：${picked.name}');
   }
 
-  Widget _quickBtn(
+  Widget _quickIconBtn(
     IconData icon,
-    String label,
+    String tooltip,
     VoidCallback onTap,
     AppPalette palette,
   ) {
-    return PressableScale(
-      onTap: onTap,
-      // 视觉胶囊仍是 32dp，但外层补到 44dp：PressableScale 的命中区等于子树
-      // 实际尺寸，32dp 是低于 44dp 门槛的触控目标（M3/R4）。这里只加垂直
-      // padding，胶囊外观与横向位置不变。
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+    return Tooltip(
+      message: tooltip,
+      child: PressableScale(
+        onTap: onTap,
         child: Container(
+          width: 32,
           height: 32,
-          margin: const EdgeInsets.only(right: AppSpacing.dense),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.inner),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: palette.surfaceHigh,
             borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(color: palette.stroke, width: AppStroke.thin),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14, color: palette.primary),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: AppText.label.copyWith(color: palette.textPrimary),
-              ),
-            ],
-          ),
+          child: Icon(icon, size: 16, color: palette.primary),
         ),
       ),
     );
@@ -4120,10 +4165,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               return AnimatedContainer(
                 duration: _animDur(AppDuration.micro),
                 curve: AppCurves.standard,
-                constraints: const BoxConstraints(
-                  minHeight: 48,
-                  maxHeight: 120,
-                ),
+                constraints: const BoxConstraints(minHeight: 44, maxHeight: 96),
                 decoration: BoxDecoration(
                   color: palette.surfaceHigh,
                   borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -4134,7 +4176,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   boxShadow: focused ? AppShadows.glowSoft : null,
                 ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.page,
+                  horizontal: AppSpacing.cardPadNarrow,
                 ),
                 child: TextField(
                   controller: _input,
@@ -4154,7 +4196,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                   onSubmitted: (_) => _sendMessage(),
                 ),
@@ -4240,8 +4282,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         return PressableScale(
           onTap: onTap,
           child: Container(
-            width: 48,
-            height: 48,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: (!_busy && (ready || steerReady))

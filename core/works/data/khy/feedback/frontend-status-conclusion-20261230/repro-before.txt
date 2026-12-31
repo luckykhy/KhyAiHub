@@ -1,0 +1,25 @@
+=== 交付结论 delivery_verdict ===
+fail(无 blockedBy): {"type":"error","text":"交付未达成：目标达成的证据不充分"}
+warn(无 blockedBy): {"type":"status","text":"交付需确认：目标达成的证据不充分"}
+pass: null
+缺失 verdict: null
+=== 工具结果三态 ===
+tool_use: {"type":"status","text":"工具调用：grep"}
+tool_result ok: {"type":"status","text":"工具结果：grep 完成"}
+tool_result unknown: {"type":"status","text":"工具结果：grep 结果未返回（原因未标注）"}
+tool_result error: {"type":"error","text":"工具结果：grep 失败"}
+=== orb 终止态 ===
+stream error: idle
+ws error: 
+ws chat_complete cancelled: idle
+=== AIChat.vue 停止态日志与标签 ===
+已按用户请求停止生成 次数: 4
+thinkingTagType 分支: function thinkingTagType(type) {
+  if (type === 'error') return 'danger';
+  if (type === 'done') return 'success';
+  if (type === 'heartbeat') return 'info';
+  if (type === 'control') return 'warning';
+  return 'warning';
+}
+
+function thinkingTypeText(t

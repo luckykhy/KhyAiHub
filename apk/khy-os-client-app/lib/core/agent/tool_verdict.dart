@@ -20,6 +20,73 @@ import '../tools/tool_engine.dart';
 import '../tools/tool_protocol.dart';
 import 'checker_agent.dart';
 
+/// Amoo 原生工具的三态证据结论。桥外工具不能因为没有桥回执就被判失败。
+enum NativeToolVerdict { verified, pending, failed }
+
+class NativeToolEvidence {
+  const NativeToolEvidence({
+    required this.verdict,
+    required this.detail,
+  });
+
+  final NativeToolVerdict verdict;
+  final String detail;
+
+  String get userLabel {
+    switch (verdict) {
+      case NativeToolVerdict.verified:
+        return '已核实';
+      case NativeToolVerdict.pending:
+        return '待确认';
+      case NativeToolVerdict.failed:
+        return '失败';
+    }
+  }
+
+  String get userDetail {
+    switch (verdict) {
+      case NativeToolVerdict.verified:
+        return '已核实 · $detail';
+      case NativeToolVerdict.pending:
+        return '待确认 · Amoo 声称已执行，未回执';
+      case NativeToolVerdict.failed:
+        return '失败 · $detail';
+    }
+  }
+
+  String get modelNote {
+    switch (verdict) {
+      case NativeToolVerdict.verified:
+        return '【核对：Amoo 原生工具已有结果回执，此结果可信】';
+      case NativeToolVerdict.pending:
+        return '【核对：Amoo 声称已执行，但未回执。不要把它说成已完成，也不要判成失败；等待产物或回执。】';
+      case NativeToolVerdict.failed:
+        return '【核对：Amoo 原生工具明确报错：$detail。不要把这一步说成已完成。】';
+    }
+  }
+
+  static NativeToolEvidence fromReceipt(Map<String, dynamic> receipt) {
+    final status = '${receipt['status'] ?? ''}'.toLowerCase();
+    final summary = '${receipt['summary'] ?? ''}'.trim();
+    if (status == 'succeeded' || status == 'success' || status == 'completed' || status == 'done') {
+      return NativeToolEvidence(
+        verdict: NativeToolVerdict.verified,
+        detail: summary.isEmpty ? 'Amoo 返回成功回执' : summary,
+      );
+    }
+    if (status == 'failed' || status == 'error') {
+      return NativeToolEvidence(
+        verdict: NativeToolVerdict.failed,
+        detail: summary.isEmpty ? 'Amoo 明确返回失败' : summary,
+      );
+    }
+    return const NativeToolEvidence(
+      verdict: NativeToolVerdict.pending,
+      detail: 'Amoo 声称已执行，未回执',
+    );
+  }
+}
+
 /// 一次工具调用的核对结论。
 class ToolVerdict {
   /// 调的是哪个工具。只进日志和展示，不参与判定。

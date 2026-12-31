@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -9,6 +10,7 @@ class AmooImportedArtifact {
     required this.size,
     required this.sha256,
     required this.verified,
+    this.mime = '',
     this.conflict = false,
     this.error,
   });
@@ -18,8 +20,20 @@ class AmooImportedArtifact {
   final int size;
   final String sha256;
   final bool verified;
+  final String mime;
   final bool conflict;
   final String? error;
+}
+
+class AmooArtifactImportBatch {
+  const AmooArtifactImportBatch(this.items);
+
+  final List<AmooImportedArtifact> items;
+
+  bool get ok => items.every((item) => item.verified);
+  int get verifiedCount => items.where((item) => item.verified).length;
+  List<AmooImportedArtifact> get failures =>
+      items.where((item) => !item.verified).toList(growable: false);
 }
 
 /// Safely imports Amoo native artifacts into the current conversation workspace.
@@ -36,13 +50,23 @@ class AmooArtifactImporter {
   final Directory _artifactRoot;
   final Directory _workspaceRoot;
 
-  Future<List<AmooImportedArtifact>> importAll(List<dynamic> artifacts) async {
+  Future<AmooArtifactImportBatch> importAll(List<dynamic> artifacts) async {
     final out = <AmooImportedArtifact>[];
     for (final raw in artifacts) {
-      if (raw is! Map) continue;
+      if (raw is! Map) {
+        out.add(AmooImportedArtifact(
+          relativePath: '',
+          absolutePath: '',
+          size: 0,
+          sha256: '',
+          verified: false,
+          error: 'invalid_artifact',
+        ));
+        continue;
+      }
       out.add(await importOne(Map<String, dynamic>.from(raw)));
     }
-    return out;
+    return AmooArtifactImportBatch(out);
   }
 
   Future<AmooImportedArtifact> importOne(Map<String, dynamic> artifact) async {
@@ -51,6 +75,7 @@ class AmooArtifactImporter {
         ? (artifact['size'] as num).toInt()
         : -1;
     final expectedHash = '${artifact['sha256'] ?? ''}'.trim().toLowerCase();
+    final mime = _mimeFor(relative);
     if (relative.isEmpty) {
       return AmooImportedArtifact(
         relativePath: relative,
@@ -58,6 +83,7 @@ class AmooArtifactImporter {
         size: expectedSize,
         sha256: expectedHash,
         verified: false,
+        mime: mime,
         error: 'invalid_relative_path',
       );
     }
@@ -100,12 +126,21 @@ class AmooArtifactImporter {
         final existingBytes = await target.readAsBytes();
         final existingHash = sha256.convert(existingBytes).toString();
         if (existingHash == sourceHash) {
+          final manifestError = await _recordManifest(
+            target,
+            relative,
+            existingBytes.length,
+            existingHash,
+            mime,
+          );
           return AmooImportedArtifact(
             relativePath: relative,
             absolutePath: target.path,
             size: existingBytes.length,
             sha256: existingHash,
-            verified: true,
+            verified: manifestError == null,
+            mime: mime,
+            error: manifestError,
           );
         }
         conflict = true;
@@ -137,14 +172,25 @@ class AmooArtifactImporter {
       final copiedHash = sha256.convert(copied).toString();
       final verified =
           copied.length == sourceBytes.length && copiedHash == sourceHash;
+      if (!verified) {
+        return _failure(relative, expectedSize, expectedHash, 'copy_verification_failed');
+      }
+      final manifestError = await _recordManifest(
+        target,
+        relative,
+        copied.length,
+        copiedHash,
+        mime,
+      );
       return AmooImportedArtifact(
         relativePath: relative,
         absolutePath: target.path,
         size: copied.length,
         sha256: copiedHash,
-        verified: verified,
+        verified: manifestError == null,
+        mime: mime,
         conflict: conflict,
-        error: verified ? null : 'copy_verification_failed',
+        error: manifestError,
       );
     } catch (error) {
       return _failure(
@@ -153,6 +199,49 @@ class AmooArtifactImporter {
         expectedHash,
         'import_failed:${error.runtimeType}',
       );
+    }
+  }
+
+  Future<String?> _recordManifest(
+    File target,
+    String relative,
+    int size,
+    String hash,
+    String mime,
+  ) async {
+    try {
+      final manifest = File('${_workspaceRoot.path}${Platform.pathSeparator}manifest.json');
+      final decoded = await manifest.exists()
+          ? jsonDecode(await manifest.readAsString())
+          : <String, dynamic>{};
+      final map = decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+      final rawArtifacts = map['artifacts'];
+      final artifacts = rawArtifacts is List
+          ? rawArtifacts.whereType<Map>().map(Map<String, dynamic>.from).toList()
+          : <Map<String, dynamic>>[];
+      artifacts.removeWhere((item) =>
+          item['path'] == relative && item['sha256'] == hash);
+      artifacts.add(<String, dynamic>{
+        'path': relative,
+        'absolute_path': target.path,
+        'bytes': size,
+        'sha256': hash,
+        'mime': mime,
+        'imported_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      map['version'] = 1;
+      map['updated_at'] = DateTime.now().toUtc().toIso8601String();
+      map['artifacts'] = artifacts;
+      final temp = File('${manifest.path}.tmp-${DateTime.now().microsecondsSinceEpoch}');
+      try {
+        await temp.writeAsString(jsonEncode(map), flush: true);
+        await temp.rename(manifest.path);
+      } finally {
+        if (await temp.exists()) await temp.delete();
+      }
+      return null;
+    } catch (_) {
+      return 'manifest_write_failed';
     }
   }
 
@@ -168,8 +257,22 @@ class AmooArtifactImporter {
       size: size,
       sha256: hash,
       verified: false,
+      mime: _mimeFor(relative),
       error: error,
     );
+  }
+
+  String _mimeFor(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
+    if (lower.endsWith('.json')) return 'application/json';
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.zip')) return 'application/zip';
+    return 'application/octet-stream';
   }
 
   bool _within(String candidate, String root) {

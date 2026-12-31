@@ -75,6 +75,42 @@ void main() {
     });
   });
 
+  group('Amoo 原生工具三态', () {
+    test('有 tool_result → verified', () {
+      final evidence = NativeToolEvidence.fromReceipt({
+        'status': 'succeeded',
+        'summary': '{"ok":true}',
+      });
+      expect(evidence.verdict, NativeToolVerdict.verified);
+      expect(evidence.userLabel, '已核实');
+    });
+
+    test('只有话术 → pending，不判失败', () {
+      final evidence = NativeToolEvidence.fromReceipt({
+        'status': 'pending',
+        'summary': '',
+      });
+      expect(evidence.verdict, NativeToolVerdict.pending);
+      expect(evidence.userDetail, '待确认 · Amoo 声称已执行，未回执');
+      expect(evidence.modelNote, contains('不要把它说成已完成'));
+    });
+
+    test('明确报错 → failed，且只出现在这一份', () {
+      final fixtures = <Map<String, dynamic>>[
+        {'status': 'succeeded', 'summary': 'ok'},
+        {'status': 'pending', 'summary': ''},
+        {'status': 'failed', 'summary': 'upstream rejected'},
+      ];
+      final verdicts = fixtures.map(NativeToolEvidence.fromReceipt).map((item) => item.verdict).toList();
+      expect(verdicts, [
+        NativeToolVerdict.verified,
+        NativeToolVerdict.pending,
+        NativeToolVerdict.failed,
+      ]);
+      expect(verdicts.where((item) => item == NativeToolVerdict.failed).length, 1);
+    });
+  });
+
   group('喂回消息的两种协议', () {
     test('原生协议用 role:tool，并追加核对结论', () {
       final m = ToolVerdictFactory.toolMessage(

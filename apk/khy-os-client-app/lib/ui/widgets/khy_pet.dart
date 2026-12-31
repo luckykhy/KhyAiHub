@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../theme/app_colors.dart';
 import '../theme/design_tokens.dart';
 import 'khy_brand_mark.dart';
+import 'khy_pet_blink.dart';
 import 'khy_pet_fortune.dart';
 
 /// Storage keys shared by the web, desktop and mobile ends.
@@ -406,17 +407,22 @@ class _KhyPetOverlayState extends State<KhyPetOverlay> {
       onPointerMove: (event) => _pointerMove(event.position),
       onPointerUp: (event) => _pointerUp(),
       onPointerCancel: (event) => _pointerCancel(),
-      child: AnimatedSwitcher(
-        duration: reduced ? Duration.zero : AppDuration.micro,
-        child: Image.asset(
-          asset,
-          key: ValueKey<String>(asset),
-          width: KhyPetMetrics.imageSize,
-          height: KhyPetMetrics.imageSize,
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stack) => const SizedBox(
+      child: KhyPetBlinkOverlay(
+        characterId: _characterId,
+        size: KhyPetMetrics.imageSize,
+        enabled: !reduced,
+        child: AnimatedSwitcher(
+          duration: reduced ? Duration.zero : AppDuration.micro,
+          child: Image.asset(
+            asset,
+            key: ValueKey<String>(asset),
             width: KhyPetMetrics.imageSize,
             height: KhyPetMetrics.imageSize,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stack) => const SizedBox(
+              width: KhyPetMetrics.imageSize,
+              height: KhyPetMetrics.imageSize,
+            ),
           ),
         ),
       ),

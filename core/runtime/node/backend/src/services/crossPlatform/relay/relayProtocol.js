@@ -302,6 +302,15 @@ function validateSendFrame(frame, opts = {}) {
   if (payloadBytes < 0) {
     return { ok: false, code: ERROR_CODES.INVALID_FRAME, message: 'payload 无法序列化为 JSON' };
   }
+  const delivery = frame.delivery === 'live' ? 'live' : 'reliable';
+  const defaultTtl = delivery === 'live' ? 0 : DEFAULT_RELAY_LIMITS.queueTtlMs;
+  const ttlRaw = Number(frame.ttl_ms);
+  const ttlMs = Number.isFinite(ttlRaw) && ttlRaw >= 0
+    ? Math.min(delivery === 'live' ? 5000 : DEFAULT_RELAY_LIMITS.queueTtlMs, Math.floor(ttlRaw))
+    : defaultTtl;
+  const priorityRaw = Number(frame.priority);
+  const priority = Number.isFinite(priorityRaw) ? Math.max(0, Math.min(9, Math.floor(priorityRaw))) : 0;
+  const coalesceKey = typeof frame.coalesce_key === 'string' ? frame.coalesce_key.trim().slice(0, 128) : '';
   const maxBytes = Number(opts.maxMessageBytes) > 0
     ? Math.floor(Number(opts.maxMessageBytes))
     : DEFAULT_RELAY_LIMITS.maxMessageBytes;
@@ -321,6 +330,10 @@ function validateSendFrame(frame, opts = {}) {
       payload: frame.payload,
       room,
       payloadBytes,
+      delivery,
+      ttlMs,
+      priority,
+      coalesceKey,
       protocol: RELAY_PROTOCOL_VERSION,
     },
   };

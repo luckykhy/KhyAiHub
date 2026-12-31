@@ -173,8 +173,8 @@ test('M8c: 浮雕是正面的平板，偏航被锁在小角度内（不能转成
   assert.match(modelSrc, /RELIEF_PITCH_LIMIT/);
   // 浮雕不做整圈转台，只做轻摆
   assert.match(modelSrc, /form === 'relief'/);
-  assert.match(modelSrc, /RELIEF_YAW_LIMIT \* 0\.45/);
-  assert.match(modelSrc, /Math\.sin\(spinRef\.current \* speed\)/);
+  assert.match(modelSrc, /RELIEF_YAW_LIMIT \* 0\.4 \* \(0\.72 \* Math\.sin\(s \* 0\.71\) \+ 0\.28 \* Math\.sin\(s \* 1\.19 \+ 1\.1\)\)/);
+  assert.match(modelSrc, /Math\.max\(\s*-RELIEF_YAW_LIMIT/);
   // 拖动时也要把偏航夹回限制内
   assert.match(modelSrc, /Math\.min\(RELIEF_YAW_LIMIT, yawRef\.current\)/);
 });
@@ -237,8 +237,8 @@ test('M9d: 能不能整圈转按**网格形状**判，不按形态名判', () =>
   // 整圈转台会露出侧边，背面还是镜像 —— 用户看到的是「模型坏了」。
   // 立体网格（Q 版模型、外部服务出的真扫描网格）才整圈自转。
   assert.match(modelSrc, /const RELIEF_YAW_LIMIT = 0\.28/);
-  assert.match(modelSrc, /RELIEF_YAW_LIMIT \* 0\.45/);
-  assert.match(modelSrc, /Math\.sin\(spinRef\.current \* speed\)/);
+  assert.match(modelSrc, /RELIEF_YAW_LIMIT \* 0\.4 \* \(0\.72 \* Math\.sin\(s \* 0\.71\) \+ 0\.28 \* Math\.sin\(s \* 1\.19 \+ 1\.1\)\)/);
+  assert.match(modelSrc, /Math\.max\(\s*-RELIEF_YAW_LIMIT/);
   assert.match(modelSrc, /Math\.min\(RELIEF_YAW_LIMIT, yawRef\.current\)/);
   // 判定依据是网格包围盒（深度/高度），不是形态名
   assert.match(modelSrc, /import \{ isPlateLike \} from '\.\/petAssetShape'/);

@@ -22,6 +22,7 @@ abstract final class DesktopMirrorFrames {
   static const String stop = DeviceLinkFrames.desktopStop;
   static const String state = DeviceLinkFrames.desktopState;
   static const String frame = DeviceLinkFrames.desktopFrame;
+  static const String frameAck = DeviceLinkFrames.desktopFrameAck;
   static const String input = DeviceLinkFrames.desktopInput;
   static const String inputAck = DeviceLinkFrames.desktopInputAck;
   static const String prefix = DeviceLinkFrames.desktopPrefix;
@@ -85,6 +86,12 @@ abstract final class DesktopMirrorPolicy {
 
   static bool isUnit(Object? value) => unitOf(value) != null;
 
+  static double? _finiteDouble(Object? value) {
+    if (value == null || value == '') return null;
+    final n = value is num ? value.toDouble() : double.tryParse('$value');
+    return n != null && n.isFinite ? n : null;
+  }
+
   static ({Map<String, dynamic>? input, String error}) normalizeInputWithError(
     Map<String, dynamic> raw, {
     int maxText = DeviceLinkLimits.desktopMaxText,
@@ -97,6 +104,33 @@ abstract final class DesktopMirrorPolicy {
       );
     }
     final out = <String, dynamic>{'kind': kind};
+    final relative = raw['mode'] == 'relative' || raw['relative'] == true;
+    if (relative) out['mode'] = 'relative';
+    if (raw['source'] != null && raw['source'].toString().isNotEmpty) {
+      out['source'] = raw['source'].toString();
+    }
+    if (relative && kind == 'move') {
+      final dx = _finiteDouble(raw['dx']);
+      final dy = _finiteDouble(raw['dy']);
+      if (dx == null || dy == null) {
+        return (input: null, error: '相对移动 move 缺少有效 dx/dy：请按触控板位移发送');
+      }
+      out['dx'] = dx.clamp(-2000, 2000);
+      out['dy'] = dy.clamp(-2000, 2000);
+      return (input: out, error: '');
+    }
+    if (relative && (kind == 'tap' || kind == 'click' || kind == 'down' || kind == 'up')) {
+      if (kind == 'click' || kind == 'down' || kind == 'up') {
+        final button = (raw['button'] == null || raw['button'] == '')
+            ? 'left'
+            : raw['button'].toString().trim().toLowerCase();
+        if (!buttons.contains(button)) {
+          return (input: null, error: '不支持的鼠标按键「$button」：可用 left/right/middle');
+        }
+        out['button'] = button;
+      }
+      return (input: out, error: '');
+    }
     if (kind == 'tap' || kind == 'click' || kind == 'move' || kind == 'down' || kind == 'up') {
       final ux = unitOf(raw['x']);
       final uy = unitOf(raw['y']);
@@ -134,21 +168,23 @@ abstract final class DesktopMirrorPolicy {
       return (input: out, error: '');
     }
     if (kind == 'scroll') {
-      final ux = unitOf(raw['x']);
-      final uy = unitOf(raw['y']);
-      if (ux == null || uy == null) {
-        return (input: null, error: '输入 scroll 缺少 0..1 归一化坐标 (x,y)：滚轮位置必须归一化');
+      if (!relative) {
+        final ux = unitOf(raw['x']);
+        final uy = unitOf(raw['y']);
+        if (ux == null || uy == null) {
+          return (input: null, error: '输入 scroll 缺少 0..1 归一化坐标 (x,y)：滚轮位置必须归一化');
+        }
+        out['x'] = ux;
+        out['y'] = uy;
       }
-      out['x'] = ux;
-      out['y'] = uy;
-      if (raw.containsKey('x2') && raw['x2'] != null && raw['x2'] != '') {
+      if (!relative && raw.containsKey('x2') && raw['x2'] != null && raw['x2'] != '') {
         final ux2 = unitOf(raw['x2']);
         if (ux2 == null) {
           return (input: null, error: '输入字段 x2 必须是 0..1 归一化坐标');
         }
         out['x2'] = ux2;
       }
-      if (raw.containsKey('y2') && raw['y2'] != null && raw['y2'] != '') {
+      if (!relative && raw.containsKey('y2') && raw['y2'] != null && raw['y2'] != '') {
         final uy2 = unitOf(raw['y2']);
         if (uy2 == null) {
           return (input: null, error: '输入字段 y2 必须是 0..1 归一化坐标');
@@ -191,6 +227,59 @@ abstract final class DesktopMirrorPolicy {
     int maxText = DeviceLinkLimits.desktopMaxText,
   }) =>
       normalizeInputWithError(raw, maxText: maxText).input;
+}
+
+class DesktopInputCoalescer {
+  DesktopInputCoalescer({
+    required this.send,
+    this.windowMs = DeviceLinkLimits.desktopCoalesceMs,
+  });
+
+  final void Function(Map<String, dynamic> frame) send;
+  final int windowMs;
+  Timer? _timer;
+  double _dx = 0;
+  double _dy = 0;
+  bool _pending = false;
+
+  void move(double dx, double dy) {
+    if (!dx.isFinite || !dy.isFinite) return;
+    _dx = (_dx + dx).clamp(-2000, 2000);
+    _dy = (_dy + dy).clamp(-2000, 2000);
+    _pending = true;
+    _timer?.cancel();
+    _timer = Timer(Duration(milliseconds: windowMs), flush);
+  }
+
+  void flush() {
+    _timer?.cancel();
+    _timer = null;
+    if (!_pending) return;
+    final frame = <String, dynamic>{
+      'kind': 'move',
+      'mode': 'relative',
+      'source': 'touchpad',
+      'dx': _dx,
+      'dy': _dy,
+    };
+    _pending = false;
+    _dx = 0;
+    _dy = 0;
+    send(frame);
+  }
+
+  void event(Map<String, dynamic> frame) {
+    flush();
+    send(frame);
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    _pending = false;
+    _dx = 0;
+    _dy = 0;
+  }
 }
 
 class DesktopMirrorFrame {
@@ -261,6 +350,14 @@ class DesktopMirrorSnapshot {
     this.lastErrorCode = '',
     this.lastErrorMessage = '',
     this.updatedAt = 0,
+    this.inputRttMs = 0,
+    this.renderedFps = 0,
+    this.droppedFrames = 0,
+    this.transport = '',
+    this.cursorX = 0,
+    this.cursorY = 0,
+    this.relativeInputSupported = false,
+    this.lastRenderedSeq = 0,
   });
 
   final String state;
@@ -284,6 +381,14 @@ class DesktopMirrorSnapshot {
   final String lastErrorCode;
   final String lastErrorMessage;
   final int updatedAt;
+  final int inputRttMs;
+  final int renderedFps;
+  final int droppedFrames;
+  final String transport;
+  final double cursorX;
+  final double cursorY;
+  final bool relativeInputSupported;
+  final int lastRenderedSeq;
 
   Map<String, dynamic> toMap() => <String, dynamic>{
         'state': state,
@@ -307,6 +412,14 @@ class DesktopMirrorSnapshot {
         'lastErrorCode': lastErrorCode,
         'lastErrorMessage': lastErrorMessage,
         'updatedAt': updatedAt,
+        'inputRttMs': inputRttMs,
+        'renderedFps': renderedFps,
+        'droppedFrames': droppedFrames,
+        'transport': transport,
+        'cursorX': cursorX,
+        'cursorY': cursorY,
+        'relativeInputSupported': relativeInputSupported,
+        'lastRenderedSeq': lastRenderedSeq,
       };
 
   static DesktopMirrorSnapshot fromMap(Object? raw) {
@@ -338,6 +451,14 @@ class DesktopMirrorSnapshot {
       lastErrorCode: str('lastErrorCode'),
       lastErrorMessage: str('lastErrorMessage'),
       updatedAt: intOf('updatedAt'),
+      inputRttMs: intOf('inputRttMs'),
+      renderedFps: intOf('renderedFps'),
+      droppedFrames: intOf('droppedFrames'),
+      transport: str('transport'),
+      cursorX: double.tryParse('${raw['cursorX'] ?? ''}') ?? 0,
+      cursorY: double.tryParse('${raw['cursorY'] ?? ''}') ?? 0,
+      relativeInputSupported: raw['relativeInputSupported'] == true,
+      lastRenderedSeq: intOf('lastRenderedSeq'),
     );
   }
 
@@ -437,6 +558,10 @@ abstract class DesktopMirrorController {
 
   DesktopMirrorSendResult sendInput({
     required String kind,
+    String? mode,
+    String? source,
+    double? dx,
+    double? dy,
     double? x,
     double? y,
     double? x2,
@@ -500,6 +625,18 @@ class DesktopMirrorEngine implements DesktopMirrorController {
   int _msgSeq = 0;
   String _startMsgId = '';
   DesktopMirrorFrame? _latestFrame;
+  int _inputRttMs = 0;
+  int _renderedFps = 0;
+  int _droppedFrames = 0;
+  String _transport = '';
+  double _cursorX = 0;
+  double _cursorY = 0;
+  bool _relativeInputSupported = false;
+  int _lastRenderedSeq = 0;
+  int _lastFrameAckAt = 0;
+  int _lastSnapshotAt = 0;
+  int _sessionStartedAt = 0;
+  final Map<int, int> _inputSentAt = <int, int>{};
 
   @override
   DesktopMirrorSnapshot get state => DesktopMirrorSnapshot(
@@ -524,6 +661,14 @@ class DesktopMirrorEngine implements DesktopMirrorController {
         lastErrorCode: _lastErrorCode,
         lastErrorMessage: _lastErrorMessage,
         updatedAt: _updatedAt > 0 ? _updatedAt : _nowMs(),
+        inputRttMs: _inputRttMs,
+        renderedFps: _renderedFps,
+        droppedFrames: _droppedFrames,
+        transport: _transport,
+        cursorX: _cursorX,
+        cursorY: _cursorY,
+        relativeInputSupported: _relativeInputSupported,
+        lastRenderedSeq: _lastRenderedSeq,
       );
 
   @override
@@ -557,10 +702,23 @@ class DesktopMirrorEngine implements DesktopMirrorController {
     _lastSeq = 0;
     _width = 0;
     _height = 0;
+    _inputRttMs = 0;
+    _renderedFps = 0;
+    _droppedFrames = 0;
+    _transport = '';
+    _cursorX = 0;
+    _cursorY = 0;
+    _lastRenderedSeq = 0;
+    _lastFrameAckAt = 0;
+    _lastSnapshotAt = 0;
+    _sessionStartedAt = 0;
+    _inputSentAt.clear();
   }
 
   void _emitSnapshot() {
-    _updatedAt = _nowMs();
+    final now = _nowMs();
+    _updatedAt = now;
+    _lastSnapshotAt = now;
     if (_disposed || _stateController.isClosed) return;
     _stateController.add(state);
   }
@@ -609,8 +767,8 @@ class DesktopMirrorEngine implements DesktopMirrorController {
       );
     }
     final now = _nowMs();
-    _fps = _clampInt(fps, 1, DeviceLinkLimits.desktopMaxFps, DeviceLinkLimits.desktopDefaultFps);
-    _quality = _clampInt(quality, 30, 90, 70);
+    _fps = _clampInt(fps, DeviceLinkLimits.desktopMinFps, DeviceLinkLimits.desktopMaxFps, DeviceLinkLimits.desktopDefaultFps);
+    _quality = _clampInt(quality, 40, 75, 60);
     _maxWidth = _clampInt(maxWidth, 320, DeviceLinkLimits.desktopMaxLongSide,
         DeviceLinkLimits.desktopMaxLongSide);
     _sessionId = 'desk-${now}-${++_msgSeq}';
@@ -618,6 +776,7 @@ class DesktopMirrorEngine implements DesktopMirrorController {
     _confirmed = true;
     _controlConfirmed = allowControl == true;
     _clearBuffer();
+    _sessionStartedAt = now;
     _inputSeq = 0;
     _lastAckSeq = 0;
     _lastAckOk = true;
@@ -640,6 +799,11 @@ class DesktopMirrorEngine implements DesktopMirrorController {
       'max_width': _maxWidth,
       'role': _controlConfirmed ? 'operator' : 'viewer',
       'allow_input': _controlConfirmed,
+      'profile': 'operation',
+      'input_modes': const ['absolute', 'relative'],
+      'max_input_hz': DeviceLinkLimits.desktopMaxInputHz,
+      'coalesce_ms': DeviceLinkLimits.desktopCoalesceMs,
+      'frame_ack': true,
       'timestamp': now,
       'ts': now,
     };
@@ -710,6 +874,10 @@ class DesktopMirrorEngine implements DesktopMirrorController {
   @override
   DesktopMirrorSendResult sendInput({
     required String kind,
+    String? mode,
+    String? source,
+    double? dx,
+    double? dy,
     double? x,
     double? y,
     double? x2,
@@ -749,6 +917,10 @@ class DesktopMirrorEngine implements DesktopMirrorController {
     }
     final raw = <String, dynamic>{
       'kind': kind,
+      if (mode != null) 'mode': mode,
+      if (source != null) 'source': source,
+      if (dx != null) 'dx': dx,
+      if (dy != null) 'dy': dy,
       if (x != null) 'x': x,
       if (y != null) 'y': y,
       if (x2 != null) 'x2': x2,
@@ -774,6 +946,10 @@ class DesktopMirrorEngine implements DesktopMirrorController {
     final now = _nowMs();
     _inputSeq += 1;
     final seq = _inputSeq;
+    _inputSentAt[seq] = now;
+    while (_inputSentAt.length > 256) {
+      _inputSentAt.remove(_inputSentAt.keys.first);
+    }
     final frame = <String, dynamic>{
       'type': DesktopMirrorFrames.input,
       'protocol': kDeviceLinkProtocolVersion,
@@ -820,7 +996,10 @@ class DesktopMirrorEngine implements DesktopMirrorController {
       return false;
     }
     if (seq < 0) return false;
-    if (_lastSeq > 0 && seq <= _lastSeq) return false;
+    if (_lastSeq > 0 && seq <= _lastSeq) {
+      _droppedFrames += 1;
+      return false;
+    }
     final now = _nowMs();
     final frame = DesktopMirrorFrame(
       bytes: payload,
@@ -830,16 +1009,51 @@ class DesktopMirrorEngine implements DesktopMirrorController {
     );
     _latestFrame = frame;
     _lastSeq = seq;
+    _lastRenderedSeq = seq;
     _frameBytes = payload.length;
     _frames += 1;
+    final elapsed = _sessionStartedAt > 0 ? now - _sessionStartedAt : 0;
+    if (elapsed > 0) _renderedFps = (_frames * 1000 / elapsed).round();
     if (_state == DesktopMirrorStates.pending) {
       _state = DesktopMirrorStates.active;
       _reason = 'streaming';
+      _emitSnapshot();
     }
-    if (!_stateController.isClosed) _stateController.add(state);
-    if (!_frameController.isClosed) _frameController.add(frame);
     _updatedAt = now;
+    if (!_frameController.isClosed) _frameController.add(frame);
+    if (now - _lastFrameAckAt >= DeviceLinkLimits.desktopStateIntervalMs) {
+      _sendFrameAck(now);
+    }
+    if (_frames == 1 || now - _lastSnapshotAt >= DeviceLinkLimits.desktopStateIntervalMs) {
+      _lastSnapshotAt = now;
+      _emitSnapshot();
+    }
     return true;
+  }
+
+  void _sendFrameAck(int now) {
+    if (!_confirmed || _sessionId.isEmpty || _disposed) return;
+    _lastFrameAckAt = now;
+    try {
+      _sendFrame(<String, dynamic>{
+        'type': DesktopMirrorFrames.frameAck,
+        'protocol': kDeviceLinkProtocolVersion,
+        'msg_id': _newMsgId('frame-ack'),
+        'direction': DeviceLinkDirections.phoneToPc,
+        'source': DesktopMirrorFrames.sourcePhone,
+        'session_id': _sessionId,
+        'last_received_seq': _lastSeq,
+        'last_rendered_seq': _lastRenderedSeq,
+        'dropped': _droppedFrames,
+        'rendered_fps': _renderedFps,
+        'input_rtt_ms': _inputRttMs,
+        'transport': _transport,
+        'timestamp': now,
+        'ts': now,
+      });
+    } catch (_) {
+      // Telemetry is best-effort and must never break media rendering.
+    }
   }
 
   /// Decode one inbound binary KHYB frame. Only desktop JPEG frames are taken
@@ -959,6 +1173,25 @@ class DesktopMirrorEngine implements DesktopMirrorController {
     final format = (frame['format'] ?? '').toString();
     if (format.isNotEmpty) _format = format;
     if (frame['bytes'] is num && (frame['bytes'] as num) > 0) _frameBytes = (frame['bytes'] as num).toInt();
+    final transport = (frame['transport'] ?? '').toString();
+    if (transport.isNotEmpty) _transport = transport;
+    if (frame['input_rtt_ms'] is num) _inputRttMs = (frame['input_rtt_ms'] as num).toInt();
+    if (frame['rendered_fps'] is num) _renderedFps = (frame['rendered_fps'] as num).toInt();
+    if (frame['dropped_frames'] is num) _droppedFrames = (frame['dropped_frames'] as num).toInt();
+    final cursorX = (frame['cursor_x'] as num?)?.toDouble();
+    final cursorY = (frame['cursor_y'] as num?)?.toDouble();
+    if (cursorX != null && cursorY != null) {
+      _cursorX = _width > 0 && cursorX > 1 ? (cursorX / _width).clamp(0, 1) : cursorX.clamp(0, 1);
+      _cursorY = _height > 0 && cursorY > 1 ? (cursorY / _height).clamp(0, 1) : cursorY.clamp(0, 1);
+    }
+    final capabilities = frame['capabilities'];
+    if (capabilities is Map && capabilities['relative_input'] == true) {
+      _relativeInputSupported = true;
+    }
+    final inputModes = frame['input_modes'];
+    if (inputModes is List && inputModes.contains('relative')) {
+      _relativeInputSupported = true;
+    }
     if (next == DesktopMirrorStates.stopped || next == DesktopMirrorStates.error) {
       _clearBuffer();
       if (next == DesktopMirrorStates.error) {
@@ -973,10 +1206,24 @@ class DesktopMirrorEngine implements DesktopMirrorController {
 
   void _handleInputAck(Map<String, dynamic> frame) {
     final seq = (frame['seq'] is num) ? (frame['seq'] as num).toInt() : 0;
+    final appliedSeq = frame['last_applied_seq'] is num
+        ? (frame['last_applied_seq'] as num).toInt()
+        : seq;
     final ok = frame['ok'] != false;
     final code = (frame['code'] ?? '').toString();
     final message = (frame['message'] ?? '').toString();
-    _lastAckSeq = seq;
+    _lastAckSeq = appliedSeq > 0 ? appliedSeq : seq;
+    final sentAt = _inputSentAt.remove(appliedSeq) ?? _inputSentAt.remove(seq);
+    if (sentAt != null) {
+      final rtt = (_nowMs() - sentAt).clamp(0, 10000);
+      _inputRttMs = _inputRttMs == 0 ? rtt : ((_inputRttMs * 3 + rtt) / 4).round();
+    }
+    final cursorX = (frame['cursor_x'] as num?)?.toDouble();
+    final cursorY = (frame['cursor_y'] as num?)?.toDouble();
+    if (cursorX != null && cursorY != null) {
+      _cursorX = _width > 0 && cursorX > 1 ? (cursorX / _width).clamp(0, 1) : cursorX.clamp(0, 1);
+      _cursorY = _height > 0 && cursorY > 1 ? (cursorY / _height).clamp(0, 1) : cursorY.clamp(0, 1);
+    }
     _lastAckOk = ok;
     _lastAckCode = ok ? '' : (code.isEmpty ? 'input_rejected' : code);
     _lastAckMessage = ok ? '' : message;
@@ -1227,6 +1474,10 @@ class DesktopMirrorRuntime implements DesktopMirrorController {
   @override
   DesktopMirrorSendResult sendInput({
     required String kind,
+    String? mode,
+    String? source,
+    double? dx,
+    double? dy,
     double? x,
     double? y,
     double? x2,
@@ -1431,6 +1682,10 @@ class DesktopMirrorLinkClient implements DesktopMirrorController {
   @override
   DesktopMirrorSendResult sendInput({
     required String kind,
+    String? mode,
+    String? source,
+    double? dx,
+    double? dy,
     double? x,
     double? y,
     double? x2,
@@ -1448,6 +1703,10 @@ class DesktopMirrorLinkClient implements DesktopMirrorController {
     // the native bridge will reject on background error via snackbar/state.
     unawaited(_call('desktopInput', <String, dynamic>{
       'kind': kind,
+      if (mode != null) 'mode': mode,
+      if (source != null) 'source': source,
+      if (dx != null) 'dx': dx,
+      if (dy != null) 'dy': dy,
       if (x != null) 'x': x,
       if (y != null) 'y': y,
       if (x2 != null) 'x2': x2,

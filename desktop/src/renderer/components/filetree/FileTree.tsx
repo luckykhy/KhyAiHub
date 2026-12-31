@@ -251,7 +251,11 @@ function TreeRow({
           <span className="w-4 flex-shrink-0" />
         )}
         <span className="w-4 text-center text-xs flex-shrink-0" aria-hidden="true">
-          {isDir ? null : <Icon name={fileIcon(item.name)} size={13} />}
+          {isDir ? (
+            <Icon name={expanded ? 'open-file' : 'folder'} size={13} />
+          ) : (
+            <Icon name={fileIcon(item.name)} size={13} />
+          )}
         </span>
         <span className="truncate text-sm text-foreground/90">{item.name}</span>
       </button>

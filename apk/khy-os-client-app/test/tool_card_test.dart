@@ -63,6 +63,19 @@ void main() {
       expect(card.statusText, '失败');
     });
 
+    test('pending factory creates correct state', () {
+      final card = ToolCardData.pending(
+        index: 3,
+        toolName: 'text_to_image',
+        label: 'Amoo 原生工具: text_to_image',
+        args: const {},
+        output: '待确认 · Amoo 声称已执行，未回执',
+      );
+      expect(card.state, ExecState.pending);
+      expect(card.statusText, '待确认');
+      expect(card.error, isNull);
+    });
+
     test('timeout factory creates correct state', () {
       final card = ToolCardData.timeout(
         index: 4,
@@ -144,6 +157,9 @@ void main() {
         ToolCardData(index: 1, toolName: 't', label: 'l', state: ExecState.running, timestamp: ts).statusText,
         '执行中');
       expect(
+        ToolCardData(index: 1, toolName: 't', label: 'l', state: ExecState.pending, timestamp: ts).statusText,
+        '待确认');
+      expect(
         ToolCardData(index: 1, toolName: 't', label: 'l', state: ExecState.success, durationMs: 42, timestamp: ts).statusText,
         '42ms');
       expect(
@@ -213,6 +229,21 @@ void main() {
       expect(find.text('命令被拒绝（白名单/黑名单）'), findsOneWidget);
       expect(find.text('失败'), findsOneWidget);
       expect(find.byIcon(Icons.error), findsOneWidget);
+    });
+
+    testWidgets('pending state shows 待确认 and not 失败', (tester) async {
+      final card = ToolCardData.pending(
+        index: 1,
+        toolName: 'text_to_image',
+        label: 'Amoo 原生工具: text_to_image',
+        args: const {},
+        output: '待确认 · Amoo 声称已执行，未回执',
+      );
+      await tester.pumpWidget(wrap(ToolCard(data: card)));
+      expect(find.text('待确认'), findsOneWidget);
+      expect(find.textContaining('Amoo 声称已执行，未回执'), findsOneWidget);
+      expect(find.text('失败'), findsNothing);
+      expect(find.byIcon(Icons.help_outline), findsOneWidget);
     });
 
     testWidgets('timeout state shows timer icon', (tester) async {

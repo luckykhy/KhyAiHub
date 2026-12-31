@@ -73,7 +73,15 @@ function normalizeDesktopStart(input = {}) {
   let allowInput;
   if (raw.allow_input !== undefined) allowInput = raw.allow_input === true;
   else if (raw.allowInput !== undefined) allowInput = raw.allowInput === true;
-  return { fps, quality, maxWidth, role, allowInput };
+  const requestedModes = Array.isArray(raw.input_modes) ? raw.input_modes : [];
+  const inputModes = requestedModes.filter((mode) => mode === 'absolute' || mode === 'relative');
+  if (inputModes.length === 0) inputModes.push('absolute', 'relative');
+  const maxInputHz = _clampInt(raw.max_input_hz, 1, LIMITS.DESKTOP_MAX_INPUT_HZ, LIMITS.DESKTOP_MAX_INPUT_HZ);
+  const coalesceMs = _clampInt(raw.coalesce_ms, 1, 50, LIMITS.DESKTOP_COALESCE_MS);
+  const profile = ['operation', 'balanced', 'quality'].includes(String(raw.profile))
+    ? String(raw.profile)
+    : 'operation';
+  return { fps, quality, maxWidth, role, allowInput, inputModes, maxInputHz, coalesceMs, frameAck: raw.frame_ack === true, profile };
 }
 
 /**
@@ -93,7 +101,36 @@ function validateDesktopInput(raw, opts = {}) {
     };
   }
   const out = { kind };
+  const mode = src.mode === 'relative' || src.relative === true ? 'relative' : 'absolute';
+  if (mode === 'relative') out.mode = 'relative';
+  if (src.source !== undefined && src.source !== null && String(src.source).trim()) {
+    out.source = String(src.source).trim().slice(0, 32);
+  }
   if (kind === 'tap' || kind === 'click' || kind === 'move' || kind === 'down' || kind === 'up') {
+    if (mode === 'relative') {
+      if (kind === 'move') {
+        const dx = Number(src.dx);
+        const dy = Number(src.dy);
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+          return {
+            ok: false,
+            code: ERROR_CODES.CONTROL_BAD_INPUT,
+            message: '相对移动 move 缺少有效 dx/dy：请按触控板位移发送',
+          };
+        }
+        out.dx = Math.max(-2000, Math.min(2000, Math.round(dx)));
+        out.dy = Math.max(-2000, Math.min(2000, Math.round(dy)));
+        return { ok: true, input: out };
+      }
+      if (kind === 'click' || kind === 'down' || kind === 'up') {
+        const button = String(src.button === undefined || src.button === null || src.button === '' ? 'left' : src.button).trim().toLowerCase();
+        if (!new Set(['left', 'right', 'middle']).has(button)) {
+          return { ok: false, code: ERROR_CODES.CONTROL_BAD_INPUT, message: `不支持的鼠标按键「${button}」：可用 left/right/middle` };
+        }
+        out.button = button;
+      }
+      return { ok: true, input: out };
+    }
     if (!_isUnitNumber(src.x) || !_isUnitNumber(src.y)) {
       return {
         ok: false,
@@ -125,22 +162,24 @@ function validateDesktopInput(raw, opts = {}) {
     return { ok: true, input: out };
   }
   if (kind === 'scroll') {
-    if (!_isUnitNumber(src.x) || !_isUnitNumber(src.y)) {
-      return {
-        ok: false,
-        code: ERROR_CODES.CONTROL_BAD_INPUT,
-        message: '输入 scroll 缺少 0..1 归一化坐标 (x,y)：滚轮位置必须归一化',
-      };
+    if (mode === 'absolute') {
+      if (!_isUnitNumber(src.x) || !_isUnitNumber(src.y)) {
+        return {
+          ok: false,
+          code: ERROR_CODES.CONTROL_BAD_INPUT,
+          message: '输入 scroll 缺少 0..1 归一化坐标 (x,y)：滚轮位置必须归一化',
+        };
+      }
+      out.x = Number(src.x);
+      out.y = Number(src.y);
     }
-    out.x = Number(src.x);
-    out.y = Number(src.y);
-    if (src.x2 !== undefined && src.x2 !== null && src.x2 !== '') {
+    if (mode === 'absolute' && src.x2 !== undefined && src.x2 !== null && src.x2 !== '') {
       if (!_isUnitNumber(src.x2)) {
         return { ok: false, code: ERROR_CODES.CONTROL_BAD_INPUT, message: '输入字段 x2 必须是 0..1 归一化坐标' };
       }
       out.x2 = Number(src.x2);
     }
-    if (src.y2 !== undefined && src.y2 !== null && src.y2 !== '') {
+    if (mode === 'absolute' && src.y2 !== undefined && src.y2 !== null && src.y2 !== '') {
       if (!_isUnitNumber(src.y2)) {
         return { ok: false, code: ERROR_CODES.CONTROL_BAD_INPUT, message: '输入字段 y2 必须是 0..1 归一化坐标' };
       }
@@ -266,12 +305,23 @@ function createDeviceDesktopMirrorService(options = {}) {
   const note = typeof opts.note === 'function' ? opts.note : () => {};
   const sendFrame = typeof opts.sendFrame === 'function' ? opts.sendFrame : () => false;
   const sendBinary = typeof opts.sendBinary === 'function' ? opts.sendBinary : () => false;
+  const getTransportHealth = typeof opts.getTransportHealth === 'function'
+    ? opts.getTransportHealth
+    : () => ({ transport: 'lan', bufferedBytes: 0 });
   const maxSessions = Number(opts.maxSessions) > 0 ? Math.floor(Number(opts.maxSessions)) : DEFAULT_MAX_SESSIONS;
   const maxFrameBytes = Number(opts.maxFrameBytes) > 0
     ? Math.floor(Number(opts.maxFrameBytes))
     : LIMITS.DESKTOP_MAX_FRAME_BYTES;
   const maxText = Number(opts.maxText) > 0 ? Math.floor(Number(opts.maxText)) : LIMITS.DESKTOP_MAX_TEXT;
   const maxPerSec = Number(opts.maxPerSec) > 0 ? Math.floor(Number(opts.maxPerSec)) : LIMITS.REMOTE_INPUT_MAX_PER_SEC;
+  const maxMotionPerSec = Number(opts.maxMotionPerSec) > 0 ? Math.floor(Number(opts.maxMotionPerSec)) : 240;
+  const maxDiscretePerSec = Number(opts.maxDiscretePerSec) > 0 ? Math.floor(Number(opts.maxDiscretePerSec)) : maxPerSec;
+  const maxBufferedBytes = Number(opts.maxBufferedBytes) > 0
+    ? Math.floor(Number(opts.maxBufferedBytes))
+    : LIMITS.DESKTOP_MAX_BUFFERED_BYTES;
+  const stateIntervalMs = Number(opts.stateIntervalMs) > 0
+    ? Math.floor(Number(opts.stateIntervalMs))
+    : LIMITS.DESKTOP_STATE_INTERVAL_MS;
   const auditMax = Number(opts.auditMax) > 0 ? Math.floor(Number(opts.auditMax)) : LIMITS.REMOTE_INPUT_AUDIT_MAX;
   const maxQueue = Number(opts.maxQueue) > 0 ? Math.floor(Number(opts.maxQueue)) : DEFAULT_MAX_QUEUE;
   const idleStopMs = Number(opts.idleStopMs) > 0 ? Math.floor(Number(opts.idleStopMs)) : DEFAULT_IDLE_STOP_MS;
@@ -290,6 +340,9 @@ function createDeviceDesktopMirrorService(options = {}) {
     binarySent: 0,
     binaryFailures: 0,
     jsonFallbackSent: 0,
+    droppedFrames: 0,
+    stateSkipped: 0,
+    frameAcks: 0,
     inputs: 0,
     inputsQueued: 0,
     inputsRejected: 0,
@@ -350,6 +403,8 @@ function createDeviceDesktopMirrorService(options = {}) {
       maxWidth: s.maxWidth,
       max_width: s.maxWidth,
       format: s.format,
+      lastCaptureMs: s.lastCaptureMs,
+      captureSource: s.captureSource,
       width: s.width,
       height: s.height,
       seq: s.seq,
@@ -362,6 +417,29 @@ function createDeviceDesktopMirrorService(options = {}) {
       last_input_seq: s.inputSeq,
       pendingInputs: s.pendingInputs.size,
       pending_inputs: s.pendingInputs.size,
+      inputModes: s.inputModes,
+      maxInputHz: s.maxInputHz,
+      coalesceMs: s.coalesceMs,
+      frameAck: s.frameAck === true,
+      profile: s.profile,
+      transport: s.transport,
+      bufferedBytes: s.bufferedBytes,
+      inputRttMs: s.inputRttMs,
+      input_rtt_ms: s.inputRttMs,
+      renderedFps: s.renderedFps,
+      rendered_fps: s.renderedFps,
+      droppedFrames: s.droppedFrames,
+      dropped_frames: s.droppedFrames,
+      lastReceivedSeq: s.lastReceivedSeq,
+      last_received_seq: s.lastReceivedSeq,
+      lastRenderedSeq: s.lastRenderedSeq,
+      last_rendered_seq: s.lastRenderedSeq,
+      cursorX: s.cursorX,
+      cursor_x: s.cursorX,
+      cursorY: s.cursorY,
+      cursor_y: s.cursorY,
+      lastAppliedInputSeq: s.lastAppliedInputSeq,
+      last_applied_input_seq: s.lastAppliedInputSeq,
       createdAt: s.createdAt,
       startedAt: s.startedAt || null,
       lastFrameAt: s.lastFrameAt || null,
@@ -375,7 +453,18 @@ function createDeviceDesktopMirrorService(options = {}) {
 
   function _sendState(session, extra = {}) {
     const t = _nowMs(now);
-    const { context, ...fields } = extra && typeof extra === 'object' ? extra : {};
+    const { context, force, ...fields } = extra && typeof extra === 'object' ? extra : {};
+    const stateChanged = session.lastStateSentState !== session.state;
+    if (force !== true && !stateChanged && session.lastStateSentAt > 0 && t - session.lastStateSentAt < stateIntervalMs) {
+      stats.stateSkipped += 1;
+      return false;
+    }
+    session.lastStateSentAt = t;
+    session.lastStateSentState = session.state;
+    let health = { transport: session.transport || 'lan', bufferedBytes: session.bufferedBytes || 0 };
+    try { health = getTransportHealth(session.deviceId) || health; } catch { /* keep last known health */ }
+    session.transport = String(health.transport || session.transport || 'lan');
+    session.bufferedBytes = Math.max(0, Number(health.bufferedBytes) || 0);
     const frame = {
       type: FRAME_TYPES.DESKTOP_STATE,
       protocol: PROTOCOL_VERSION,
@@ -391,6 +480,17 @@ function createDeviceDesktopMirrorService(options = {}) {
       seq: fields.seq !== undefined ? fields.seq : session.seq,
       code: fields.code !== undefined ? fields.code : (session.code || undefined),
       message: fields.message !== undefined ? fields.message : (session.message || undefined),
+      capabilities: { relative_input: true, frame_ack: true, input_modes: session.inputModes },
+      input_modes: session.inputModes,
+      transport: session.transport,
+      buffered_bytes: session.bufferedBytes,
+      input_rtt_ms: session.inputRttMs,
+      rendered_fps: session.renderedFps,
+      dropped_frames: session.droppedFrames,
+      cursor_x: session.cursorX || undefined,
+      cursor_y: session.cursorY || undefined,
+      last_received_seq: session.lastReceivedSeq,
+      last_rendered_seq: session.lastRenderedSeq,
       ...fields,
       msg_id: _nextMsgId('desktop-state'),
       timestamp: t,
@@ -429,6 +529,10 @@ function createDeviceDesktopMirrorService(options = {}) {
       ...(payload.message ? { message: String(payload.message) } : {}),
       ...(payload.queued === true ? { queued: true } : {}),
       ...(payload.client_seq !== undefined ? { client_seq: payload.client_seq } : {}),
+      ...(payload.last_applied_seq !== undefined ? { last_applied_seq: payload.last_applied_seq } : {}),
+      ...(payload.cursor_x !== undefined ? { cursor_x: payload.cursor_x } : {}),
+      ...(payload.cursor_y !== undefined ? { cursor_y: payload.cursor_y } : {}),
+      ...(payload.input_rtt_ms !== undefined ? { input_rtt_ms: payload.input_rtt_ms } : {}),
       msg_id: _nextMsgId('desktop-input-ack'),
       timestamp: _nowMs(now),
     };
@@ -577,7 +681,29 @@ function createDeviceDesktopMirrorService(options = {}) {
         fps: profile.fps,
         quality: profile.quality,
         maxWidth: profile.maxWidth,
+        inputModes: profile.inputModes,
+        maxInputHz: profile.maxInputHz,
+        coalesceMs: profile.coalesceMs,
+        frameAck: profile.frameAck,
+        profile: profile.profile,
+        transport: 'lan',
+        bufferedBytes: 0,
+        inputRttMs: 0,
+        renderedFps: 0,
+        droppedFrames: 0,
+        lastReceivedSeq: 0,
+        lastRenderedSeq: 0,
+        cursorX: 0,
+        cursorY: 0,
+        lastAppliedInputSeq: 0,
+        lastStateSentAt: 0,
+        lastStateSentState: '',
+        lastFrameAckAt: 0,
+        recentMotionAt: [],
+        recentDiscreteAt: [],
         format: 'jpeg',
+        lastCaptureMs: 0,
+        captureSource: '',
         width: null,
         height: null,
         seq: 0,
@@ -611,6 +737,12 @@ function createDeviceDesktopMirrorService(options = {}) {
         max_width: session.maxWidth,
         role: session.role,
         allow_input: session.allowInput === true,
+        input_modes: session.inputModes,
+        max_input_hz: session.maxInputHz,
+        coalesce_ms: session.coalesceMs,
+        frame_ack: session.frameAck === true,
+        profile: session.profile,
+        capabilities: { relative_input: true, frame_ack: true, input_modes: session.inputModes },
         msg_id: `desktop-start-${sessionId}`,
         timestamp: t,
       };
@@ -813,6 +945,29 @@ function createDeviceDesktopMirrorService(options = {}) {
       const width = Number(raw.width) > 0 ? Math.round(Number(raw.width)) : null;
       const height = Number(raw.height) > 0 ? Math.round(Number(raw.height)) : null;
       const format = typeof raw.format === 'string' && raw.format.trim() ? raw.format.trim().toLowerCase().slice(0, 16) : 'jpeg';
+      let health = { transport: session.transport || 'lan', bufferedBytes: session.bufferedBytes || 0 };
+      try { health = getTransportHealth(session.deviceId) || health; } catch { /* keep last known health */ }
+      session.transport = String(health.transport || session.transport || 'lan');
+      session.bufferedBytes = Math.max(0, Number(health.bufferedBytes) || 0);
+      if (session.pendingInputs.size > 0 || session.bufferedBytes > maxBufferedBytes) {
+        stats.droppedFrames += 1;
+        session.droppedFrames += 1;
+        _safeNote('desktop-frame-dropped', {
+          deviceId: session.deviceId, sessionId: session.sessionId, seq,
+          reason: session.pendingInputs.size > 0 ? 'control_pending' : 'backpressure',
+          bufferedBytes: session.bufferedBytes,
+        });
+        return {
+          ok: true,
+          statusCode: 200,
+          sessionId: session.sessionId,
+          session_id: session.sessionId,
+          seq: session.seq,
+          dropped: true,
+          reason: session.pendingInputs.size > 0 ? 'control_pending' : 'backpressure',
+          bufferedBytes: session.bufferedBytes,
+        };
+      }
       session.seq = seq;
       session.frames += 1;
       session.bytes += payload.length;
@@ -821,6 +976,9 @@ function createDeviceDesktopMirrorService(options = {}) {
       if (width) session.width = width;
       if (height) session.height = height;
       session.format = format;
+      const captureMs = Number(raw.capture_ms);
+      if (Number.isFinite(captureMs) && captureMs >= 0) session.lastCaptureMs = Math.min(60000, Math.floor(captureMs));
+      if (typeof raw.capture_source === 'string') session.captureSource = raw.capture_source.slice(0, 32);
       if (!session.startedAt) session.startedAt = t;
       if (session.state === 'pending') {
         session.state = 'active';
@@ -1005,12 +1163,22 @@ function createDeviceDesktopMirrorService(options = {}) {
         }, meta);
       }
       const t = _nowMs(now);
-      session.recentAt = session.recentAt.filter((x) => t - x < 1000);
-      if (session.recentAt.length >= maxPerSec) {
+      const motion = validated.input.kind === 'move' && validated.input.mode === 'relative';
+      const bucket = motion ? session.recentMotionAt : session.recentDiscreteAt;
+      const rateLimit = motion ? maxMotionPerSec : maxDiscretePerSec;
+      for (let i = bucket.length - 1; i >= 0; i -= 1) {
+        if (t - bucket[i] < 1000) break;
+        bucket.splice(i, 1);
+      }
+      if (bucket.length >= rateLimit) {
         return _rejectInput(session, src, {
-          ok: false, statusCode: 429, code: ERROR_CODES.CONTROL_RATE_LIMITED,
-          message: `桌面输入过快（超过 ${maxPerSec}/秒）：请稍慢一点后重试`,
-          retryAfterMs: 1000 - Math.max(0, t - (session.recentAt[0] || t)),
+          ok: false,
+          statusCode: 429,
+          code: ERROR_CODES.CONTROL_RATE_LIMITED,
+          message: motion
+            ? `触控板移动过快（超过 ${rateLimit}/秒）：已丢弃部分旧移动，请继续拖动`
+            : `桌面输入过快（超过 ${rateLimit}/秒）：请稍慢一点后重试`,
+          retryAfterMs: 1000 - Math.max(0, t - (bucket[0] || t)),
         }, meta);
       }
       if (session.pendingInputs.size >= maxQueue) {
@@ -1039,7 +1207,7 @@ function createDeviceDesktopMirrorService(options = {}) {
       const seq = clientSeq > 0 ? clientSeq : session.inputSeq + 1;
       session.inputSeq = Math.max(session.inputSeq, seq);
       if (clientSeq > 0) session.lastClientInputSeq = clientSeq;
-      session.recentAt.push(t);
+      bucket.push(t);
       session.lastInputAt = t;
       session.lastActivityAt = t;
       const queueItem = {
@@ -1171,8 +1339,22 @@ function createDeviceDesktopMirrorService(options = {}) {
       }
       const seqNum = Number(raw.seq);
       const seq = Number.isFinite(seqNum) && seqNum > 0 ? Math.floor(seqNum) : 0;
-      const item = seq > 0 ? session.pendingInputs.get(seq) : null;
-      if (item) session.pendingInputs.delete(seq);
+      const appliedRaw = Number(raw.last_applied_seq ?? raw.lastAppliedSeq);
+      const lastApplied = Number.isFinite(appliedRaw) && appliedRaw > 0 ? Math.floor(appliedRaw) : seq;
+      const item = lastApplied > 0 ? session.pendingInputs.get(lastApplied) : null;
+      let removedAny = false;
+      if (lastApplied > 0) {
+        for (const pendingSeq of Array.from(session.pendingInputs.keys())) {
+          if (pendingSeq <= lastApplied) {
+            session.pendingInputs.delete(pendingSeq);
+            removedAny = true;
+          }
+        }
+        session.lastAppliedInputSeq = Math.max(session.lastAppliedInputSeq, lastApplied);
+      }
+      const cursorX = Number(raw.cursor_x);
+      const cursorY = Number(raw.cursor_y);
+      const inputRttMs = Number(raw.input_rtt_ms);
       const ok = raw.ok !== false;
       const code = raw.code ? String(raw.code).slice(0, 64) : null;
       const message = raw.message ? String(raw.message).slice(0, 500) : null;
@@ -1187,12 +1369,16 @@ function createDeviceDesktopMirrorService(options = {}) {
       let sent = false;
       if (item) {
         sent = _sendInputAck(session, {
-          seq,
+          seq: lastApplied || seq,
+          last_applied_seq: lastApplied || undefined,
           ok,
           state: ok ? 'applied' : 'failed',
           ...(code ? { code } : {}),
           ...(message ? { message } : {}),
-          ...(item.client_seq !== undefined ? { client_seq: item.client_seq } : {}),
+          ...(item && item.client_seq !== undefined ? { client_seq: item.client_seq } : {}),
+          ...(Number.isFinite(cursorX) ? { cursor_x: cursorX } : {}),
+          ...(Number.isFinite(cursorY) ? { cursor_y: cursorY } : {}),
+          ...(Number.isFinite(inputRttMs) ? { input_rtt_ms: inputRttMs } : {}),
         }, meta && meta.context);
         stats.acks += 1;
       }
@@ -1208,8 +1394,9 @@ function createDeviceDesktopMirrorService(options = {}) {
         statusCode: 200,
         sessionId: session.sessionId,
         session_id: session.sessionId,
-        seq,
-        acked: Boolean(item),
+        seq: lastApplied || seq,
+        last_applied_seq: lastApplied || undefined,
+        acked: removedAny,
         matched: Boolean(item),
         okResult: ok,
         sent,
@@ -1302,6 +1489,31 @@ function createDeviceDesktopMirrorService(options = {}) {
     return { total: audit.length, entries: audit.slice(-n) };
   }
 
+  function handleFrameAck(raw = {}, meta = {}) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const session = _findSession({
+      deviceId: meta && meta.deviceId,
+      sessionId: src.session_id || src.sessionId,
+    });
+    if (!session) return false;
+    const received = Number(src.last_received_seq ?? src.lastReceivedSeq);
+    const rendered = Number(src.last_rendered_seq ?? src.lastRenderedSeq);
+    const dropped = Number(src.dropped);
+    const fps = Number(src.rendered_fps ?? src.renderedFps);
+    const rtt = Number(src.input_rtt_ms ?? src.inputRttMs);
+    if (Number.isFinite(received)) session.lastReceivedSeq = Math.max(session.lastReceivedSeq, Math.floor(received));
+    if (Number.isFinite(rendered)) session.lastRenderedSeq = Math.max(session.lastRenderedSeq, Math.floor(rendered));
+    if (Number.isFinite(dropped)) session.droppedFrames = Math.max(session.droppedFrames, Math.floor(dropped));
+    if (Number.isFinite(fps)) session.renderedFps = Math.max(0, Math.floor(fps));
+    if (Number.isFinite(rtt)) session.inputRttMs = Math.max(0, Math.min(10000, Math.floor(rtt)));
+    const transport = String(src.transport || '').trim().toLowerCase();
+    if (transport === 'lan' || transport === 'relay' || transport === 'direct') session.transport = transport;
+    session.lastFrameAckAt = _nowMs(now);
+    session.lastActivityAt = session.lastFrameAckAt;
+    stats.frameAcks += 1;
+    return true;
+  }
+
   function handleFrame(context, msg) {
     if (closed || !context || !context.deviceId || !msg || typeof msg.type !== 'string') return false;
     try {
@@ -1326,6 +1538,10 @@ function createDeviceDesktopMirrorService(options = {}) {
       }
       if (type === FRAME_TYPES.DESKTOP_INPUT) {
         submitInput(msg, { deviceId, context });
+        return true;
+      }
+      if (type === FRAME_TYPES.DESKTOP_FRAME_ACK) {
+        handleFrameAck(msg, { deviceId, context });
         return true;
       }
       if (type === FRAME_TYPES.DESKTOP_STATE) {
@@ -1534,6 +1750,7 @@ function registerDesktopHandlers(argA, argB, argC) {
     FRAME_TYPES.DESKTOP_STOP,
     FRAME_TYPES.DESKTOP_INPUT,
     FRAME_TYPES.DESKTOP_STATE,
+    FRAME_TYPES.DESKTOP_FRAME_ACK,
     FRAME_TYPES.DESKTOP_INPUT_ACK,
   ];
   for (const type of types) {

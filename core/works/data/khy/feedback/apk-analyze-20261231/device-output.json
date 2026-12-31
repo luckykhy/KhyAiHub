@@ -1,0 +1,41 @@
+{
+  "normal": {
+    "ok": true,
+    "format": "both",
+    "package": "com.khyos.khy_os_client",
+    "versionCode": "46",
+    "versionName": "1.1.56",
+    "permission_count": 30,
+    "dex_count": 1,
+    "v2": true,
+    "v3": false,
+    "v3_1": false,
+    "certificate_sha256": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+    "certificate_subject": "CN=khy-os,OU=Mobile,O=KhyOS,L=Beijing,ST=Beijing,C=CN",
+    "apk_sha256": "a27e1c043f4151a2a68eae00b5e24697bc5b4af75740a6f0d13a942dc6d12559",
+    "markdown_chars": 10372,
+    "markdown_truncated": false
+  },
+  "boundaries": {
+    "not_found": {
+      "ok": false,
+      "code": "not_found",
+      "fix": "确认路径存在，并把 APK 放到 /sdcard/Download 后重试"
+    },
+    "permission_denied": {
+      "ok": false,
+      "code": "permission_denied",
+      "fix": "授予 App 所有文件访问权限，或改传 /sdcard/Download 下可读 APK"
+    },
+    "apk_unreadable": {
+      "ok": false,
+      "code": "apk_unreadable",
+      "fix": "确认文件是完整 APK/ZIP；损坏包请重新复制后重试"
+    },
+    "invalid_arguments": {
+      "ok": false,
+      "code": "invalid_arguments",
+      "fix": "format 只能取 md、json 或 both"
+    }
+  }
+}

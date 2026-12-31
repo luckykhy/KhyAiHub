@@ -17,8 +17,8 @@
       "按时间追加的工作备注"
     ]
   },
-  "next_id": 40,
-  "last_updated": "2026-12-30",
+  "next_id": 42,
+  "last_updated": "2026-12-31",
   "bugs": [
     {
       "id": "BUG-001",
@@ -770,6 +770,48 @@
         "2026-12-30: 定向 Flutter 回归 80/80 通过；脚本任务连续 130 次工具调用后正常完成，确认无固定步数上限；简单任务首轮结束，同参失败两轮停止。",
         "2026-12-30: 修复期间发现并发写入把 device_control.dart 的 _AutoPairResult 类嵌进 DeviceControl，导致全量编译失败；已移到顶层，行为不变。",
         "2026-12-30: 最终 release SHA256=724e82a610ddca4c446125a0b28d4730eef19bf54ccb46c0792068841ab8fe2d 已装 PZ261A；Amoo state=HEALTHY、backend_healthy=true、agentbus_probe_ok=true、ui=true。证据落 core/works/data/khy/feedback/mobile-amoo-step-budget-20261230/。"
+      ]
+    },
+    {
+      "id": "BUG-040",
+      "title": "手机无法与电脑配对并接收电脑桌面投屏",
+      "severity": "P1",
+      "domain": "platform",
+      "status": "closed",
+      "symptom": "终端 khy mobile app 生成的二维码扫描后无效果，手机扫码页也未弹出电脑二维码；保存配对目标后 link 保持 idle/auth=none/ticketPending=true，电脑桌面无法投到手机。",
+      "repro": "PZ261A 与电脑同网；电脑 0.0.0.0:8792 已监听，但手机 toybox nc 192.168.2.11:8792 超时且 ping 不通；电脑能 ping 通手机。扫码保存目标后原生 status.json 显示 endpoint=wss://192.168.2.11:8792、ticketPending=true、state=idle、auth=none。",
+      "suspect_area": "terminal/src/cli/handlers/mobile.js; desktop/src/main/pairingQrPopup.ts; desktop/src/main/pairingScanWatcher.ts; desktop/src/main/index.ts; core/runtime/node/backend/server.js; core/runtime/node/backend/src/services/daemonEntry.js; apk/khy-os-client-app/lib/ui/screens/connection_screen.dart; apk/khy-os-client-app/lib/core/services/device_control.dart; core/runtime/node/backend/src/services/crossPlatform/ws/deviceDesktopMirrorService.js",
+      "root_cause": "本机 Windows 防火墙给实际运行设备链路的 Node 可执行文件入站规则处于禁用状态，手机无法到达 8792；同时桌面二维码仍 require 迁移前路径、终端信任 pid 已死的陈旧 runtime、普通扫码被 HTTP verifyAndSave 卡住、Dart 调用 setPairingScanOpen 与原生 pairingScanOpen 名称不一致、watcher 固定第一个无线 serial、Relay 不支持 KHYB 二进制桌面帧、运行中桌面包未加载当前接线。",
+      "fix_summary": "新增仅限 192.168.2.0/24 的 Node TCP 8792 与 UDP 8794 入站规则；桌面二维码改读 terminal 新路径并校验 pid+admin /cert；server/daemon 自启 deviceLinkHost；终端运行时不可信时 detached 拉起后端；手机 link 载荷保存目标后即触发后台重连并跳过后端 HTTP 校验；对齐 pairingScanOpen 方法名；watcher 轮换无线 serial；桌面帧二进制失败回退 JSON desktop:frame；重建桌面并重启。",
+      "created": "2026-12-30",
+      "updated": "2026-12-30",
+      "notes": [
+        "2026-12-30: 核心代码修复已包含在 5be308534；Windows 防火墙排查提示为收尾补充。本机防火墙规则名为 Khy OS Device Link（TCP 8792）与 Khy OS Discovery（UDP 8794），remoteip=192.168.2.0/24，program=D:\\Portable\\2-tools\\agent\\nodejs-runtime\\node.exe。",
+        "2026-12-30: 定向回归：桌面 pairingQrPopup/pairingScanWatcher 10 pass；后端 mobilePairingPayload/deviceDesktopMirrorService/deviceLinkHost 28 pass；Flutter connection_screen_discovery/pairing_scan_announce/desktop_mirror/pairing_relay/pairing 64 pass。",
+        "2026-12-30: 真机配对闭环：fresh ticket 注入后手机 link=wss、auth=ok、ticketPending=false、pinMatch=true；电脑 registry 新增 deviceId=aa3817ba86cef4b7，auths=1、enrolls=1。",
+        "2026-12-30: 真机投屏闭环：手机 DesktopMirrorScreen 显示真实 Electron desktopCapturer 1280x720 画面，目标 5 fps；反向点按后电脑 stats inputs 34→35、acks 16→17，确认桌面端实际注入并回执。",
+        "2026-12-30: 重启 KhyOS Desktop 后手机链路保持 auth=ok；重新发起桌面投屏会话恢复 active/streaming 并持续收到 1280x720 帧，确认桌面控制器自动恢复。",
+        "2026-12-30: 证据落 core/works/data/khy/feedback/mobile-pairing-projection-20261230/；临时票据、logcat 与 UI dump 已清理。"
+      ]
+    },
+    {
+      "id": "BUG-041",
+      "title": "Amoo 原生图片/任务工具被桥判失败，且桥无图片生成能力",
+      "severity": "P1",
+      "domain": "platform",
+      "status": "pending_verify",
+      "symptom": "Amoo 原生 text_to_image、task_create 在界面显示「失败 · Amoo 未给出该工具的成功证据」；图片实际未生成，用户被误导去排查图片服务。",
+      "repro": "在 Amoo 原生模式要求生成图片或创建任务；status.json 显示 native_agent、raw_tool_call_count=2、adapted_tool_call_count=0，工具名不含 image/img/photo/pic/task，amoo-artifacts 无新文件。",
+      "suspect_area": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/Tools.java; AmooToolCallAdapter.java; AmooOpenAiServer.java; lib/core/agent/amoo_native_turn_runner.dart; lib/core/agent/tool_verdict.dart; lib/ui/screens/chat_screen_new.dart",
+      "root_cause": "桥没有图片生成与任务类工具，Amoo 原生调用无法执行；同时 UI 只有成功/失败两态，把「声称已发起但无回执」误判为失败。",
+      "fix_summary": "新增 image_gen/ImageGenSpec，走 Khy OS /api/image/generate 并落盘回路径/字节/SHA-256/MIME；Amoo 原生工具回执增加 native_only 与 verified/pending/failed 三态；产物导入写日期目录和 manifest.json；pending 显示「待确认 · Amoo 声称已执行，未回执」；系统提示禁止无回执完成话术；媒体扫描入图库。",
+      "created": "2026-12-31",
+      "updated": "2026-12-31",
+      "notes": [
+        "2026-12-31: Flutter 定向 61/61；Java 聚焦 193/193；全量 :app:testDebugUnitTest 1236/1237，唯一失败为既有 AdbClientTest socket 抖动。",
+        "2026-12-31: release 1.1.57+47 已装 PZ261A，SHA256=A13B07265304E8EAEEC340068FB824DAE11B67863F0564D85FB4FEE415B9E55E，证书仍为 cb16f14c…9f93d。",
+        "2026-12-31: 真机桥调用 image_gen 返回 image_endpoint_unavailable，明确缺少 khyos_connection.apiBaseUrl 与 accessToken；成功出图需先在手机连接并登录 Khy OS 后端，且 /api/image/backends 显示 anyConfigured=true。",
+        "2026-12-31: 证据落 core/works/data/khy/feedback/amoo-native-image-20261231/。"
       ]
     }
   ]

@@ -486,7 +486,8 @@ function pruneExpired(ctx, state) {
   let removed = 0;
   let removedBytes = 0;
   for (const entry of state.queue) {
-    if (nowMs - entry.receivedAt <= ctx.limits.queueTtlMs) {
+    const ttlMs = Number(entry.ttlMs) > 0 ? Number(entry.ttlMs) : ctx.limits.queueTtlMs;
+    if (nowMs - entry.receivedAt <= ttlMs) {
       kept.push(entry);
       continue;
     }
@@ -716,7 +717,7 @@ function handleRegister(ctx, conn, msg) {
     pending: state.queue.length,
     seq: state.nextSeq - 1,
   });
-  for (const entry of state.queue.slice().sort((a, b) => a.seq - b.seq)) {
+  for (const entry of state.queue.slice().sort((a, b) => (b.priority || 0) - (a.priority || 0) || a.seq - b.seq)) {
     forwardEntry(ctx, conn, entry, true);
   }
 }
@@ -816,6 +817,44 @@ function handleSend(ctx, conn, msg) {
   const deduped = dedupeAckPayload(ctx, conn, state, value, target);
   if (deduped) return;
 
+  if (value.delivery === 'live') {
+    const seq = state.nextSeq++;
+    const entry = {
+      seq,
+      room: conn.room,
+      msg_id: value.msg_id,
+      fromDeviceId: conn.deviceId,
+      payload: value.payload,
+      payloadBytes: value.payloadBytes,
+      receivedAt: ctx.now(),
+      delivery: 'live',
+      ttlMs: value.ttlMs,
+      priority: value.priority,
+      coalesceKey: value.coalesceKey,
+    };
+    const targetConn = onlineTarget(ctx, target.deviceId);
+    const delivered = Boolean(targetConn && forwardEntry(ctx, targetConn, entry, false));
+    ctx.stats.accepted++;
+    if (!delivered) ctx.stats.dropped = (ctx.stats.dropped || 0) + 1;
+    sendTo(conn.ws, ackFrameFor(ctx, {
+      msg_id: value.msg_id,
+      seq,
+      room: conn.room,
+      fromDeviceId: conn.deviceId,
+      toDeviceId: target.deviceId,
+      status: delivered ? 'delivered' : 'dropped',
+    }));
+    ctx.logEvent('info', 'send_live', {
+      connectionId: conn.id,
+      deviceId: conn.deviceId,
+      toDeviceId: target.deviceId,
+      msg_id: value.msg_id,
+      status: delivered ? 'delivered' : 'dropped',
+      bytes: value.payloadBytes,
+    });
+    return;
+  }
+
   if (state.queue.length >= ctx.limits.maxQueueMessages
     || state.queueBytes + value.payloadBytes > ctx.limits.maxQueueBytes) {
     sendError(ctx, conn, ERROR_CODES.QUEUE_FULL, `目标设备离线队列已满（${state.queue.length}/${ctx.limits.maxQueueMessages} 条）：请稍后重试`, {
@@ -842,6 +881,10 @@ function handleSend(ctx, conn, msg) {
     payload: value.payload,
     payloadBytes: value.payloadBytes,
     receivedAt: ctx.now(),
+    delivery: value.delivery,
+    ttlMs: value.ttlMs,
+    priority: value.priority,
+    coalesceKey: value.coalesceKey,
   };
   state.queue.push(entry);
   state.queueBytes += value.payloadBytes;
@@ -936,25 +979,20 @@ function handlePing(ctx, conn, msg) {
   sendTo(conn.ws, frame);
 }
 
-function consumeRateToken(ctx, conn) {
+function consumeRateToken(ctx, conn, kind = 'control') {
   const at = ctx.now();
-  const elapsed = Math.max(0, at - conn.lastRefillAt);
-  conn.tokens = Math.min(ctx.limits.rateLimitBurst, conn.tokens + (elapsed / 1000) * ctx.limits.rateLimitPerSec);
-  conn.lastRefillAt = at;
-  if (conn.tokens < 1) return false;
-  conn.tokens -= 1;
+  const media = kind === 'media';
+  const tokensKey = media ? 'mediaTokens' : 'tokens';
+  const refillKey = media ? 'lastMediaRefillAt' : 'lastRefillAt';
+  const elapsed = Math.max(0, at - (conn[refillKey] || at));
+  conn[tokensKey] = Math.min(ctx.limits.rateLimitBurst, (conn[tokensKey] ?? ctx.limits.rateLimitBurst) + (elapsed / 1000) * ctx.limits.rateLimitPerSec);
+  conn[refillKey] = at;
+  if (conn[tokensKey] < 1) return false;
+  conn[tokensKey] -= 1;
   return true;
 }
 
 function onWsMessage(ctx, conn, buf) {
-  if (!consumeRateToken(ctx, conn)) {
-    ctx.stats.rateLimited++;
-    if (ctx.now() - conn.lastRateNoticeAt > 1000) {
-      conn.lastRateNoticeAt = ctx.now();
-      sendTo(conn.ws, makeErrorFrame(ERROR_CODES.RATE_LIMITED, '消息速率超限：请降低发送频率后重试'));
-    }
-    return;
-  }
   let msg;
   try {
     msg = JSON.parse(buf.toString('utf8'));
@@ -963,7 +1001,16 @@ function onWsMessage(ctx, conn, buf) {
     return;
   }
   if (!isRecord(msg) || typeof msg.type !== 'string' || !msg.type) {
-    sendTo(conn.ws, makeErrorFrame(ERROR_CODES.INVALID_FRAME, '帧缺少 type 字段'));
+    sendError(conn, ERROR_CODES.INVALID_FRAME, '帧缺少 type 字段');
+    return;
+  }
+  const media = msg.type === FRAME_TYPES.SEND && msg.delivery === 'live';
+  if (!consumeRateToken(ctx, conn, media ? 'media' : 'control')) {
+    ctx.stats.rateLimited++;
+    if (ctx.now() - conn.lastRateNoticeAt > 1000) {
+      conn.lastRateNoticeAt = ctx.now();
+      sendTo(conn.ws, makeErrorFrame(ERROR_CODES.RATE_LIMITED, '消息速率超限：请降低发送频率后重试'));
+    }
     return;
   }
   if (msg.type === FRAME_TYPES.PING) {

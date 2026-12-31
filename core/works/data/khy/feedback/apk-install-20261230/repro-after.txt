@@ -1,0 +1,11 @@
+Command:
+flutter build apk --debug --no-pub
+
+Raw output:
+Running Gradle task 'assembleDebug'...
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+
+APK verification:
+- bytes: 222965104
+- sha256: 3f50e1c797208ee9e0a3a86c749a321a7ca917de51091ad080a6e57ee98c29ff
+- assets/flutter_assets/kernel_blob.bin contains chat-input-dock

@@ -392,6 +392,81 @@ public final class ShellControlEngine {
             return r;
         }
         boolean keep = a.optBoolean("keep_data", false);
+
+        // ── 卸载前置三探（task 8 要求） ──
+        // 1) FLAG_SYSTEM：系统应用不能卸载
+        // 2) 是否为设备管理员或 Device Owner
+        // 3) 进程是否在前台
+        try {
+            android.content.pm.PackageManager pm = com.khyos.khy_os_client.bridge.Tools.ctxRef().getPackageManager();
+            android.content.pm.PackageInfo pi = pm.getPackageInfo(pkg, 0);
+            boolean isSystem = (pi.applicationInfo != null)
+                    && ((pi.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0);
+            put(r, "system_app", isSystem);
+
+            // 设备管理员/Device Owner 检查
+            boolean activeAdmin = false;
+            try {
+                android.app.admin.DevicePolicyManager dpm =
+                        (android.app.admin.DevicePolicyManager) com.khyos.khy_os_client.bridge.Tools.ctxRef()
+                                .getSystemService(android.content.Context.DEVICE_POLICY_SERVICE);
+                if (dpm != null) {
+                    // Device Owner
+                    try { if (dpm.isDeviceOwnerApp(pkg)) activeAdmin = true; } catch (Throwable t) { }
+                    try { if (dpm.isDeviceOwnerApp(pkg)) activeAdmin = true; } catch (Throwable t) { }
+                    // Active admin
+                    java.util.List<android.content.ComponentName> admins = dpm.getActiveAdmins();
+                    if (admins != null) {
+                        for (android.content.ComponentName cn : admins) {
+                            if (cn != null && cn.getPackageName().equals(pkg)) {
+                                activeAdmin = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                activeAdmin = false;
+            }
+            put(r, "active_admin", activeAdmin);
+
+            // 前台进程检查
+            boolean foreground = false;
+            try {
+                android.app.ActivityManager am =
+                        (android.app.ActivityManager) com.khyos.khy_os_client.bridge.Tools.ctxRef()
+                                .getSystemService(android.content.Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    java.util.List<android.app.ActivityManager.RunningAppProcessInfo> procs =
+                            am.getRunningAppProcesses();
+                    if (procs != null) {
+                        for (android.app.ActivityManager.RunningAppProcessInfo p : procs) {
+                            if (p != null && p.processName != null && p.processName.equals(pkg)) {
+                                if (p.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                                    foreground = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                foreground = false;
+            }
+            put(r, "foreground", foreground);
+
+            if (isSystem) {
+                fail(r, "system_app", "目标是系统应用，不能卸载：" + pkg, "");
+                return r;
+            }
+            if (activeAdmin) {
+                fail(r, "active_admin", "目标是设备管理员/Device Owner，卸载前请先停用管理员：" + pkg, "");
+                return r;
+            }
+        } catch (Throwable t) {
+            // 包不存在等情况——继续执行，pm uninstall 会报错
+        }
+
         String cmd = "pm uninstall" + user.flag + (keep ? " -k" : "") + " " + ShellText.quote(pkg);
         ShellExecutor.Result res = shell.exec(cmd, 120);
         applyStd(r, res);
@@ -409,7 +484,7 @@ public final class ShellControlEngine {
         }
         PmResultParser.Verdict v = PmResultParser.parseUninstall(res.stdout, res.stderr, res.exitCode);
         if (v.ok) {
-            ok(r, "已卸载 " + pkg + (keep ? "（保留数据）" : "") + "。");
+            ok(r, "已卸载 " + pkg + (keep ? "（保留数据）" : "，应用数据已一并清除") + "。");
         } else {
             fail(r, v.errorCode, v.message, "");
             put(r, "pm_code", v.rawCode);

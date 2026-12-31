@@ -206,6 +206,7 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
   const spinRef = useRef(0)
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const luckyRef = useRef(lucky)
+  const luckyStartRef = useRef(-1)
   /** 这块资产是不是「一块平板」（板状只能小角度摆，立体才能整圈转）。
    *  按**网格形状**判，不按形态名判 —— 第三形态的槽位现在装的是浮雕派生的
    *  2.5D 网格，外部服务给出真扫描网格后同名覆盖，按形状判就自动切回整圈转。 */
@@ -264,6 +265,7 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
 
   useEffect(() => {
     luckyRef.current = lucky
+    if (lucky) luckyStartRef.current = performance.now()
   }, [lucky])
 
   useEffect(() => {
@@ -411,15 +413,23 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
       const dragging = dragRef.current !== null
       if (!reducedMotion && !dragging) {
         spinRef.current += delta
+        // 庆祝只热闹头一秒多，随后自然衰减回待机；匀速抖到底像卡住了
+        const luckyAge = luckyStartRef.current < 0 ? Infinity : (now - luckyStartRef.current) / 1000
+        const luckyPulse = luckyRef.current ? Math.exp(-luckyAge * 1.8) : 0
         if (plateRef.current) {
-          // 板状资产（一块有厚度的平板）：慢速左右轻摆（抽签成功时抖一下）。
-          // 不做整圈转台 —— 平板转过去只会露出一条边，背面还是镜像，
-          // 画面反而认不出是那个人了。
-          const amp = luckyRef.current ? RELIEF_YAW_LIMIT : RELIEF_YAW_LIMIT * 0.45
-          const speed = luckyRef.current ? 9.0 : 0.8
-          rotation.yaw = yawRef.current + amp * Math.sin(spinRef.current * speed)
+          // 板状资产（一块有厚度的平板）：双谐波轻摆，不共振成匀速钟摆；
+          // 抽签成功时叠一段衰减的小幅晃动。不做整圈转台 —— 平板转过去
+          // 只会露出一条边，背面还是镜像，画面反而认不出是那个人了。
+          const s = spinRef.current
+          const idleYaw =
+            RELIEF_YAW_LIMIT * 0.4 * (0.72 * Math.sin(s * 0.71) + 0.28 * Math.sin(s * 1.19 + 1.1))
+          const cheerYaw = RELIEF_YAW_LIMIT * 0.85 * luckyPulse * Math.sin(s * 8.4)
+          rotation.yaw = Math.max(
+            -RELIEF_YAW_LIMIT,
+            Math.min(RELIEF_YAW_LIMIT, yawRef.current + idleYaw + cheerYaw),
+          )
         } else {
-          yawRef.current += delta * (luckyRef.current ? LUCKY_SPIN : IDLE_SPIN)
+          yawRef.current += delta * (IDLE_SPIN + (LUCKY_SPIN - IDLE_SPIN) * luckyPulse)
           rotation.yaw = yawRef.current
         }
       }
@@ -519,11 +529,12 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
               <span
                 key={side}
                 className="pet-lid"
+                data-lid={blink.closed ? 'blink' : 'open'}
                 style={{
                   ...pos,
                   background: anchor.lidColor,
                   '--pet-lash': anchor.lashColor,
-                  opacity: blink ? 1 : 0,
+                  '--pet-blink-ms': `${blink.durationMs}ms`,
                 } as React.CSSProperties}
               />
             )

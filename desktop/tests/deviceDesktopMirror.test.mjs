@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.resolve(here, '..', '..', '..')
+const repoRoot = path.resolve(here, '..', '..')
 const modPath = path.resolve(here, '../src/main/deviceDesktopMirror.ts')
 const mod = await import(pathToFileURL(modPath).href)
 
@@ -138,7 +138,8 @@ function makeHarness(options = {}) {
       return { ok: true }
     }),
     now: () => nowMs,
-    autoTimers: false,
+    autoTimers: options.autoTimers === true,
+    pollIntervalMs: options.pollIntervalMs,
     logger: (line) => logs.push(line),
     onEvent: (event) => events.push(event),
   })
@@ -155,9 +156,9 @@ function makeHarness(options = {}) {
 }
 
 test('pure helpers: capture option clamp, thumbnail size, normalized -> pixel mapping', () => {
-  assert.deepEqual(mod.clampDesktopCaptureOptions({}), { fps: 5, quality: 70, maxLongSide: 1280 })
-  assert.deepEqual(mod.clampDesktopCaptureOptions({ fps: 99, quality: 1, maxWidth: 4000 }), { fps: 10, quality: 30, maxLongSide: 1280 })
-  assert.deepEqual(mod.clampDesktopCaptureOptions({ fps: 0, quality: 200, max_width: 100 }), { fps: 1, quality: 90, maxLongSide: 320 })
+  assert.deepEqual(mod.clampDesktopCaptureOptions({}), { fps: 15, quality: 70, maxLongSide: 1280 })
+  assert.deepEqual(mod.clampDesktopCaptureOptions({ fps: 99, quality: 1, maxWidth: 4000 }), { fps: 30, quality: 30, maxLongSide: 1280 })
+  assert.deepEqual(mod.clampDesktopCaptureOptions({ fps: 0, quality: 200, max_width: 100 }), { fps: 5, quality: 90, maxLongSide: 320 })
 
   assert.deepEqual(mod.computeThumbnailSize(1920, 1080, 1280), { width: 1280, height: 720 })
   assert.deepEqual(mod.computeThumbnailSize(800, 600, 1280), { width: 800, height: 600 })
@@ -171,7 +172,19 @@ test('pure helpers: capture option clamp, thumbnail size, normalized -> pixel ma
   assert.deepEqual(mod.mapNormalizedToPixel(-2, 3, bounds), { x: 0, y: 1079 })
 
   const tap = mod.normalizeDesktopInput({ kind: 'tap', x: 0.5, y: 0.5 }, bounds)
-  assert.deepEqual(tap, { kind: 'tap', x: 0.5, y: 0.5, screenX: 960, screenY: 540 })
+  assert.deepEqual(tap, { kind: 'tap', mode: 'absolute', x: 0.5, y: 0.5, screenX: 960, screenY: 540 })
+  assert.deepEqual(
+    mod.normalizeDesktopInput({ kind: 'move', mode: 'relative', dx: 12, dy: -7 }, bounds),
+    { kind: 'move', mode: 'relative', dx: 12, dy: -7 },
+  )
+  assert.deepEqual(
+    mod.normalizeDesktopInput({ kind: 'click', mode: 'relative', button: 'right' }, bounds),
+    { kind: 'click', mode: 'relative', button: 'right' },
+  )
+  assert.deepEqual(
+    mod.normalizeDesktopInput({ kind: 'scroll', mode: 'relative', delta_y: 2 }, bounds),
+    { kind: 'scroll', mode: 'relative', deltaY: 2, deltaX: 0 },
+  )
   assert.equal(mod.normalizeDesktopInput({ kind: 'tap', x: 1.5, y: 0.5 }, bounds), null)
   assert.equal(mod.normalizeDesktopInput({ kind: 'tap', x: 0.5 }, bounds), null)
   const click = mod.normalizeDesktopInput({ kind: 'click', x: 0.1, y: 0.9, button: 'right' }, bounds)
@@ -289,11 +302,11 @@ test('controller: pending session -> capture frames at fps, inject queued inputs
   assert.equal(h.injected[1].kind, 'text')
   assert.equal(h.injected[1].text, 'SECRET-TEXT')
   assert.deepEqual(h.admin.acks.map((a) => ({ seq: a.seq, ok: a.ok, session_id: a.session_id })), [
-    { seq: 1, ok: true, session_id: 's1' },
     { seq: 2, ok: true, session_id: 's1' },
   ])
+  assert.equal(h.admin.acks[0].last_applied_seq, 2)
   assert.equal(second.stats.inputsInjected, 2)
-  assert.equal(second.stats.inputsAcked, 2)
+  assert.equal(second.stats.inputsAcked, 1)
   assert.equal(h.logs.join('\n').includes('SECRET-TEXT'), false, '日志不得包含输入正文')
 
   // Same tick (no clock advance): frame interval not due, inputs already acked.
@@ -308,6 +321,29 @@ test('controller: pending session -> capture frames at fps, inject queued inputs
   assert.equal(stopped.capturing, false)
   assert.equal(h.admin.frames.length, 2)
   assert.equal(stopped.sessionIds.length, 0)
+})
+
+test('controller: repeated start keeps polling while the first status request is in flight', async () => {
+  const admin = makeFakeAdmin()
+  const originalStatus = admin.status
+  let first = true
+  admin.status = async () => {
+    if (first) {
+      first = false
+      await new Promise((resolve) => setTimeout(resolve, 120))
+    }
+    return originalStatus()
+  }
+  const h = makeHarness({ admin, autoTimers: true, pollIntervalMs: 20 })
+  try {
+    h.controller.start()
+    h.controller.start()
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    assert.ok(admin.statusCalls >= 2)
+    assert.ok(admin.frames.length > 0)
+  } finally {
+    await h.controller.stop()
+  }
 })
 
 test('controller: explicit stop posts /desktop/stop; opt-in disabled gate prevents capture', async () => {

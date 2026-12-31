@@ -461,6 +461,9 @@ async function handlePairing(rest, lanIp, candidates) {
     printInfo(`后端端口取自配置默认值（${port}）；设备链路已就绪。`);
   }
   printInfo('请确保手机与本机处于同一 Wi-Fi / 局域网。');
+  if (process.platform === 'win32') {
+    printInfo(`若手机扫码后仍显示离线，请检查 Windows 防火墙：允许实际 Node 可执行文件的 TCP ${runtime.wssPort} 入站（仅局域网）。`);
+  }
   printNicHint(candidates);
   return true;
 }

@@ -151,6 +151,19 @@ test('Esc 在输入框聚焦时也能停止（旧代码只认非 INPUT/TEXTAREA�
   assert.ok(escAt > f2At, 'Escape 分支应与 F2 分支平级，不被 INPUT/TEXTAREA 门槛挡掉');
 });
 
+test('停止结论与完成结论分档，执行过程标签不把所有状态染成同一色', () => {
+  // 用户按停止是「已停止」而不是绿色的「完成」——两者在 thinking-panel 里必须一眼分开。
+  assert.ok(!/addThinkingLog\('done', '已按用户请求停止生成'\)/.test(SRC_CODE));
+  assert.ok((SRC_CODE.match(/addThinkingLog\('cancelled', '已按用户请求停止生成'\)/g) || []).length >= 4);
+  const tagType = fnBody('thinkingTagType');
+  const typeText = fnBody('thinkingTypeText');
+  assert.match(tagType, /type === 'cancelled'.*return 'warning'/);
+  assert.match(typeText, /type === 'cancelled'.*return '已停止'/);
+  assert.match(typeText, /type === 'unknown'.*return '未返回'/);
+  assert.match(typeText, /type === 'thinking'.*return '思考'/);
+  assert.match(typeText, /type === 'status'.*return '状态'/);
+});
+
 test('回合进行中发送必须给可见反馈，不许静默丢弃', () => {
   const body = fnBody('sendMessage');
   assert.ok(!/\(!text && !attachmentIds\.length\) \|\| loading\.value\) return/.test(SRC_CODE),

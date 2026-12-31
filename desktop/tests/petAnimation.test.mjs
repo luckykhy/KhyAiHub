@@ -199,3 +199,81 @@ test('⑫ 自发节律：间隔在区间内，动作只从候选里出', () => {
   assert.ok(IDLE_SIT_AFTER_MS > IDLE_ACTION_MAX_MS)
   assert.ok(IDLE_DOZE_MS > 0)
 })
+
+// ── 自然度（2026-12-30）：起止包络、每轮微差、非等频节律 ─────────────────
+
+const {
+  ACTION_SPACING_MS,
+  POSE_BLEND_MS,
+  lerpPose,
+  makePetVariation,
+  nextDurationOf,
+  samplePose: sampledPose,
+} = await import('../src/renderer/pet/petAnimation.ts')
+
+test('⑬ 表演态起止包络：0 与收尾帧都回到中性姿态，不硬切', () => {
+  const acts = ['wave', 'stretch', 'hop', 'spin', 'dance', 'shy', 'wake']
+  for (const state of acts) {
+    const v = makePetVariation(state, () => 0.42)
+    const dur = durationOf(state, v)
+    for (const ms of [0, dur]) {
+      const pose = sampledPose(state, ms, 1, v)
+      assert.ok(Math.abs(pose.translateY) < 0.01, `${state}@${ms} translateY=${pose.translateY}`)
+      assert.ok(Math.abs(pose.rotate) < 0.01, `${state}@${ms} rotate=${pose.rotate}`)
+      assert.ok(Math.abs(pose.scaleY - 1) < 0.001, `${state}@${ms} scaleY=${pose.scaleY}`)
+    }
+  }
+})
+
+test('⑭ 每轮微差：同动作不同种子时长与姿态都不同，但都守住窗边界', () => {
+  const a = makePetVariation('wave', () => 0.12)
+  const b = makePetVariation('wave', () => 0.87)
+  assert.notEqual(a.durationMs, b.durationMs)
+  assert.ok(a.durationMs >= 2000 && a.durationMs <= 3000)
+  assert.ok(b.durationMs >= 2000 && b.durationMs <= 3000)
+  const pa = sampledPose('wave', 420, 1, a)
+  const pb = sampledPose('wave', 420, 1, b)
+  assert.notEqual(pa.rotate, pb.rotate, '两轮挥手的摆幅/节奏不该一模一样')
+
+  for (const state of [...ACTION_STATES, 'wave']) {
+    for (const seed of [0.05, 0.3, 0.6, 0.95]) {
+      const v = makePetVariation(state, () => seed)
+      const dur = durationOf(state, v)
+      for (let ms = 0; ms <= dur; ms += 20) {
+        const pose = sampledPose(state, ms, 1, v)
+        assert.ok(pose.translateY <= 2 && pose.translateY >= -8, `${state}/${seed}@${ms} y=${pose.translateY}`)
+        assert.ok(pose.scaleY >= 0.75 && pose.scaleY <= 1.12, `${state}/${seed}@${ms} sy=${pose.scaleY}`)
+      }
+    }
+  }
+})
+
+test('⑮ 自发动作偏安静：伸懒腰最多、跳舞最少，随机时长不越界', () => {
+  let stretch = 0
+  let dance = 0
+  let seed = 1
+  const rng = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  for (let i = 0; i < 2000; i++) {
+    const action = pickAmbientAction(rng)
+    if (action === 'stretch') stretch++
+    if (action === 'dance') dance++
+  }
+  assert.ok(stretch > dance * 2, `伸懒腰 ${stretch} 应远高于跳舞 ${dance}`)
+  for (let i = 0; i < 200; i++) {
+    const d = nextIdleActionDelay(rng)
+    assert.ok(d >= IDLE_ACTION_MIN_MS && d <= IDLE_ACTION_MAX_MS)
+  }
+  assert.ok(ACTION_SPACING_MS >= 8000 && POSE_BLEND_MS > 0 && POSE_BLEND_MS <= 200)
+})
+
+test('⑯ 姿态过渡插值端点收敛，且状态时长随种子浮动', () => {
+  const from = { translateY: -5, rotate: 7, scaleX: 1, scaleY: 1.08 }
+  const to = { translateY: 1, rotate: -3, scaleX: -1, scaleY: 0.94 }
+  assert.deepEqual(lerpPose(from, to, 0), from)
+  assert.deepEqual(lerpPose(from, to, 1), to)
+  const mid = lerpPose(from, to, 0.5)
+  assert.equal(mid.rotate, 2)
+  const durations = new Set()
+  for (let i = 0; i < 20; i++) durations.add(nextDurationOf('hop', () => i / 20))
+  assert.ok(durations.size > 10, '同动作的时长应随轮次变化')
+})

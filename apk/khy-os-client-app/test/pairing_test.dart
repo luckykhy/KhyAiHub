@@ -14,7 +14,9 @@ import 'package:khy_os_client/core/gateway/pairing.dart';
 void main() {
   group('PairingPayloadParser.parse — JSON envelope', () {
     test('parses the canonical payload the CLI actually emits', () {
-      final p = PairingPayloadParser.parse('{"apiBaseUrl":"http://192.168.1.9:3000"}');
+      final p = PairingPayloadParser.parse(
+        '{"apiBaseUrl":"http://192.168.1.9:3000"}',
+      );
       expect(p.apiBaseUrl, 'http://192.168.1.9:3000');
     });
 
@@ -23,17 +25,26 @@ void main() {
       {
         "apiBaseUrl": "http://192.168.1.9:3000"
       }''';
-      expect(PairingPayloadParser.parse(raw).apiBaseUrl, 'http://192.168.1.9:3000');
+      expect(
+        PairingPayloadParser.parse(raw).apiBaseUrl,
+        'http://192.168.1.9:3000',
+      );
     });
 
-    test('accepts a JSON envelope wrapped in quotes (paste from a terminal)', () {
-      final p = PairingPayloadParser.parse('\'{"apiBaseUrl":"http://10.0.0.5:8080"}\'');
-      expect(p.apiBaseUrl, 'http://10.0.0.5:8080');
-    });
+    test(
+      'accepts a JSON envelope wrapped in quotes (paste from a terminal)',
+      () {
+        final p = PairingPayloadParser.parse(
+          '\'{"apiBaseUrl":"http://10.0.0.5:8080"}\'',
+        );
+        expect(p.apiBaseUrl, 'http://10.0.0.5:8080');
+      },
+    );
 
     test('accepts the legacy alternate keys', () {
       expect(
-        PairingPayloadParser.parse('{"apiUrl":"http://10.0.0.5:8080"}').apiBaseUrl,
+        PairingPayloadParser.parse('{"apiUrl":"http://10.0.0.5:8080"}')
+            .apiBaseUrl,
         'http://10.0.0.5:8080',
       );
       expect(
@@ -42,23 +53,34 @@ void main() {
       );
     });
 
+    test('parses an optional API token without putting it in toString', () {
+      final p = PairingPayloadParser.parse(
+        '{"apiBaseUrl":"http://192.168.1.9:3000","accessToken":"local-test-token"}',
+      );
+      expect(p.token, 'local-test-token');
+      expect(p.toString(), isNot(contains('local-test-token')));
+    });
+
     test('strips a trailing slash so <base>/api/health never doubles it', () {
       expect(
-        PairingPayloadParser.parse('{"apiBaseUrl":"http://192.168.1.9:3000/"}').apiBaseUrl,
+        PairingPayloadParser.parse('{"apiBaseUrl":"http://192.168.1.9:3000/"}')
+            .apiBaseUrl,
         'http://192.168.1.9:3000',
       );
     });
 
     test('keeps a non-root path (reverse-proxied deployments)', () {
       expect(
-        PairingPayloadParser.parse('{"apiBaseUrl":"https://my.host/khy"}').apiBaseUrl,
+        PairingPayloadParser.parse('{"apiBaseUrl":"https://my.host/khy"}')
+            .apiBaseUrl,
         'https://my.host/khy',
       );
     });
 
     test('coerces a scheme-less address to http', () {
       expect(
-        PairingPayloadParser.parse('{"apiBaseUrl":"192.168.1.9:3000"}').apiBaseUrl,
+        PairingPayloadParser.parse('{"apiBaseUrl":"192.168.1.9:3000"}')
+            .apiBaseUrl,
         'http://192.168.1.9:3000',
       );
     });
@@ -102,50 +124,73 @@ void main() {
   });
 
   group('PairingPayloadParser.parse — rejects with an actionable message', () {
-    test('rejects the management-page QR (`khy mobile`, not `khy mobile app`)', () {
-      expect(
-        () => PairingPayloadParser.parse('http://192.168.1.9:9090/admin/ai-gateway'),
-        throwsA(
-          isA<PairingParseException>().having(
-            (e) => e.message,
-            'message',
-            allOf(contains('管理页二维码'), contains('khy mobile app')),
+    test(
+      'rejects the management-page QR (`khy mobile`, not `khy mobile app`)',
+      () {
+        expect(
+          () => PairingPayloadParser.parse(
+            'http://192.168.1.9:9090/admin/ai-gateway',
           ),
-        ),
-      );
-    });
+          throwsA(
+            isA<PairingParseException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('管理页二维码'), contains('khy mobile app')),
+            ),
+          ),
+        );
+      },
+    );
 
-    test('rejects the management page even when it arrives in a JSON envelope', () {
-      expect(
-        () => PairingPayloadParser.parse(
-          '{"apiBaseUrl":"http://192.168.1.9:9090/admin/ai-gateway"}',
-        ),
-        throwsA(isA<PairingParseException>()),
-      );
-    });
+    test(
+      'rejects the management page even when it arrives in a JSON envelope',
+      () {
+        expect(
+          () => PairingPayloadParser.parse(
+            '{"apiBaseUrl":"http://192.168.1.9:9090/admin/ai-gateway"}',
+          ),
+          throwsA(isA<PairingParseException>()),
+        );
+      },
+    );
 
-    test('does not mistake a similarly-prefixed API path for the management page', () {
-      expect(
-        PairingPayloadParser.parse('http://h:1/admin/ai-gateway-api').apiBaseUrl,
-        'http://h:1/admin/ai-gateway-api',
-      );
-    });
+    test(
+      'does not mistake a similarly-prefixed API path for the management page',
+      () {
+        expect(
+          PairingPayloadParser.parse('http://h:1/admin/ai-gateway-api')
+              .apiBaseUrl,
+          'http://h:1/admin/ai-gateway-api',
+        );
+      },
+    );
 
-    test('rejects the desktop Web remote-control link and keeps it openable', () {
-      // The desktop panel renders `http://<lan-ip>:9413/r#p=CODE` for the
-      // phone's *browser*. Taken as an API root it 404s everything, so the
-      // parser must hand the link back untouched for the caller to open.
-      expect(
-        () => PairingPayloadParser.parse('http://192.168.1.9:9413/r#p=ABCD1234'),
-        throwsA(
-          isA<PairingRemoteControlException>()
-              .having((e) => e.message, 'message',
-                  allOf(contains('Web 远控'), contains('khy mobile app')))
-              .having((e) => e.remoteControlUrl, 'remoteControlUrl',
-                  'http://192.168.1.9:9413/r#p=ABCD1234'),
-        ),
-      );
-    });
+    test(
+      'rejects the desktop Web remote-control link and keeps it openable',
+      () {
+        // The desktop panel renders `http://<lan-ip>:9413/r#p=CODE` for the
+        // phone's *browser*. Taken as an API root it 404s everything, so the
+        // parser must hand the link back untouched for the caller to open.
+        expect(
+          () => PairingPayloadParser.parse(
+            'http://192.168.1.9:9413/r#p=ABCD1234',
+          ),
+          throwsA(
+            isA<PairingRemoteControlException>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  allOf(contains('Web 远控'), contains('khy mobile app')),
+                )
+                .having(
+                  (e) => e.remoteControlUrl,
+                  'remoteControlUrl',
+                  'http://192.168.1.9:9413/r#p=ABCD1234',
+                ),
+          ),
+        );
+      },
+    );
 
     test('rejects the remote-control page without a pair code too', () {
       expect(
@@ -171,8 +216,11 @@ void main() {
       expect(
         () => PairingPayloadParser.parse('   '),
         throwsA(
-          isA<PairingParseException>()
-              .having((e) => e.message, 'message', contains('配对内容为空')),
+          isA<PairingParseException>().having(
+            (e) => e.message,
+            'message',
+            contains('配对内容为空'),
+          ),
         ),
       );
     });
@@ -181,8 +229,11 @@ void main() {
       expect(
         () => PairingPayloadParser.parse('{"apiBaseUrl":'),
         throwsA(
-          isA<PairingParseException>()
-              .having((e) => e.message, 'message', contains('不是合法 JSON')),
+          isA<PairingParseException>().having(
+            (e) => e.message,
+            'message',
+            contains('不是合法 JSON'),
+          ),
         ),
       );
     });
@@ -191,8 +242,11 @@ void main() {
       expect(
         () => PairingPayloadParser.parse('{"host":"192.168.1.9","port":3000}'),
         throwsA(
-          isA<PairingParseException>()
-              .having((e) => e.message, 'message', allOf(contains('apiBaseUrl'), contains('host'))),
+          isA<PairingParseException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('apiBaseUrl'), contains('host')),
+          ),
         ),
       );
     });
@@ -208,8 +262,11 @@ void main() {
       expect(
         () => PairingPayloadParser.parse('ftp://192.168.1.9:3000'),
         throwsA(
-          isA<PairingParseException>()
-              .having((e) => e.message, 'message', contains('协议不支持')),
+          isA<PairingParseException>().having(
+            (e) => e.message,
+            'message',
+            contains('协议不支持'),
+          ),
         ),
       );
     });
@@ -271,8 +328,14 @@ void main() {
     });
 
     test('accepts an IPv6 literal, with and without a port', () {
-      expect(PairingPayloadParser.parse('http://[::1]').apiBaseUrl, contains('::1'));
-      expect(PairingPayloadParser.parse('[::1]:3000').apiBaseUrl, contains('::1'));
+      expect(
+        PairingPayloadParser.parse('http://[::1]').apiBaseUrl,
+        contains('::1'),
+      );
+      expect(
+        PairingPayloadParser.parse('[::1]:3000').apiBaseUrl,
+        contains('::1'),
+      );
     });
   });
 
@@ -311,7 +374,9 @@ void main() {
     });
 
     test('keeps the old payload shape valid with optional fields absent', () {
-      final p = PairingPayloadParser.parse('{"apiBaseUrl":"http://192.168.1.9:3000"}');
+      final p = PairingPayloadParser.parse(
+        '{"apiBaseUrl":"http://192.168.1.9:3000"}',
+      );
       expect(p.deviceLinkUrl, isNull);
       expect(p.enrollTicket, isNull);
       expect(p.certFingerprint, isNull);
@@ -377,30 +442,37 @@ void main() {
       );
     });
 
-    test('rejects a malformed cert fingerprint instead of passing it through', () {
-      expect(
-        () => PairingPayloadParser.parse(
-          '{"apiBaseUrl":"http://h:1","deviceLinkUrl":"wss://h:8792","certFingerprint":"abc"}',
-        ),
-        throwsA(
-          isA<PairingParseException>().having(
-            (e) => e.message,
-            'message',
-            allOf(contains('指纹格式不对'), contains('64 位十六进制')),
+    test(
+      'rejects a malformed cert fingerprint instead of passing it through',
+      () {
+        expect(
+          () => PairingPayloadParser.parse(
+            '{"apiBaseUrl":"http://h:1","deviceLinkUrl":"wss://h:8792","certFingerprint":"abc"}',
           ),
-        ),
-      );
-    });
+          throwsA(
+            isA<PairingParseException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('指纹格式不对'), contains('64 位十六进制')),
+            ),
+          ),
+        );
+      },
+    );
   });
 
   group('PairingRemoteControlException.remotePairCode', () {
     test('carries the p= code from the /r fragment', () {
       expect(
-        () => PairingPayloadParser.parse('http://192.168.1.9:9413/r#p=ABCD1234'),
+        () =>
+            PairingPayloadParser.parse('http://192.168.1.9:9413/r#p=ABCD1234'),
         throwsA(
           isA<PairingRemoteControlException>()
-              .having((e) => e.remoteControlUrl, 'remoteControlUrl',
-                  'http://192.168.1.9:9413/r#p=ABCD1234')
+              .having(
+                (e) => e.remoteControlUrl,
+                'remoteControlUrl',
+                'http://192.168.1.9:9413/r#p=ABCD1234',
+              )
               .having((e) => e.remotePairCode, 'remotePairCode', 'ABCD1234'),
         ),
       );
@@ -410,19 +482,26 @@ void main() {
       expect(
         () => PairingPayloadParser.parse('http://192.168.1.9:9413/r'),
         throwsA(
-          isA<PairingRemoteControlException>()
-              .having((e) => e.remotePairCode, 'remotePairCode', isNull),
+          isA<PairingRemoteControlException>().having(
+            (e) => e.remotePairCode,
+            'remotePairCode',
+            isNull,
+          ),
         ),
       );
     });
 
     test('accepts the TLS /r link (F-03) and preserves the pair code', () {
       expect(
-        () => PairingPayloadParser.parse('https://192.168.1.9:9417/r#p=ZXCV9876'),
+        () =>
+            PairingPayloadParser.parse('https://192.168.1.9:9417/r#p=ZXCV9876'),
         throwsA(
           isA<PairingRemoteControlException>()
-              .having((e) => e.remoteControlUrl, 'remoteControlUrl',
-                  'https://192.168.1.9:9417/r#p=ZXCV9876')
+              .having(
+                (e) => e.remoteControlUrl,
+                'remoteControlUrl',
+                'https://192.168.1.9:9417/r#p=ZXCV9876',
+              )
               .having((e) => e.remotePairCode, 'remotePairCode', 'ZXCV9876')
               .having((e) => e.message, 'message', contains('App 内打开')),
         ),
@@ -447,7 +526,9 @@ void main() {
     });
 
     test('keeps discovery fields null for a legacy pairing payload', () {
-      final p = PairingPayloadParser.parse('{"apiBaseUrl":"http://192.168.1.9:3000"}');
+      final p = PairingPayloadParser.parse(
+        '{"apiBaseUrl":"http://192.168.1.9:3000"}',
+      );
       expect(p.publicKey, isNull);
       expect(p.discoveryProtocol, isNull);
       expect(p.deviceName, isNull);

@@ -1,13 +1,13 @@
 /* 眼皮（眨眼）：肤色椭圆盖住眼睛，底色由 petEmote 按角色给（内联 background）。
-   ::after 是闭合睫毛线：一段下弯的弧，位置压在椭圆上半 —— 睁眼变闭眼的观感
-   主要靠这条线，肤色椭圆只负责把睁着的虹膜藏起来。
+   ::after 是闭合睫毛线，贴在眼皮底缘 —— 睁眼变闭眼的观感主要靠这条线。
    桌宠窗（PetFace）与主窗卡片（KhyPetModel 的浮雕叠层）共用这一份样式。 */
 .pet-lid {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform-origin: 50% 0%;
+  transform: translate(-50%, -50%) scaleY(0);
   border-radius: 50%;
-  filter: blur(0.8px);
-  transition: opacity 60ms linear;
+  filter: blur(0.6px);
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -16,8 +16,39 @@
   position: absolute;
   left: 14%;
   right: 14%;
-  top: 34%;
-  height: 46%;
+  bottom: 6%;
+  height: 34%;
   border-radius: 50%;
-  border-top: 1.4px solid var(--pet-lash, rgba(74, 58, 56, 0.85));
+  border-bottom: 1.4px solid var(--pet-lash, rgba(74, 58, 56, 0.85));
+}
+
+/* 自然眨眼：眼皮自上而下合拢、稍停、再抬起。时长由每次眨眼的随机闭眼时长给，
+   闭合/抬起都不是瞬切，避免「开关式闪一下」的机械感。 */
+.pet-lid[data-lid='blink'] {
+  animation: pet-lid-blink var(--pet-blink-ms, 130ms) cubic-bezier(0.35, 0, 0.25, 1) forwards;
+}
+
+@keyframes pet-lid-blink {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scaleY(0.08);
+  }
+  38% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scaleY(1);
+  }
+  56% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scaleY(0);
+  }
+}
+
+/* 睡着：常闭，不播眨眼动画 —— 和「眨了一下」在视觉与 DOM 上都能分开读。 */
+.pet-lid[data-lid='sleep'] {
+  opacity: 1;
+  transform: translate(-50%, -50%) scaleY(1);
 }

@@ -1,0 +1,21 @@
+Command:
+flutter test test/khy_pet_test.dart
+
+Raw output:
+00:00 +0: loading D:/Portable/1-code/Khyaihub/apk/khy-os-client-app/test/khy_pet_test.dart
+00:00 +12: KhyPetOverlay renders the real trademark and the wordmark
+00:01 +13: KhyPetOverlay tapping the character shows an idle line
+00:01 +14: KhyPetOverlay the bubble folds away after 2.5 seconds
+00:01 +15: KhyPetOverlay two greetings never repeat the same line
+00:01 +16: KhyPetOverlay the omamori button draws the fortune of the day
+00:01 +17: KhyPetOverlay the same day draws the same fortune twice
+00:01 +18: KhyPetOverlay the pose switches to the lucky art and back
+00:01 +19: KhyPetOverlay disableAnimations switches the pose without a transition
+00:02 +20: KhyPetOverlay the character can be switched and is remembered
+00:02 +21: KhyPetOverlay collapsing leaves a brand badge that brings the pet back
+00:02 +22: KhyPetOverlay a collapsed pet comes back collapsed
+00:02 +23: KhyPetOverlay the stored character comes back on the next launch
+00:02 +24: KhyPetOverlay dragging the pet stores the new position
+00:02 +25: KhyPetOverlay a stored position is restored on the next launch
+00:02 +26: KhyPetOverlay a wobble below the threshold greets instead of dragging
+00:02 +27: All tests passed!

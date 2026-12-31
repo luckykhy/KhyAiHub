@@ -96,6 +96,7 @@ abstract final class DeviceLinkFrames {
   static const String desktopStop = 'desktop:stop';
   static const String desktopState = 'desktop:state';
   static const String desktopFrame = 'desktop:frame';
+  static const String desktopFrameAck = 'desktop:frame:ack';
   static const String desktopInput = 'desktop:input';
   static const String desktopInputAck = 'desktop:input:ack';
   static const String desktopPrefix = 'desktop:';
@@ -182,6 +183,7 @@ abstract final class DeviceLinkFrames {
     desktopStop,
     desktopState,
     desktopFrame,
+    desktopFrameAck,
     desktopInput,
     desktopInputAck,
     dataQuery,
@@ -316,11 +318,16 @@ abstract final class DeviceLinkLimits {
   static const int terminalBufferItems = 500;
   static const int terminalMaxInputChars = 4096;
 
-  static const int desktopDefaultFps = 5;
-  static const int desktopMaxFps = 10;
+  static const int desktopDefaultFps = 15;
+  static const int desktopMinFps = 5;
+  static const int desktopMaxFps = 30;
   static const int desktopMaxFrameBytes = 2 * 1024 * 1024;
   static const int desktopMaxLongSide = 1280;
   static const int desktopMaxText = 2048;
+  static const int desktopMaxInputHz = 120;
+  static const int desktopCoalesceMs = 12;
+  static const int desktopStateIntervalMs = 250;
+  static const int desktopMaxBufferedBytes = 256 * 1024;
 
   static const int dataQueryDefaultLimit = 50;
   static const int dataQueryMaxLimit = 200;

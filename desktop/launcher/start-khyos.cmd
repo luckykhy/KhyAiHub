@@ -34,16 +34,16 @@ if not defined ELECTRON (
 
 rem --force: escape hatch for a hung instance. Without it a second click only
 rem brings the running window forward; with it we do what this script used to
-rem always do — kill every electron started from this app dir, then start clean.
+rem always do �?kill every electron started from this app dir, then start clean.
 rem It has to stay: a stuck main process never answers the second-instance
 rem handoff, so the window would never come forward and the icon looks dead.
-rem Kept as a jump target instead of an inline if(...) block on purpose — a
+rem Kept as a jump target instead of an inline if(...) block on purpose �?a
 rem for /f with escaped pipes nested in parentheses is where cmd's parser lies.
 if /i "%~1"=="--force" goto :force_restart
 
 rem An instance launched from THIS app dir is already running: re-launching is
 rem all that is needed. The new process fails requestSingleInstanceLock, hands
-rem focus to the running window and exits (src/main/index.ts) — the user sees
+rem focus to the running window and exits (src/main/index.ts) �?the user sees
 rem the existing window come forward instead of a second one.
 rem
 rem The taskkill /F block that used to sit here is gone on purpose: it killed
@@ -69,9 +69,9 @@ rem Only the cold-start path reaches here (the single-instance handoff returns
 rem above), so the build can never race a running instance over out/.
 where node >nul 2>nul
 if errorlevel 1 goto :skip_ensure
-if not exist "%APP_DIR%\scripts\dev\watch-rebuild.cjs" goto :skip_ensure
+if not exist "%APP_DIR%\scripts\watch-rebuild.cjs" goto :skip_ensure
 pushd "%APP_DIR%"
-node scripts\dev\watch-rebuild.cjs --ensure
+node scripts\watch-rebuild.cjs --ensure
 popd
 :skip_ensure
 if exist "%APP_DIR%\out\main\index.js" (

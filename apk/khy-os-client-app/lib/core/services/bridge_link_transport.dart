@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:khy_os_client/core/services/bridge_link_tls.dart';
+import 'package:khy_os_client/core/services/device_link_protocol.dart';
 import 'package:khy_os_client/core/services/relay_client.dart';
 
 abstract class LinkSink {
@@ -176,7 +177,22 @@ class RelayLinkTransport implements LinkTransport {
 
   void _dispatchSend(Object? payload) {
     if (_closed) return;
-    unawaited(_client.send(peerDeviceId, payload).then<void>((_) {}, onError: (Object _) {}));
+    final map = payload is Map ? payload : const <String, Object?>{};
+    final type = map['type']?.toString() ?? '';
+    final sessionId = (map['session_id'] ?? map['sessionId'] ?? '').toString();
+    final live = type == DeviceLinkFrames.desktopFrame
+        || type == DeviceLinkFrames.desktopFrameAck
+        || type == DeviceLinkFrames.desktopState
+        || type == DeviceLinkFrames.desktopInputAck
+        || (type == DeviceLinkFrames.desktopInput && map['kind'] == 'move' && map['mode'] == 'relative');
+    unawaited(_client.send(
+      peerDeviceId,
+      payload,
+      delivery: live ? 'live' : 'reliable',
+      ttlMs: live ? 1500 : 5000,
+      priority: live ? 0 : 9,
+      coalesceKey: live && sessionId.isNotEmpty ? '$type:$sessionId' : null,
+    ).then<void>((_) {}, onError: (Object _) {}));
   }
 
   Future<void> close() async {

@@ -198,6 +198,9 @@ void main() {
           'amoo_adapted_tool_call_count': 2,
           'amoo_tool_contract': 'flutter',
           'amoo_tool_drop_reasons': {'unknown_tool': 1},
+          'amoo_tool_receipts': [
+            {'id': 'c1', 'name': 'text_to_image', 'status': 'pending', 'native_only': true, 'summary': 'claimed'},
+          ],
           'amoo_completion_reason': 'terminal',
           'amoo_history_poll_count': 4,
           'amoo_terminal_observed': true,
@@ -222,6 +225,9 @@ void main() {
     expect(result['amoo_adapted_tool_call_count'], 2);
     expect(result['amoo_tool_contract'], 'flutter');
     expect(result['amoo_tool_drop_reasons']['unknown_tool'], 1);
+    expect(result['amoo_tool_receipts'].single['name'], 'text_to_image');
+    expect(result['amoo_tool_receipts'].single['status'], 'pending');
+    expect(result['amoo_tool_receipts'].single['native_only'], isTrue);
     expect(result['amoo_completion_reason'], 'terminal');
     expect(result['amoo_history_poll_count'], 4);
     expect(result['amoo_terminal_observed'], isTrue);

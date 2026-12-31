@@ -621,7 +621,13 @@
                       </div>
                       <div v-if="step.result && !step.sections" class="chat-tool-detail-block">
                         <div class="chat-tool-detail-label">
-                          {{ step.status === 'error' ? '错误' : '结果' }}
+                          {{
+                            step.status === 'error'
+                              ? '错误'
+                              : step.status === 'unknown'
+                                ? '未返回结果'
+                                : '结果'
+                          }}
                         </div>
                         <pre class="chat-tool-detail-body">{{ step.result }}</pre>
                       </div>
@@ -2970,19 +2976,23 @@ function _enqueueActivity(text) {
   }
 }
 
+// 执行过程的分档标签：完成 / 用户停止 / 异常 / 未返回 / 推进状态各占一档，
+// 不再把所有非异常行都染成黄色「状态」、也不把用户停止染成绿色「完成」。
 function thinkingTagType(type) {
   if (type === 'error') return 'danger';
   if (type === 'done') return 'success';
-  if (type === 'heartbeat') return 'info';
-  if (type === 'control') return 'warning';
-  return 'warning';
+  if (type === 'cancelled' || type === 'control') return 'warning';
+  return 'info';
 }
 
 function thinkingTypeText(type) {
   if (type === 'error') return '异常';
   if (type === 'done') return '完成';
-  if (type === 'heartbeat') return '心跳';
+  if (type === 'cancelled') return '已停止';
   if (type === 'control') return '控制';
+  if (type === 'unknown') return '未返回';
+  if (type === 'thinking') return '思考';
+  if (type === 'heartbeat') return '心跳';
   return '状态';
 }
 
@@ -4384,7 +4394,7 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
         // 抹掉、再整轮重发（sendMessageByStream attempt 0 不查 manualAbortRequested），
         // 于是「停止」变成「重问一遍」。
         if (manualAbortRequested) {
-          addThinkingLog('done', '已按用户请求停止生成');
+          addThinkingLog('cancelled', '已按用户请求停止生成');
           return;
         }
         if (_activeControlTurn || wsErr?.controlTurnEnded) {
@@ -4413,7 +4423,7 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
       if (!assistantMessage.content.trim()) {
         assistantMessage.content = '已停止生成。';
       }
-      addThinkingLog('done', '已按用户请求停止生成');
+      addThinkingLog('cancelled', '已按用户请求停止生成');
       return;
     }
 
@@ -4426,7 +4436,7 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
       if (!assistantMessage.content.trim()) {
         assistantMessage.content = '已停止生成。';
       }
-      addThinkingLog('done', '已按用户请求停止生成');
+      addThinkingLog('cancelled', '已按用户请求停止生成');
       return;
     }
 
@@ -4460,7 +4470,7 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
       if (!assistantMessage.content.trim()) {
         assistantMessage.content = '已停止生成。';
       }
-      addThinkingLog('done', '已按用户请求停止生成');
+      addThinkingLog('cancelled', '已按用户请求停止生成');
       return;
     }
 

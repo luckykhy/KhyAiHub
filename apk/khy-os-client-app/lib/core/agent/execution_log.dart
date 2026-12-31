@@ -4,7 +4,7 @@ import 'dart:convert';
 import '../trajectory/trace_envelope.dart';
 
 /// 工具执行生命周期
-enum ExecState { queued, running, success, failed, timeout }
+enum ExecState { queued, running, pending, success, failed, timeout }
 
 /// 单次工具执行记录
 class ExecutionStep {
@@ -84,6 +84,8 @@ class ExecutionStep {
         return '排队中';
       case ExecState.running:
         return '执行中...';
+      case ExecState.pending:
+        return '待确认 · Amoo 声称已执行，未回执';
       case ExecState.success:
         return '成功 (${durationMs}ms)';
       case ExecState.failed:

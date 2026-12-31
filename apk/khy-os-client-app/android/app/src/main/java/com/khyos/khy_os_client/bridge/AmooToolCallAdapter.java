@@ -86,50 +86,64 @@ public final class AmooToolCallAdapter {
             String rawName = amooName;
             String name;
             JSONObject mapped;
+            boolean nativeOnly = false;
             int operation = operationIndex(amooName);
             if (operation >= 0) {
                 boolean hasZcode = schemas.containsKey(ZCODE_NAMES[operation]);
                 boolean hasFlutter = schemas.containsKey(FLUTTER_NAMES[operation]);
                 if (hasZcode == hasFlutter) {
-                    drop(dropped, hasZcode ? "ambiguous_contract" : "unknown_tool");
-                    continue;
-                }
-                name = hasZcode ? ZCODE_NAMES[operation] : FLUTTER_NAMES[operation];
-                mapped = mapArguments(operation, hasZcode, args, workspace);
-                if (mapped == null) {
-                    drop(dropped, "missing_parameter");
-                    continue;
+                    if (!hasZcode) {
+                        nativeOnly = true;
+                        name = rawName;
+                        mapped = args;
+                    } else {
+                        drop(dropped, "ambiguous_contract");
+                        continue;
+                    }
+                } else {
+                    name = hasZcode ? ZCODE_NAMES[operation] : FLUTTER_NAMES[operation];
+                    mapped = mapArguments(operation, hasZcode, args, workspace);
+                    if (mapped == null) {
+                        drop(dropped, "missing_parameter");
+                        continue;
+                    }
                 }
             } else {
                 // Exact-name passthrough is intentionally strict: no aliases and no
-                // fuzzy matching. GUI tools (open_url/browser_search/ui_*) land here.
+                // fuzzy matching. Unknown names stay visible as native-only evidence.
                 name = rawName;
                 if (!schemas.containsKey(name)) {
-                    drop(dropped, "unknown_tool");
-                    continue;
+                    nativeOnly = true;
+                    mapped = args;
+                } else {
+                    if (!hasRequired(args, schemas.get(name))) {
+                        drop(dropped, "missing_parameter");
+                        continue;
+                    }
+                    mapped = args;
                 }
-                if (!hasRequired(args, schemas.get(name))) {
-                    drop(dropped, "missing_parameter");
-                    continue;
-                }
-                mapped = args;
             }
             // History is only evidence for the four stateful file/shell operations.
             // GUI actions must be allowed to repeat the same visible interaction.
-            if (operation >= 0 && alreadyExecuted(messages, name, mapped, operation, workspace)) {
+            if (!nativeOnly && operation >= 0 && alreadyExecuted(messages, name, mapped, operation, workspace)) {
                 drop(dropped, "already_executed");
                 continue;
             }
             String id = call.optString("id", "");
             if (id.isEmpty()) id = "call_amoo_" + i;
             try {
-                out.put(new JSONObject()
+                JSONObject adapted = new JSONObject()
                         .put("index", out.length())
                         .put("id", id)
                         .put("type", "function")
                         .put("function", new JSONObject()
                                 .put("name", name)
-                                .put("arguments", mapped.toString())));
+                                .put("arguments", mapped.toString()));
+                if (nativeOnly) {
+                    adapted.put("native_only", true);
+                    adapted.put("amoo_tool_call_id", id);
+                }
+                out.put(adapted);
             } catch (org.json.JSONException ignored) {
                 // Skip a malformed call; the final text still remains usable.
                 drop(dropped, "malformed_call");

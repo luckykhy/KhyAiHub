@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.net.Uri;
+import android.media.MediaScannerConnection;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -428,6 +429,16 @@ public final class DeviceChannelRegistrar {
             case "setPermissionMode":
                 result.success(setPermissionMode(app, stringArg(call, "mode")));
                 return;
+            case "configureImageGen":
+                result.success(jsonToMap(ImageGenTool.configure(
+                        stringArg(call, "baseUrl"), stringArg(call, "token"))));
+                return;
+            case "scanMedia": {
+                List<String> paths = stringList(call, "paths");
+                List<String> mimes = stringList(call, "mimes");
+                result.success(scanMediaPaths(app, paths, mimes));
+                return;
+            }
             case "getPermissionMode":
                 result.success(getPermissionMode(app));
                 return;
@@ -542,6 +553,38 @@ public final class DeviceChannelRegistrar {
             sb.append(String.format(Locale.ROOT, "%02x", b & 0xff));
         }
         return sb.toString();
+    }
+
+    public static Map<String, Object> scanMediaPaths(Context app, List<String> paths, List<String> mimes) {
+        Map<String, Object> out = new HashMap<>();
+        try {
+            if (app == null || paths == null || paths.isEmpty()) {
+                out.put("ok", false);
+                out.put("message", "没有可扫描的媒体文件");
+                return out;
+            }
+            MediaScannerConnection.scanFile(app,
+                    paths.toArray(new String[0]),
+                    mimes == null || mimes.isEmpty() ? null : mimes.toArray(new String[0]),
+                    null);
+            out.put("ok", true);
+            out.put("count", paths.size());
+        } catch (Throwable error) {
+            out.put("ok", false);
+            out.put("message", "媒体扫描失败：" + error.getMessage());
+        }
+        return out;
+    }
+
+    private static List<String> stringList(MethodCall call, String key) {
+        List<String> out = new ArrayList<>();
+        Object raw = call.argument(key);
+        if (raw instanceof List) {
+            for (Object item : (List<?>) raw) {
+                if (item instanceof String && !((String) item).trim().isEmpty()) out.add((String) item);
+            }
+        }
+        return out;
     }
 
     public static Map<String, Object> setPermissionMode(Context app, String rawMode) {

@@ -1,0 +1,35 @@
+配对/投屏修复后复诊（2026-12-30）
+
+== 手机链路 ==
+link.state=connected
+link.auth=ok
+link.mode=wss
+link.ticketPending=false
+link.pinMatch=true
+pc_reachable=true
+
+== 电脑设备链路 ==
+activeConnections=1
+auths=1
+enrolls=1
+lastAuth.deviceId=aa3817ba86cef4b7
+lastAuth.platform=android
+lastAuth.deviceName=PZ261A
+lastAuth.via=device-signature
+
+== 桌面投屏（真实 Electron desktopCapturer） ==
+state=active
+reason=streaming
+width=1280
+height=720
+fps=5
+frames=持续增长
+反向点按：inputs 34 -> 35，acks 16 -> 17
+
+== 桌面重启恢复 ==
+重启 KhyOS Desktop 后手机链路保持 auth=ok；新投屏会话从 pending/awaiting_desktop 恢复 active/streaming，并持续收到 1280x720 帧。
+
+== 自动化回归 ==
+桌面 pairingQrPopup/pairingScanWatcher：10 pass / 0 fail
+后端 mobilePairingPayload/deviceDesktopMirrorService/deviceLinkHost：28 pass / 0 fail
+Flutter connection_screen_discovery/pairing_scan_announce/desktop_mirror/pairing_relay/pairing：64 pass / 0 fail

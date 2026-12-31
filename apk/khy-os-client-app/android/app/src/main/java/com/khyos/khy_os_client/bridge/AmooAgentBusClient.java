@@ -516,7 +516,7 @@ public final class AmooAgentBusClient implements Closeable {
         return false;
     }
 
-    private static String toolStatus(JSONObject call) {
+    static String toolStatus(JSONObject call) {
         if (call == null) return "pending";
         JSONObject result = call.optJSONObject("result");
         String status = call.optString("status", "").toLowerCase(Locale.US);

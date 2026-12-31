@@ -70,6 +70,35 @@ void main() {
     expect(await File('${workspace.path}/same.txt').readAsString(), 'old');
   });
 
+  test('PNG 导入写 manifest 且 MIME/哈希一致', () async {
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=',
+    );
+    await File('${artifacts.path}/pixel.png').writeAsBytes(bytes);
+    final batch = await importer.importAll([
+      {
+        'path': 'pixel.png',
+        'size': bytes.length,
+        'sha256': sha256.convert(bytes).toString(),
+      },
+    ]);
+    expect(batch.ok, isTrue);
+    expect(batch.items.single.mime, 'image/png');
+    final manifest = jsonDecode(
+      await File('${workspace.path}/manifest.json').readAsString(),
+    ) as Map<String, dynamic>;
+    final entry = (manifest['artifacts'] as List).single as Map<String, dynamic>;
+    expect(entry['path'], 'pixel.png');
+    expect(entry['mime'], 'image/png');
+    expect(entry['sha256'], sha256.convert(bytes).toString());
+  });
+
+  test('非法工件不静默跳过，批次 ok=false', () async {
+    final batch = await importer.importAll(['not-a-map']);
+    expect(batch.ok, isFalse);
+    expect(batch.failures.single.error, 'invalid_artifact');
+  });
+
   test('路径穿越被拒绝', () async {
     final result = await importer.importOne({
       'path': '../secret.txt',

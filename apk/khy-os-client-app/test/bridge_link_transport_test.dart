@@ -117,6 +117,28 @@ void main() {
     expect(sends, hasLength(1));
     expect(sends.single['toDeviceId'], peerId);
     expect((sends.single['payload'] as Map)['type'], 'auth');
+    expect(sends.single['delivery'], 'reliable');
+    expect(sends.single['priority'], 9);
+
+    transport.sink.add(jsonEncode(<String, dynamic>{
+      'type': 'desktop:frame', 'session_id': 'desk-1', 'seq': 1, 'data_b64': 'AAAA',
+    }));
+    transport.sink.add(jsonEncode(<String, dynamic>{
+      'type': 'desktop:input', 'session_id': 'desk-1', 'kind': 'move',
+      'mode': 'relative', 'dx': 3, 'dy': 4, 'seq': 1,
+    }));
+    transport.sink.add(jsonEncode(<String, dynamic>{
+      'type': 'desktop:input', 'session_id': 'desk-1', 'kind': 'tap', 'x': 0.5, 'y': 0.5, 'seq': 2,
+    }));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final desktopSends = socket.sent.where((f) => f['type'] == 'send').skip(1).toList();
+    expect(desktopSends, hasLength(3));
+    expect(desktopSends[0]['delivery'], 'live');
+    expect(desktopSends[0]['coalesce_key'], 'desktop:frame:desk-1');
+    expect(desktopSends[1]['delivery'], 'live');
+    expect(desktopSends[1]['coalesce_key'], 'desktop:input:desk-1');
+    expect(desktopSends[2]['delivery'], 'reliable');
+    expect(desktopSends[2]['priority'], 9);
 
     socket._emit(<String, dynamic>{
       'type': 'deliver',

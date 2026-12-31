@@ -387,6 +387,19 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     );
   }
 
+  Future<void> _saveApiConnection(PairingPayload pairing) async {
+    await widget.api.verifyAndSave(
+      pairing.apiBaseUrl,
+      deviceId: pairing.deviceId,
+    );
+    final token = pairing.token;
+    if (token == null || token.isEmpty) return;
+    final saved = await widget.api.loadConnection();
+    if (saved != null) {
+      await widget.api.saveConnection(saved.copyWith(accessToken: token));
+    }
+  }
+
   Future<void> _connect() async {
     final raw = _addressController.text.trim();
     if (raw.isEmpty) return;
@@ -442,7 +455,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         }
         return;
       }
-      await widget.api.verifyAndSave(address);
+      await _saveApiConnection(parsed);
       if (mounted) {
         setState(() => _progress = null);
         widget.onConnected();
@@ -499,10 +512,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         }
         return;
       }
-      await widget.api.verifyAndSave(
-        pairing.apiBaseUrl,
-        deviceId: pairing.deviceId,
-      );
+      await _saveApiConnection(pairing);
       if (mounted) {
         widget.onConnected();
       }

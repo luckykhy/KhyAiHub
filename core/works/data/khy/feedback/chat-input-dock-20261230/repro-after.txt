@@ -1,0 +1,8 @@
+Command:
+flutter test test/chat_input_dock_layout_test.dart
+
+Raw output:
+00:00 +0: loading D:/Portable/1-code/Khyaihub/apk/khy-os-client-app/test/chat_input_dock_layout_test.dart
+00:00 +0: input dock stays compact and keeps all primary controls
+00:01 +1: narrow screens keep the composer without overflow
+00:01 +2: All tests passed!

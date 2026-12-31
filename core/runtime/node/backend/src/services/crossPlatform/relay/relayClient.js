@@ -668,12 +668,16 @@ function sendMessage(ctx, toDeviceId, payload, options = {}) {
       toDeviceId: target,
       payload,
       msg_id: msgId,
+      delivery: options.delivery === 'live' ? 'live' : 'reliable',
+      ...(options.ttl_ms !== undefined ? { ttl_ms: options.ttl_ms } : {}),
+      ...(options.priority !== undefined ? { priority: options.priority } : {}),
+      ...(options.coalesce_key ? { coalesce_key: options.coalesce_key } : {}),
     };
     if (!sendFrame(ctx, frame)) {
       reject(relayError('NOT_CONNECTED', '发送 send 帧失败：中转连接当前不可用'));
       return;
     }
-    const timeoutMs = positiveMs(options.timeoutMs, ctx.sendAckTimeoutMs);
+    const timeoutMs = positiveMs(options.timeoutMs, options.delivery === 'live' ? 1500 : ctx.sendAckTimeoutMs);
     const timer = setTimeout(() => {
       if (!ctx.pendingAcks.has(msgId)) return;
       ctx.pendingAcks.delete(msgId);

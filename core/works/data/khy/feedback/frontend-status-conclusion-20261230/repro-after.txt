@@ -1,0 +1,8 @@
+pass: {"type":"done","text":"交付已达成"}
+fail: {"type":"error","text":"交付未达成：目标达成的证据不充分"}
+warn: {"type":"status","text":"交付需确认：存在待人工确认项"}
+missing: null
+tool_use: status | ok: status | unknown: unknown | error: error
+orb stream error: idle | ws error: idle
+stop logs: 4 cancelled
+tag map: function thinkingTypeText(type) { if (type === 'error') return '异常'; if (type === 'done') return '完成'; if (type === 'cancelled') return '已停止'; if (type === 'control') return '控制'; if (type === 'unknown') return '未返回'; if (type === 'thinking') return '思考'; if (type === 'heartbeat') return '心跳'; return '状态'; }

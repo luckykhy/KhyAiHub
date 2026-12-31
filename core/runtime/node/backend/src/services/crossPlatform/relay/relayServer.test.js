@@ -404,6 +404,39 @@ test('directed roundtrip: send -> deliver -> ack with directed fields and no rep
   assert.strictEqual(summary.messages.replayed, 0);
 });
 
+test('live delivery forwards immediately and never enters the offline queue', async (t) => {
+  const h = await createHarness(t);
+  const alice = makeDevice();
+  const bob = makeDevice();
+  await h.enrollOk(alice, 'room-a');
+  await h.enrollOk(bob, 'room-a');
+  const a = (await h.connectAuthed(alice, 'room-a')).client;
+
+  a.send({
+    type: 'send', room: 'room-a', toDeviceId: bob.deviceId, msg_id: 'live-offline',
+    delivery: 'live', ttl_ms: 1500, payload: { type: 'desktop:frame', seq: 1 },
+  });
+  const dropped = await a.nextFrame((f) => f.type === 'ack' && f.msg_id === 'live-offline');
+  assert.strictEqual(dropped.status, 'dropped');
+  assert.strictEqual(h.summary().queues.pendingMessages, 0);
+
+  const b = (await h.connectAuthed(bob, 'room-a')).client;
+  a.send({
+    type: 'send', room: 'room-a', toDeviceId: bob.deviceId, msg_id: 'live-online',
+    delivery: 'live', ttl_ms: 1500, payload: { type: 'desktop:frame', seq: 2 },
+  });
+  const delivered = await a.nextFrame((f) => f.type === 'ack' && f.msg_id === 'live-online');
+  assert.strictEqual(delivered.status, 'delivered');
+  const frame = await b.nextFrame((f) => f.type === 'deliver' && f.msg_id === 'live-online');
+  assert.deepStrictEqual(frame.payload, { type: 'desktop:frame', seq: 2 });
+  assert.strictEqual(h.summary().queues.pendingMessages, 0);
+
+  await b.close();
+  const again = await h.connectAuthed(bob, 'room-a');
+  assert.strictEqual(again.register.pending, 0);
+  await assert.rejects(again.client.nextFrame((f) => f.type === 'deliver', 200), 'live frame must not replay');
+});
+
 test('offline queue replays in seq order with msg_id dedupe and bounded queue', async (t) => {
   const h = await createHarness(t, { limits: { maxQueueMessages: 3, maxQueueBytes: 4096 } });
   const alice = makeDevice();

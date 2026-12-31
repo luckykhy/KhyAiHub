@@ -340,6 +340,7 @@ class AmooStreamClient {
     'amoo_adapted_tool_call_count',
     'amoo_tool_contract',
     'amoo_tool_drop_reasons',
+    'amoo_tool_receipts',
     'amoo_completion_reason',
     'amoo_history_poll_count',
     'amoo_terminal_observed',
@@ -373,6 +374,21 @@ class AmooStreamClient {
         if (safe.isNotEmpty) artifacts.add(safe);
       }
       return artifacts;
+    }
+    if (key == 'amoo_tool_receipts') {
+      if (value is! List) return null;
+      final receipts = <Map<String, dynamic>>[];
+      for (final row in value.take(100)) {
+        if (row is! Map) continue;
+        final safe = <String, dynamic>{};
+        for (final field in const ['id', 'name', 'status', 'summary']) {
+          final raw = row[field];
+          if (raw is String) safe[field] = raw.length <= 500 ? raw : raw.substring(0, 500);
+        }
+        if (row['native_only'] is bool) safe['native_only'] = row['native_only'];
+        if (safe.isNotEmpty) receipts.add(safe);
+      }
+      return receipts;
     }
     if (key == 'amoo_completion' || key == 'amoo_tool_drop_reasons') {
       return _safeDiagnosticMetadata(value, 0);

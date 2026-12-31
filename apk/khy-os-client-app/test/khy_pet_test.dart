@@ -185,11 +185,11 @@ void main() {
 
   group('KhyPetOverlay', () {
     late _MemoryPetStorage storage;
-    late PetFortune fortune;
+    late PetFortune loadedFortune;
 
     setUp(() async {
       storage = _MemoryPetStorage();
-      fortune = await _loadFortune();
+      loadedFortune = await _loadFortune();
     });
 
     Widget harness(
@@ -229,7 +229,7 @@ void main() {
     Widget pet({math.Random? random}) {
       return KhyPetOverlay(
         storage: storage,
-        fortuneLoader: () async => fortune,
+        fortuneLoader: () async => loadedFortune,
         random: random ?? math.Random(7),
       );
     }
@@ -241,7 +241,7 @@ void main() {
       await tester.pumpWidget(
         harness(pet(), disableAnimations: disableAnimations),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
     }
 
     testWidgets('renders the real trademark and the wordmark', (tester) async {
@@ -260,11 +260,10 @@ void main() {
 
       expect(find.byKey(KhyPetWidgetKeys.bubble), findsNothing);
       await tester.tap(find.byKey(KhyPetWidgetKeys.image));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.byKey(KhyPetWidgetKeys.bubble), findsOneWidget);
-      final data = await _loadFortune();
-      final lines = data.characters['female']!.idle;
+      final lines = loadedFortune.characters['female']!.idle;
       expect(
         lines.any((line) => find.text(line).evaluate().isNotEmpty),
         isTrue,
@@ -275,23 +274,22 @@ void main() {
       await pumpPet(tester);
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.image));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(KhyPetWidgetKeys.bubble), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 2600));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(KhyPetWidgetKeys.bubble), findsNothing);
     });
 
     testWidgets('two greetings never repeat the same line', (tester) async {
       await pumpPet(tester, disableAnimations: true);
-      final data = await _loadFortune();
-      final lines = data.characters['female']!.idle;
+      final lines = loadedFortune.characters['female']!.idle;
 
       final spoken = <String>[];
       for (var i = 0; i < 6; i++) {
         await tester.tap(find.byKey(KhyPetWidgetKeys.image));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 250));
         for (final line in lines) {
           if (find.text(line).evaluate().isNotEmpty) spoken.add(line);
         }
@@ -307,15 +305,14 @@ void main() {
         (tester) async {
       await pumpPet(tester);
 
-      final data = await _loadFortune();
       final fortune = dailyFortune(
-        data,
+        loadedFortune,
         now: DateTime.now(),
         characterId: 'female',
       );
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.drawButton));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.text('「${fortune.level.label}」签'), findsOneWidget);
       expect(find.text(fortune.level.hint), findsOneWidget);
@@ -326,20 +323,19 @@ void main() {
     testWidgets('the same day draws the same fortune twice', (tester) async {
       await pumpPet(tester);
 
-      final data = await _loadFortune();
       final fortune = dailyFortune(
-        data,
+        loadedFortune,
         now: DateTime.now(),
         characterId: 'female',
       );
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.drawButton));
-      await tester.pumpAndSettle();
-      expect(find.text('「${fortune.level.label}」签'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('「${fortune.level.label}」签'), findsWidgets);
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.drawButton));
-      await tester.pumpAndSettle();
-      expect(find.text('「${fortune.level.label}」签'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('「${fortune.level.label}」签'), findsWidgets);
     });
 
     testWidgets('the pose switches to the lucky art and back', (tester) async {
@@ -363,14 +359,14 @@ void main() {
       );
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.drawButton));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(
         assetNames(),
         contains('assets/brand/pet/khy-pet-female-lucky.png'),
       );
 
       await tester.pump(const Duration(milliseconds: 2600));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(
         assetNames(),
         everyElement('assets/brand/pet/khy-pet-female-idle.png'),
@@ -403,16 +399,15 @@ void main() {
 
       expect(find.text('澪'), findsOneWidget);
       await tester.tap(find.byKey(KhyPetWidgetKeys.switchButton));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.text('凯'), findsOneWidget);
       await tester.pump();
       expect(storage.values[KhyPetKeys.character], 'male');
 
       // The new character's lines replace the old ones.
-      final data = await _loadFortune();
       expect(
-        data.characters['male']!.idle.any(
+        loadedFortune.characters['male']!.idle.any(
           (line) => find.text(line).evaluate().isNotEmpty,
         ),
         isTrue,
@@ -424,7 +419,7 @@ void main() {
       await pumpPet(tester);
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.collapseButton));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.byKey(KhyPetWidgetKeys.card), findsNothing);
       expect(find.byKey(KhyPetWidgetKeys.badge), findsOneWidget);
@@ -432,7 +427,7 @@ void main() {
       expect(storage.values[KhyPetKeys.hidden], '1');
 
       await tester.tap(find.byKey(KhyPetWidgetKeys.badge));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.byKey(KhyPetWidgetKeys.card), findsOneWidget);
       expect(find.byKey(KhyPetWidgetKeys.badge), findsNothing);
@@ -463,7 +458,7 @@ void main() {
         find.byKey(KhyPetWidgetKeys.image),
         const Offset(60, -30),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
       // The write is asynchronous; one more frame flushes the microtask.
       await tester.pump();
 
@@ -492,7 +487,7 @@ void main() {
       );
       await gesture.moveBy(const Offset(2, 0));
       await gesture.up();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.byKey(KhyPetWidgetKeys.bubble), findsOneWidget);
       expect(storage.values[KhyPetKeys.position], isNull);

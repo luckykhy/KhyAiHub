@@ -262,3 +262,4 @@
 - [[DESIGN-ARCH-247] 运行态数据原子化-记录契约与分层布局]([DESIGN-ARCH-247] 运行态数据原子化-记录契约与分层布局.md)
 - [[DESIGN-ARCH-248] 意图路由纠偏补丁 v1.0-教学分支的守门员]([DESIGN-ARCH-248] 意图路由纠偏补丁 v1.0-教学分支的守门员.md)
 - [[DESIGN-ARCH-249] 万物皆 API —— 电脑屏幕结构化 API]([DESIGN-ARCH-249] 万物皆API-电脑屏幕结构化API.md)
+- [[DESIGN-ARCH-250] 千机阁多 AI 协作架构接入 KhyAiHub 方案]([DESIGN-ARCH-250] 千机阁多AI协作架构接入方案.md)

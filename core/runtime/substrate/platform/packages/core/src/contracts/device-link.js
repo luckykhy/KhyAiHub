@@ -68,6 +68,7 @@ const FRAME_TYPES = Object.freeze({
   DESKTOP_STOP: 'desktop:stop',
   DESKTOP_STATE: 'desktop:state',
   DESKTOP_FRAME: 'desktop:frame',
+  DESKTOP_FRAME_ACK: 'desktop:frame:ack',
   DESKTOP_INPUT: 'desktop:input',
   DESKTOP_INPUT_ACK: 'desktop:input:ack',
 
@@ -219,11 +220,16 @@ const LIMITS = Object.freeze({
   TERMINAL_MAX_INPUT_CHARS: 4096,
 
   // F-11 desktop mirroring
-  DESKTOP_DEFAULT_FPS: 5,
-  DESKTOP_MAX_FPS: 10,
+  DESKTOP_DEFAULT_FPS: 15,
+  DESKTOP_MIN_FPS: 5,
+  DESKTOP_MAX_FPS: 30,
   DESKTOP_MAX_FRAME_BYTES: 2 * 1024 * 1024,
   DESKTOP_MAX_LONG_SIDE: 1280,
   DESKTOP_MAX_TEXT: 2048,
+  DESKTOP_MAX_INPUT_HZ: 120,
+  DESKTOP_COALESCE_MS: 12,
+  DESKTOP_STATE_INTERVAL_MS: 250,
+  DESKTOP_MAX_BUFFERED_BYTES: 256 * 1024,
 
   // F-12 sensitive data
   DATA_QUERY_DEFAULT_LIMIT: 50,
@@ -336,21 +342,39 @@ const FIELD_TABLE = Object.freeze({
   },
   'terminal:input': { required: ['session_id', 'text'], optional: ['msg_id'] },
   'terminal:interrupt': { required: ['session_id'], optional: ['msg_id'] },
-  'desktop:start': { required: ['session_id'], optional: ['fps', 'quality', 'max_width', 'msg_id'] },
+  'desktop:start': {
+    required: ['session_id'],
+    optional: ['fps', 'quality', 'max_width', 'role', 'allow_input', 'input_modes', 'max_input_hz', 'coalesce_ms', 'frame_ack', 'profile', 'msg_id'],
+  },
   'desktop:stop': { required: ['session_id'], optional: ['reason', 'msg_id'] },
   'desktop:state': {
     required: ['session_id', 'state'],
-    optional: ['fps', 'format', 'width', 'height', 'code', 'message', 'msg_id'],
+    optional: [
+      'fps', 'format', 'width', 'height', 'quality', 'max_width', 'reason', 'role', 'allow_input',
+      'code', 'message', 'seq', 'frame_seq', 'bytes', 'capabilities', 'transport',
+      'cursor_x', 'cursor_y', 'input_rtt_ms', 'rendered_fps', 'dropped_frames',
+      'queued_bytes', 'buffered_bytes', 'last_received_seq', 'last_rendered_seq', 'msg_id',
+    ],
   },
   'desktop:frame': {
     required: ['session_id', 'seq', 'data_b64'],
-    optional: ['width', 'height', 'format', 'timestamp', 'msg_id'],
+    optional: ['width', 'height', 'format', 'timestamp', 'transport', 'msg_id'],
+  },
+  'desktop:frame:ack': {
+    required: ['session_id', 'last_received_seq'],
+    optional: ['last_rendered_seq', 'dropped', 'rendered_fps', 'input_rtt_ms', 'transport', 'timestamp', 'msg_id'],
   },
   'desktop:input': {
     required: ['session_id', 'kind'],
-    optional: ['x', 'y', 'x2', 'y2', 'button', 'text', 'key', 'seq', 'screen_w', 'screen_h', 'msg_id'],
+    optional: [
+      'x', 'y', 'x2', 'y2', 'button', 'text', 'key', 'seq', 'screen_w', 'screen_h',
+      'mode', 'source', 'dx', 'dy', 'msg_id',
+    ],
   },
-  'desktop:input:ack': { required: ['session_id', 'seq'], optional: ['ok', 'code', 'message', 'msg_id'] },
+  'desktop:input:ack': {
+    required: ['session_id', 'seq'],
+    optional: ['ok', 'code', 'message', 'last_applied_seq', 'cursor_x', 'cursor_y', 'input_rtt_ms', 'msg_id'],
+  },
   'data:query': {
     required: ['query_id', 'kind'],
     optional: ['limit', 'since_ms', 'package', 'search', 'msg_id'],

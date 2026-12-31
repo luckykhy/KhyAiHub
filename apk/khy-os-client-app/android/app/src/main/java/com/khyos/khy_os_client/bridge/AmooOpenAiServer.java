@@ -17,8 +17,11 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -375,6 +378,7 @@ public final class AmooOpenAiServer {
                         ? AmooArtifactStore.publish(appContext, result.toolCalls, result.runId, nativeAgent)
                         : new JSONArray();
                 JSONArray nativeTools = toolNames(result.toolCalls);
+                JSONArray toolReceipts = toolReceipts(result.toolCalls);
                 JSONObject completionInfo = new JSONObject()
                         .put("basis", result.completionBasis)
                         .put("terminal", false)
@@ -386,6 +390,7 @@ public final class AmooOpenAiServer {
                         .put("amoo_adapted_tool_call_count", openAiToolCalls.length())
                         .put("amoo_tool_contract", contract)
                         .put("amoo_tool_drop_reasons", dropped)
+                        .put("amoo_tool_receipts", toolReceipts)
                         .put("amoo_completion_reason", result.completionBasis)
                         .put("amoo_terminal_observed", false);
                 String displayText = result.text;
@@ -465,6 +470,31 @@ public final class AmooOpenAiServer {
         return names;
     }
 
+    private static JSONArray toolReceipts(JSONArray calls) {
+        JSONArray receipts = new JSONArray();
+        if (calls == null) return receipts;
+        Set<String> known = new HashSet<String>(Arrays.asList(Tools.NAMES));
+        for (int i = 0; i < calls.length(); i++) {
+            JSONObject call = calls.optJSONObject(i);
+            if (call == null) continue;
+            String name = call.optString("name", "");
+            String status = AmooAgentBusClient.toolStatus(call);
+            Object rawResult = call.opt("result");
+            String summary = rawResult == null ? call.optString("status", "") : rawResult.toString();
+            if (summary.length() > 500) summary = summary.substring(0, 500);
+            try {
+                receipts.put(new JSONObject()
+                        .put("id", call.optString("id", "call_" + i))
+                        .put("name", name)
+                        .put("status", status)
+                        .put("native_only", !known.contains(name))
+                        .put("summary", summary));
+            } catch (org.json.JSONException ignored) {
+            }
+        }
+        return receipts;
+    }
+
     private static JSONObject completion(AmooAgentBusClient.ChatResult result, boolean stream,
                                           String displayText, JSONArray artifacts, JSONArray toolCalls,
                                           JSONArray nativeTools, JSONObject completionInfo,
@@ -496,6 +526,7 @@ public final class AmooOpenAiServer {
                     .put("amoo_adapted_tool_call_count", toolDiagnostics.optInt("amoo_adapted_tool_call_count"))
                     .put("amoo_tool_contract", toolDiagnostics.optString("amoo_tool_contract"))
                     .put("amoo_tool_drop_reasons", toolDiagnostics.optJSONObject("amoo_tool_drop_reasons"))
+                    .put("amoo_tool_receipts", toolDiagnostics.optJSONArray("amoo_tool_receipts"))
                     .put("amoo_completion_reason", toolDiagnostics.optString("amoo_completion_reason"))
                     .put("amoo_terminal_observed", toolDiagnostics.optBoolean("amoo_terminal_observed"))
                     .put("usage", new JSONObject().put("prompt_tokens", 0).put("completion_tokens", 0).put("total_tokens", 0));
@@ -564,6 +595,7 @@ public final class AmooOpenAiServer {
                     .put("amoo_adapted_tool_call_count", toolDiagnostics.optInt("amoo_adapted_tool_call_count"))
                     .put("amoo_tool_contract", toolDiagnostics.optString("amoo_tool_contract"))
                     .put("amoo_tool_drop_reasons", toolDiagnostics.optJSONObject("amoo_tool_drop_reasons"))
+                    .put("amoo_tool_receipts", toolDiagnostics.optJSONArray("amoo_tool_receipts"))
                     .put("amoo_completion_reason", toolDiagnostics.optString("amoo_completion_reason"))
                     .put("amoo_terminal_observed", toolDiagnostics.optBoolean("amoo_terminal_observed"));
             writeStreamEvent(socket, done.toString());
