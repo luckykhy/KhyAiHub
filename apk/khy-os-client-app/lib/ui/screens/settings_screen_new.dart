@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
+import 'trust_ring_screen.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/api_profiles.dart';
@@ -1492,6 +1493,20 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                         ),
                       );
                     },
+                  ),
+                ]),
+                const SizedBox(height: AppSpacing.cardGap),
+                // ── 信任环 ──
+                _card(palette, [
+                  ListTile(
+                    leading: _leadingDisc(Icons.hub, palette, palette.accent),
+                    title: Text('信任环', style: _tileTitle(palette)),
+                    subtitle: Text('设备互联 · 流转记录 · 配对', style: _tileSubtitle(palette)),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const TrustRingScreen()),
+                    ),
                   ),
                 ]),
                 const SizedBox(height: AppSpacing.cardGap),

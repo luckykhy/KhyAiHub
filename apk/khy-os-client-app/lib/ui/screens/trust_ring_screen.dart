@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// Trust Ring screen: loads the trust-ring PWA (full functionality) in a WebView.
-/// The PWA source is in trust-ring-pwa/; build with `npm run build:embed` and
-/// copy dist/khy-embed/ to assets/trust_ring/ before building the APK.
+/// PWA source lives in trust-ring-pwa/; `npm run build:embed` -> dist/khy-embed/
+/// which is copied to assets/trust_ring/.
 class TrustRingScreen extends StatefulWidget {
   const TrustRingScreen({super.key, this.url});
 
@@ -41,8 +41,7 @@ class _TrustRingScreenState extends State<TrustRingScreen> {
       body: Stack(
         children: [
           WebViewWidget(controller: _controller),
-          if (_loading)
-            const Center(child: CircularProgressIndicator()),
+          if (_loading) const Center(child: CircularProgressIndicator()),
         ],
       ),
     );
