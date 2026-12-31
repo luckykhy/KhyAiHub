@@ -10,10 +10,12 @@ import {
   Image as ImageIcon,
   Info,
   MapPin,
+  MonitorSmartphone,
   Orbit,
   Plus,
   QrCode,
   RefreshCw,
+  ScreenShare,
   Settings,
   Share2,
   ShieldCheck,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react'
 
 import { deviceTypeLabel } from '@/app/trust-ring/services'
+import { KhyBrandTile } from '@/app/components/brand/KhyBrandMark'
 import { osLabel } from '@/app/trust-ring/platform'
 import { khyHostStatusLabel } from '@/app/trust-ring/khyHost'
 import { useTrustRing } from '@/app/trust-ring/TrustRingProvider'
@@ -199,9 +202,7 @@ export function DevicePage() {
     <div className="flex min-h-full flex-col bg-background">
       <header className="sticky top-0 z-20 border-b border-border bg-surface/85 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-warning text-primary-foreground shadow-md">
-            <Smartphone className="size-5" aria-hidden />
-          </span>
+          <KhyBrandTile size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="text-title font-semibold text-foreground">设备</h1>
             <p className="truncate text-caption text-muted-foreground">
@@ -272,6 +273,49 @@ export function DevicePage() {
                 <span className="block text-caption text-muted-foreground">白名单：am, pm, dumpsys, input…</span>
               </span>
               <Badge tone="warning">未接入提权</Badge>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="list-row min-h-tap w-full border-t border-border py-2.5 text-left active:bg-accent"
+              onClick={() => navigate('/device/permissions')}
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <ShieldCheck className="size-4" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-body text-foreground">权限中心</span>
+                <span className="block text-caption text-muted-foreground">系统授权、敏感数据与提权说明</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="list-row min-h-tap w-full border-t border-border py-2.5 text-left active:bg-accent"
+              onClick={() => navigate('/settings/cross-device')}
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <MonitorSmartphone className="size-4" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-body text-foreground">跨端互联</span>
+                <span className="block text-caption text-muted-foreground">扫码配对电脑 · 电脑远控 · 出向链路</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="list-row min-h-tap w-full border-t border-border py-2.5 text-left active:bg-accent"
+              onClick={() => navigate('/settings/cross-device')}
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-muted-foreground">
+                <ScreenShare className="size-4" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-body text-foreground">屏幕串流 / 电脑桌面投屏</span>
+                <span className="block text-caption text-muted-foreground">实时画面与反向操控</span>
+              </span>
+              <Badge tone="neutral">需 Khy 客户端</Badge>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </button>
           </div>

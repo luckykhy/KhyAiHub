@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AppWindow,
   CheckCircle2,
+  Copy,
   Folder,
   Image as ImageIcon,
   Loader2,
@@ -14,10 +15,12 @@ import {
   Smartphone,
   Sparkles,
   Terminal,
+  Trash2,
   Zap,
 } from 'lucide-react'
 
 import { solveMathFromText } from '@/app/khy-os/calc'
+import { KhyBrandTile } from '@/app/components/brand/KhyBrandMark'
 import { bridgeStatusLabel, useBridge } from '@/app/khy-os/bridge'
 import {
   chatCompletion,
@@ -45,6 +48,18 @@ interface ChatMessage {
   at: number
 }
 
+interface Conversation {
+  id: string
+  title: string
+  messages: ChatMessage[]
+  updatedAt: number
+}
+
+interface ChatState {
+  conversations: Conversation[]
+  activeId: string
+}
+
 interface PendingAttachment {
   name: string
   size: number
@@ -53,12 +68,45 @@ interface PendingAttachment {
 type ChatMode = 'remote' | 'standalone'
 
 const CHAT_STORAGE_KEY = 'khy-os.chat.v1'
+const CONVERSATIONS_KEY = 'khy-os.chat.conversations.v1'
+const ACTIVE_CONVERSATION_KEY = 'khy-os.chat.active.v1'
 const MODE_STORAGE_KEY = 'khy-os.mode.v1'
 const TERMINAL_STATES = new Set(['completed', 'failed', 'canceled', 'cancelled', 'rejected', 'input-required'])
 const EXAMPLE_PROMPTS = ['帮我打开微信', '截屏看看这页', '帮我算 358×27']
 
 function newMessageId(): string {
   return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+}
+
+function newConversationId(): string {
+  return `conv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+}
+
+function titleFromText(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  return clean ? clean.slice(0, 18) : '新对话'
+}
+
+function initialChatState(): ChatState {
+  const stored = storage.get<Conversation[]>(CONVERSATIONS_KEY, [])
+  let conversations = Array.isArray(stored)
+    ? stored.filter((item) => item && typeof item.id === 'string' && Array.isArray(item.messages))
+    : []
+  if (conversations.length === 0) {
+    const legacy = storage.get<ChatMessage[]>(CHAT_STORAGE_KEY, [])
+    const messages = Array.isArray(legacy) ? legacy : []
+    conversations = [
+      {
+        id: newConversationId(),
+        title: messages.length > 0 ? titleFromText(messages.find((item) => item.role === 'user')?.text ?? '') : '新对话',
+        messages,
+        updatedAt: Date.now(),
+      },
+    ]
+  }
+  const saved = storage.get<string>(ACTIVE_CONVERSATION_KEY, '')
+  const activeId = conversations.some((item) => item.id === saved) ? saved : conversations[0].id
+  return { conversations, activeId }
 }
 
 function formatTime(date: Date): string {
@@ -72,11 +120,12 @@ export function ChatPage() {
   const { toast } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => storage.get<ChatMessage[]>(CHAT_STORAGE_KEY, []))
+  const [chat, setChat] = useState<ChatState>(initialChatState)
   const [input, setInput] = useState('')
   const [attachment, setAttachment] = useState<PendingAttachment | null>(null)
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [mode, setMode] = useState<ChatMode>(() => storage.get<ChatMode>(MODE_STORAGE_KEY, 'remote'))
   const [modelConfig, setModelConfig] = useState<ModelConfig>(() => loadModelConfig())
   const { snapshot: bridgeSnapshot } = useBridge()
@@ -84,6 +133,8 @@ export function ChatPage() {
   const endRef = useRef<HTMLDivElement>(null)
   const tasksRef = useRef(tr.khyTasks)
   tasksRef.current = tr.khyTasks
+  const activeConversation = chat.conversations.find((item) => item.id === chat.activeId) ?? chat.conversations[0]
+  const messages = activeConversation?.messages ?? []
 
   const hostOnline = tr.khyHostInfo.status === 'online'
   const hostStatusText = hostOnline ? 'khy-os 后端' : '未连接'
@@ -91,8 +142,9 @@ export function ChatPage() {
   const modelLabel = modelConfig.model || '未配置模型'
 
   useEffect(() => {
-    storage.set(CHAT_STORAGE_KEY, messages.slice(-60))
-  }, [messages])
+    storage.set(CONVERSATIONS_KEY, chat.conversations.slice(0, 20))
+    storage.set(ACTIVE_CONVERSATION_KEY, chat.activeId)
+  }, [chat])
 
   useEffect(() => {
     storage.set(MODE_STORAGE_KEY, mode)
@@ -122,14 +174,95 @@ export function ChatPage() {
     return tr.khyHostInfo.detail || '未连接'
   }, [hostOnline, tr.khyHost, tr.khyHostInfo.detail])
 
-  const addMessage = (role: ChatMessage['role'], text: string, pending = false): string => {
+  const addMessage = (role: ChatMessage['role'], text: string, pending = false, conversationId?: string): string => {
     const id = newMessageId()
-    setMessages((current) => [...current, { id, role, text, pending, at: Date.now() }])
+    setChat((current) => {
+      const targetId = conversationId ?? current.activeId
+      return {
+        ...current,
+        conversations: current.conversations.map((conversation) => {
+          if (conversation.id !== targetId) return conversation
+          const title =
+            role === 'user' && (!conversation.title || conversation.title === '新对话')
+              ? titleFromText(text)
+              : conversation.title
+          return {
+            ...conversation,
+            title,
+            messages: [...conversation.messages, { id, role, text, pending, at: Date.now() }].slice(-60),
+            updatedAt: Date.now(),
+          }
+        }),
+      }
+    })
     return id
   }
 
-  const updateMessage = (id: string, patch: Partial<ChatMessage>) => {
-    setMessages((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)))
+  const updateMessage = (id: string, patch: Partial<ChatMessage>, conversationId?: string) => {
+    setChat((current) => {
+      const targetId = conversationId ?? current.activeId
+      return {
+        ...current,
+        conversations: current.conversations.map((conversation) =>
+          conversation.id === targetId
+            ? {
+                ...conversation,
+                messages: conversation.messages.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+                updatedAt: Date.now(),
+              }
+            : conversation,
+        ),
+      }
+    })
+  }
+
+  const startNewConversation = () => {
+    const conversation: Conversation = {
+      id: newConversationId(),
+      title: '新对话',
+      messages: [],
+      updatedAt: Date.now(),
+    }
+    setChat((current) => ({
+      conversations: [conversation, ...current.conversations].slice(0, 20),
+      activeId: conversation.id,
+    }))
+    setMenuOpen(false)
+    setInput('')
+    setAttachment(null)
+  }
+
+  const switchConversation = (id: string) => {
+    setChat((current) => ({ ...current, activeId: id }))
+    setHistoryOpen(false)
+    setMenuOpen(false)
+  }
+
+  const removeConversation = (id: string) => {
+    setChat((current) => {
+      const rest = current.conversations.filter((item) => item.id !== id)
+      if (rest.length === 0) {
+        const fresh: Conversation = { id: newConversationId(), title: '新对话', messages: [], updatedAt: Date.now() }
+        return { conversations: [fresh], activeId: fresh.id }
+      }
+      const activeId = current.activeId === id ? rest[0].id : current.activeId
+      return { conversations: rest, activeId }
+    })
+    toast({ title: '已删除对话' })
+  }
+
+  const copyMessage = async (text: string) => {
+    try {
+      await invokeNative('setClipboardData', { data: text })
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text)
+      } catch {
+        toast({ title: '复制失败，请长按文本手动复制' })
+        return
+      }
+    }
+    toast({ title: '已复制' })
   }
 
   const localSkillReply = async (text: string): Promise<string | null> => {
@@ -186,14 +319,14 @@ export function ChatPage() {
     return null
   }
 
-  const waitForKhyTask = async (taskId: string, messageId: string) => {
+  const waitForKhyTask = async (taskId: string, messageId: string, conversationId: string) => {
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const latestBefore = tasksRef.current.find((item) => item.id === taskId)
       if (latestBefore && TERMINAL_STATES.has(latestBefore.state)) {
         updateMessage(messageId, {
           text: latestBefore.result || `任务状态：${khyTaskStateLabel(latestBefore.state)}`,
           pending: false,
-        })
+        }, conversationId)
         return
       }
       await new Promise((resolve) => window.setTimeout(resolve, 1500))
@@ -203,7 +336,7 @@ export function ChatPage() {
         updateMessage(messageId, {
           text: latest.result || `任务状态：${khyTaskStateLabel(latest.state)}`,
           pending: false,
-        })
+        }, conversationId)
         return
       }
     }
@@ -211,7 +344,7 @@ export function ChatPage() {
     updateMessage(messageId, {
       text: latest?.result || '任务已发送到 Khy-OS，正在后台执行；可稍后在流转记录里查看结果。',
       pending: false,
-    })
+    }, conversationId)
   }
 
   const send = async () => {
@@ -219,25 +352,26 @@ export function ChatPage() {
     const attachmentNote = attachment ? `[附件] ${attachment.name}（当前消息只携带文件名）` : ''
     const composed = [text, attachmentNote].filter(Boolean).join('\n')
     if (!composed || busy) return
+    const conversationId = chat.activeId
 
-    addMessage('user', composed)
+    addMessage('user', composed, false, conversationId)
     setInput('')
     setAttachment(null)
     setBusy(true)
     try {
       const reply = await localSkillReply(text || composed)
       if (reply) {
-        addMessage('assistant', reply)
+        addMessage('assistant', reply, false, conversationId)
         return
       }
       if (mode === 'remote' && tr.khyHost && hostOnline) {
         const task = await tr.sendKhyTask(text || composed)
         if (!task) {
-          addMessage('assistant', '主机没有返回任务编号，请稍后重试。')
+          addMessage('assistant', '主机没有返回任务编号，请稍后重试。', false, conversationId)
           return
         }
-        const pendingId = addMessage('assistant', `已发送到 Khy-OS：${khyTaskStateLabel(task.state)}`, true)
-        void waitForKhyTask(task.id, pendingId)
+        const pendingId = addMessage('assistant', `已发送到 Khy-OS：${khyTaskStateLabel(task.state)}`, true, conversationId)
+        void waitForKhyTask(task.id, pendingId, conversationId)
         return
       }
       if (modelReady) {
@@ -248,15 +382,15 @@ export function ChatPage() {
             .map((item) => ({ role: item.role, content: item.text })),
           { role: 'user', content: composed },
         ]
-        const pendingId = addMessage('assistant', `正在请求 ${modelLabel}…`, true)
+        const pendingId = addMessage('assistant', `正在请求 ${modelLabel}…`, true, conversationId)
         try {
           const reply = await chatCompletion(modelConfig, history)
-          updateMessage(pendingId, { text: reply, pending: false })
+          updateMessage(pendingId, { text: reply, pending: false }, conversationId)
         } catch (error) {
           updateMessage(pendingId, {
             text: error instanceof Error && error.message ? error.message : '模型请求失败，请检查模型与 API 配置。',
             pending: false,
-          })
+          }, conversationId)
         }
         return
       }
@@ -264,15 +398,19 @@ export function ChatPage() {
         addMessage(
           'assistant',
           '独立模式只执行本机快捷技能和已配置的模型；这条消息没有匹配到本地技能，也还没有配置模型。请到「设置 → 模型与 API 配置」填写 Base URL、API Key 与模型。',
+          false,
+          conversationId,
         )
         return
       }
       addMessage(
         'assistant',
         `尚未连接 Khy-OS 主机，也没有配置模型，无法调用 AI。请到「设置 → 模型与 API 配置」填写模型地址，或到「设置 → KhyAiHub 主机」连接电脑上的 Khy-OS。${tr.khyHost ? `当前主机状态：${hostLabel}。` : ''}`,
+        false,
+        conversationId,
       )
     } catch (error) {
-      addMessage('assistant', error instanceof Error && error.message ? error.message : '发送失败，请稍后重试。')
+      addMessage('assistant', error instanceof Error && error.message ? error.message : '发送失败，请稍后重试。', false, conversationId)
     } finally {
       setBusy(false)
     }
@@ -313,9 +451,7 @@ export function ChatPage() {
           >
             <Menu className="size-5" aria-hidden />
           </button>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-warning text-primary-foreground shadow-md">
-            <Sparkles className="size-5" aria-hidden />
-          </span>
+          <KhyBrandTile size={36} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-title font-semibold text-foreground">khy-os</span>
@@ -394,9 +530,7 @@ export function ChatPage() {
           <section className="flex min-h-[62dvh] flex-col items-center justify-center px-4 py-4 text-center">
             <div className="relative">
               <span className="animate-breathe-soft absolute inset-0 rounded-xl bg-primary/25 blur-2xl" aria-hidden />
-              <span className="relative flex size-24 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-warning text-primary-foreground shadow-lg">
-                <Sparkles className="size-12" aria-hidden />
-              </span>
+              <KhyBrandTile size={96} markScale={0.62} className="relative shadow-lg" />
             </div>
             <h2 className="mt-4 text-display font-semibold text-foreground">khy-os 助手</h2>
             <p className="mt-1 text-caption text-muted-foreground">
@@ -470,9 +604,7 @@ export function ChatPage() {
                 </div>
               ) : (
                 <div key={message.id} className="flex gap-2.5">
-                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-warning text-primary-foreground">
-                    <Sparkles className="size-4" aria-hidden />
-                  </span>
+                  <KhyBrandTile size={32} className="mt-0.5" />
                   <div className="min-w-0 max-w-[85%]">
                     <p className="mb-1 text-caption text-muted-foreground">khy-os</p>
                     <div className="rounded-lg rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 text-body text-foreground">
@@ -484,6 +616,19 @@ export function ChatPage() {
                         </p>
                       )}
                     </div>
+                    {!message.pending && (
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="text-caption text-muted-foreground">{formatTime(new Date(message.at))}</span>
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(message.text)}
+                          className="flex min-h-8 items-center gap-1 text-caption text-muted-foreground active:text-primary"
+                        >
+                          <Copy className="size-3.5" aria-hidden />
+                          复制
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ),
@@ -608,7 +753,7 @@ export function ChatPage() {
         <div className="space-y-3">
           <div className="overflow-hidden rounded-md border border-border">
             {[
-              ['聊天', '/chat', '当前对话'],
+              ['聊天', '/chat', activeConversation?.title ?? '当前对话'],
               ['文件', '/files', '本机工作目录'],
               ['控制台', '/console', '命令与工具'],
               ['能力', '/abilities', '技能与连接器'],
@@ -646,9 +791,14 @@ export function ChatPage() {
               variant="secondary"
               onClick={() => {
                 setMenuOpen(false)
-                setMessages([])
-                toast({ title: '已开始新对话' })
+                setHistoryOpen(true)
               }}
+            >
+              历史对话 · {chat.conversations.length}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={startNewConversation}
             >
               新对话
             </Button>
@@ -656,6 +806,50 @@ export function ChatPage() {
               关闭
             </Button>
           </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="历史对话"
+        description={`共 ${chat.conversations.length} 个对话 · 仅保存在本机`}
+      >
+        <div className="space-y-2">
+          {chat.conversations.map((conversation) => {
+            const active = conversation.id === chat.activeId
+            return (
+              <div
+                key={conversation.id}
+                className={cn(
+                  'flex items-center gap-2 rounded-md border p-3',
+                  active ? 'border-primary bg-primary/10' : 'border-border bg-surface-muted',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => switchConversation(conversation.id)}
+                  className="min-w-0 flex-1 text-left active:opacity-80"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-body font-medium text-foreground">{conversation.title}</span>
+                    {active && <span className="shrink-0 text-caption text-primary">当前</span>}
+                  </span>
+                  <span className="mt-0.5 block text-caption text-muted-foreground">
+                    {conversation.messages.length} 条消息 · {formatTime(new Date(conversation.updatedAt))}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`删除对话 ${conversation.title}`}
+                  onClick={() => removeConversation(conversation.id)}
+                  className="flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground active:bg-accent"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              </div>
+            )
+          })}
         </div>
       </Dialog>
     </div>

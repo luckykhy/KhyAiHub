@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 
 import { evaluateMath } from '@/app/khy-os/calc'
+import { KhyBrandTile } from '@/app/components/brand/KhyBrandMark'
 import { CONNECTORS } from '@/app/connectors/catalog'
 import { khyHostStatusLabel } from '@/app/trust-ring/khyHost'
 import { useTrustRing } from '@/app/trust-ring/TrustRingProvider'
@@ -223,9 +224,7 @@ export function ConsolePage() {
     <div className="flex min-h-full flex-col bg-background">
       <header className="sticky top-0 z-20 border-b border-border bg-surface/85 px-4 py-2.5 backdrop-blur">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-warning text-primary-foreground shadow-md">
-            <Terminal className="size-5" aria-hidden />
-          </span>
+          <KhyBrandTile size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="text-title font-semibold text-foreground">控制台</h1>
             <p className="truncate text-caption text-muted-foreground">khy-os 本地命令与工具</p>

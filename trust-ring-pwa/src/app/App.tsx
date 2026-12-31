@@ -10,16 +10,20 @@ import { ChatPage } from './pages/ChatPage'
 import { ConnectPage } from './pages/ConnectPage'
 import { ConnectorsPage } from './pages/ConnectorsPage'
 import { ConsolePage } from './pages/ConsolePage'
+import { CrossDevicePage } from './pages/CrossDevicePage'
 import { DevicePage } from './pages/DevicePage'
 import { FilesPage } from './pages/FilesPage'
 import { LoginPage } from './pages/LoginPage'
 import { ModelConfigPage } from './pages/ModelConfigPage'
+import { PermissionCenterPage } from './pages/PermissionCenterPage'
 import { PluginMarketPage } from './pages/PluginMarketPage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { ProjectsPage } from './pages/ProjectsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { ShellPage } from './pages/ShellPage'
 import { TasksPage } from './pages/TasksPage'
 import { TrustRingPage } from './pages/TrustRingPage'
+import { VisionPage } from './pages/VisionPage'
 
 /** 默认免登录：有账号用账号，没有账号自动进入局域网访客模式 */
 function RequireAccess({ children }: { children: ReactNode }) {
@@ -101,6 +105,14 @@ export function App() {
           }
         />
         <Route
+          path="/abilities/projects"
+          element={
+            <RequireAccess>
+              <ProjectsPage />
+            </RequireAccess>
+          }
+        />
+        <Route
           path="/device"
           element={
             <RequireAccess>
@@ -113,6 +125,14 @@ export function App() {
           element={
             <RequireAccess>
               <ShellPage />
+            </RequireAccess>
+          }
+        />
+        <Route
+          path="/device/permissions"
+          element={
+            <RequireAccess>
+              <PermissionCenterPage />
             </RequireAccess>
           }
         />
@@ -135,6 +155,8 @@ export function App() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/model" element={<ModelConfigPage />} />
         <Route path="/settings/bridge" element={<BridgePage />} />
+        <Route path="/settings/cross-device" element={<CrossDevicePage />} />
+        <Route path="/settings/vision" element={<VisionPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="*" element={<Navigate to="/chat" replace />} />
       </Route>

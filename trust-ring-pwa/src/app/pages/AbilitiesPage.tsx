@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ClipboardCopy,
   Folder,
+  FolderKanban,
   Plug,
   Puzzle,
   Search,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react'
 
 import { evaluateMath } from '@/app/khy-os/calc'
+import { KhyBrandTile } from '@/app/components/brand/KhyBrandMark'
 import { loadInstalledMarket, MARKET_CHANGED_EVENT, type InstalledMarketEntry } from '@/app/khy-os/market'
 import { CONNECTORS } from '@/app/connectors/catalog'
 import { cn } from '@/shared/lib/cn'
@@ -190,9 +192,7 @@ export function AbilitiesPage() {
     <div className="flex min-h-full flex-col bg-background">
       <header className="sticky top-0 z-20 border-b border-border bg-surface/85 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-warning text-primary-foreground shadow-md">
-            <Sparkles className="size-5" aria-hidden />
-          </span>
+          <KhyBrandTile size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="text-title font-semibold text-foreground">能力</h1>
             <p className="truncate text-caption text-muted-foreground">工具、技能与智能体</p>
@@ -225,6 +225,29 @@ export function AbilitiesPage() {
       </header>
 
       <div className="flex-1 space-y-5 px-4 py-4">
+        <section>
+          <div className="flex items-baseline justify-between gap-2 pb-2">
+            <h2 className="text-title font-semibold text-foreground">项目工作台</h2>
+            <span className="text-caption text-muted-foreground">本机沙箱</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/abilities/projects')}
+            className="flex w-full items-center gap-3 rounded-lg border border-primary/30 bg-primary-soft p-4 text-left active:opacity-80"
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+              <FolderKanban className="size-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-medium text-foreground">项目工作台</span>
+              <span className="mt-0.5 block text-caption text-muted-foreground">
+                在手机上创建项目、编辑文件、保存与恢复快照、隔离预览并导出 ZIP
+              </span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        </section>
+
         <section>
           <div className="flex items-baseline justify-between gap-2 pb-2">
             <h2 className="text-title font-semibold text-foreground">快捷技能</h2>
@@ -303,6 +326,20 @@ export function AbilitiesPage() {
                 ))}
               </div>
             )}
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-baseline justify-between gap-2 pb-2">
+            <h2 className="text-title font-semibold text-foreground">桥的权限边界</h2>
+          </div>
+          <div className="rounded-lg border border-border bg-surface p-4">
+            <ul className="space-y-1.5 text-caption text-muted-foreground">
+              <li>· 桥可以读取设备信息、执行白名单命令、操作剪贴板与工作区文件。</li>
+              <li>· 写入只允许在手机工作空间内，路径越界一律拒绝；单次写入有体积上限。</li>
+              <li>· 删除只走临时目录；敏感数据默认关闭，需单独授权后才会读取。</li>
+              <li>· 安装与卸载技能 / MCP 配置走电脑端 khy-os 后端台账，不在手机侧另建记录。</li>
+            </ul>
           </div>
         </section>
 

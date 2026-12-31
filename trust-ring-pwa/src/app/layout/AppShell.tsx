@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronLeft, Folder, MessageCircle, Settings, Smartphone, Terminal, Zap } from 'lucide-react'
 
+import { KhyPetOverlay } from '@/app/components/pet/KhyPetOverlay'
 import { cn } from '@/shared/lib/cn'
 import { PageTitleProvider } from './PageTitle'
 import { TopBleedScrim } from './TopBleedScrim'
@@ -107,6 +108,7 @@ export function AppShell() {
       )}
 
       {topBleed && !hasHeader && <TopBleedScrim key={pathname} scroller={mainRef} />}
+      <KhyPetOverlay />
     </div>
   )
 }
