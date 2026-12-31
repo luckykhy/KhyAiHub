@@ -27,9 +27,21 @@ export interface ApiProfile {
   systemPrompt: string
 }
 
+export interface ChatTextPart {
+  type: 'text'
+  text: string
+}
+
+export interface ChatImagePart {
+  type: 'image_url'
+  image_url: { url: string }
+}
+
+export type ChatTurnContent = string | Array<ChatTextPart | ChatImagePart>
+
 export interface ChatTurn {
   role: 'user' | 'assistant'
-  content: string
+  content: ChatTurnContent
 }
 
 export class ModelError extends Error {
@@ -241,7 +253,7 @@ export async function chatCompletion(config: ModelConfig, turns: ChatTurn[]): Pr
   }
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`
-  const messages: Array<{ role: string; content: string }> = []
+  const messages: Array<{ role: string; content: ChatTurnContent }> = []
   if (config.systemPrompt.trim()) messages.push({ role: 'system', content: config.systemPrompt.trim() })
   for (const turn of turns.slice(-20)) messages.push({ role: turn.role, content: turn.content })
 

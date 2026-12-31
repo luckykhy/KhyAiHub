@@ -127,6 +127,11 @@ async function buildTarget(target) {
 }
 
 if (targets.includes('pwa')) rmSync(path.join(ROOT, 'dist/pwa'), { recursive: true, force: true })
+const mergeScript = path.join(SCRIPTS, 'merge-khy.mjs')
+if (existsSync(mergeScript)) {
+  const mergeCode = await run('merge', process.execPath, [mergeScript, '--apply', '--force', '--lax'])
+  if (mergeCode !== 0) console.warn('[merge] 自动合并未完成，请查看 docs/MERGE-AUDIT.md 与 .merge-backup/ 后重试')
+}
 const depsCode = await run('deps', process.execPath, [path.join(SCRIPTS, 'ensure-deps.mjs')])
 if (depsCode !== 0 || abortCode) {
   for (const target of targets) report.targets[target] = { status: 'failed', stage: 'dependencies', code: 'DEPENDENCIES_FAILED' }

@@ -16,7 +16,9 @@
     "preview": "node scripts/ensure-deps.mjs && vite preview",
     "typecheck": "node scripts/ensure-deps.mjs && tsc --noEmit",
     "deps": "node scripts/ensure-deps.mjs",
-    "signing:debug": "node scripts/gen-debug-signing.mjs"
+    "signing:debug": "node scripts/gen-debug-signing.mjs",
+    "merge:check": "node scripts/merge-khy.mjs --check",
+    "merge:apply": "node scripts/merge-khy.mjs --apply"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

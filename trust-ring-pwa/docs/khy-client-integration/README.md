@@ -55,3 +55,5 @@ KhyAiHubScreen(
 - `khy_aihub_screen.dart` 按 `flutter_inappwebview` 6.x 编写，其他主版本按需调整 `InAppWebViewSettings`。
 - Android WebView 是否支持 `getDisplayMedia` / `navigator.bluetooth` 取决于系统 WebView；不支持时信任环保持设备缩影并如实降级。
 - 原 APK 的部分原生专有能力（无障碍控制、原生 shell、任意路径文件系统）需要 Khy 客户端桥接；Web 端会禁用并标明，不会伪装成功。
+
+> 仓库合并、双端目录边界与同步规则见 [`../MERGE-GUIDE.md`](../MERGE-GUIDE.md)。

@@ -50,7 +50,8 @@ const HIDDEN_KEY = 'khy_pet_hidden'
 export const PET_CHANGED_EVENT = 'khy-os:pet-changed'
 
 export const PET_DEFAULT_LEFT = 12
-export const PET_DEFAULT_BOTTOM = 96
+// 留出底部页签（56）+ 聊天输入区的高度，避免默认桌宠挡住附件与输入按钮
+export const PET_DEFAULT_BOTTOM = 176
 export const PET_CARD_WIDTH = 136
 export const PET_CARD_HEIGHT = 204
 export const PET_BADGE_SIZE = 32

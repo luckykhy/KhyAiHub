@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -28,4 +28,26 @@ if (/(?:src|href)="\/assets\//.test(html)) {
   console.error('[embed] 嵌入版资源必须使用相对路径')
   process.exit(1)
 }
-console.log('[embed] 已生成 dist/khy-embed/，复制到 Khy 客户端 assets/khyaihub/ 即可')
+const apkRoot = path.join(ROOT, 'apk', 'khy-os-client-app')
+const apkAssets = path.join(apkRoot, 'assets', 'trust_ring')
+function copyEmbedToApk() {
+  rmSync(apkAssets, { recursive: true, force: true })
+  mkdirSync(path.dirname(apkAssets), { recursive: true })
+  cpSync(OUT, apkAssets, { recursive: true })
+}
+if (existsSync(apkRoot)) {
+  const mergeScript = path.join(ROOT, 'scripts', 'merge-khy.mjs')
+  if (existsSync(mergeScript)) {
+    const merge = spawnSync(process.execPath, [mergeScript, '--apply', '--force', '--lax'], { cwd: ROOT, stdio: 'inherit' })
+    if (merge.status !== 0) {
+      console.error('[embed] 自动同步内嵌资源失败，请查看 docs/MERGE-AUDIT.md 与 .merge-backup/')
+      process.exit(merge.status ?? 1)
+    }
+    if (!existsSync(apkAssets)) copyEmbedToApk()
+  } else {
+    copyEmbedToApk()
+  }
+  console.log('[embed] 已同步到 apk/khy-os-client-app/assets/trust_ring/ 并更新 docs/MERGE-AUDIT.md')
+} else {
+  console.log('[embed] 已生成 dist/khy-embed/（未检测到 apk/khy-os-client-app/，跳过内嵌资源同步）')
+}

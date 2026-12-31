@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
+  Activity,
   AtSign,
   BookOpen,
   Cable,
@@ -10,6 +11,7 @@ import {
   Eye,
   FileText,
   FolderKanban,
+  FolderOpen,
   History,
   Info,
   KeyRound,
@@ -27,6 +29,8 @@ import {
   RefreshCw,
   Server,
   Shield,
+  Sparkles,
+  ShieldCheck,
   Smartphone,
   Terminal,
   Trash2,
@@ -108,11 +112,14 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+function SettingsGroup({ title, icon: Icon, children }: { title: string; icon?: LucideIcon; children: ReactNode }) {
   return (
     <section>
-      <h2 className="px-1 pb-1.5 pt-3 text-caption font-medium text-muted-foreground">{title}</h2>
-      <div className="overflow-hidden rounded-md bg-surface">{children}</div>
+      <h2 className="flex items-center gap-2 px-1 pb-1.5 pt-3 text-body font-semibold text-foreground">
+        {Icon && <Icon className="size-4 shrink-0 text-primary" aria-hidden />}
+        {title}
+      </h2>
+      <div className="overflow-hidden rounded-lg border border-border bg-surface">{children}</div>
     </section>
   )
 }
@@ -349,7 +356,17 @@ export function SettingsPage() {
 
   return (
     <div className="page">
-      <SettingsGroup title="隐私与合规">
+      <SettingsGroup title="权限中心" icon={ShieldCheck}>
+        <SettingsLinkRow to="/device/permissions" icon={ShieldCheck} label="权限中心" value="系统授权与提权说明" />
+        <SettingsButtonRow
+          icon={Shield}
+          label="所有文件访问 / 通知 / 悬浮窗"
+          value="需 Khy 客户端"
+          onClick={() => toast({ title: '系统级权限需要在 Khy 客户端内授权' })}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="隐私与合规" icon={Shield}>
         <SettingsLinkRow to="/privacy?doc=privacy_policy" icon={FileText} label="隐私政策" />
         <SettingsLinkRow to="/privacy?doc=permission_list" icon={Shield} label="权限清单" />
         <SettingsLinkRow to="/privacy?doc=collection_list" icon={ListChecks} label="个人信息收集清单" />
@@ -357,7 +374,7 @@ export function SettingsPage() {
       </SettingsGroup>
 
       {!account && (
-        <SettingsGroup title="账号">
+        <SettingsGroup title="账号" icon={AtSign}>
           <div className="list-row min-h-tap py-3">
             <AtSign className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <div className="min-w-0 flex-1">
@@ -370,7 +387,7 @@ export function SettingsPage() {
       )}
 
       {account && (
-        <SettingsGroup title="账号">
+        <SettingsGroup title="账号" icon={AtSign}>
           <div className="list-row min-h-tap py-3">
             <AtSign className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1 text-body">khyaihub 账号</span>
@@ -398,7 +415,7 @@ export function SettingsPage() {
         </SettingsGroup>
       )}
 
-      <SettingsGroup title="云同步">
+      <SettingsGroup title="云同步" icon={Cloud}>
         <div className="list-row min-h-tap py-3">
           <Cloud className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <div className="min-w-0 flex-1">
@@ -437,7 +454,7 @@ export function SettingsPage() {
       </SettingsGroup>
 
       {selfDevice && (
-        <SettingsGroup title="本机设备">
+        <SettingsGroup title="本机设备" icon={Smartphone}>
           {tr.inKhyClient && (
             <div className="list-row min-h-tap py-3">
               <Link2 className="size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -472,7 +489,17 @@ export function SettingsPage() {
         </SettingsGroup>
       )}
 
-      <SettingsGroup title="KhyAiHub 主机">
+      <SettingsGroup title="会话同步" icon={RefreshCw}>
+        <div className="list-row min-h-tap py-3">
+          <RefreshCw className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-body">默认同步到：仅本机</p>
+            <p className="text-caption text-muted-foreground">跨设备会话同步需要 Khy 客户端宿主与 khyaihub 账号</p>
+          </div>
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup title="KhyAiHub 主机" icon={Server}>
         {tr.khyHost ? (
           <>
             <div className="list-row min-h-tap py-3">
@@ -551,7 +578,7 @@ export function SettingsPage() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title="Khy-OS 助手">
+      <SettingsGroup title="Khy-OS 助手" icon={Sparkles}>
         <SettingsLinkRow
           to="/settings/model"
           icon={KeyRound}
@@ -601,7 +628,11 @@ export function SettingsPage() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title="跨端与系统">
+      <SettingsGroup title="文件管理器" icon={FolderOpen}>
+        <SettingsLinkRow to="/files" icon={FolderOpen} label="文件管理器" value="/khy-os 工作区" />
+      </SettingsGroup>
+
+      <SettingsGroup title="跨端与系统" icon={Link2}>
         <SettingsButtonRow
           icon={Cable}
           label="Khy 客户端宿主"
@@ -615,19 +646,23 @@ export function SettingsPage() {
           }
         />
         <SettingsLinkRow to="/settings/cross-device" icon={Link2} label="跨端互联" value="扫码 / 远控" />
-        <SettingsLinkRow to="/device/permissions" icon={Shield} label="权限中心" value="系统授权" />
         <SettingsLinkRow to="/settings/vision" icon={Eye} label="视觉与本地模型" value="视觉端点" />
         <SettingsLinkRow to="/abilities/projects" icon={FolderKanban} label="项目工作台" value="本机项目" />
       </SettingsGroup>
 
-      <SettingsGroup title="设备与记录">
+      <SettingsGroup title="诊断工具" icon={Activity}>
+        <SettingsLinkRow to="/console" icon={Terminal} label="控制台" value="JSON 命令与工具" />
+        <SettingsLinkRow to="/device" icon={Smartphone} label="设备控制" value="能力状态与快捷操作" />
+      </SettingsGroup>
+
+      <SettingsGroup title="设备与记录" icon={History}>
         <SettingsLinkRow to="/connect" icon={Link2} label="配对另一台设备" value="配对码" />
         <SettingsLinkRow to="/tasks" icon={History} label="流转记录" />
         <SettingsButtonRow icon={LayoutGrid} label="本机应用" value="应用流转" onClick={() => setAppsOpen(true)} />
       </SettingsGroup>
 
       {(account || tr.guestMode) && (
-        <SettingsGroup title="已信任设备">
+        <SettingsGroup title="已信任设备" icon={ShieldCheck}>
           {tr.peers.length === 0 ? (
             <p className="px-4 py-3 text-caption text-muted-foreground">
               暂无其他设备。同账号新开窗口或通过配对码连接后，会出现在这里。
@@ -647,7 +682,28 @@ export function SettingsPage() {
         </SettingsGroup>
       )}
 
-      <SettingsGroup title="关于">
+      <SettingsGroup title="系统能力" icon={Shield}>
+        <SettingsButtonRow
+          icon={Smartphone}
+          label="无障碍服务"
+          value="需 Khy 客户端"
+          onClick={() => toast({ title: '无障碍服务需要在 Khy 客户端宿主中开启' })}
+        />
+        <SettingsButtonRow
+          icon={Monitor}
+          label="屏幕捕获"
+          value="需 Khy 客户端"
+          onClick={() => toast({ title: '屏幕捕获需要在 Khy 客户端宿主中授权录屏' })}
+        />
+        <SettingsButtonRow
+          icon={Puzzle}
+          label="微信 bot / 任务进度胶囊 / 桥控制悬浮框"
+          value="需 Khy 客户端"
+          onClick={() => toast({ title: '这些系统级能力需要在 Khy 客户端宿主中配置' })}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="关于" icon={Info}>
         <div className="list-row min-h-tap py-3">
           <Info className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1 text-body">版本</span>

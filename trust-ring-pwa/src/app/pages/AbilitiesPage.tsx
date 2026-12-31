@@ -250,8 +250,8 @@ export function AbilitiesPage() {
 
         <section>
           <div className="flex items-baseline justify-between gap-2 pb-2">
-            <h2 className="text-title font-semibold text-foreground">快捷技能</h2>
-            <span className="text-caption text-muted-foreground">{filteredSkills.length} 项</span>
+            <h2 className="text-title font-semibold text-foreground">内置技能</h2>
+            <span className="text-caption text-muted-foreground">{filteredSkills.length} 个</span>
           </div>
           {filteredSkills.length === 0 ? (
             <p className="rounded-lg border border-border bg-surface p-4 text-caption text-muted-foreground">没有匹配的技能。</p>
@@ -281,7 +281,7 @@ export function AbilitiesPage() {
 
         <section>
           <div className="flex items-baseline justify-between gap-2 pb-2">
-            <h2 className="text-title font-semibold text-foreground">插件市场</h2>
+            <h2 className="text-title font-semibold text-foreground">市场技能</h2>
             <button
               type="button"
               onClick={() => navigate('/abilities/market')}
@@ -386,7 +386,7 @@ export function AbilitiesPage() {
 
         <section>
           <div className="flex items-baseline justify-between gap-2 pb-2">
-            <h2 className="text-title font-semibold text-foreground">本机工具</h2>
+            <h2 className="text-title font-semibold text-foreground">工具面板</h2>
             <button
               type="button"
               onClick={() => navigate('/console')}
